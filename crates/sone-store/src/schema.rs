@@ -2,7 +2,8 @@ use rusqlite::Connection;
 
 use crate::StoreError;
 
-const MIGRATIONS: &[&str] = &["
+const MIGRATIONS: &[&str] = &[
+    "
 CREATE TABLE account (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     user_id INTEGER NOT NULL,
@@ -55,14 +56,75 @@ CREATE TABLE preferences (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
 ) WITHOUT ROWID;
-"];
+",
+    "
+ALTER TABLE account ADD COLUMN verified_at_secs INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE offline_collections (
+    kind TEXT NOT NULL CHECK (kind IN ('loved_tracks', 'playlist', 'album')),
+    id TEXT NOT NULL,
+    enabled_at_secs INTEGER NOT NULL,
+    header TEXT,
+    revision TEXT,
+    synced_at_secs INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (kind, id)
+) WITHOUT ROWID;
+CREATE TABLE offline_collection_items (
+    kind TEXT NOT NULL,
+    collection_id TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    track_id INTEGER NOT NULL,
+    is_video INTEGER NOT NULL,
+    item TEXT NOT NULL,
+    PRIMARY KEY (kind, collection_id, position)
+) WITHOUT ROWID;
+CREATE INDEX offline_collection_items_by_track ON offline_collection_items (track_id);
+CREATE TABLE offline_tracks (
+    track_id INTEGER PRIMARY KEY,
+    queue_position INTEGER NOT NULL,
+    state TEXT NOT NULL CHECK
+        (state IN ('queued', 'downloading', 'ready', 'failed', 'unavailable')),
+    attempts INTEGER NOT NULL DEFAULT 0,
+    error TEXT,
+    retry_at_secs INTEGER NOT NULL DEFAULT 0,
+    file_id TEXT,
+    fingerprint TEXT,
+    segment_sizes TEXT NOT NULL DEFAULT '[]',
+    size_bytes INTEGER NOT NULL DEFAULT 0,
+    quality TEXT,
+    codec TEXT,
+    bit_depth INTEGER,
+    sample_rate INTEGER,
+    track_replay_gain REAL,
+    track_peak_amplitude REAL,
+    album_replay_gain REAL,
+    album_peak_amplitude REAL,
+    queued_at_secs INTEGER NOT NULL,
+    downloaded_at_secs INTEGER
+);
+CREATE INDEX offline_tracks_by_state ON offline_tracks (state, queue_position);
+CREATE TABLE offline_plays (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    track_id INTEGER NOT NULL,
+    source_id TEXT,
+    quality TEXT,
+    started_at_secs INTEGER NOT NULL,
+    ended_at_secs INTEGER NOT NULL,
+    end_position_secs REAL NOT NULL
+);
+",
+];
 
 pub(crate) fn migrate(connection: &mut Connection) -> Result<(), StoreError> {
+    migrate_to(connection, MIGRATIONS.len())
+}
+
+fn migrate_to(connection: &mut Connection, target_version: usize) -> Result<(), StoreError> {
     let version: u32 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
     if version as usize > MIGRATIONS.len() {
         return Err(StoreError::NewerSchema(version));
     }
-    for (index, migration) in MIGRATIONS.iter().enumerate().skip(version as usize) {
+    let pending_migrations = MIGRATIONS[..target_version].iter().enumerate();
+    for (index, migration) in pending_migrations.skip(version as usize) {
         let transaction = connection.transaction()?;
         transaction.execute_batch(migration)?;
         transaction.pragma_update(None, "user_version", index as u32 + 1)?;
@@ -74,8 +136,39 @@ pub(crate) fn migrate(connection: &mut Connection) -> Result<(), StoreError> {
 #[cfg(test)]
 mod tests {
     use rusqlite::Connection;
+    use tidal_client::tidal_api::FavoriteKind;
 
-    use crate::{LibraryStore, StoreError};
+    use super::{migrate_to, MIGRATIONS};
+    use crate::{Account, LibraryStore, StoreError};
+
+    #[test]
+    fn a_database_of_version_one_keeps_its_rows() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("library.sqlite");
+        let mut connection = Connection::open(&path).unwrap();
+        migrate_to(&mut connection, 1).unwrap();
+        connection
+            .execute_batch(
+                "INSERT INTO account VALUES (1, 7, 'DE');
+                 INSERT INTO favorites VALUES ('tracks', '5', '2026', '{\"id\":5}');
+                 INSERT INTO preferences VALUES ('recent', '[]');",
+            )
+            .unwrap();
+        drop(connection);
+
+        let store = LibraryStore::open(&path).unwrap();
+
+        let account = Account {
+            user_id: 7,
+            country_code: "DE".into(),
+        };
+        assert_eq!(store.account().unwrap(), Some(account));
+        let favorites = store.favorites(FavoriteKind::Track).unwrap();
+        assert_eq!(favorites[0].item["id"], 5);
+        assert!(store.preference("recent").unwrap().is_some());
+        assert!(store.offline_collections().unwrap().is_empty());
+        assert_eq!(store.session_verified_at_secs().unwrap(), 0);
+    }
 
     #[test]
     fn a_reopened_database_keeps_its_schema_version() {
@@ -88,7 +181,7 @@ mod tests {
             .unwrap()
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .unwrap();
-        assert_eq!(version, 1);
+        assert_eq!(version as usize, MIGRATIONS.len());
     }
 
     #[test]

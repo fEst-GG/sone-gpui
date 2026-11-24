@@ -2,13 +2,17 @@ use rusqlite::{params, OptionalExtension};
 
 use crate::{LibraryStore, StoreError};
 
-const ACCOUNT_TABLES: [&str; 6] = [
+const ACCOUNT_TABLES: [&str; 10] = [
     "account",
     "favorites",
     "playlists",
     "folders",
     "folder_items",
     "sync_state",
+    "offline_collections",
+    "offline_collection_items",
+    "offline_tracks",
+    "offline_plays",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -42,10 +46,29 @@ impl LibraryStore {
             }
         }
         transaction.execute(
-            "INSERT OR REPLACE INTO account (id, user_id, country_code) VALUES (1, ?1, ?2)",
+            "INSERT INTO account (id, user_id, country_code) VALUES (1, ?1, ?2)
+             ON CONFLICT (id) DO UPDATE SET country_code = excluded.country_code",
             params![account.user_id as i64, account.country_code],
         )?;
         transaction.commit()?;
+        Ok(())
+    }
+
+    pub fn session_verified_at_secs(&self) -> Result<u64, StoreError> {
+        Ok(self
+            .lock()
+            .query_row("SELECT verified_at_secs FROM account", [], |row| {
+                row.get::<_, i64>(0)
+            })
+            .optional()?
+            .unwrap_or_default() as u64)
+    }
+
+    pub fn record_verified_session(&self, user_id: u64, now_secs: u64) -> Result<(), StoreError> {
+        self.lock().execute(
+            "UPDATE account SET verified_at_secs = ?2 WHERE user_id = ?1",
+            params![user_id as i64, now_secs as i64],
+        )?;
         Ok(())
     }
 }

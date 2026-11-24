@@ -2,6 +2,7 @@ mod account;
 mod changes;
 mod favorites;
 mod folders;
+mod offline;
 mod playlists;
 mod preferences;
 mod schema;
@@ -16,6 +17,10 @@ pub use account::Account;
 pub use changes::ItemChanges;
 pub use favorites::Favorite;
 pub use folders::{Folder, FolderContents, FolderEntry, FolderItem, ROOT_FOLDER_ID};
+pub use offline::{
+    ListedTrack, Normalization, OfflineCollection, OfflineMedia, OfflinePlay, OfflineState,
+    OfflineTrack, OfflineTrackChanges, PartialFile, RemovedTrack, TrackList, TrackListState,
+};
 pub use playlists::Playlist;
 pub use sync_state::SyncState;
 
