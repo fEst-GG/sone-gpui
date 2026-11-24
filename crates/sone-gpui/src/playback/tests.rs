@@ -89,3 +89,15 @@ fn a_source_changed_while_loading_neither_repeats_nor_skips_tracks(cx: &mut Test
 
     assert_eq!(list_ids(&player, cx), [1, 2, 3, 9, 4, 5]);
 }
+
+#[gpui_kit::test]
+fn a_repeated_track_survives_a_source_changed_while_loading(cx: &mut TestAppContext) {
+    let player = open_player(cx);
+    play(&player, &[1, 2], 0, cx);
+
+    player.update(cx, |player, _| {
+        player.extend_source("source", &make_tracks(&[9, 1, 2, 1, 3]));
+    });
+
+    assert_eq!(list_ids(&player, cx), [1, 2, 9, 1, 3]);
+}

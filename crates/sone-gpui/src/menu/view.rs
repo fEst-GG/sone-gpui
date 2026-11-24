@@ -160,8 +160,14 @@ impl MenuHost {
             "escape" => self.close(window, cx),
             "down" => self.move_highlight(1, cx),
             "up" => self.move_highlight(items.len().saturating_sub(1), cx),
-            "home" => self.set_highlight(Some(0), cx),
-            "end" => self.set_highlight(items.len().checked_sub(1), cx),
+            "home" => {
+                self.set_highlight(None, cx);
+                self.move_highlight(1, cx);
+            }
+            "end" => {
+                self.set_highlight(None, cx);
+                self.move_highlight(items.len().saturating_sub(1), cx);
+            }
             "enter" | "space" | "right" => {
                 let item = highlighted.and_then(|index| items.get(index));
                 let is_submenu_key = event.keystroke.key == "right";

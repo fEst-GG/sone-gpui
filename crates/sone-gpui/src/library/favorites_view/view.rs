@@ -33,18 +33,21 @@ pub(super) enum ListItem {
 }
 
 impl FavoritesView {
-    fn list_items(&self) -> Vec<ListItem> {
+    fn list_items(&self, cx: &App) -> Vec<ListItem> {
         let mut items = vec![ListItem::Header, ListItem::Tabs];
+        let is_loading = Library::global(cx)
+            .read(cx)
+            .is_loading_favorites(self.tab.kind());
         match self.tab {
-            FavoritesTab::Tracks => self.push_tracks(&mut items),
-            FavoritesTab::Videos => self.push_videos(&mut items),
+            FavoritesTab::Tracks => self.push_tracks(&mut items, is_loading),
+            FavoritesTab::Videos => self.push_videos(&mut items, is_loading),
         }
         items
     }
 
-    fn push_tracks(&self, items: &mut Vec<ListItem>) {
+    fn push_tracks(&self, items: &mut Vec<ListItem>, is_loading: bool) {
         items.push(ListItem::ColumnHeader);
-        if !self.tracks.is_parsed {
+        if is_loading || !self.tracks.is_parsed {
             items.extend((0..SKELETON_ROW_COUNT).map(|_| ListItem::Skeleton));
             return;
         }
@@ -55,9 +58,9 @@ impl FavoritesView {
         });
     }
 
-    fn push_videos(&self, items: &mut Vec<ListItem>) {
+    fn push_videos(&self, items: &mut Vec<ListItem>, is_loading: bool) {
         if self.videos.matches.is_empty() {
-            if self.videos.is_parsed {
+            if self.videos.is_parsed && !is_loading {
                 items.push(ListItem::Empty);
             }
             return;
@@ -128,10 +131,7 @@ impl FavoritesView {
 
     fn render_empty(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> AnyElement {
         let is_filtered = !self.videos.loved_positions.is_empty();
-        let kind = match self.tab {
-            FavoritesTab::Tracks => FavoriteKind::Track,
-            FavoritesTab::Videos => FavoriteKind::Video,
-        };
+        let kind = self.tab.kind();
         let error = Library::global(cx).read(cx).favorites_error(kind);
         let (icon, title, text) = match (self.tab, is_filtered) {
             _ if error.is_some() => (
@@ -221,7 +221,7 @@ fn render_footer(count: usize, theme: &DerivedTheme) -> AnyElement {
 impl Render for FavoritesView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
-        let items = Rc::new(self.list_items());
+        let items = Rc::new(self.list_items(cx));
         let sizes = items
             .iter()
             .map(|item| size(px(0.), px(self.item_height(item))))

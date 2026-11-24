@@ -46,6 +46,13 @@ impl FavoritesTab {
             Self::Videos => "Videos",
         }
     }
+
+    fn kind(self) -> FavoriteKind {
+        match self {
+            Self::Tracks => FavoriteKind::Track,
+            Self::Videos => FavoriteKind::Video,
+        }
+    }
 }
 
 #[derive(Clone, Copy)]

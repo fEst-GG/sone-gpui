@@ -128,6 +128,23 @@ fn a_video_offers_nothing_the_player_cannot_play(cx: &mut TestAppContext) {
     click(cx, "menu-PlayNext");
     assert!(is_shown(cx, "context-menu"));
 
-    cx.simulate_keystrokes("down enter");
+    cx.simulate_keystrokes("home enter");
     assert!(is_shown(cx, "picker"));
+}
+
+#[gpui_kit::test]
+fn a_video_in_a_playlist_cannot_be_queued(cx: &mut TestAppContext) {
+    open_library(cx, |_| {});
+    let cx = open_window(cx, None);
+    cx.update(|window, cx| {
+        let mut target = make_track(7);
+        target.track.item_type = Some("video".into());
+        let anchor = MenuAnchor::Cursor(point(px(100.), px(100.)));
+        MenuHost::open(MenuTarget::Track(Box::new(target)), anchor, window, cx);
+    });
+
+    click(cx, "menu-PlayNext");
+    click(cx, "menu-AddToQueue");
+
+    assert!(is_shown(cx, "context-menu"));
 }

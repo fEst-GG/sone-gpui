@@ -267,7 +267,10 @@ impl RootView {
                 })
                 .ok();
             }
-            SessionStatus::Unknown => {}
+            SessionStatus::Unknown => {
+                this.update(cx, |this, _| this.session_retry = SessionRetry::default())
+                    .ok();
+            }
         })
         .detach();
     }

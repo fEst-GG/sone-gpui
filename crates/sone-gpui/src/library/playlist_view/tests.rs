@@ -1,3 +1,5 @@
+mod loading;
+
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -255,43 +257,4 @@ fn a_removed_track_leaves_the_list_before_the_reload(cx: &mut TestAppContext) {
         assert_eq!(view.server_indices.len(), TRACK_COUNT - 1);
         assert_eq!(view.etag, None);
     });
-}
-
-#[gpui_kit::test]
-fn a_playlist_cut_short_while_loading_says_so(cx: &mut TestAppContext) {
-    let server = connect_library(cx, |_| {});
-    let items: Vec<u64> = (1..=150).collect();
-    server.state().add_playlist("p", "Road", &items);
-    let (view, cx) = open_server_playlist(cx, &server, true);
-
-    view.update(cx, |view, cx| {
-        view.tracks.truncate(100);
-        view.server_indices.truncate(100);
-        view.is_loading = true;
-        view.load_tracks(cx);
-    });
-    server.fail_next("GET", "/playlists/p/items", Fault::Status(500, "{}".into()));
-    wait_until(cx, |cx| view.read_with(cx, |view, _| !view.is_loading));
-
-    view.read_with(cx, |view, _| assert!(view.error.is_some()));
-}
-
-#[gpui_kit::test]
-fn a_reload_of_an_unfinished_list_keeps_feeding_the_queue(cx: &mut TestAppContext) {
-    let server = connect_library(cx, |_| {});
-    let items: Vec<u64> = (1..=150).collect();
-    server.state().add_playlist("p", "Road", &items);
-    let (view, cx) = open_server_playlist(cx, &server, true);
-    let player = view.read_with(cx, |view, _| view.player.clone());
-    view.update(cx, |view, cx| {
-        view.tracks.truncate(100);
-        view.server_indices.truncate(100);
-        view.is_loading = true;
-        view.play_from(0, cx);
-        view.load_tracks(cx);
-    });
-
-    wait_until(cx, |cx| view.read_with(cx, |view, _| !view.is_loading));
-
-    assert_eq!(player.read_with(cx, |player, _| player.queue_len()), 150);
 }

@@ -4,14 +4,18 @@ const REJECTION_COOLDOWN: Duration = Duration::from_secs(5 * 60);
 
 #[derive(Default)]
 pub struct SessionRetry {
-    rejected_at: Option<Instant>,
+    retried_at: Option<Instant>,
 }
 
 impl SessionRetry {
     pub fn record_rejection(&mut self, now: Instant) -> bool {
-        self.rejected_at
-            .replace(now)
-            .is_none_or(|rejected_at| now - rejected_at > REJECTION_COOLDOWN)
+        let is_retry_due = self
+            .retried_at
+            .is_none_or(|retried_at| now - retried_at > REJECTION_COOLDOWN);
+        if is_retry_due {
+            self.retried_at = Some(now);
+        }
+        is_retry_due
     }
 }
 
@@ -27,7 +31,6 @@ mod tests {
         let mut retry = SessionRetry::default();
         assert!(retry.record_rejection(now));
         assert!(!retry.record_rejection(now + REJECTION_COOLDOWN / 2));
-        assert!(!retry.record_rejection(now + REJECTION_COOLDOWN));
-        assert!(retry.record_rejection(now + REJECTION_COOLDOWN * 3));
+        assert!(retry.record_rejection(now + REJECTION_COOLDOWN * 5 / 4));
     }
 }

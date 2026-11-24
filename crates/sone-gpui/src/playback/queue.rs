@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::HashMap;
 
 use gpui_kit::Context;
 use tidal_client::tidal_api::TidalTrack;
@@ -81,8 +81,17 @@ impl Player {
         let new_tracks: Vec<TidalTrack> = if has_queued_prefix {
             tracks[self.source_ids.len()..].to_vec()
         } else {
-            let queued_ids: HashSet<u64> = self.source_ids.iter().copied().collect();
-            let is_new = |track: &&TidalTrack| !queued_ids.contains(&track.id);
+            let mut queued_counts: HashMap<u64, usize> = HashMap::new();
+            for id in &self.source_ids {
+                *queued_counts.entry(*id).or_default() += 1;
+            }
+            let is_new = |track: &&TidalTrack| match queued_counts.get_mut(&track.id) {
+                Some(count) if *count > 0 => {
+                    *count -= 1;
+                    false
+                }
+                _ => true,
+            };
             tracks.iter().filter(is_new).cloned().collect()
         };
         let tail_start = self.queue.len() - self.tail_count;

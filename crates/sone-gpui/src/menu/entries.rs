@@ -4,6 +4,7 @@ use tidal_client::tidal_api::FavoriteKind;
 use super::item::{ItemTone, MenuAction, MenuEntry, MenuItem};
 use super::target::{is_unavailable, MediaTarget, MenuTarget, TrackTarget};
 use crate::collection::Library;
+use crate::playback::is_video;
 
 fn is_favorite(kind: FavoriteKind, id: &str, cx: &App) -> bool {
     Library::global(cx).read(cx).is_favorite(kind, id)
@@ -29,7 +30,7 @@ pub fn list_entries(target: &MenuTarget, cx: &App) -> Vec<MenuEntry> {
 }
 
 fn list_track_entries(target: &TrackTarget, cx: &App) -> Vec<MenuEntry> {
-    let is_disabled = is_unavailable(&target.track);
+    let is_disabled = is_unavailable(&target.track) || is_video(&target.track);
     let is_loved = is_favorite(target.favorite_kind(), &target.track.id.to_string(), cx);
     let love_item = if is_loved {
         MenuItem::new(

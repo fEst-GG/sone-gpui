@@ -33,7 +33,7 @@ impl ItemList {
 impl PlaylistView {
     pub fn load_tracks(&mut self, cx: &mut Context<Self>) {
         let is_reload = !self.tracks.is_empty();
-        let is_first_load = self.is_loading;
+        let is_first_load = self.is_loading || !is_reload;
         self._load_task = Some(cx.spawn(async move |this, cx| {
             let mut list = ItemList::default();
             let mut offset = 0;
@@ -153,6 +153,9 @@ impl PlaylistView {
             *index -= 1;
         }
         self.etag = None;
+        if self.is_loading {
+            self.load_tracks(cx);
+        }
         cx.notify();
     }
 

@@ -298,16 +298,16 @@ fn press_escape_while_held(
     cx: &mut VisualTestContext,
     server: &FakeTidal,
     request: (&str, &str),
-    save: &'static str,
+    button_selector: &'static str,
     failure: &str,
 ) {
     let (method, path) = request;
     let held_reply = server.hold_next(method, path);
     server.fail_next(method, path, Fault::Status(500, "{}".into()));
-    click(cx, save);
+    click(cx, button_selector);
     wait_until(cx, |_| server.held_count() == 0);
     cx.simulate_keystrokes("escape");
-    assert!(!is_shown(cx, save));
+    assert!(!is_shown(cx, button_selector));
     held_reply.release();
     wait_for_toast(cx, ToastKind::Error, failure);
 }
