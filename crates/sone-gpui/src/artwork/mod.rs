@@ -60,6 +60,20 @@ pub fn to_tidal_promo_image_url(id: &str) -> Option<SharedString> {
     Some(format!("https://resources.tidal.com/images/{path}/550x400.jpg").into())
 }
 
+pub enum ImageStatus {
+    Pending,
+    Ready(std::sync::Arc<Image>),
+    Failed,
+}
+
+pub fn image_status(url: &SharedString, cx: &mut App) -> ImageStatus {
+    match ArtworkCache::lookup(url, cx) {
+        Artwork::Pending => ImageStatus::Pending,
+        Artwork::Ready(image) => ImageStatus::Ready(image),
+        Artwork::Unavailable { .. } => ImageStatus::Failed,
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum ImageKind {
     Album,

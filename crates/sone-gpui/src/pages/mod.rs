@@ -1,5 +1,7 @@
 mod album;
 pub mod api;
+mod artist;
+mod artist_tracks;
 pub mod banner;
 mod card_row;
 pub mod cards;
@@ -9,6 +11,7 @@ mod grid_section;
 mod h_scroll;
 mod home;
 pub mod item;
+mod item_grid;
 pub mod json;
 pub mod links;
 pub mod loading;
@@ -16,11 +19,13 @@ pub mod measure;
 mod media_card;
 mod mix;
 mod not_found;
+pub mod overlay;
 pub mod page;
 pub mod play;
 pub mod profile_art;
 mod sections;
 pub mod text;
+mod view_all;
 
 use gpui_kit::*;
 
@@ -83,6 +88,38 @@ pub fn build_page(
             let (mix_id, info) = (mix_id.clone(), info.clone());
             Some(mount(
                 cx.new(|cx| mix::MixView::new(mix_id, info, player, cx)),
+                cx,
+            ))
+        }
+        AppView::ViewAll {
+            title,
+            api_path,
+            artist_id,
+        } => {
+            let (title, api_path, artist_id) = (title.clone(), api_path.clone(), *artist_id);
+            Some(mount(
+                cx.new(|cx| {
+                    view_all::ViewAllView::new(title, api_path, artist_id, player, scroll, cx)
+                }),
+                cx,
+            ))
+        }
+        AppView::Artist { artist_id, name } => {
+            let (artist_id, name) = (*artist_id, name.clone());
+            Some(mount(
+                cx.new(|cx| artist::ArtistView::new(artist_id, name, player, scroll, cx)),
+                cx,
+            ))
+        }
+        AppView::ArtistTracks {
+            artist_id,
+            artist_name,
+        } => {
+            let (artist_id, artist_name) = (*artist_id, artist_name.clone());
+            Some(mount(
+                cx.new(|cx| {
+                    artist_tracks::ArtistTracksView::new(artist_id, artist_name, player, scroll, cx)
+                }),
                 cx,
             ))
         }

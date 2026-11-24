@@ -68,6 +68,10 @@ pub enum AppView {
         mix_id: String,
         info: Option<MixInfo>,
     },
+    ArtistTracks {
+        artist_id: u64,
+        artist_name: String,
+    },
     Profile,
     NotFound,
 }
@@ -102,6 +106,7 @@ impl AppView {
                 .map(|info| info.title.clone())
                 .unwrap_or_default()
                 .into(),
+            AppView::ArtistTracks { artist_name, .. } => artist_name.clone().into(),
             AppView::Profile => "Profile".into(),
             AppView::NotFound => "Page not found".into(),
         }

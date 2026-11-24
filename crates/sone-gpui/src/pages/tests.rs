@@ -9,6 +9,7 @@ use gpui_kit::{
 use serde_json::{json, Value};
 
 use super::card_row::{CardRow, RowSpec};
+use super::item_grid::ItemGrid;
 use crate::appearance::{apply_theme, DEFAULT_THEME};
 use crate::artwork::ArtworkCache;
 use crate::backend::AppState;
@@ -150,6 +151,24 @@ fn the_scroll_arrows_follow_whether_cards_overflow_the_row(cx: &mut TestAppConte
     let cx = open_page(cx, row.clone().into());
     assert!(row.read_with(cx, |row, _| !row.can_scroll_left()
         && row.can_scroll_right()));
+}
+
+#[gpui_kit::test]
+fn a_card_in_the_grid_opens_its_view(cx: &mut TestAppContext) {
+    let player = open_player(cx);
+    let grid = cx.new(|_| ItemGrid::new("grid", "Sample", sample_items(), None, player));
+    let cx = open_page(cx, grid.clone().into());
+    let selected = collect_views(&grid, cx);
+
+    click(cx, "grid-1");
+
+    assert_eq!(
+        *selected.borrow(),
+        vec![AppView::Artist {
+            artist_id: 9,
+            name: "Daft Punk".into()
+        }]
+    );
 }
 
 #[gpui_kit::test]

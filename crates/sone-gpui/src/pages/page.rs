@@ -35,6 +35,27 @@ pub fn skeleton_bar(width: DefiniteLength, height: f32, color: Rgba) -> AnyEleme
     pulse(div().w(width).h(px(height)).rounded(px(4.)).bg(color))
 }
 
+pub fn render_error(theme: &DerivedTheme, title: &str, message: &str) -> Div {
+    div()
+        .py_12()
+        .text_center()
+        .child(
+            div()
+                .text_size(px(14.))
+                .font_weight(TypeRole::BodyMedium.weight())
+                .text_color(theme.text_muted)
+                .child(title.to_string()),
+        )
+        .child(
+            div()
+                .mt_1()
+                .text_size(px(12.))
+                .font_weight(TypeRole::BodySmall.weight())
+                .text_color(theme.text_faint)
+                .child(message.to_string()),
+        )
+}
+
 pub fn render_empty(theme: &DerivedTheme, message: &str) -> Div {
     div().py_12().text_center().child(
         div()
