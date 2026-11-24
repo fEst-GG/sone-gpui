@@ -70,6 +70,7 @@ pub struct QueueModel {
     pub(super) uses_track_gain: bool,
     pub(super) next_qid: u64,
     pub(super) failure_count: u8,
+    pub(super) has_pushed_history: bool,
     pub(super) content_prefs: ContentPrefs,
 }
 

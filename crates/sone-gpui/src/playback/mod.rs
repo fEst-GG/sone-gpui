@@ -1,8 +1,10 @@
 mod audio_engine;
 mod events;
+mod failure;
 mod gapless;
 mod model;
 mod modes;
+mod notices;
 mod offline_play;
 mod persist;
 mod queue;
@@ -33,6 +35,13 @@ use offline_play::LocalPlay;
 const POSITION_POLL_INTERVAL: Duration = Duration::from_millis(500);
 pub(super) const RESTART_THRESHOLD_SECS: f32 = 3.;
 
+#[derive(Debug, Clone, Copy)]
+pub struct GaplessSettings {
+    pub is_gapless: bool,
+    pub is_exclusive: bool,
+    pub is_bit_perfect: bool,
+}
+
 pub struct Player {
     model: QueueModel,
     random: SystemRandom,
@@ -55,6 +64,11 @@ pub struct Player {
     is_local_start: bool,
     resume_position_secs: Option<f32>,
     save_ticks: u32,
+    requeues_failed_start: bool,
+    resume_task: Option<Task<()>>,
+    retry_task: Option<Task<()>>,
+    play_request: Option<(String, f64)>,
+    device_busy_retries: u8,
     quality_ceiling: String,
     is_normalization_enabled: bool,
     _play_task: Option<Task<()>>,
@@ -128,6 +142,11 @@ impl Player {
             is_local_start: false,
             resume_position_secs: None,
             save_ticks: 0,
+            requeues_failed_start: false,
+            resume_task: None,
+            retry_task: None,
+            play_request: None,
+            device_busy_retries: 0,
             quality_ceiling,
             is_normalization_enabled,
             _play_task: None,
@@ -226,8 +245,15 @@ impl Player {
         self.send_audio_command(cx, move |audio_player| audio_player.set_volume(volume));
     }
 
-    pub fn set_gapless_enabled(&mut self, is_enabled: bool, cx: &mut Context<Self>) {
-        self.is_gapless_enabled = is_enabled;
+    pub fn apply_gapless_settings(&mut self, settings: GaplessSettings, cx: &mut Context<Self>) {
+        self.is_gapless_enabled =
+            settings.is_gapless && !settings.is_exclusive && !settings.is_bit_perfect;
+        self.refresh_gapless(cx);
+    }
+
+    #[allow(dead_code)]
+    pub fn proxy_changed(&mut self, cx: &mut Context<Self>) {
+        self.gapless.reset();
         self.refresh_gapless(cx);
     }
 

@@ -1,0 +1,130 @@
+use std::time::Duration;
+
+use gpui_kit::*;
+use sone_core::SoneError;
+
+use super::model::AdvanceOptions;
+use super::Player;
+use crate::backend::AppState;
+use crate::toast::{ToastKind, Toaster};
+
+pub(super) const DEVICE_BUSY: &str = "device_busy";
+pub(super) const DEVICE_MAX_RETRIES: u8 = 10;
+const DEVICE_RETRY_DELAY: Duration = Duration::from_millis(500);
+const DEFAULT_RETRY_AFTER_SECS: u64 = 5;
+
+fn retry_after_secs(error: &SoneError) -> Option<u64> {
+    let SoneError::Api { body, .. } = error else {
+        return None;
+    };
+    serde_json::from_str::<serde_json::Value>(body)
+        .ok()?
+        .get("retryAfterSecs")?
+        .as_u64()
+}
+
+fn describe(error: &SoneError) -> Option<String> {
+    match error {
+        SoneError::ProxyBlocked { reason } => Some(reason.clone()),
+        error if error.is_network() => None,
+        SoneError::Audio(message) if message == DEVICE_BUSY => {
+            Some("Audio device is busy — close other apps using it".into())
+        }
+        _ => Some("Playback failed".into()),
+    }
+}
+
+impl Player {
+    pub(super) fn fail_start(&mut self, track_id: u64, error: &SoneError, cx: &mut Context<Self>) {
+        log::error!(
+            "[playback] track {track_id} did not start: {}",
+            error.log_safe()
+        );
+        if self.replay_from_network(0., cx) {
+            return;
+        }
+        if error.is_rate_limited() {
+            self.resume_after_rate_limit(error, cx);
+            return;
+        }
+        if error.is_terminal_unplayable() {
+            self.skip_unplayable(cx);
+            return;
+        }
+        if let Some(message) = describe(error) {
+            Toaster::show(message, ToastKind::Error, cx);
+        }
+        self.roll_back_start(self.requeues_failed_start, cx);
+    }
+
+    fn skip_unplayable(&mut self, cx: &mut Context<Self>) {
+        self.model.mark_current_failed();
+        if self.model.record_failure() {
+            let message = "Multiple tracks failed to play — stopped";
+            Toaster::show(message, ToastKind::Error, cx);
+            self.stop(cx);
+            return;
+        }
+        self.advance(AdvanceOptions::default(), cx);
+    }
+
+    fn roll_back_start(
+        &mut self,
+        requeues: bool,
+        cx: &mut Context<Self>,
+    ) -> Option<super::model::QueueEntry> {
+        let failed = self.model.rollback_play(requeues);
+        self.position_secs = 0.;
+        self.stop(cx);
+        self.notify_queue_changed(cx);
+        failed
+    }
+
+    fn resume_after_rate_limit(&mut self, error: &SoneError, cx: &mut Context<Self>) {
+        let wait_secs = retry_after_secs(error).unwrap_or(DEFAULT_RETRY_AFTER_SECS) + 1;
+        let message = format!("Too many requests — resuming in {wait_secs}s");
+        Toaster::show(message, ToastKind::Info, cx);
+        let Some(entry) = self.roll_back_start(false, cx) else {
+            return;
+        };
+        let generation = self.play_generation;
+        self.resume_task = Some(cx.spawn(async move |this, cx| {
+            let wait = Duration::from_secs(wait_secs);
+            cx.background_executor().timer(wait).await;
+            this.update(cx, |this, cx| {
+                if this.play_generation != generation {
+                    return;
+                }
+                this.model.commit_play(entry, true);
+                this.start_current(true, cx);
+                this.notify_queue_changed(cx);
+            })
+            .ok();
+        }));
+    }
+
+    pub(super) fn retry_busy_device(&mut self, generation: u64, cx: &mut Context<Self>) -> bool {
+        let Some((uri, norm_gain)) = self.play_request.clone() else {
+            return false;
+        };
+        if self.device_busy_retries >= DEVICE_MAX_RETRIES {
+            return false;
+        }
+        self.device_busy_retries += 1;
+        if self.device_busy_retries == 1 {
+            Toaster::show("Preparing exclusive audio…", ToastKind::Info, cx);
+        }
+        self.retry_task = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(DEVICE_RETRY_DELAY).await;
+            this.update(cx, |this, cx| {
+                if this.play_generation == generation && this.is_starting {
+                    AppState::global(cx)
+                        .audio_commands
+                        .play(generation, uri, norm_gain);
+                }
+            })
+            .ok();
+        }));
+        true
+    }
+}

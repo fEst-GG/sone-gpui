@@ -27,6 +27,8 @@ impl Player {
         self.is_starting = true;
         self.is_stopped = false;
         self.gapless.reset();
+        self.resume_task = None;
+        self.device_busy_retries = 0;
         self.schedule_queue_save(cx);
         self.schedule_position_save(cx);
         cx.notify();
@@ -65,6 +67,7 @@ impl Player {
                     }
                     this.is_local_start = stream.is_local;
                     this.pending_stream_info = Some(stream.stream_info);
+                    this.play_request = Some((stream.uri.clone(), gain.norm_gain));
                     AppState::global(cx).audio_commands.play(
                         generation,
                         stream.uri,
@@ -83,6 +86,7 @@ impl Player {
             .audio_commands
             .supersede(self.play_generation);
         self._play_task = None;
+        self.resume_task = None;
         self.gapless.reset();
         self.is_starting = false;
         self.is_local_start = false;
@@ -95,12 +99,18 @@ impl Player {
         cx.notify();
     }
 
-    pub(super) fn begin_pending(&mut self, pending: PendingPlay, cx: &mut Context<Self>) {
+    pub(super) fn begin_pending(
+        &mut self,
+        pending: PendingPlay,
+        is_from_queue: bool,
+        cx: &mut Context<Self>,
+    ) {
         if pending.has_skipped {
             Toaster::show("Track unavailable — skipping", ToastKind::Info, cx);
         }
         self.resume_position_secs = None;
         self.restored_position_secs = None;
+        self.requeues_failed_start = is_from_queue;
         self.start_current(true, cx);
         self.notify_queue_changed(cx);
     }
@@ -111,7 +121,7 @@ impl Player {
         let is_reachable = |track: &TidalTrack| downloads.is_playable(track.id, cx);
         let result = self.model.advance(options, &is_reachable, &mut self.random);
         match result {
-            AdvanceResult::Play(pending) => self.begin_pending(pending, cx),
+            AdvanceResult::Play(pending) => self.begin_pending(pending, true, cx),
             AdvanceResult::RepeatCurrent => {
                 self.resume_position_secs = None;
                 self.start_current(true, cx);
@@ -136,7 +146,7 @@ impl Player {
         if self.current_track().is_none() {
             return;
         }
-        if self.position_secs > RESTART_THRESHOLD_SECS {
+        if self.position_secs > RESTART_THRESHOLD_SECS && !self.is_stopped {
             self.seek(0., cx);
             return;
         }
@@ -144,7 +154,7 @@ impl Player {
         let downloads = downloads.read(cx);
         let is_reachable = |track: &TidalTrack| downloads.is_playable(track.id, cx);
         match self.model.step_back(&is_reachable) {
-            StepBackResult::Play(pending) => self.begin_pending(pending, cx),
+            StepBackResult::Play(pending) => self.begin_pending(pending, true, cx),
             StepBackResult::Restart => self.seek(0., cx),
         }
     }
@@ -166,36 +176,11 @@ impl Player {
                 }
                 let pending = radio.and_then(|mix| this.model.begin_radio(mix.tracks));
                 match pending {
-                    Some(pending) => this.begin_pending(pending, cx),
+                    Some(pending) => this.begin_pending(pending, true, cx),
                     None => this.stop(cx),
                 }
             })
             .ok();
         }));
-    }
-
-    pub(super) fn fail_start(&mut self, track_id: u64, error: &SoneError, cx: &mut Context<Self>) {
-        log::error!(
-            "[playback] track {track_id} did not start: {}",
-            error.log_safe()
-        );
-        if self.replay_from_network(0., cx) {
-            return;
-        }
-        if !error.is_terminal_unplayable() {
-            self.stop(cx);
-            return;
-        }
-        self.model.mark_current_failed();
-        if self.model.record_failure() {
-            Toaster::show(
-                "Multiple tracks failed to play — stopped",
-                ToastKind::Error,
-                cx,
-            );
-            self.stop(cx);
-            return;
-        }
-        self.advance(AdvanceOptions::default(), cx);
     }
 }

@@ -40,6 +40,10 @@ impl RateGate {
             .fetch_max(now + secs, Ordering::Relaxed);
     }
 
+    pub fn release(&self) {
+        self.not_before_secs.store(0, Ordering::Relaxed);
+    }
+
     pub fn trip(&self, secs: u64) {
         self.trip_at(sone_core::now_secs(), secs);
     }
@@ -63,6 +67,15 @@ pub fn retry_after_or_default(headers: &reqwest::header::HeaderMap) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::{parse_retry_after_value, RateGate, MAX_COOLDOWN_SECS};
+
+    #[test]
+    fn a_released_gate_is_clear() {
+        let gate = RateGate::new();
+        gate.trip(30);
+        assert!(gate.cooling_down().is_some());
+        gate.release();
+        assert_eq!(gate.cooling_down(), None);
+    }
 
     #[test]
     fn clear_then_trips_then_expires() {

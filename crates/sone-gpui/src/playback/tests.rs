@@ -244,9 +244,13 @@ fn a_saved_position_does_not_apply_to_another_track(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn pausing_and_playing_save_the_position_without_rewriting_the_queue(cx: &mut TestAppContext) {
     let player = open_player(cx);
-    play(&player, &[1, 2], cx);
-    cx.executor()
-        .advance_clock(std::time::Duration::from_secs(2));
+    player.update(cx, |player, cx| {
+        player.model.adopt(make_tracks(&[1]).remove(0));
+        player.is_stopped = false;
+        player.is_playing = true;
+        player.save_queue(cx).detach();
+        player.save_position(cx).detach();
+    });
     wait_for_preference("playback_queue", |value| !value.is_null(), cx);
     wait_for_preference("playback_position", |value| !value.is_null(), cx);
     cx.update(|cx| {
@@ -259,8 +263,6 @@ fn pausing_and_playing_save_the_position_without_rewriting_the_queue(cx: &mut Te
     });
 
     player.update(cx, |player, cx| {
-        player.is_starting = false;
-        player.is_stopped = false;
         player.toggle_play(cx);
         player.toggle_play(cx);
     });
@@ -273,4 +275,18 @@ fn pausing_and_playing_save_the_position_without_rewriting_the_queue(cx: &mut Te
         let queue = store.preference("playback_queue").unwrap().unwrap();
         assert_eq!(queue, "sentinel");
     });
+}
+
+#[gpui_kit::test]
+fn previous_on_a_stopped_player_goes_back_whatever_the_old_position(cx: &mut TestAppContext) {
+    let player = open_player(cx);
+    player.update(cx, |player, cx| {
+        player.model.adopt(make_tracks(&[1]).remove(0));
+        player.model.adopt(make_tracks(&[2]).remove(0));
+        player.position_secs = 41.;
+        player.is_stopped = true;
+        player.play_previous(cx);
+    });
+
+    assert_eq!(current_id(&player, cx), Some(1));
 }

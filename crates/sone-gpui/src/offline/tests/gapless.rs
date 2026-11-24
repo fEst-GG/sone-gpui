@@ -7,9 +7,9 @@ use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
 use super::{enable, love, make_player, open_favorites, wait_until_ready};
 use crate::backend::AppState;
 use crate::collection::test_support::{connect_library, wait_until};
-use crate::playback::{AudioCall, AudioEvent, PlaybackSource, Player};
+use crate::playback::{AudioCall, AudioEvent, GaplessSettings, PlaybackSource, Player};
 
-fn make_tracks(ids: &[u64]) -> Vec<TidalTrack> {
+pub(super) fn make_tracks(ids: &[u64]) -> Vec<TidalTrack> {
     ids.iter()
         .map(|id| {
             serde_json::from_value(
@@ -20,7 +20,7 @@ fn make_tracks(ids: &[u64]) -> Vec<TidalTrack> {
         .collect()
 }
 
-fn calls(cx: &mut VisualTestContext) -> Vec<AudioCall> {
+pub(super) fn calls(cx: &mut VisualTestContext) -> Vec<AudioCall> {
     cx.update(|_, cx| AppState::global(cx).audio_commands.calls())
 }
 
@@ -30,7 +30,7 @@ fn has_armed(cx: &mut VisualTestContext, id: u64) -> bool {
         .any(|call| matches!(call, AudioCall::SetNext { track_id, .. } if *track_id == id))
 }
 
-fn start<'a>(
+pub(super) fn start<'a>(
     server: &FakeTidal,
     ids: &[u64],
     cx: &'a mut TestAppContext,
@@ -66,7 +66,7 @@ fn start<'a>(
     (player, sender, cx)
 }
 
-fn current_id(player: &Entity<Player>, cx: &mut VisualTestContext) -> Option<u64> {
+pub(super) fn current_id(player: &Entity<Player>, cx: &mut VisualTestContext) -> Option<u64> {
     player.read_with(cx, |player, _| player.current_track().map(|t| t.id))
 }
 
@@ -204,4 +204,55 @@ fn a_next_track_that_cannot_be_resolved_leaves_nothing_armed(cx: &mut TestAppCon
 
     wait_until(cx, |cx| calls(cx).contains(&AudioCall::ClearNext));
     assert_eq!(player.read_with(cx, |p, _| p.armed_track_id()), None);
+}
+
+fn set_next_count(cx: &mut VisualTestContext, id: u64) -> usize {
+    calls(cx)
+        .iter()
+        .filter(|call| matches!(call, AudioCall::SetNext { track_id, .. } if *track_id == id))
+        .count()
+}
+
+#[gpui_kit::test]
+fn exclusive_mode_bit_perfect_and_the_setting_decide_whether_a_track_is_armed(
+    cx: &mut TestAppContext,
+) {
+    let server = connect_library(cx, |_| {});
+    let (player, _events, cx) = start(&server, &[1, 2], cx);
+    wait_until(cx, |cx| has_armed(cx, 2));
+    let apply = |is_gapless, is_exclusive, is_bit_perfect, cx: &mut VisualTestContext| {
+        let settings = GaplessSettings {
+            is_gapless,
+            is_exclusive,
+            is_bit_perfect,
+        };
+        player.update(cx, |player, cx| player.apply_gapless_settings(settings, cx));
+    };
+
+    apply(true, true, false, cx);
+    wait_until(cx, |cx| calls(cx).contains(&AudioCall::ClearNext));
+    assert_eq!(player.read_with(cx, |p, _| p.armed_track_id()), None);
+
+    apply(true, false, false, cx);
+    wait_until(cx, |cx| set_next_count(cx, 2) == 2);
+
+    apply(true, false, true, cx);
+    wait_until(cx, |cx| {
+        player.read_with(cx, |p, _| p.armed_track_id()).is_none()
+    });
+    apply(false, false, false, cx);
+    cx.run_until_parked();
+    assert_eq!(player.read_with(cx, |p, _| p.armed_track_id()), None);
+    assert_eq!(set_next_count(cx, 2), 2);
+}
+
+#[gpui_kit::test]
+fn a_proxy_change_arms_the_same_next_track_again(cx: &mut TestAppContext) {
+    let server = connect_library(cx, |_| {});
+    let (player, _events, cx) = start(&server, &[1, 2], cx);
+    wait_until(cx, |cx| has_armed(cx, 2));
+
+    player.update(cx, |player, cx| player.proxy_changed(cx));
+
+    wait_until(cx, |cx| set_next_count(cx, 2) == 2);
 }

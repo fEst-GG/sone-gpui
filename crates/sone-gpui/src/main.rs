@@ -118,10 +118,12 @@ fn main() {
                 )
             });
             player.update(cx, |player, cx| {
-                player.set_gapless_enabled(
-                    settings.gapless && !settings.exclusive_mode && !settings.bit_perfect,
-                    cx,
-                );
+                let gapless = playback::GaplessSettings {
+                    is_gapless: settings.gapless,
+                    is_exclusive: settings.exclusive_mode,
+                    is_bit_perfect: settings.bit_perfect,
+                };
+                player.apply_gapless_settings(gapless, cx);
                 player.restore(cx);
             });
             MenuHost::init(player.clone(), cx);

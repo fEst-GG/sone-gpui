@@ -1,8 +1,11 @@
 use gpui_kit::Context;
 use sone_core::SoneError;
 
+use super::failure::DEVICE_BUSY;
 use super::model::AdvanceOptions;
+use super::notices::{describe_audio_error, show_audio_notice};
 use super::{AudioEvent, Player};
+use crate::toast::{ToastKind, Toaster};
 
 impl Player {
     #[cfg(test)]
@@ -69,13 +72,22 @@ impl Player {
                     let track_id = self.current_track().map_or(0, |track| track.id);
                     match result {
                         Ok(()) => self.finish_start(cx),
-                        Err(message) => self.fail_start(track_id, &SoneError::Audio(message), cx),
+                        Err(message) => {
+                            let is_busy = message == DEVICE_BUSY;
+                            if is_busy && self.retry_busy_device(generation, cx) {
+                                return;
+                            }
+                            self.fail_start(track_id, &SoneError::Audio(message), cx)
+                        }
                     }
                 }
                 return;
             }
             AudioEvent::Pipeline { name, payload } => (name, payload),
         };
+        if show_audio_notice(&name, &payload, cx) {
+            return;
+        }
         if self.is_stopped {
             return;
         }
@@ -95,6 +107,7 @@ impl Player {
                 log::error!("[playback] audio error: {payload}");
                 let is_file_error = payload.contains(r#""playback_error""#);
                 if !is_file_error || !self.replay_from_network(self.position_secs, cx) {
+                    Toaster::show(describe_audio_error(&payload), ToastKind::Error, cx);
                     self.stop(cx);
                 }
             }

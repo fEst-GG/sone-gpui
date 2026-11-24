@@ -38,9 +38,22 @@ impl QueueModel {
         !self.is_skippable(track) && is_reachable(track)
     }
 
+    pub fn rollback_play(&mut self, requeues: bool) -> Option<QueueEntry> {
+        let failed = self.current.take()?;
+        if std::mem::take(&mut self.has_pushed_history) {
+            self.current = self.history.pop();
+        }
+        if requeues {
+            self.context.insert(0, failed.entry.clone());
+        }
+        Some(failed.entry)
+    }
+
     pub fn commit_play(&mut self, entry: QueueEntry, pushes_history: bool) {
+        self.has_pushed_history = false;
         if let Some(previous) = self.current.take() {
             if pushes_history && !previous.has_failed {
+                self.has_pushed_history = true;
                 self.history.push(previous);
                 if self.history.len() > MAX_HISTORY {
                     self.history.remove(0);

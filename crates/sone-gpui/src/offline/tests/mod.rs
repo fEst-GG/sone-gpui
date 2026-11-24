@@ -1,3 +1,4 @@
+mod failures;
 mod gapless;
 mod pages;
 mod playback;
