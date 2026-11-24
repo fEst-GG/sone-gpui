@@ -14,17 +14,22 @@ use tidal_client::tidal_api::TidalTrack;
 use super::track_list::{COLUMN_HEADER_HEIGHT, HEADER_HEIGHT, ROW_HEIGHT};
 use crate::appearance::{render_scrollbar, DerivedTheme, TypeRole, SCROLLBAR_WIDTH};
 use crate::collection::Library;
+use crate::library::filter_input::{is_match, FilterChanged, FilterInput, FILTER_HEIGHT};
 use crate::menu::{PlaylistContext, TrackTarget};
 use crate::navigation::{PlaylistSummary, ViewSelected};
 use crate::playback::{is_video, PlaybackSource, Player};
 
 const SKELETON_ROW_COUNT: usize = 10;
-const LEADING_ITEM_COUNT: usize = 2;
+const LEADING_ITEM_COUNT: usize = 3;
+const FILTER_ROW_HEIGHT: f32 = FILTER_HEIGHT + 15.;
 
 pub struct PlaylistView {
     playlist: PlaylistSummary,
     is_user_playlist: bool,
     tracks: Vec<TidalTrack>,
+    filter: Entity<FilterInput>,
+    query: String,
+    matches: Vec<usize>,
     server_indices: Vec<u32>,
     etag: Option<String>,
     is_loading: bool,
@@ -36,6 +41,7 @@ pub struct PlaylistView {
     _player_observation: Subscription,
     _library_observation: Subscription,
     _library_subscriptions: [Subscription; 2],
+    _filter_subscription: Subscription,
 }
 
 impl EventEmitter<ViewSelected> for PlaylistView {}
@@ -58,10 +64,19 @@ impl PlaylistView {
                 this.handle_removal(removal, cx);
             }),
         ];
+        let filter = cx.new(|_| FilterInput::new("Filter playlist on title, artist or album"));
+        let filter_subscription = cx.subscribe(&filter, |this, filter, _: &FilterChanged, cx| {
+            this.query = filter.read(cx).query().to_string();
+            this.refresh_matches();
+            cx.notify();
+        });
         Self {
             playlist,
             is_user_playlist,
             tracks: Vec::new(),
+            filter,
+            query: String::new(),
+            matches: Vec::new(),
             server_indices: Vec::new(),
             etag: None,
             is_loading: true,
@@ -73,6 +88,7 @@ impl PlaylistView {
             _player_observation: player_observation,
             _library_observation: library_observation,
             _library_subscriptions: library_subscriptions,
+            _filter_subscription: filter_subscription,
         }
     }
 
@@ -96,17 +112,38 @@ impl PlaylistView {
         }
     }
 
+    fn refresh_matches(&mut self) {
+        self.matches = if self.query.is_empty() {
+            Vec::new()
+        } else {
+            (0..self.tracks.len())
+                .filter(|position| is_match(&self.tracks[*position], &self.query))
+                .collect()
+        };
+    }
+
     fn row_count(&self) -> usize {
         if self.tracks.is_empty() && self.is_loading {
             SKELETON_ROW_COUNT
-        } else {
+        } else if self.query.is_empty() {
             self.tracks.len()
+        } else {
+            self.matches.len()
+        }
+    }
+
+    fn resolve_position(&self, row: usize) -> usize {
+        if self.query.is_empty() {
+            row
+        } else {
+            self.matches.get(row).copied().unwrap_or(usize::MAX)
         }
     }
 
     fn item_sizes(&self) -> Rc<Vec<Size<Pixels>>> {
         let mut sizes = vec![
             size(px(0.), px(HEADER_HEIGHT)),
+            size(px(0.), px(FILTER_ROW_HEIGHT)),
             size(px(0.), px(COLUMN_HEADER_HEIGHT)),
         ];
         sizes.extend((0..self.row_count()).map(|_| size(px(0.), px(ROW_HEIGHT))));
@@ -161,7 +198,8 @@ impl Render for PlaylistView {
                                 range
                                     .map(|item| match item {
                                         0 => this.render_header(&theme, cx),
-                                        1 => this.render_column_header(&theme),
+                                        1 => this.render_filter(),
+                                        2 => this.render_column_header(&theme),
                                         row => {
                                             this.render_row(row - LEADING_ITEM_COUNT, &theme, cx)
                                         }

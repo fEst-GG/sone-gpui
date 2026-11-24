@@ -64,8 +64,9 @@ impl FavoritesView {
             .px_8()
             .child(
                 render_track_grid()
-                    .py_3()
-                    .mb_2()
+                    .pt(px(14.))
+                    .pb_2p5()
+                    .mb(px(12.))
                     .border_b_1()
                     .border_color(theme.bg_inset)
                     .text_size(px(12.))

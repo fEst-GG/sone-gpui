@@ -1,4 +1,3 @@
-use gpui_kit::component::input::Input;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
@@ -10,13 +9,7 @@ pub(super) const HEADER_HEIGHT: f32 = 433.;
 pub(super) const TABS_HEIGHT: f32 = 48.;
 
 impl FavoritesView {
-    pub(super) fn render_header(
-        &self,
-        theme: &DerivedTheme,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let filter = self.render_filter(theme, window, cx);
+    pub(super) fn render_header(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> AnyElement {
         div()
             .relative()
             .h(px(HEADER_HEIGHT))
@@ -26,7 +19,7 @@ impl FavoritesView {
                     .relative()
                     .child(self.render_summary(theme))
                     .child(self.render_controls(theme, cx))
-                    .child(filter),
+                    .child(div().px_8().pb_4().child(self.filter.clone())),
             )
             .into_any_element()
     }
@@ -136,47 +129,6 @@ impl FavoritesView {
                     .hover(move |style| style.bg(button_hover))
                     .child("Shuffle"),
             )
-    }
-
-    fn render_filter(&self, theme: &DerivedTheme, window: &Window, cx: &App) -> Div {
-        let is_focused = self.filter.read(cx).focus_handle(cx).is_focused(window);
-        div().px_8().pb_4().child(
-            div()
-                .px(px(14.))
-                .py(px(5.))
-                .flex()
-                .items_center()
-                .gap_2()
-                .rounded_md()
-                .border_1()
-                .border_color(if is_focused {
-                    theme.border_subtle
-                } else {
-                    rgba(0x00000000)
-                })
-                .bg(theme.bg_surface_hover.alpha(0.6))
-                .child(
-                    svg()
-                        .path("icons/search.svg")
-                        .size(px(16.))
-                        .flex_shrink_0()
-                        .text_color(theme.text_disabled),
-                )
-                .child(
-                    div()
-                        .debug_selector(|| "favorites-filter".into())
-                        .flex_1()
-                        .min_w_0()
-                        .text_size(px(13.))
-                        .text_color(theme.text_primary)
-                        .child(
-                            Input::new(&self.filter)
-                                .appearance(false)
-                                .bordered(false)
-                                .focus_bordered(false),
-                        ),
-                ),
-        )
     }
 
     pub(super) fn render_tabs(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> AnyElement {

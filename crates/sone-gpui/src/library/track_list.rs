@@ -9,8 +9,8 @@ use crate::collection::{HeartButton, HeartTarget};
 use crate::menu::{AnchorButton, MenuAnchor, MenuHost, MenuTarget, TrackTarget};
 
 pub(crate) const PAGE_MAX_WIDTH: f32 = 1520.;
-pub(crate) const HEADER_HEIGHT: f32 = 376.;
-pub(crate) const COLUMN_HEADER_HEIGHT: f32 = 48.;
+pub(crate) const HEADER_HEIGHT: f32 = 381.;
+pub(crate) const COLUMN_HEADER_HEIGHT: f32 = 52.;
 pub(crate) const ROW_HEIGHT: f32 = 60.;
 pub(crate) const UNKNOWN_ARTIST: &str = "Unknown Artist";
 

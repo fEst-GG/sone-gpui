@@ -91,21 +91,9 @@ impl TrackSort {
     }
 }
 
-pub fn is_match(track: &TidalTrack, query: &str) -> bool {
-    let contains = |text: &str| text.to_lowercase().contains(query);
-    contains(&track.title)
-        || track.artist.as_ref().is_some_and(|a| contains(&a.name))
-        || track
-            .artists
-            .iter()
-            .flatten()
-            .any(|artist| contains(&artist.name))
-        || track.album.as_ref().is_some_and(|a| contains(&a.title))
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{is_match, SortColumn, TrackSort};
+    use super::{SortColumn, TrackSort};
     use tidal_client::tidal_api::TidalTrack;
 
     fn make_tracks() -> Vec<TidalTrack> {
@@ -156,20 +144,5 @@ mod tests {
         assert!(!sort.toggle(SortColumn::Name).is_ascending);
         assert!(TrackSort::default().toggle(SortColumn::Date).is_ascending);
         assert_eq!(TrackSort::from_value(&sort.to_value()), Some(sort));
-    }
-
-    #[test]
-    fn the_filter_looks_at_title_artists_and_album() {
-        let tracks = make_tracks();
-        let matches = |query: &str| -> Vec<u64> {
-            tracks
-                .iter()
-                .filter(|track| is_match(track, query))
-                .map(|track| track.id)
-                .collect()
-        };
-        assert_eq!(matches("вер"), [3]);
-        assert_eq!(matches("adam"), [2]);
-        assert_eq!(matches("one"), [1]);
     }
 }

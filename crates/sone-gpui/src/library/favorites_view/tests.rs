@@ -183,7 +183,7 @@ fn the_filter_narrows_the_list_and_keeps_its_numbers(cx: &mut TestAppContext) {
     mark_synced(cx);
     let (view, cx) = open_view(cx);
 
-    click(cx, "favorites-filter");
+    click(cx, "filter-input");
     cx.simulate_input("gam");
     cx.executor().advance_clock(Duration::from_millis(400));
     settle(cx);

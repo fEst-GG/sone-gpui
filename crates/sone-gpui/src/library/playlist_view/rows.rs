@@ -19,8 +19,9 @@ impl PlaylistView {
             .px_8()
             .child(
                 render_track_grid()
-                    .py_3()
-                    .mb_2()
+                    .pt(px(14.))
+                    .pb_2p5()
+                    .mb(px(12.))
                     .border_b_1()
                     .border_color(theme.bg_inset)
                     .text_size(px(12.))
@@ -39,12 +40,21 @@ impl PlaylistView {
             .into_any_element()
     }
 
+    pub(super) fn render_filter(&self) -> AnyElement {
+        render_page_column()
+            .px_8()
+            .pb(px(15.))
+            .child(self.filter.clone())
+            .into_any_element()
+    }
+
     pub(super) fn render_row(
         &self,
-        index: usize,
+        row: usize,
         theme: &DerivedTheme,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let index = self.resolve_position(row);
         let Some(track) = self.tracks.get(index) else {
             return render_page_column()
                 .px_8()

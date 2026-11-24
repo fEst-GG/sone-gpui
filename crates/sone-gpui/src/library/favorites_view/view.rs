@@ -80,11 +80,10 @@ impl FavoritesView {
         index: usize,
         item: &ListItem,
         theme: &DerivedTheme,
-        window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         match item {
-            ListItem::Header => self.render_header(theme, window, cx),
+            ListItem::Header => self.render_header(theme, cx),
             ListItem::Tabs => self.render_tabs(theme, cx),
             ListItem::ColumnHeader => self.render_column_header(theme, cx),
             ListItem::Skeleton => render_page_column()
@@ -153,7 +152,10 @@ impl FavoritesView {
             (FavoritesTab::Videos, true) => (
                 None,
                 "No results",
-                format!("No videos match “{}”.", self.filter.read(cx).value().trim()),
+                format!(
+                    "No videos match “{}”.",
+                    self.filter.read(cx).text(cx).trim()
+                ),
             ),
         };
         let has_link = self.tab == FavoritesTab::Videos && !is_filtered;
@@ -251,11 +253,11 @@ impl Render for FavoritesView {
                             view,
                             "favorites",
                             Rc::new(sizes),
-                            move |this, range, window, cx| {
+                            move |this, range, _, cx| {
                                 range
                                     .filter_map(|index| {
                                         let item = items.get(index)?;
-                                        Some(this.render_item(index, item, &theme, window, cx))
+                                        Some(this.render_item(index, item, &theme, cx))
                                     })
                                     .collect()
                             },

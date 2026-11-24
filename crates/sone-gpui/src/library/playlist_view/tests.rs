@@ -1,5 +1,6 @@
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::time::Duration;
 
 use fake_tidal::{FakeTidal, Fault};
 use gpui_kit::base::Root;
@@ -120,6 +121,26 @@ fn a_click_on_an_artist_opens_the_artist_instead_of_playing(cx: &mut TestAppCont
             name: "Artist 0".into(),
         }]
     );
+}
+
+#[gpui_kit::test]
+fn the_filter_keeps_the_original_numbers_and_targets_of_the_matching_rows(cx: &mut TestAppContext) {
+    let (playlist_view, cx) = open_playlist(cx);
+    let filter_bounds = cx.debug_bounds("filter-input").expect("filter input");
+    cx.simulate_click(filter_bounds.center(), Modifiers::default());
+    cx.simulate_input("track 17");
+    cx.executor().advance_clock(Duration::from_millis(400));
+    cx.run_until_parked();
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+
+    assert!(cx.debug_bounds("track-row-17").is_some());
+    assert!(cx.debug_bounds("track-row-18").is_none());
+    playlist_view.read_with(cx, |view, _| {
+        assert_eq!(view.row_count(), 11);
+        assert_eq!(view.resolve_position(0), 17);
+        assert_eq!(view.resolve_position(1), 170);
+        assert_eq!(view.tracks[view.resolve_position(1)].id, 170);
+    });
 }
 
 fn open_server_playlist<'a>(

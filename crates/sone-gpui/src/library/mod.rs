@@ -1,4 +1,5 @@
 mod favorites_view;
+pub(crate) mod filter_input;
 mod playlist_view;
 pub(crate) mod track_list;
 pub(crate) mod track_rows;

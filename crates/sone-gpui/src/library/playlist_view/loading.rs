@@ -105,6 +105,7 @@ impl PlaylistView {
         self.tracks = list.tracks.clone();
         self.server_indices = list.server_indices.clone();
         self.etag = list.etag.clone();
+        self.refresh_matches();
         self.error = None;
         if is_done {
             self.is_loading = false;
@@ -153,6 +154,7 @@ impl PlaylistView {
             *index -= 1;
         }
         self.etag = None;
+        self.refresh_matches();
         cx.notify();
     }
 
