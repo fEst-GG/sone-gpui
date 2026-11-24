@@ -6,6 +6,8 @@ use super::json::JsonExt;
 use crate::appearance::DerivedTheme;
 use crate::navigation::{AppView, ViewSelected};
 
+const SHRINK_STEP: f32 = 1000.;
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct ArtistRef {
     pub id: u64,
@@ -44,12 +46,16 @@ pub fn render_artist_links<V: EventEmitter<ViewSelected> + 'static>(
             artist_id: artist.id,
             name: artist.name.clone(),
         };
-        div()
+        let mut item = div()
             .flex()
-            .flex_shrink_0()
+            .min_w_0()
+            .overflow_hidden()
             .when(position > 0, |this| this.child(", "))
             .child(
                 div()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .text_ellipsis()
                     .id(ElementId::NamedInteger(
                         format!("{key:?}-artist").into(),
                         position as u64,
@@ -62,7 +68,9 @@ pub fn render_artist_links<V: EventEmitter<ViewSelected> + 'static>(
                         cx.stop_propagation();
                         cx.emit(ViewSelected(view.clone()));
                     })),
-            )
+            );
+        item.style().flex_shrink = Some(SHRINK_STEP.powi(position as i32));
+        item
     }))
 }
 
