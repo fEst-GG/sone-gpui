@@ -8,7 +8,7 @@ use super::json::JsonExt;
 use super::loading::{request, CurrentUser, Load, PageError};
 use super::page::{page_container, page_root, render_empty, render_error};
 use super::play::{play_media, MediaTarget};
-use crate::appearance::{DerivedTheme, TypeRole};
+use crate::appearance::{render_tracked_text, DerivedTheme, TypeRole};
 use crate::artwork::{ImageKind, TidalImage};
 use crate::library::track_list::render_ai_badge;
 use crate::navigation::{AppView, MixInfo, ViewSelected};
@@ -252,11 +252,9 @@ impl Render for FeedView {
                     .child(
                         div()
                             .mb_10()
-                            .text_size(px(32.))
-                            .line_height(px(40.))
                             .font_weight(TypeRole::HeadlineLarge.emphasized_weight())
                             .text_color(theme.text_primary)
-                            .child("Feed"),
+                            .child(render_tracked_text("Feed", 32., -0.025)),
                     )
                     .child(body),
             ),

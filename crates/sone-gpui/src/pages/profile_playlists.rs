@@ -3,7 +3,7 @@ use gpui_kit::*;
 use super::item_grid::ItemGrid;
 use super::page::{page_container, page_root, render_empty};
 use super::profile::playlist_card_item;
-use crate::appearance::{DerivedTheme, TypeRole};
+use crate::appearance::{render_tracked_text, DerivedTheme, TypeRole};
 use crate::navigation::{ProfilePlaylistSummary, ViewSelected};
 use crate::playback::Player;
 
@@ -58,11 +58,10 @@ impl Render for ProfilePlaylistsView {
                         .pb_6()
                         .child(
                             div()
-                                .text_size(px(32.))
                                 .line_height(px(40.))
                                 .font_weight(TypeRole::HeadlineLarge.emphasized_weight())
                                 .text_color(theme.text_primary)
-                                .child("Public playlists"),
+                                .child(render_tracked_text("Public playlists", 32., -0.025)),
                         )
                         .child(
                             div()

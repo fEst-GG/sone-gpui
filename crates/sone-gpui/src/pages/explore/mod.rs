@@ -3,12 +3,12 @@ use gpui_kit::*;
 use serde_json::Value;
 
 use super::api;
-use super::h_scroll::HorizontalScroll;
+use super::horizontal_scroll::HorizontalScroll;
 use super::item;
 use super::json::JsonExt;
 use super::loading::{request, Load, PageError};
 use super::page::{page_container, page_root, pulse, render_empty, render_error};
-use crate::appearance::{DerivedTheme, TypeRole};
+use crate::appearance::{render_tracked_text, DerivedTheme, TypeRole};
 use crate::navigation::{AppView, ViewSelected};
 
 mod pills;
@@ -195,11 +195,9 @@ impl Render for ExploreView {
                     .child(
                         div()
                             .mb_10()
-                            .text_size(px(32.))
-                            .line_height(px(40.))
                             .font_weight(TypeRole::HeadlineLarge.emphasized_weight())
                             .text_color(theme.text_primary)
-                            .child("Explore"),
+                            .child(render_tracked_text("Explore", 32., -0.025)),
                     )
                     .child(body),
             ),

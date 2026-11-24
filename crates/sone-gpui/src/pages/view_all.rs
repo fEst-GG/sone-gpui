@@ -7,7 +7,7 @@ use super::loading::{request, Load, PageError};
 use super::measure::MeasuredWidth;
 use super::page::{page_container, page_root, render_empty, render_error};
 use super::{api, PageScroll};
-use crate::appearance::{DerivedTheme, TypeRole};
+use crate::appearance::{render_tracked_text, DerivedTheme, TypeRole};
 use crate::navigation::ViewSelected;
 use crate::playback::Player;
 
@@ -178,11 +178,9 @@ impl Render for ViewAllView {
                     .child(
                         div()
                             .mb_8()
-                            .text_size(px(32.))
-                            .line_height(px(40.))
                             .font_weight(TypeRole::HeadlineLarge.emphasized_weight())
                             .text_color(theme.text_primary)
-                            .child(self.title.clone()),
+                            .child(render_tracked_text(&self.title, 32., -0.025)),
                     )
                     .child(
                         div()

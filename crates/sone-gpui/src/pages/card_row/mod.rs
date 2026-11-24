@@ -3,7 +3,7 @@ use gpui_kit::*;
 use serde_json::Value;
 
 use super::cards::{card_content, card_shape, card_width, media_target, CardOptions, CARD_GAP};
-use super::h_scroll::HorizontalScroll;
+use super::horizontal_scroll::HorizontalScroll;
 use super::item::{self, ItemAction, ItemKind};
 use super::loading::CurrentUser;
 use super::measure::MeasuredWidth;

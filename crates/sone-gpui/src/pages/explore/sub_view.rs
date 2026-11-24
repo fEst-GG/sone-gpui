@@ -2,7 +2,7 @@ use gpui_kit::*;
 use serde_json::Value;
 
 use super::{is_nav_link_section, nav_links, NavLink};
-use crate::appearance::{DerivedTheme, TypeRole};
+use crate::appearance::{render_tracked_text, DerivedTheme, TypeRole};
 use crate::navigation::{AppView, ViewSelected};
 use crate::pages::api;
 use crate::pages::json::JsonExt;
@@ -116,11 +116,9 @@ impl Render for ExploreSubView {
                     .child(
                         div()
                             .mb_8()
-                            .text_size(px(32.))
-                            .line_height(px(40.))
                             .font_weight(TypeRole::HeadlineLarge.emphasized_weight())
                             .text_color(theme.text_primary)
-                            .child(self.title.clone()),
+                            .child(render_tracked_text(&self.title, 32., -0.025)),
                     )
                     .child(body),
             ),

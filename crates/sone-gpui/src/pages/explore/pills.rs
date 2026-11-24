@@ -1,5 +1,5 @@
 use super::{icon_for, ExploreView};
-use crate::appearance::{DerivedTheme, TypeRole};
+use crate::appearance::{render_tracked_text, DerivedTheme, TypeRole};
 use crate::navigation::{AppView, ViewSelected};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -56,11 +56,9 @@ impl ExploreView {
                     .mb_4()
                     .child(
                         div()
-                            .text_size(px(20.))
-                            .line_height(px(28.))
                             .font_weight(TypeRole::TitleLarge.emphasized_weight())
                             .text_color(theme.text_primary)
-                            .child(title.clone()),
+                            .child(render_tracked_text(&title, 20., -0.025)),
                     )
                     .child(
                         div()

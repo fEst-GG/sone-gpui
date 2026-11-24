@@ -7,7 +7,7 @@ use super::item_grid::{render_grid_skeleton, ItemGrid};
 use super::json::JsonExt;
 use super::loading::{request, CurrentUser, Load, PageError};
 use super::page::{page_container, page_root, render_empty, render_error};
-use crate::appearance::{DerivedTheme, TypeRole};
+use crate::appearance::{render_tracked_text, DerivedTheme, TypeRole};
 use crate::navigation::{LibraryFilter, PlaylistFolder, ViewSelected};
 use crate::playback::Player;
 
@@ -233,11 +233,10 @@ impl Render for LibraryAllView {
                         .pb_6()
                         .child(
                             div()
-                                .text_size(px(32.))
                                 .line_height(px(40.))
                                 .font_weight(TypeRole::HeadlineLarge.emphasized_weight())
                                 .text_color(theme.text_primary)
-                                .child(heading),
+                                .child(render_tracked_text(&heading, 32., -0.025)),
                         )
                         .child(
                             div()
