@@ -17,9 +17,11 @@ pub enum OfflineError {
     RateLimited { retry_secs: u64 },
     LowDiskSpace,
     SignedOut,
+    WrongKey,
     Expired,
     NotDownloaded,
     Cancelled,
+    Crashed,
 }
 
 impl fmt::Display for OfflineError {
@@ -36,9 +38,11 @@ impl fmt::Display for OfflineError {
             Self::RateLimited { .. } => f.write_str("too many requests"),
             Self::LowDiskSpace => f.write_str("not enough disk space"),
             Self::SignedOut => f.write_str("the account of this file is not signed in"),
+            Self::WrongKey => f.write_str("the offline files belong to another key"),
             Self::Expired => f.write_str("TIDAL was not reached for too long"),
             Self::NotDownloaded => f.write_str("the track is not downloaded"),
             Self::Cancelled => f.write_str("the download was cancelled"),
+            Self::Crashed => f.write_str("the download failed unexpectedly"),
         }
     }
 }

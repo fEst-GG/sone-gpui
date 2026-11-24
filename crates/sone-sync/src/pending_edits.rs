@@ -21,6 +21,7 @@ struct PendingEditsState {
     favorite_tickets: HashMap<FavoriteKey, u64>,
     library_count: usize,
     library_settled_at: u64,
+    favorites_confirmed_at: Option<u64>,
 }
 
 struct FavoriteSlot {
@@ -139,6 +140,22 @@ impl PendingEdits {
                 .settled_favorites
                 .values()
                 .any(|sequence| *sequence > since.0)
+    }
+
+    pub(crate) fn confirm_favorites(&self, since: EditMarker) {
+        self.lock().favorites_confirmed_at = Some(since.0);
+    }
+
+    pub(crate) fn with_confirmation<T>(&self, action: impl FnOnce(bool) -> T) -> T {
+        let state = self.lock();
+        let are_favorites_confirmed = state.favorites_confirmed_at.is_some_and(|sequence| {
+            state.favorites.is_empty()
+                && state
+                    .settled_favorites
+                    .values()
+                    .all(|settled_at| *settled_at <= sequence)
+        });
+        action(are_favorites_confirmed)
     }
 
     pub(crate) fn begin_library(&self) {

@@ -10,6 +10,9 @@ use crate::{Collection, CollectionError};
 
 const PAGE_SIZE: u32 = 100;
 const MAX_PAGES: u32 = 200;
+// An empty page is asked for once more: a single one may be a fault of the server, and
+// tracks missing from a list lose their files.
+const EMPTY_PAGES_AT_END: u32 = 2;
 const ALBUM_REFRESH_SECS: u64 = 24 * 60 * 60;
 
 impl Collection {
@@ -119,6 +122,7 @@ impl Collection {
         let mut tracks = Vec::new();
         let mut offset = 0;
         let mut first_etag = None;
+        let mut empty_page_count = 0;
         for _ in 0..MAX_PAGES {
             let page = self
                 .client
@@ -140,11 +144,18 @@ impl Collection {
                     .map(|item| describe_track(item.index, &item.track)),
             );
             offset += page.item_count;
-            if page.item_count == 0 || offset >= page.total_number_of_items {
+            if offset >= page.total_number_of_items {
+                return Ok(tracks);
+            }
+            if page.item_count == 0 {
+                empty_page_count += 1;
+            }
+            if empty_page_count >= EMPTY_PAGES_AT_END {
+                log::warn!("[sync] a playlist ends before its stated length");
                 return Ok(tracks);
             }
         }
-        Ok(tracks)
+        Err(make_endless_list_error())
     }
 
     async fn read_album(
@@ -164,25 +175,33 @@ impl Collection {
         let album = self.client.get_album_detail(id).await?;
         let header = serde_json::to_value(album).map_err(SoneError::from)?;
         let mut tracks = Vec::new();
+        let mut empty_page_count = 0;
         for _ in 0..MAX_PAGES {
             let offset = tracks.len() as u32;
             let page = self.client.get_album_tracks(id, offset, PAGE_SIZE).await?;
-            let item_count = page.items.len();
+            if page.items.is_empty() {
+                empty_page_count += 1;
+            }
             tracks.extend(
                 (offset..)
                     .zip(&page.items)
                     .map(|(position, track)| describe_track(position, track)),
             );
-            if item_count == 0 || tracks.len() as u32 >= page.total_number_of_items {
-                break;
+            let is_complete = tracks.len() as u32 >= page.total_number_of_items;
+            if is_complete || empty_page_count >= EMPTY_PAGES_AT_END {
+                return Ok(TrackList {
+                    header,
+                    tracks,
+                    revision: None,
+                });
             }
         }
-        Ok(TrackList {
-            header,
-            tracks,
-            revision: None,
-        })
+        Err(make_endless_list_error())
     }
+}
+
+fn make_endless_list_error() -> CollectionError {
+    SoneError::Parse("a track list has too many pages".into()).into()
 }
 
 fn describe_revision(playlist: &sone_store::Playlist) -> String {

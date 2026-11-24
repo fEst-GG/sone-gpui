@@ -26,6 +26,8 @@ pub struct DownloadQueue {
     paused_until: Option<Instant>,
     network_retry: Duration,
     failures_in_a_row: u32,
+    interruptions: HashMap<u64, u32>,
+    task_track_ids: HashMap<tokio::task::Id, u64>,
 }
 
 impl DownloadQueue {
@@ -41,10 +43,16 @@ impl DownloadQueue {
             cancel_signals: HashMap::new(),
             paused_until: None,
             failures_in_a_row: 0,
+            interruptions: HashMap::new(),
+            task_track_ids: HashMap::new(),
         }
     }
 
     pub async fn run(mut self) {
+        if !self.context.collection.store().is_durable() {
+            log::warn!("[offline] downloads are off without the library database");
+            return;
+        }
         if let Err(error) = self.prepare() {
             log::error!("[offline] downloads are off: {error}");
             return;
@@ -62,7 +70,7 @@ impl DownloadQueue {
                 },
                 Some(report) = self.downloads.join_next() => match report {
                     Ok(report) => self.finish_download(report),
-                    Err(e) => self.recover_crashed_downloads(&e.to_string()),
+                    Err(e) => self.recover_crashed_download(&e),
                 },
                 _ = context.wake_signal.notified() => {}
                 _ = tokio::time::sleep(delay) => {}
@@ -82,6 +90,9 @@ impl DownloadQueue {
     }
 
     fn next_delay(&self) -> Duration {
+        if self.context.account_id().is_err() || self.context.check_key().is_err() {
+            return MAX_IDLE;
+        }
         if let Some(paused_until) = self.paused_until {
             return paused_until.saturating_duration_since(Instant::now());
         }
@@ -110,6 +121,9 @@ impl DownloadQueue {
             return Ok(());
         }
         self.paused_until = None;
+        if !self.accept_key()? {
+            return Ok(());
+        }
         while self.downloads.len() < self.context.options.parallel_count {
             let Ok(user_id) = self.context.account_id() else {
                 return Ok(());
@@ -138,7 +152,9 @@ impl DownloadQueue {
             user_id,
             cancel_signal,
         };
-        self.downloads.spawn(download.run());
+        let track_id = download.track.track_id;
+        let task = self.downloads.spawn(download.run());
+        self.task_track_ids.insert(task.id(), track_id);
         self.context.emit(OfflineEvent::Changed);
     }
 
@@ -185,22 +201,28 @@ impl DownloadQueue {
         self.context.set_pause(Some(reason));
     }
 
-    fn reconcile(&self) {
-        // A favorite that is being removed comes back when the server refuses; its file
-        // must outlive the attempt.
-        let has_pending_edits = self.context.collection.has_pending_favorites();
+    fn accept_key(&self) -> Result<bool, OfflineError> {
+        if self.context.check_key().is_ok() {
+            return Ok(true);
+        }
         let store = self.context.collection.store();
-        let changes = match has_pending_edits {
-            true => store
-                .add_desired_tracks(now_secs())
-                .map(|added_ids| (!added_ids.is_empty(), Vec::new())),
-            false => store
-                .reconcile_offline_tracks(now_secs())
-                .map(|changes| (!changes.is_empty(), changes.removed_tracks)),
-        };
-        match changes {
-            Ok((is_changed, removed_tracks)) => {
-                removed_tracks.iter().for_each(|track| self.remove(track));
+        if !store.offline_collections()?.is_empty() || !store.offline_tracks()?.is_empty() {
+            self.context.set_pause(Some(PauseReason::WrongKey));
+            return Ok(false);
+        }
+        self.context.key_check.reset(&self.context.crypto, store)?;
+        self.context.set_pause(None);
+        Ok(true)
+    }
+
+    fn reconcile(&self) {
+        match self.context.collection.reconcile_offline() {
+            Ok(changes) => {
+                let is_changed = !changes.is_empty();
+                changes
+                    .removed_tracks
+                    .iter()
+                    .for_each(|track| self.remove(track));
                 if is_changed {
                     self.context.emit(OfflineEvent::Changed);
                 }
@@ -233,25 +255,14 @@ impl DownloadQueue {
     fn discard_missing_files(&self) -> Result<(), OfflineError> {
         let store = self.context.collection.store();
         for track in store.offline_tracks()? {
-            let file_id = track
-                .file_id
-                .filter(|_| track.state == OfflineState::Ready)
-                .filter(|file_id| !self.context.directory.file_path(file_id).exists());
-            if let Some(file_id) = file_id {
+            let file_id = track.file_id.filter(|_| track.state == OfflineState::Ready);
+            let Some(file_id) = file_id else {
+                continue;
+            };
+            if !self.context.directory.file_path(&file_id).try_exists()? {
                 store.discard_offline_file(track.track_id, &file_id)?;
             }
         }
         Ok(())
-    }
-
-    fn recover_crashed_downloads(&mut self, message: &str) {
-        log::error!("[offline] a download crashed: {message}");
-        if self.downloads.is_empty() {
-            self.cancel_signals.clear();
-            let store = self.context.collection.store();
-            if let Err(e) = store.requeue_interrupted_tracks() {
-                log::warn!("[offline] {e}");
-            }
-        }
     }
 }

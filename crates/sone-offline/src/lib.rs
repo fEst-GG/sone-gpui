@@ -3,6 +3,7 @@ mod download;
 mod error;
 mod event;
 mod file;
+mod key_check;
 mod library;
 mod queue;
 mod reader;

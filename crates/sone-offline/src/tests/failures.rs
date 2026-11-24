@@ -1,8 +1,7 @@
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::Arc;
 
 use fake_tidal::{FakeMedia, Fault};
-use sone_net::proxy::HostCaps;
-use sone_net::ProxySettings;
 use sone_store::{OfflineCollection, OfflineState};
 
 use super::fixture::Fixture;
@@ -75,12 +74,77 @@ async fn a_failing_track_does_not_hold_up_the_queue() {
     fixture.love(&[1, 2, 3, 4, 5, 6]).await;
     fixture.enable(OfflineCollection::LovedTracks).await;
 
-    for id in [1, 5, 6] {
+    for id in [1, 4, 5, 6] {
         fixture.wait_for(id, OfflineState::Ready).await;
     }
     fixture.wait_for(2, OfflineState::Failed).await;
     fixture.wait_for(3, OfflineState::Unavailable).await;
-    fixture.wait_for(4, OfflineState::Failed).await;
+    assert_eq!(fixture.offline.pause_reason(), None);
+}
+
+#[tokio::test]
+async fn a_track_whose_connection_keeps_breaking_steps_aside() {
+    let mut fixture = Fixture::start().await;
+    for _ in 0..3 {
+        fixture
+            .server
+            .fail_next("GET", "/media/1/", Fault::DropBeforeApply);
+    }
+    fixture.love(&[2, 1]).await;
+    fixture.enable(OfflineCollection::LovedTracks).await;
+
+    fixture.wait_for(1, OfflineState::Failed).await;
+    fixture.wait_for(2, OfflineState::Ready).await;
+}
+
+#[tokio::test]
+async fn a_refusal_of_the_whole_account_does_not_write_off_the_queue() {
+    let mut fixture = Fixture::start_with(|options| {
+        options.parallel_count = 1;
+        options.network_retry = std::time::Duration::from_secs(60);
+    })
+    .await;
+    for _ in 0..5 {
+        fixture
+            .server
+            .fail_next("GET", "trackManifests", Fault::Status(403, "{}".into()));
+    }
+    fixture.love(&[1, 2, 3, 4, 5]).await;
+    fixture.enable(OfflineCollection::LovedTracks).await;
+
+    fixture
+        .wait_until(|fixture| fixture.offline.pause_reason() == Some(PauseReason::ServerErrors))
+        .await;
+
+    assert_eq!(fixture.state(5), Some(OfflineState::Failed));
+    assert_eq!(fixture.state(1), Some(OfflineState::Queued));
+}
+
+#[tokio::test]
+async fn a_crashed_download_fails_alone() {
+    let crash_count = Arc::new(AtomicU32::new(1));
+    let mut fixture = Fixture::start_with(|options| {
+        let free_space_probe = options.free_space_probe.clone();
+        options.parallel_count = 1;
+        options.free_space_probe = Arc::new(move |path| {
+            if crash_count.swap(0, Ordering::SeqCst) == 1 {
+                std::panic::resume_unwind(Box::new("a crash on purpose"));
+            }
+            free_space_probe(path)
+        });
+    })
+    .await;
+    fixture.love(&[2, 1]).await;
+    fixture.enable(OfflineCollection::LovedTracks).await;
+
+    fixture.wait_for(2, OfflineState::Ready).await;
+
+    assert_eq!(fixture.state(1), Some(OfflineState::Failed));
+    fixture.server.state().unlike("tracks", 1);
+    fixture.sync().await;
+    fixture
+        .wait_until(|fixture| fixture.list_files().len() == 1)
+        .await;
 }
 
 #[tokio::test]
@@ -114,10 +178,7 @@ async fn downloads_pause_without_a_network_and_continue_with_it() {
     let store = fixture.collection.store();
     assert_eq!(store.offline_track(1).unwrap().unwrap().attempts, 0);
 
-    fixture
-        .http
-        .apply(&ProxySettings::default(), &HostCaps::assume_all_present())
-        .unwrap();
+    fixture.connect();
     fixture.wait_for(1, OfflineState::Ready).await;
 
     fixture

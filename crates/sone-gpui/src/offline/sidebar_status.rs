@@ -54,7 +54,8 @@ fn describe_queue(downloads: &Downloads) -> QueueStatus {
     let downloading_count = downloads.count(OfflineState::Downloading);
     let pending_count = downloading_count + downloads.count(OfflineState::Queued);
     let used = format_bytes(downloads.used_bytes());
-    if pending_count == 0 {
+    let is_key_wrong = downloads.pause_reason() == Some(PauseReason::WrongKey);
+    if pending_count == 0 && !is_key_wrong {
         let plural = if ready_count == 1 { "" } else { "s" };
         return QueueStatus {
             icon: "icons/circle-arrow-down.svg",
@@ -69,6 +70,7 @@ fn describe_queue(downloads: &Downloads) -> QueueStatus {
         PauseReason::RateLimited => "Paused: too many requests",
         PauseReason::ServerErrors => "Paused: TIDAL is not answering",
         PauseReason::SignedOut => "Paused: sign in again",
+        PauseReason::WrongKey => "The files belong to another key. Remove them to start over",
     });
     QueueStatus {
         icon: match pause {
@@ -79,7 +81,7 @@ fn describe_queue(downloads: &Downloads) -> QueueStatus {
             Some(pause) => pause.to_string(),
             None => format!("Downloading {ready_count} of {total_count} · {used}"),
         },
-        progress: Some(ready_count as f32 / total_count as f32),
+        progress: Some(ready_count as f32 / total_count.max(1) as f32),
     }
 }
 

@@ -38,6 +38,8 @@ impl Collection {
             self.run_pass(mode, scope).await
         };
         match &result {
+            // A pass over unchanged track lists sends no request, so it proves nothing.
+            Ok(()) if scope == SyncScope::TrackLists => {}
             Ok(()) => self.emit(CollectionEvent::Synced),
             Err(error) => {
                 log::warn!("[sync] {error}");
@@ -69,7 +71,9 @@ impl Collection {
             _ => self.sync_track_lists(user_id, mode).await,
         };
         favorites.and(library).and(track_lists)?;
-        self.record_verified_session(user_id);
+        if scope != SyncScope::TrackLists {
+            self.record_verified_session(user_id);
+        }
         Ok(())
     }
 }

@@ -1,4 +1,5 @@
 use std::fs::File;
+use std::io::ErrorKind;
 use std::os::unix::fs::FileExt;
 use std::path::Path;
 use std::sync::Arc;
@@ -28,7 +29,7 @@ impl EncryptedReader {
         let file = File::open(path)?;
         let mut stored_header = [0; HEADER_SIZE];
         file.read_exact_at(&mut stored_header, 0)
-            .map_err(|_| OfflineError::Corrupted)?;
+            .map_err(describe_read_error)?;
         let header = identity.to_header();
         if stored_header != header {
             return Err(OfflineError::Corrupted);
@@ -91,10 +92,17 @@ impl EncryptedReader {
         let position = HEADER_SIZE as u64 + index * SEALED_CHUNK_SIZE as u64;
         self.file
             .read_exact_at(&mut sealed, position)
-            .map_err(|_| OfflineError::Corrupted)?;
+            .map_err(describe_read_error)?;
         let associated_data = make_associated_data(&self.header, index, is_last);
         self.crypto
             .open(&sealed, &associated_data)
             .map_err(|_| OfflineError::Corrupted)
+    }
+}
+
+fn describe_read_error(error: std::io::Error) -> OfflineError {
+    match error.kind() {
+        ErrorKind::UnexpectedEof => OfflineError::Corrupted,
+        _ => OfflineError::Io(error),
     }
 }

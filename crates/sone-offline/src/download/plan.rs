@@ -18,6 +18,8 @@ struct SegmentTemplate {
     durations: Vec<String>,
 }
 
+const MAX_SEGMENTS: usize = 20_000;
+
 #[derive(Debug, Clone, Default)]
 struct Representation {
     id: String,
@@ -104,7 +106,7 @@ pub(super) fn parse_plan(manifest: &str) -> Result<DownloadPlan, OfflineError> {
                     Some(representation) if is_in_representation => &mut representation.template,
                     _ => &mut shared_template,
                 };
-                read_template(&tag, template);
+                read_template(&tag, template)?;
             }
             _ => {}
         }
@@ -120,14 +122,20 @@ fn parse_number(tag: &Tag, name: &str) -> Option<u64> {
     tag.attribute(name).and_then(|value| value.parse().ok())
 }
 
-fn read_template(tag: &Tag, template: &mut SegmentTemplate) {
+fn read_template(tag: &Tag, template: &mut SegmentTemplate) -> Result<(), OfflineError> {
     if tag.name() == "S" {
-        let duration = tag.attribute("d").unwrap_or_default();
-        let repeat_count = parse_number(tag, "r").unwrap_or(0) as usize;
+        let duration = tag.attribute("d").ok_or(OfflineError::UnsupportedMedia)?;
+        let repeat_count = match tag.attribute("r") {
+            Some(text) => text.parse().map_err(|_| OfflineError::UnsupportedMedia)?,
+            None => 0,
+        };
+        if repeat_count >= MAX_SEGMENTS - template.durations.len().min(MAX_SEGMENTS) {
+            return Err(OfflineError::UnsupportedMedia);
+        }
         template
             .durations
             .extend(std::iter::repeat_n(duration, repeat_count + 1));
-        return;
+        return Ok(());
     }
     *template = SegmentTemplate {
         initialization: tag.attribute("initialization").unwrap_or_default(),
@@ -136,6 +144,7 @@ fn read_template(tag: &Tag, template: &mut SegmentTemplate) {
         timescale: tag.attribute("timescale").unwrap_or_default(),
         durations: Vec::new(),
     };
+    Ok(())
 }
 
 fn describe_plan(representation: Representation) -> Result<DownloadPlan, OfflineError> {
@@ -276,6 +285,10 @@ mod tests {
             MANIFEST.replace("$Number$", "$Time$"),
             MANIFEST.replace("<S d=\"176128\" r=\"1\"/><S d=\"900\"/>", ""),
             MANIFEST.replace("<Representation", "<BaseURL>x</BaseURL><Representation"),
+            MANIFEST.replace("r=\"1\"", "r=\"-1\""),
+            MANIFEST.replace("r=\"1\"", "r=\"18446744073709551615\""),
+            MANIFEST.replace("r=\"1\"", "r=\"99999999\""),
+            MANIFEST.replace("<S d=\"900\"/>", "<S t=\"0\"/>"),
             MANIFEST.replace("</Period>", "</Period><Period id=\"1\"></Period>"),
         ];
         for manifest in broken_manifests {

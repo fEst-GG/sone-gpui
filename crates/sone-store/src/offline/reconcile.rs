@@ -5,18 +5,25 @@ use tidal_client::tidal_api::FavoriteKind;
 
 use crate::{LibraryStore, StoreError};
 
-fn select_desired_tracks() -> String {
+fn select_loved_tracks() -> String {
     format!(
         "SELECT CAST(f.item_id AS INTEGER) AS track_id, c.enabled_at_secs, '' AS collection_id,
                 ROW_NUMBER() OVER (ORDER BY f.added_at DESC, f.item_id) AS position
          FROM favorites f JOIN offline_collections c ON c.kind = 'loved_tracks'
-         WHERE f.kind = '{}'
+         WHERE f.kind = '{}'",
+        FavoriteKind::Track.as_str()
+    )
+}
+
+fn select_desired_tracks() -> String {
+    format!(
+        "{}
          UNION ALL
          SELECT i.track_id, c.enabled_at_secs, c.id, i.position
          FROM offline_collection_items i
          JOIN offline_collections c ON c.kind = i.kind AND c.id = i.collection_id
          WHERE NOT i.is_video",
-        FavoriteKind::Track.as_str()
+        select_loved_tracks()
     )
 }
 
@@ -39,22 +46,16 @@ impl OfflineTrackChanges {
 }
 
 impl LibraryStore {
-    pub fn add_desired_tracks(&self, now_secs: u64) -> Result<Vec<u64>, StoreError> {
-        let mut connection = self.lock();
-        let transaction = connection.transaction()?;
-        let added_ids = insert_desired(&transaction, now_secs)?;
-        transaction.commit()?;
-        Ok(added_ids)
-    }
-
     pub fn reconcile_offline_tracks(
         &self,
+        are_favorites_confirmed: bool,
         now_secs: u64,
     ) -> Result<OfflineTrackChanges, StoreError> {
         let mut connection = self.lock();
         let transaction = connection.transaction()?;
-        let removed_tracks = remove_undesired(&transaction)?;
+        let removed_tracks = remove_undesired(&transaction, are_favorites_confirmed)?;
         let added_ids = insert_desired(&transaction, now_secs)?;
+        mark_loved(&transaction, are_favorites_confirmed)?;
         transaction.commit()?;
         Ok(OfflineTrackChanges {
             added_ids,
@@ -95,18 +96,34 @@ fn insert_desired(transaction: &Transaction, now_secs: u64) -> Result<Vec<u64>, 
     Ok(added_ids)
 }
 
-fn remove_undesired(transaction: &Transaction) -> Result<Vec<RemovedTrack>, StoreError> {
+fn remove_undesired(
+    transaction: &Transaction,
+    are_favorites_confirmed: bool,
+) -> Result<Vec<RemovedTrack>, StoreError> {
     let mut statement = transaction.prepare_cached(&format!(
         "DELETE FROM offline_tracks
          WHERE track_id NOT IN (SELECT track_id FROM ({}))
+           AND (?1 OR NOT is_loved
+                OR NOT EXISTS (SELECT 1 FROM offline_collections WHERE kind = 'loved_tracks'))
          RETURNING track_id, file_id",
         select_desired_tracks()
     ))?;
-    let rows = statement.query_map([], |row| {
+    let rows = statement.query_map(params![are_favorites_confirmed], |row| {
         Ok(RemovedTrack {
             track_id: row.get::<_, i64>(0)? as u64,
             file_id: row.get(1)?,
         })
     })?;
     Ok(rows.collect::<Result<_, _>>()?)
+}
+
+fn mark_loved(transaction: &Transaction, are_favorites_confirmed: bool) -> Result<(), StoreError> {
+    transaction
+        .prepare_cached(&format!(
+            "UPDATE offline_tracks SET is_loved = track_id IN (SELECT track_id FROM ({}))
+             WHERE ?1 OR NOT is_loved",
+            select_loved_tracks()
+        ))?
+        .execute(params![are_favorites_confirmed])?;
+    Ok(())
 }

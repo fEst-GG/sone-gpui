@@ -1,5 +1,6 @@
 use fake_tidal::{FakeAlbum, Fault};
 use sone_store::{OfflineCollection, OfflineState};
+use sone_sync::{SyncMode, SyncScope};
 use tidal_client::tidal_api::FavoriteKind;
 
 use super::fixture::Fixture;
@@ -246,4 +247,46 @@ async fn an_unchanged_collection_is_reconciled_without_any_work() {
 
     assert!(fixture.media_requests(1).is_empty());
     assert!(fixture.list_files().contains(&files[0]));
+}
+
+#[tokio::test]
+async fn the_file_of_a_removal_lost_in_a_crash_is_kept_until_a_sync_confirms_it() {
+    let mut fixture = Fixture::start().await;
+    fixture.love(&[1]).await;
+    fixture.enable(OfflineCollection::LovedTracks).await;
+    fixture.wait_for(1, OfflineState::Ready).await;
+    fixture.server.clear_requests();
+    fixture
+        .server
+        .fail_next("DELETE", "favorites/tracks", Fault::DropBeforeApply);
+    fixture
+        .collection
+        .set_favorite(FavoriteKind::Track, "1", None, false)
+        .await
+        .unwrap_err();
+
+    fixture.restart().await;
+    fixture.http.block("no route");
+    let offline_sync = fixture
+        .collection
+        .sync(SyncMode::Delta, SyncScope::All)
+        .await;
+    assert!(offline_sync.is_err());
+    fixture.connect();
+    fixture.love(&[2]).await;
+    fixture.wait_for(2, OfflineState::Ready).await;
+    assert!(fixture.read(1).is_ok());
+    assert!(fixture.media_requests(1).is_empty());
+}
+
+#[tokio::test]
+async fn without_the_library_database_no_file_is_touched() {
+    let mut fixture = Fixture::start().await;
+    fixture.love(&[1]).await;
+    fixture.enable(OfflineCollection::LovedTracks).await;
+    fixture.wait_for(1, OfflineState::Ready).await;
+
+    fixture.lose_database().await;
+
+    assert_eq!(fixture.list_files().len(), 1);
 }

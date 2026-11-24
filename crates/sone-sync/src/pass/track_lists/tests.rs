@@ -58,10 +58,7 @@ async fn an_enabled_playlist_is_read_at_once_and_followed_when_it_changes() {
         fixture.scheduler.take_triggers(),
         vec![SyncTrigger::EditSettled(SyncScope::TrackLists)]
     );
-    assert_eq!(
-        sync_lists(&mut fixture).await,
-        vec![make_update("p"), CollectionEvent::Synced]
-    );
+    assert_eq!(sync_lists(&mut fixture).await, vec![make_update("p")]);
     assert_eq!(list_ids(&fixture, &make_playlist()), items);
     let store = fixture.collection.store();
     let list = store.track_list(&make_playlist()).unwrap().unwrap();
@@ -218,6 +215,8 @@ async fn a_successful_sync_proves_the_session() {
         .sync(SyncMode::Delta, SyncScope::All)
         .await;
     assert!(result.is_err());
+    fixture.drain_events();
+    assert!(sync_lists(&mut fixture).await.is_empty());
     assert_eq!(read_time(&fixture), 0);
 
     fixture.sync().await;
@@ -238,4 +237,31 @@ async fn every_subscriber_receives_every_event() {
         std::iter::from_fn(|| other_events.try_recv().ok()).collect();
     assert_eq!(events.len(), 2);
     assert_eq!(other_events, events);
+}
+
+#[tokio::test]
+async fn an_empty_page_in_the_middle_of_a_list_is_asked_for_again() {
+    let mut fixture = Fixture::start().await;
+    let items: Vec<u64> = (1..=150).collect();
+    fixture.server.state().add_playlist("p", "Road", &items);
+    fixture.server.state().albums.insert(
+        7,
+        FakeAlbum {
+            title: "Album".into(),
+            track_ids: items.clone(),
+        },
+    );
+    let album = OfflineCollection::Album(7);
+    let empty_page = r#"{"items":[],"totalNumberOfItems":150}"#;
+    for path in ["/albums/7/tracks", "/playlists/p/items"] {
+        let fault = Fault::Status(200, empty_page.into());
+        fixture.server.fail_next("GET", path, fault);
+    }
+    fixture.collection.enable_offline(&make_playlist()).unwrap();
+    fixture.collection.enable_offline(&album).unwrap();
+
+    fixture.sync().await;
+
+    assert_eq!(list_ids(&fixture, &album), items);
+    assert_eq!(list_ids(&fixture, &make_playlist()), items);
 }

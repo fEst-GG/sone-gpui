@@ -1,5 +1,5 @@
 use sone_core::now_secs;
-use sone_store::{ItemChanges, OfflineCollection};
+use sone_store::{ItemChanges, OfflineCollection, OfflineTrackChanges, StoreError};
 
 use crate::event::CollectionKind;
 use crate::pass::SyncScope;
@@ -47,9 +47,15 @@ impl Collection {
         );
     }
 
-    pub fn has_pending_favorites(&self) -> bool {
-        let marker = self.pending_edits.marker();
-        self.pending_edits.has_favorite_edits(marker)
+    pub fn reconcile_offline(&self) -> Result<OfflineTrackChanges, StoreError> {
+        // A removed favorite comes back when the server refuses the removal or never saw
+        // it, so its file has to outlive every removal a sync has not confirmed. The lock
+        // keeps a new removal from slipping in between the check and the deletion.
+        self.pending_edits
+            .with_confirmation(|are_favorites_confirmed| {
+                self.store
+                    .reconcile_offline_tracks(are_favorites_confirmed, now_secs())
+            })
     }
 
     pub fn record_verified_session(&self, user_id: u64) {

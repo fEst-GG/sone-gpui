@@ -1,8 +1,11 @@
+use std::sync::Arc;
+
+use sone_core::crypto::Crypto;
 use sone_core::now_secs;
 use sone_store::{OfflineCollection, OfflineState};
 
 use super::fixture::{make_tokens, Fixture};
-use crate::{OfflineError, OFFLINE_LIMIT_SECS};
+use crate::{OfflineError, PauseReason, OFFLINE_LIMIT_SECS};
 
 async fn start_with_track() -> Fixture {
     let mut fixture = Fixture::start().await;
@@ -134,5 +137,53 @@ async fn a_file_cut_short_is_refused_and_downloaded_again() {
     ));
     fixture.wait_for(1, OfflineState::Ready).await;
 
+    assert!(fixture.read(1).is_ok());
+}
+
+#[tokio::test]
+async fn files_of_another_key_are_kept_until_the_downloads_are_removed() {
+    let mut fixture = start_with_track().await;
+    let own_key = std::mem::replace(&mut fixture.crypto, Arc::new(Crypto::for_tests()));
+    fixture.restart().await;
+    fixture
+        .wait_until(|fixture| fixture.offline.pause_reason() == Some(PauseReason::WrongKey))
+        .await;
+    assert!(matches!(fixture.read(1), Err(OfflineError::WrongKey)));
+    assert!(matches!(
+        fixture.offline.find(1),
+        Err(OfflineError::WrongKey)
+    ));
+    assert_eq!(fixture.list_files().len(), 1);
+
+    let other_key = std::mem::replace(&mut fixture.crypto, own_key);
+    fixture.restart().await;
+    assert!(fixture.read(1).is_ok());
+
+    fixture.crypto = other_key;
+    fixture.restart().await;
+    fixture.collection.disable_all_offline().unwrap();
+    fixture
+        .wait_until(|fixture| {
+            fixture.list_files().is_empty() && fixture.offline.pause_reason().is_none()
+        })
+        .await;
+    fixture.enable(OfflineCollection::LovedTracks).await;
+    fixture.wait_for(1, OfflineState::Ready).await;
+    assert!(fixture.read(1).is_ok());
+}
+
+#[tokio::test]
+async fn a_file_that_cannot_be_read_for_now_is_kept() {
+    let fixture = start_with_track().await;
+    let path = fixture.list_files().remove(0);
+    let saved_path = path.with_extension("saved");
+    std::fs::rename(&path, &saved_path).unwrap();
+    std::fs::create_dir(&path).unwrap();
+
+    assert!(matches!(fixture.read(1), Err(OfflineError::Io(_))));
+    assert_eq!(fixture.state(1), Some(OfflineState::Ready));
+
+    std::fs::remove_dir(&path).unwrap();
+    std::fs::rename(&saved_path, &path).unwrap();
     assert!(fixture.read(1).is_ok());
 }

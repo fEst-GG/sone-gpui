@@ -7450,6 +7450,7 @@ dependencies = [
  "libc",
  "log",
  "reqwest",
+ "serde_json",
  "sone-core",
  "sone-net",
  "sone-store",

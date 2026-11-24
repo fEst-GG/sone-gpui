@@ -34,24 +34,30 @@ pub enum StoreError {
 
 pub struct LibraryStore {
     connection: Mutex<Connection>,
+    is_durable: bool,
 }
 
 impl LibraryStore {
     pub fn open(path: &Path) -> Result<Self, StoreError> {
-        Self::from_connection(Connection::open(path)?)
+        Self::from_connection(Connection::open(path)?, true)
     }
 
     pub fn open_in_memory() -> Result<Self, StoreError> {
-        Self::from_connection(Connection::open_in_memory()?)
+        Self::from_connection(Connection::open_in_memory()?, false)
     }
 
-    fn from_connection(mut connection: Connection) -> Result<Self, StoreError> {
+    pub fn is_durable(&self) -> bool {
+        self.is_durable
+    }
+
+    fn from_connection(mut connection: Connection, is_durable: bool) -> Result<Self, StoreError> {
         connection.pragma_update(None, "journal_mode", "WAL")?;
         connection.pragma_update(None, "synchronous", "NORMAL")?;
         connection.busy_timeout(std::time::Duration::from_secs(5))?;
         schema::migrate(&mut connection)?;
         Ok(Self {
             connection: Mutex::new(connection),
+            is_durable,
         })
     }
 

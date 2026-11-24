@@ -12,6 +12,7 @@ sone-store = { path = "../sone-store" }
 sone-sync = { path = "../sone-sync" }
 tidal-client = { path = "../tidal-client" }
 reqwest = { workspace = true }
+serde_json = { workspace = true }
 tokio = { workspace = true }
 log = { workspace = true }
 libc = { workspace = true }

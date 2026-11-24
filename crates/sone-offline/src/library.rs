@@ -12,6 +12,7 @@ use tokio::sync::{mpsc, Notify};
 
 use crate::directory::{read_free_bytes, OfflineDirectory};
 use crate::event::{OfflineEvent, PauseReason};
+use crate::key_check::KeyCheck;
 use crate::queue::DownloadQueue;
 use crate::reader::OfflineReader;
 use crate::{EncryptedReader, FileIdentity, OfflineError};
@@ -56,6 +57,7 @@ pub(crate) struct OfflineContext {
     pub(crate) directory: OfflineDirectory,
     pub(crate) options: OfflineOptions,
     pub(crate) wake_signal: Notify,
+    pub(crate) key_check: KeyCheck,
     quality_ceiling: RwLock<String>,
     pause_reason: RwLock<Option<PauseReason>>,
     events: mpsc::UnboundedSender<OfflineEvent>,
@@ -75,6 +77,10 @@ impl OfflineContext {
             .map(|account| account.user_id)
             .filter(|user_id| self.client.user_id() == Some(*user_id))
             .ok_or(OfflineError::SignedOut)
+    }
+
+    pub(crate) fn check_key(&self) -> Result<(), OfflineError> {
+        self.key_check.verify(&self.crypto, self.collection.store())
     }
 
     pub(crate) fn check_disk_space(&self) -> Result<(), OfflineError> {
@@ -134,6 +140,7 @@ impl OfflineLibrary {
             quality_ceiling: RwLock::new(options.quality_ceiling.clone()),
             options,
             wake_signal: Notify::new(),
+            key_check: KeyCheck::default(),
             pause_reason: RwLock::new(None),
             events,
         });
@@ -172,6 +179,7 @@ impl OfflineLibrary {
 
     pub fn find(&self, track_id: u64) -> Result<OfflineMedia, OfflineError> {
         self.check_access()?;
+        self.context.check_key()?;
         self.find_file(track_id).map(|(_, media)| media)
     }
 
@@ -181,7 +189,7 @@ impl OfflineLibrary {
             .filter(|track| track.state == OfflineState::Ready)
             .ok_or(OfflineError::NotDownloaded)?;
         let file_id = track.file_id.ok_or(OfflineError::NotDownloaded)?;
-        if !self.context.directory.file_path(&file_id).exists() {
+        if !self.context.directory.file_path(&file_id).try_exists()? {
             self.discard(track_id, &file_id);
             return Err(OfflineError::NotDownloaded);
         }
@@ -190,6 +198,7 @@ impl OfflineLibrary {
 
     pub fn open(&self, track_id: u64) -> Result<OfflineReader, OfflineError> {
         let user_id = self.check_access()?;
+        self.context.check_key()?;
         let (file_id, _) = self.find_file(track_id)?;
         let identity = FileIdentity {
             user_id,

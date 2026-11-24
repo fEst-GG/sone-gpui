@@ -99,7 +99,7 @@ impl AppState {
             test_dir.path().join("settings.json"),
             Arc::new(Crypto::for_tests()),
             AudioCommandQueue::for_tests(),
-            LibraryStore::open_in_memory().expect("in-memory library database failed"),
+            open_test_store(&test_dir, "library.sqlite"),
         );
         Self {
             _test_dir: Some(test_dir),
@@ -109,6 +109,7 @@ impl AppState {
 
     #[cfg(test)]
     pub fn with_tidal_client(self, tidal_client: TidalClient, http: ProxiedHttp) -> Self {
+        let test_dir = self._test_dir.expect("only tests connect a state");
         let state = Self::with_client(
             tidal_client,
             self.runtime,
@@ -118,10 +119,10 @@ impl AppState {
                 .join("settings.json"),
             self.crypto,
             self.audio_commands,
-            LibraryStore::open_in_memory().expect("in-memory library database failed"),
+            open_test_store(&test_dir, "connected.sqlite"),
         );
         Self {
-            _test_dir: self._test_dir,
+            _test_dir: Some(test_dir),
             ..state
         }
     }
@@ -179,6 +180,11 @@ impl AppState {
                 .map_err(|_| "background task ended without a result".to_string())
         }
     }
+}
+
+#[cfg(test)]
+fn open_test_store(dir: &tempfile::TempDir, name: &str) -> LibraryStore {
+    LibraryStore::open(&dir.path().join(name)).expect("no test database")
 }
 
 struct AbortGuard(AbortHandle);

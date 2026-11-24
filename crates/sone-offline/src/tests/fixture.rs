@@ -69,7 +69,8 @@ impl Fixture {
         );
         client.set_credentials("client", "secret");
         client.set_tokens(Some(make_tokens(1)));
-        let store = LibraryStore::open_in_memory().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let store = LibraryStore::open(&dir.path().join("library.sqlite")).unwrap();
         store
             .set_account(&Account {
                 user_id: 1,
@@ -78,7 +79,6 @@ impl Fixture {
             .unwrap();
         let (requester, scheduler) = SyncScheduler::new();
         let (collection, _) = Collection::new(client, store, requester);
-        let dir = tempfile::tempdir().unwrap();
         let free_bytes = Arc::new(AtomicU64::new(u64::MAX));
         let mut options = OfflineOptions::new(dir.path().join("offline"), "LOSSLESS".into());
         options.free_space_probe = Arc::new({
@@ -129,6 +129,26 @@ impl Fixture {
         self.offline = offline;
         self.events = events;
         self.queue_task = Some(tokio::spawn(queue.run()));
+    }
+
+    pub(super) fn connect(&self) {
+        let caps = HostCaps::assume_all_present();
+        self.http.apply(&ProxySettings::default(), &caps).unwrap();
+    }
+
+    pub(super) async fn lose_database(&mut self) {
+        self.stop_queue().await;
+        let store = LibraryStore::open_in_memory().unwrap();
+        let (requester, _) = SyncScheduler::new();
+        let client = self.collection.client().clone();
+        let (collection, _) = Collection::new(client, store, requester);
+        let (_, queue, _) = OfflineLibrary::new(
+            collection,
+            self.http.clone(),
+            self.crypto.clone(),
+            self.options.clone(),
+        );
+        let _ = tokio::time::timeout(Duration::from_secs(2), queue.run()).await;
     }
 
     pub(super) async fn sync(&self) {

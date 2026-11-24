@@ -5,6 +5,7 @@ pub enum PauseReason {
     RateLimited,
     ServerErrors,
     SignedOut,
+    WrongKey,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

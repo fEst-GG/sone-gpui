@@ -81,6 +81,7 @@ CREATE INDEX offline_collection_items_by_track ON offline_collection_items (trac
 CREATE TABLE offline_tracks (
     track_id INTEGER PRIMARY KEY,
     queue_position INTEGER NOT NULL,
+    is_loved INTEGER NOT NULL DEFAULT 0,
     state TEXT NOT NULL CHECK
         (state IN ('queued', 'downloading', 'ready', 'failed', 'unavailable')),
     attempts INTEGER NOT NULL DEFAULT 0,

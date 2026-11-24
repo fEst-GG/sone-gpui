@@ -59,7 +59,7 @@ fn enable(store: &LibraryStore, collection: &OfflineCollection, ids: &[u64]) {
 }
 
 fn reconcile(store: &LibraryStore) -> OfflineTrackChanges {
-    store.reconcile_offline_tracks(NOW_SECS).unwrap()
+    store.reconcile_offline_tracks(true, NOW_SECS).unwrap()
 }
 
 fn make_removed(ids: &[u64]) -> Vec<RemovedTrack> {
@@ -100,20 +100,36 @@ fn a_track_stays_while_any_enabled_collection_holds_it() {
 }
 
 #[test]
-fn desired_tracks_can_be_added_without_removing_any() {
+fn a_track_unloved_without_confirmation_is_kept() {
     let store = open_store();
+    let playlist = OfflineCollection::Playlist("p".into());
     love(&store, &[1]);
     store
         .enable_offline(&OfflineCollection::LovedTracks, NOW_SECS)
         .unwrap();
+    enable(&store, &playlist, &[3]);
     reconcile(&store);
     love(&store, &[2]);
     store
         .remove_favorites(FavoriteKind::Track, &["1".into()])
         .unwrap();
+    store
+        .replace_track_list(&playlist, &make_list(&[]), NOW_SECS)
+        .unwrap();
+    let reconcile_unconfirmed = || store.reconcile_offline_tracks(false, NOW_SECS).unwrap();
 
-    assert_eq!(store.add_desired_tracks(NOW_SECS).unwrap(), [2]);
-    assert_eq!(list_ids(&store), [1, 2]);
+    let changes = reconcile_unconfirmed();
+    assert_eq!(changes.added_ids, [2]);
+    assert_eq!(changes.removed_tracks, make_removed(&[3]));
+    assert!(reconcile_unconfirmed().is_empty());
+
+    store
+        .disable_offline(&OfflineCollection::LovedTracks)
+        .unwrap();
+    assert_eq!(
+        reconcile_unconfirmed().removed_tracks,
+        make_removed(&[1, 2])
+    );
 }
 
 #[test]

@@ -43,8 +43,7 @@ impl ChunkWriter {
     ) -> Result<Self, OfflineError> {
         let mut file = open_private(path, false)?;
         let mut stored_header = [0; HEADER_SIZE];
-        file.read_exact(&mut stored_header)
-            .map_err(|_| OfflineError::Corrupted)?;
+        file.read_exact(&mut stored_header)?;
         let header = identity.to_header();
         if stored_header != header {
             return Err(OfflineError::Corrupted);

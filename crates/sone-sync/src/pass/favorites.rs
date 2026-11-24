@@ -59,7 +59,10 @@ impl Collection {
             }
             Err(error) => return Err(error.into()),
         }
-        self.replace_kind(user_id, FavoriteKind::Mix, marker).await
+        self.replace_kind(user_id, FavoriteKind::Mix, marker)
+            .await?;
+        self.pending_edits.confirm_favorites(marker);
+        Ok(())
     }
 
     async fn apply_ids(
