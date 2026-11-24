@@ -8,6 +8,7 @@ use super::item::{self, ItemAction, ItemKind};
 use super::loading::CurrentUser;
 use super::measure::MeasuredWidth;
 use super::media_card::MediaCard;
+use super::menu_target::menu_target;
 use super::play::{self, parse_tracks, play_media};
 use crate::appearance::DerivedTheme;
 use crate::navigation::{AppView, ViewSelected};
@@ -137,6 +138,7 @@ impl CardRow {
                         content.subtitle = subtitle.into();
                     }
                 }
+                let menu = menu_target(item, hint, cx);
                 let item = item.clone();
                 let play_item = item.clone();
                 let mut card = MediaCard::new(
@@ -146,6 +148,9 @@ impl CardRow {
                 .width(card_width(shape, container_width))
                 .selector(format!("{}-{index}", self.id))
                 .on_click(cx.listener(move |this, _, _, cx| this.activate(&item, cx)));
+                if let Some(target) = menu {
+                    card = card.menu(target);
+                }
                 if self.spec.has_play_buttons
                     && (media_target(&play_item, hint).is_some()
                         || item::kind(&play_item, hint) == ItemKind::Track)

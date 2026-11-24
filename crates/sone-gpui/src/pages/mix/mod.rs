@@ -1,6 +1,6 @@
 use gpui_kit::*;
 use serde_json::Value;
-use tidal_client::tidal_api::TidalTrack;
+use tidal_client::tidal_api::{FavoriteKind, TidalTrack};
 
 use super::api;
 use super::controls::shuffle_tracks;
@@ -8,7 +8,9 @@ use super::json::JsonExt;
 use super::links::ArtistRef;
 use super::loading::{request, LoadState, PageError};
 use super::play::{parse_tracks, play_tracks};
+use crate::collection::HeartTarget;
 use crate::library::track_rows::track_artist_refs;
+use crate::menu::MediaTarget;
 use crate::navigation::{MixInfo, ViewSelected};
 use crate::playback::{PlaybackSource, Player};
 
@@ -93,6 +95,24 @@ impl MixView {
         }
     }
 
+    fn heart_target(&self) -> HeartTarget {
+        let target = MediaTarget::Mix {
+            mix_id: self.mix_id.clone(),
+            info: MixInfo {
+                title: self.title(),
+                subtitle: self.subtitle(),
+                image: self.image().map(|url| url.to_string()),
+                mix_type: self.mix_type().map(str::to_string),
+                ..Default::default()
+            },
+        };
+        HeartTarget {
+            kind: FavoriteKind::Mix,
+            id: self.mix_id.clone(),
+            item: target.favorite_item(),
+        }
+    }
+
     fn title(&self) -> String {
         Some(self.info.title.as_str())
             .filter(|title| !title.is_empty())
@@ -156,3 +176,6 @@ impl MixView {
 }
 
 mod view;
+
+#[cfg(test)]
+mod tests;

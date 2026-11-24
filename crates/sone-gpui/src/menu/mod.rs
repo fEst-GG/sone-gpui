@@ -9,6 +9,7 @@ mod target;
 #[cfg(test)]
 mod tests;
 mod track_loading;
+mod triggers;
 mod view;
 
 use std::cell::{Cell, RefCell};
@@ -28,6 +29,7 @@ use dialogs::{FolderDialog, FolderDraft, PlaylistDialog};
 
 pub use dialogs::PlaylistDraft;
 pub use target::{MediaTarget, MenuTarget, PlaylistContext, TrackTarget};
+pub use triggers::{open_on_right_click, render_hover_more_button};
 
 pub type AnchorBounds = Rc<Cell<Bounds<Pixels>>>;
 
@@ -158,7 +160,7 @@ impl MenuHost {
         }
     }
 
-    fn is_open(&self) -> bool {
+    pub fn is_open(&self) -> bool {
         self.menu.is_some() || self.picker.is_some() || self.dialog.is_some()
     }
 

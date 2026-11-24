@@ -20,6 +20,7 @@ pub mod links;
 pub mod loading;
 pub mod measure;
 mod media_card;
+pub mod menu_target;
 mod mix;
 mod not_found;
 pub mod overlay;
@@ -195,5 +196,7 @@ pub fn build_page(
     }
 }
 
+#[cfg(test)]
+mod test_support;
 #[cfg(test)]
 mod tests;

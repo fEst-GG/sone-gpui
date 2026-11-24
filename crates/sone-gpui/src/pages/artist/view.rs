@@ -32,6 +32,7 @@ fn render_header_action(
     let hover_text = theme.text_primary;
     div()
         .id(id)
+        .debug_selector(|| id.to_string())
         .flex()
         .flex_col()
         .items_center()
@@ -72,6 +73,8 @@ impl ArtistView {
         let has_radio = content.data.radio_mix_id.is_some();
         let share = format!("https://tidal.com/artist/{}", self.artist_id);
         let source_id = format!("artist:{}", self.artist_id);
+        let follow = self.follow_target(&content.data);
+        let is_followed = follow.is_favorite(cx);
         let controls = div()
             .mt_6()
             .flex()
@@ -92,13 +95,20 @@ impl ArtistView {
                     .flex()
                     .items_center()
                     .gap(px(28.))
-                    .child(render_header_action(
-                        "artist-follow",
-                        "icons/plus.svg",
-                        "Follow",
-                        false,
-                        theme,
-                    ))
+                    .child(
+                        render_header_action(
+                            "artist-follow",
+                            if is_followed {
+                                "icons/check.svg"
+                            } else {
+                                "icons/plus.svg"
+                            },
+                            if is_followed { "Following" } else { "Follow" },
+                            is_followed,
+                            theme,
+                        )
+                        .on_click(move |_, _, cx| follow.toggle(cx)),
+                    )
                     .when(has_radio, |this| {
                         this.child(
                             render_header_action(

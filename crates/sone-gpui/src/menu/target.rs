@@ -1,7 +1,9 @@
 use serde_json::{json, Value};
+use sone_core::SoneError;
 use sone_sync::PlaylistItemRef;
 use tidal_client::tidal_api::{FavoriteKind, TidalClient, TidalTrack};
 
+use crate::collection::HeartTarget;
 use crate::library::format_display_title;
 use crate::navigation::{MixInfo, PlaylistFolder, PlaylistSummary};
 use crate::playback::is_video;
@@ -25,6 +27,10 @@ pub struct TrackTarget {
 
 #[derive(Clone)]
 pub enum MediaTarget {
+    Album {
+        album_id: u64,
+        title: String,
+    },
     Playlist {
         playlist: PlaylistSummary,
         is_user_playlist: bool,
@@ -106,6 +112,7 @@ impl TrackTarget {
 impl MediaTarget {
     pub fn title(&self) -> &str {
         match self {
+            Self::Album { title, .. } => title,
             Self::Playlist { playlist, .. } => &playlist.title,
             Self::Artist { name, .. } => name,
             Self::Mix { info, .. } => &info.title,
@@ -115,6 +122,7 @@ impl MediaTarget {
 
     pub fn favorite(&self) -> Option<(FavoriteKind, String)> {
         match self {
+            Self::Album { album_id, .. } => Some((FavoriteKind::Album, album_id.to_string())),
             Self::Playlist { playlist, .. } => {
                 Some((FavoriteKind::Playlist, playlist.uuid.clone()))
             }
@@ -122,6 +130,18 @@ impl MediaTarget {
             Self::Mix { mix_id, .. } => Some((FavoriteKind::Mix, mix_id.clone())),
             Self::Video(_) => None,
         }
+    }
+
+    pub fn heart_target(&self) -> Option<HeartTarget> {
+        if let Self::Video(track) = self {
+            return Some(HeartTarget::for_track(track));
+        }
+        let (kind, id) = self.favorite()?;
+        Some(HeartTarget {
+            kind,
+            id,
+            item: self.favorite_item(),
+        })
     }
 
     pub fn favorite_item(&self) -> Option<Value> {
@@ -141,6 +161,7 @@ impl MediaTarget {
 
     pub fn source_id(&self) -> String {
         match self {
+            Self::Album { album_id, .. } => format!("album:{album_id}"),
             Self::Playlist { playlist, .. } => playlist.uuid.clone(),
             Self::Artist { artist_id, .. } => artist_id.to_string(),
             Self::Mix { mix_id, .. } => mix_id.clone(),
@@ -150,6 +171,7 @@ impl MediaTarget {
 
     pub fn share_target(&self) -> ShareTarget<'_> {
         match self {
+            Self::Album { album_id, .. } => ShareTarget::Album(*album_id),
             Self::Playlist { playlist, .. } => ShareTarget::Playlist(&playlist.uuid),
             Self::Artist { artist_id, .. } => ShareTarget::Artist(*artist_id),
             Self::Mix { mix_id, .. } => ShareTarget::Mix(mix_id),
@@ -159,6 +181,7 @@ impl MediaTarget {
 
     pub async fn load_tracks(self, client: TidalClient) -> Result<Vec<TidalTrack>, String> {
         let result = match self {
+            Self::Album { album_id, .. } => load_album_tracks(&client, album_id).await,
             Self::Playlist { playlist, .. } => client.get_playlist_tracks(&playlist.uuid).await,
             Self::Artist { artist_id, .. } => {
                 client.get_artist_top_tracks(artist_id, TRACK_LIMIT).await
@@ -167,6 +190,24 @@ impl MediaTarget {
             Self::Video(track) => Ok(vec![*track]),
         };
         result.map_err(|e| e.log_safe())
+    }
+}
+
+async fn load_album_tracks(
+    client: &TidalClient,
+    album_id: u64,
+) -> Result<Vec<TidalTrack>, SoneError> {
+    let mut tracks = Vec::new();
+    loop {
+        let page = client
+            .get_album_tracks(album_id, tracks.len() as u32, TRACK_LIMIT)
+            .await?;
+        let is_last = page.items.is_empty()
+            || tracks.len() + page.items.len() >= page.total_number_of_items as usize;
+        tracks.extend(page.items);
+        if is_last {
+            return Ok(tracks);
+        }
     }
 }
 

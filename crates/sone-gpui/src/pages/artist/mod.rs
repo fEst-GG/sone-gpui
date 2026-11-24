@@ -6,8 +6,8 @@ mod hero;
 mod view;
 
 use gpui_kit::*;
-use serde_json::Value;
-use tidal_client::tidal_api::TidalTrack;
+use serde_json::{json, Value};
+use tidal_client::tidal_api::{FavoriteKind, TidalTrack};
 
 use self::bio::{parse_bio, strip_bio, BioParagraph};
 use self::data::{parse_artist_page, ArtistData};
@@ -18,6 +18,7 @@ use super::loading::{request, LoadState, PageError};
 use super::measure::MeasuredWidth;
 use super::play::{parse_tracks, play_tracks};
 use super::{api, PageScroll};
+use crate::collection::HeartTarget;
 use crate::navigation::{AppView, MixInfo, ViewSelected};
 use crate::playback::{PlaybackSource, Player};
 
@@ -170,6 +171,20 @@ impl ArtistView {
         }
     }
 
+    fn follow_target(&self, data: &ArtistData) -> HeartTarget {
+        HeartTarget {
+            kind: FavoriteKind::Artist,
+            id: self.artist_id.to_string(),
+            item: Some(json!({
+                "id": self.artist_id,
+                "name": self.display_name(),
+                "picture": data.picture,
+                "artworkId": data.artwork_id,
+                "selectedAlbumCoverFallback": data.album_cover_fallback,
+            })),
+        }
+    }
+
     fn display_name(&self) -> String {
         match &self.state {
             LoadState::Ready(content) if !content.data.name.is_empty() => content.data.name.clone(),
@@ -257,3 +272,6 @@ impl ArtistView {
         Some(resolved)
     }
 }
+
+#[cfg(test)]
+mod tests;

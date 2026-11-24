@@ -11,14 +11,17 @@ use super::play::{play_media, MediaTarget};
 use crate::appearance::{render_tracked_text, DerivedTheme, TypeRole};
 use crate::artwork::{ImageKind, TidalImage};
 use crate::library::track_list::render_ai_badge;
-use crate::navigation::{AppView, FeedUnseen, MixInfo, ViewSelected};
+use crate::menu::open_on_right_click;
+use crate::navigation::{FeedUnseen, ViewSelected};
 use crate::playback::Player;
 
 mod model;
+mod targets;
 
 use self::model::{
     current_month_index, feed_subtitle, group_by_period, parse_feed, FeedEntry, FeedGroup,
 };
+use self::targets::{entry_menu_target, entry_view};
 
 async fn resolve_user_id(client: &Client, user_id: Option<u64>) -> Result<u64, PageError> {
     match user_id {
@@ -85,25 +88,7 @@ impl FeedView {
     }
 
     fn open(&mut self, entry: &FeedEntry, cx: &mut Context<Self>) {
-        let title = item::title(&entry.item);
-        let view = match entry.kind.as_str() {
-            "mix" => Some(AppView::Mix {
-                mix_id: item::id_text(&entry.item),
-                info: Some(MixInfo {
-                    title,
-                    image: item::image(&entry.item, 160).map(|url| url.to_string()),
-                    subtitle: Some(feed_subtitle(entry)).filter(|text| !text.is_empty()),
-                    mix_type: entry.item.text("mixType").map(str::to_string),
-                    ..Default::default()
-                }),
-            }),
-            "album" => entry
-                .item
-                .count("id")
-                .map(|album_id| AppView::Album { album_id, title }),
-            _ => None,
-        };
-        if let Some(view) = view {
+        if let Some(view) = entry_view(entry) {
             cx.emit(ViewSelected(view));
         }
     }
@@ -134,8 +119,10 @@ impl FeedView {
         let open_entry = entry.clone();
         let play_entry = entry.clone();
         let subtitle = feed_subtitle(entry);
+        let menu = entry_menu_target(entry);
         div()
             .id(("feed-row", key))
+            .debug_selector(|| format!("feed-row-{key}"))
             .group(group.clone())
             .flex()
             .items_center()
@@ -143,6 +130,9 @@ impl FeedView {
             .px_2()
             .py_2()
             .rounded_md()
+            .when_some(menu, |this, target| {
+                this.on_mouse_down(MouseButton::Right, open_on_right_click(target))
+            })
             .when(!is_inert, |this| {
                 this.cursor_pointer()
                     .hover(move |style| style.bg(hover_bg))
@@ -287,3 +277,6 @@ impl Render for FeedView {
         )
     }
 }
+
+#[cfg(test)]
+mod tests;

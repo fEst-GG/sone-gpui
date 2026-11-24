@@ -1,7 +1,10 @@
+use std::rc::Rc;
+
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use crate::appearance::{DerivedTheme, TypeRole};
+use crate::collection::HeartTarget;
 use crate::playback::Player;
 
 pub fn shuffle_tracks<T>(mut items: Vec<T>) -> Vec<T> {
@@ -96,18 +99,53 @@ pub fn render_source_buttons<V: 'static>(
         )
 }
 
+type ClickHandler = Rc<dyn Fn(&mut App)>;
+
 pub struct ActionButton {
-    pub icon: &'static str,
-    pub label: &'static str,
-    pub is_active: bool,
+    icon: &'static str,
+    label: &'static str,
+    is_active: bool,
+    on_click: Option<ClickHandler>,
 }
 
-pub fn render_action_buttons<V: 'static>(
-    actions: Vec<ActionButton>,
-    theme: &DerivedTheme,
-    cx: &mut Context<V>,
-    on_share: impl Fn(&mut V, &mut Context<V>) + Clone + 'static,
-) -> Div {
+impl ActionButton {
+    pub fn new(icon: &'static str, label: &'static str) -> Self {
+        Self {
+            icon,
+            label,
+            is_active: false,
+            on_click: None,
+        }
+    }
+
+    pub fn active(mut self, is_active: bool) -> Self {
+        self.is_active = is_active;
+        self
+    }
+
+    pub fn on_click(mut self, handler: impl Fn(&mut App) + 'static) -> Self {
+        self.on_click = Some(Rc::new(handler));
+        self
+    }
+
+    pub fn add_to_library(target: HeartTarget, cx: &App) -> Self {
+        let is_added = target.is_favorite(cx);
+        let (icon, label) = if is_added {
+            ("icons/heart-filled.svg", "Added")
+        } else {
+            ("icons/heart.svg", "Add")
+        };
+        Self::new(icon, label)
+            .active(is_added)
+            .on_click(move |cx| target.toggle(cx))
+    }
+
+    pub fn share(url: String) -> Self {
+        Self::new("icons/share.svg", "Share").on_click(move |cx| copy_share_link(url.clone(), cx))
+    }
+}
+
+pub fn render_action_buttons(actions: Vec<ActionButton>, theme: &DerivedTheme) -> Div {
     let hover_text = theme.text_primary;
     div()
         .flex()
@@ -119,10 +157,10 @@ pub fn render_action_buttons<V: 'static>(
             } else {
                 theme.text_muted
             };
-            let is_share = action.label == "Share";
-            let on_share = on_share.clone();
+            let label = action.label;
             div()
-                .id(action.label)
+                .id(label)
+                .debug_selector(|| label.to_string())
                 .flex()
                 .flex_col()
                 .items_center()
@@ -137,10 +175,10 @@ pub fn render_action_buttons<V: 'static>(
                     div()
                         .text_size(px(11.))
                         .font_weight(TypeRole::LabelSmall.weight())
-                        .child(action.label),
+                        .child(label),
                 )
-                .when(is_share, |this| {
-                    this.on_click(cx.listener(move |this, _, _, cx| on_share(this, cx)))
+                .when_some(action.on_click, |this, handler| {
+                    this.on_click(move |_, _, cx| handler(cx))
                 })
         }))
 }

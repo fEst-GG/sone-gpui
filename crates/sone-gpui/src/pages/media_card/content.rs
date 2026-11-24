@@ -30,7 +30,6 @@ pub struct CardContent {
     pub is_loved_tracks: bool,
     pub is_folder: bool,
     pub has_play_button: bool,
-    pub is_favorite: Option<bool>,
 }
 
 impl Default for CardContent {
@@ -48,7 +47,6 @@ impl Default for CardContent {
             is_loved_tracks: false,
             is_folder: false,
             has_play_button: true,
-            is_favorite: None,
         }
     }
 }

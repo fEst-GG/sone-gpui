@@ -8,33 +8,11 @@ use crate::header::suggestions::DirectHit;
 use crate::library::track_list::{
     format_artist_names, format_display_title, render_ai_badge, render_explicit_badge,
 };
+use crate::menu::{open_on_right_click, render_hover_more_button};
 use crate::pages::item::artist_image;
+use crate::pages::menu_target::hit_menu_target;
 
 const ROW_IMAGE_SIZE: f32 = 48.;
-
-fn render_more_button(
-    id: ElementId,
-    group: SharedString,
-    theme: &DerivedTheme,
-) -> impl IntoElement {
-    let hover_text = theme.text_primary;
-    div()
-        .id(id)
-        .p(px(4.))
-        .flex_shrink_0()
-        .rounded_full()
-        .text_color(theme.text_faint)
-        .invisible()
-        .group_hover(group, |style| style.visible())
-        .cursor_pointer()
-        .hover(move |style| style.text_color(hover_text))
-        .child(
-            svg()
-                .path("icons/ellipsis.svg")
-                .size(px(16.))
-                .text_color(theme.text_faint),
-        )
-}
 
 fn render_row_frame(index: usize, is_highlighted: bool, theme: &DerivedTheme) -> Stateful<Div> {
     let hover_bg = theme.border_subtle;
@@ -210,11 +188,14 @@ impl SearchBar {
                     }
                 })
         };
-        let more = render_more_button(
+        let target = hit_menu_target(hit, cx);
+        let more_button = render_hover_more_button(
             ElementId::NamedInteger("search-more".into(), hit_index as u64),
             group.clone(),
+            target.clone(),
             theme,
         );
+        let frame = frame.on_mouse_down(MouseButton::Right, open_on_right_click(target));
         match hit {
             DirectHit::Artist { name, picture, .. } => frame
                 .child(thumbnail(
@@ -229,7 +210,7 @@ impl SearchBar {
                         .child(render_title(name.clone(), 14., theme))
                         .child(render_caption("Artist".to_string(), theme)),
                 )
-                .child(more)
+                .child(more_button)
                 .into_any_element(),
             DirectHit::Album {
                 title,
@@ -264,7 +245,7 @@ impl SearchBar {
                             theme,
                         )),
                 )
-                .child(more)
+                .child(more_button)
                 .into_any_element(),
             DirectHit::Track {
                 track, album_id, ..
@@ -331,7 +312,7 @@ impl SearchBar {
                                 theme,
                             )),
                     )
-                    .child(more)
+                    .child(more_button)
                     .into_any_element()
             }
             DirectHit::Playlist {
@@ -358,7 +339,7 @@ impl SearchBar {
                             theme,
                         )),
                 )
-                .child(more)
+                .child(more_button)
                 .into_any_element(),
         }
     }

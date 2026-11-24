@@ -1,11 +1,14 @@
 use std::rc::Rc;
 
+use gpui_kit::base::ElementExt;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use crate::appearance::{render_loved_icon, DerivedTheme, TypeRole};
 use crate::artwork::{ImageKind, TidalImage};
+use crate::collection::HeartButton;
 use crate::library::track_list::{render_ai_badge, render_explicit_badge};
+use crate::menu::{open_on_right_click, AnchorBounds, MenuAnchor, MenuHost, MenuTarget};
 
 mod content;
 
@@ -19,6 +22,8 @@ pub struct MediaCard {
     content: CardContent,
     width: Option<f32>,
     selector: Option<String>,
+    menu: Option<MenuTarget>,
+    has_more_button: bool,
     on_click: Option<OnClick>,
     on_play: Option<OnClick>,
 }
@@ -30,9 +35,21 @@ impl MediaCard {
             content,
             width: None,
             selector: None,
+            menu: None,
+            has_more_button: false,
             on_click: None,
             on_play: None,
         }
+    }
+
+    pub fn menu(mut self, target: MenuTarget) -> Self {
+        self.menu = Some(target);
+        self
+    }
+
+    pub fn more_button(mut self) -> Self {
+        self.has_more_button = true;
+        self
     }
 
     pub fn selector(mut self, selector: String) -> Self {
@@ -76,16 +93,37 @@ fn round_button(id: &'static str, icon: &'static str, color: Rgba) -> Stateful<D
         .child(svg().path(icon).size(px(16.)).text_color(color))
 }
 
+fn render_more_button(target: MenuTarget) -> Stateful<Div> {
+    let bounds = AnchorBounds::default();
+    round_button("card-more", "icons/ellipsis.svg", rgb(0xffffff))
+        .debug_selector(|| "card-more".to_string())
+        .on_prepaint({
+            let bounds = bounds.clone();
+            move |current, _, _| bounds.set(current)
+        })
+        .on_click(move |_, window, cx| {
+            cx.stop_propagation();
+            MenuHost::open(target.clone(), MenuAnchor::Button(bounds.get()), window, cx);
+        })
+}
+
 impl RenderOnce for MediaCard {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
         let content = self.content;
         let group = SharedString::from(format!("card-{:?}", self.id));
+        let card_id = self.id.clone();
         let shape = content.shape;
         let is_artist = content.is_artist;
         let on_click = self.on_click;
         let selector = self.selector;
         let on_play = self.on_play;
+        let menu = self.menu;
+        let has_actions_area = content.has_play_button && !is_artist;
+        let heart = match &menu {
+            Some(MenuTarget::Media(target)) if has_actions_area => target.heart_target(),
+            _ => None,
+        };
         let zoom_margin = match shape {
             CardShape::Square => (0.025, 0.025),
             CardShape::Video => (0.025, 0.0140625),
@@ -127,8 +165,10 @@ impl RenderOnce for MediaCard {
         let overlay_group = group.clone();
         let play_group = group.clone();
         let actions_group = group.clone();
-        let has_actions = content.has_play_button && !is_artist;
-        let is_favorite = content.is_favorite;
+        let more_target = menu
+            .clone()
+            .filter(|_| has_actions_area && self.has_more_button);
+        let has_actions = more_target.is_some() || heart.is_some();
         let play_handler = on_play.clone().or_else(|| on_click.clone());
         div()
             .id(self.id)
@@ -144,6 +184,9 @@ impl RenderOnce for MediaCard {
             .when(content.is_restricted, |this| this.opacity(0.5))
             .when_some(on_click, |this, handler| {
                 this.on_click(move |event, window, cx| handler(event, window, cx))
+            })
+            .when_some(menu.clone(), |this, target| {
+                this.on_mouse_down(MouseButton::Right, open_on_right_click(target))
             })
             .child(
                 div()
@@ -243,22 +286,14 @@ impl RenderOnce for MediaCard {
                                 .gap_1()
                                 .invisible()
                                 .group_hover(actions_group, |style| style.visible())
-                                .child(round_button(
-                                    "card-more",
-                                    "icons/ellipsis.svg",
-                                    rgb(0xffffff),
-                                ))
-                                .child(match is_favorite {
-                                    Some(true) => round_button(
-                                        "card-favorite",
-                                        "icons/heart-filled.svg",
-                                        theme.accent,
-                                    ),
-                                    _ => round_button(
-                                        "card-favorite",
-                                        "icons/heart.svg",
-                                        rgb(0xffffff),
-                                    ),
+                                .when_some(more_target, |this, target| {
+                                    this.child(render_more_button(target))
+                                })
+                                .when_some(heart, |this, heart| {
+                                    this.child(HeartButton::for_card(
+                                        (card_id.clone(), "heart"),
+                                        heart,
+                                    ))
                                 }),
                         )
                     }),

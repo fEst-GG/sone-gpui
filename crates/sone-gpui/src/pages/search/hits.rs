@@ -8,8 +8,10 @@ use crate::header::suggestions::DirectHit;
 use crate::library::track_list::{
     format_artist_names, format_display_title, render_ai_badge, render_explicit_badge,
 };
+use crate::menu::{open_on_right_click, render_hover_more_button};
 use crate::navigation::{AppView, PlaylistSummary, ViewSelected};
 use crate::pages::item::artist_image;
+use crate::pages::menu_target::hit_menu_target;
 use crate::pages::play::play_single;
 
 fn render_text(
@@ -59,8 +61,16 @@ impl SearchView {
     ) -> AnyElement {
         let group = SharedString::from(format!("top-hit-{index}"));
         let hover_bg = theme.border_subtle;
+        let target = hit_menu_target(hit, cx);
+        let more_button = render_hover_more_button(
+            ElementId::NamedInteger("top-hit-more".into(), index as u64),
+            group.clone(),
+            target.clone(),
+            theme,
+        );
         let frame = div()
             .id(("top-hit", index))
+            .debug_selector(|| format!("top-hit-{index}"))
             .group(group.clone())
             .flex()
             .items_center()
@@ -69,6 +79,7 @@ impl SearchView {
             .py_3()
             .rounded_md()
             .cursor_pointer()
+            .on_mouse_down(MouseButton::Right, open_on_right_click(target))
             .hover(move |style| style.bg(hover_bg));
         let thumbnail = |image: Option<SharedString>, kind: ImageKind, round: bool| {
             div()
@@ -110,6 +121,7 @@ impl SearchView {
                         theme,
                         Vec::new(),
                     ))
+                    .child(more_button)
                     .on_click(cx.listener(move |_, _, _, cx| cx.emit(ViewSelected(view.clone()))))
                     .into_any_element()
             }
@@ -143,6 +155,7 @@ impl SearchView {
                             Vec::new()
                         },
                     ))
+                    .child(more_button)
                     .on_click(cx.listener(move |_, _, _, cx| cx.emit(ViewSelected(view.clone()))))
                     .into_any_element()
             }
@@ -172,6 +185,7 @@ impl SearchView {
                         false,
                     ))
                     .child(render_text(title.clone(), caption, theme, Vec::new()))
+                    .child(more_button)
                     .on_click(cx.listener(move |_, _, _, cx| cx.emit(ViewSelected(view.clone()))))
                     .into_any_element()
             }
@@ -236,6 +250,7 @@ impl SearchView {
                         theme,
                         badges,
                     ))
+                    .child(more_button)
                     .on_click(cx.listener(move |_, _, _, cx| {
                         if let Some(view) = view.clone() {
                             cx.emit(ViewSelected(view));

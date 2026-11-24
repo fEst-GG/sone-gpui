@@ -2,7 +2,7 @@ mod view;
 
 use gpui_kit::*;
 use serde_json::Value;
-use tidal_client::tidal_api::TidalTrack;
+use tidal_client::tidal_api::{FavoriteKind, TidalTrack};
 
 use super::card_row::{CardRow, RowSpec};
 use super::controls::shuffle_tracks;
@@ -10,6 +10,7 @@ use super::json::JsonExt;
 use super::loading::{request, LoadState, PageError};
 use super::play::{parse_tracks, play_tracks};
 use super::{api, PageScroll};
+use crate::collection::HeartTarget;
 use crate::navigation::{AppView, ViewSelected};
 use crate::playback::{PlaybackSource, Player};
 
@@ -119,6 +120,17 @@ impl AlbumView {
         }
     }
 
+    fn heart_target(&self) -> HeartTarget {
+        HeartTarget {
+            kind: FavoriteKind::Album,
+            id: self.album_id.to_string(),
+            item: match &self.state {
+                LoadState::Ready(data) => Some(data.album.clone()),
+                _ => None,
+            },
+        }
+    }
+
     fn title(&self) -> String {
         match &self.state {
             LoadState::Ready(data) => data
@@ -155,3 +167,6 @@ impl AlbumView {
         play_tracks(&self.player, tracks, start_id, self.source(), cx);
     }
 }
+
+#[cfg(test)]
+mod tests;

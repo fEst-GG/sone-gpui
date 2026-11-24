@@ -10,9 +10,7 @@ use crate::library::track_rows::{
 };
 use crate::navigation::{AppView, ViewSelected};
 use crate::pages::banner::{render_cover_banner, BannerVariant};
-use crate::pages::controls::{
-    copy_share_link, render_action_buttons, render_source_buttons, ActionButton,
-};
+use crate::pages::controls::{render_action_buttons, render_source_buttons, ActionButton};
 use crate::pages::detail::{
     render_cover_box, render_detail_skeleton, render_detail_title, render_load_failure,
 };
@@ -198,25 +196,11 @@ impl AlbumView {
                 ))
                 .child(render_action_buttons(
                     vec![
-                        ActionButton {
-                            icon: "icons/heart.svg",
-                            label: "Add",
-                            is_active: false,
-                        },
-                        ActionButton {
-                            icon: "icons/share.svg",
-                            label: "Share",
-                            is_active: false,
-                        },
-                        ActionButton {
-                            icon: "icons/ellipsis.svg",
-                            label: "More",
-                            is_active: false,
-                        },
+                        ActionButton::add_to_library(self.heart_target(), cx),
+                        ActionButton::share(format!("https://tidal.com/album/{album_id}")),
+                        ActionButton::new("icons/ellipsis.svg", "More"),
                     ],
                     theme,
-                    cx,
-                    move |_, cx| copy_share_link(format!("https://tidal.com/album/{album_id}"), cx),
                 )),
         )
     }

@@ -84,6 +84,7 @@ pub struct FakeState {
     pub unlisted_kind: Option<String>,
     pub video_ids: Vec<u64>,
     pub mixes: Vec<(String, u64)>,
+    pub album_tracks: BTreeMap<u64, Vec<u64>>,
     pub playlists: BTreeMap<String, FakePlaylist>,
     pub folders: BTreeMap<String, FakeFolder>,
 }
@@ -100,6 +101,7 @@ impl Default for FakeState {
             unlisted_kind: None,
             video_ids: Vec::new(),
             mixes: Vec::new(),
+            album_tracks: BTreeMap::new(),
             playlists: BTreeMap::new(),
             folders: BTreeMap::new(),
         }
@@ -184,6 +186,7 @@ impl FakeState {
                 self.unlike(kind, id);
                 Reply::text(200, String::new())
             }
+            ("GET", ["v1", "albums", id, "tracks"]) => self.list_album_tracks(id, request),
             (_, ["v2", "favorites", "mixes", rest @ ..]) => self.apply_mixes(rest, request),
             (_, ["v1", "playlists", uuid, rest @ ..]) => self.apply_playlist(uuid, rest, request),
             (method, ["openapi", "playlists", rest @ ..]) => {
@@ -218,6 +221,28 @@ impl FakeState {
             fields.remove(kind);
         }
         Reply::tagged_by_content(body)
+    }
+
+    fn list_album_tracks(&self, album_id: &str, request: &FakeRequest) -> Reply {
+        let ids = album_id
+            .parse::<u64>()
+            .ok()
+            .and_then(|id| self.album_tracks.get(&id))
+            .cloned()
+            .unwrap_or_default();
+        let limit = request.number("limit", 100);
+        let items: Vec<Value> = ids
+            .iter()
+            .skip(request.number("offset", 0))
+            .take(limit)
+            .map(|id| self.describe("tracks", &id.to_string()))
+            .collect();
+        Reply::tagged_by_content(json!({
+            "items": items,
+            "totalNumberOfItems": ids.len(),
+            "offset": request.number("offset", 0),
+            "limit": limit,
+        }))
     }
 
     fn list_favorites(&self, kind: &str, request: &FakeRequest) -> Reply {

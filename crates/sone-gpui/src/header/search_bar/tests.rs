@@ -9,14 +9,15 @@ use gpui_kit::{
 use serde_json::json;
 
 use super::{next_highlight, Row, SearchBar, Step};
-use crate::appearance::{apply_theme, DEFAULT_THEME};
-use crate::backend::AppState;
+use crate::collection::test_support::open_library;
 use crate::header::suggestions::parse_suggestions;
+use crate::menu::MenuHost;
 use crate::navigation::{AppView, ViewSelected};
 use crate::playback::Player;
 
 struct Harness {
     search_bar: Entity<SearchBar>,
+    menu_host: Entity<MenuHost>,
 }
 
 impl Render for Harness {
@@ -27,6 +28,7 @@ impl Render for Harness {
             .items_start()
             .justify_end()
             .child(self.search_bar.clone())
+            .child(self.menu_host.clone())
     }
 }
 
@@ -37,17 +39,21 @@ fn open_search_bar(
     Rc<RefCell<Vec<AppView>>>,
     &mut VisualTestContext,
 ) {
-    cx.update(|cx| {
-        gpui_kit::init(cx);
-        apply_theme(DEFAULT_THEME, cx);
-        cx.set_global(AppState::for_tests());
-    });
+    open_library(cx, |_| {});
     let (_, events) = tokio::sync::mpsc::unbounded_channel();
     let player = cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx));
     let (search_bar, cx) = {
         let (harness, cx) = cx.add_window_view(|window, cx| {
             let search_bar = cx.new(|cx| SearchBar::new(player, window, cx));
-            Root::new(cx.new(|_| Harness { search_bar }), window, cx)
+            let menu_host = MenuHost::global(cx);
+            Root::new(
+                cx.new(|_| Harness {
+                    search_bar,
+                    menu_host,
+                }),
+                window,
+                cx,
+            )
         });
         let search_bar = harness.update(cx, |root, cx| {
             root.view()
@@ -204,4 +210,57 @@ fn a_click_outside_the_search_bar_closes_the_dropdown(cx: &mut TestAppContext) {
     cx.update(|window, cx| window.draw(cx).clear(cx));
 
     assert!(search_bar.read_with(cx, |bar, _| bar.rows().is_empty()));
+}
+
+fn right_click(cx: &mut VisualTestContext, at: gpui_kit::Point<gpui_kit::Pixels>) {
+    cx.simulate_event(gpui_kit::MouseDownEvent {
+        button: gpui_kit::MouseButton::Right,
+        position: at,
+        click_count: 1,
+        ..Default::default()
+    });
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+}
+
+#[gpui_kit::test]
+fn a_right_click_on_a_hit_row_opens_its_context_menu(cx: &mut TestAppContext) {
+    let (search_bar, _, cx) = open_search_bar(cx);
+    inject_results(&search_bar, cx);
+    let row = cx.debug_bounds("search-row-1").unwrap();
+
+    right_click(cx, row.center());
+
+    assert!(cx.debug_bounds("context-menu").is_some());
+}
+
+#[gpui_kit::test]
+fn the_more_button_on_a_hit_row_opens_its_context_menu(cx: &mut TestAppContext) {
+    let (search_bar, selected, cx) = open_search_bar(cx);
+    inject_results(&search_bar, cx);
+    let row = cx.debug_bounds("search-row-2").unwrap();
+    cx.simulate_mouse_move(row.center(), None, gpui_kit::Modifiers::default());
+    let more = cx.debug_bounds("anchor-search-more-1").unwrap();
+
+    cx.simulate_click(more.center(), gpui_kit::Modifiers::default());
+
+    assert!(cx.debug_bounds("context-menu").is_some());
+    assert!(selected.borrow().is_empty());
+}
+
+#[gpui_kit::test]
+fn pressing_inside_an_open_menu_keeps_the_dropdown_open(cx: &mut TestAppContext) {
+    let (search_bar, _, cx) = open_search_bar(cx);
+    inject_results(&search_bar, cx);
+    let row = cx.debug_bounds("search-row-1").unwrap();
+    right_click(cx, row.center());
+    let menu = cx.debug_bounds("context-menu").unwrap();
+
+    cx.simulate_event(gpui_kit::MouseDownEvent {
+        position: menu.center(),
+        button: gpui_kit::MouseButton::Left,
+        click_count: 1,
+        ..Default::default()
+    });
+
+    assert!(search_bar.read_with(cx, |bar, _| bar.is_open));
 }

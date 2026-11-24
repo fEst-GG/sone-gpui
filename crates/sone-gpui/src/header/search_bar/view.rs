@@ -4,6 +4,7 @@ use gpui_kit::*;
 
 use super::{Row, SearchBar, Step};
 use crate::appearance::{render_tracked_text, DerivedTheme, TypeRole};
+use crate::menu::MenuHost;
 
 const WIDE_WINDOW: f32 = 1024.;
 const DROPDOWN_WIDTH: f32 = 420.;
@@ -113,7 +114,10 @@ impl Render for SearchBar {
                             .debug_selector(|| "search-dropdown".to_string())
                             .on_mouse_down_out(cx.listener(
                                 |this, event: &MouseDownEvent, _, cx| {
-                                    if this.is_open && !this.field_bounds.contains(&event.position)
+                                    let is_menu_open = MenuHost::global(cx).read(cx).is_open();
+                                    if this.is_open
+                                        && !is_menu_open
+                                        && !this.field_bounds.contains(&event.position)
                                     {
                                         this.close(cx);
                                     }

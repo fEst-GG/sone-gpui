@@ -56,6 +56,7 @@ pub struct ItemGrid {
     width: MeasuredWidth,
     is_loading_more: bool,
     has_play_buttons: bool,
+    has_more_buttons: bool,
     is_play_hidden_for_uniform_lists: bool,
 }
 
@@ -78,6 +79,7 @@ impl ItemGrid {
             width: MeasuredWidth::default(),
             is_loading_more: false,
             has_play_buttons: true,
+            has_more_buttons: false,
             is_play_hidden_for_uniform_lists: false,
             columns: GridColumns::Container,
         }
@@ -90,6 +92,11 @@ impl ItemGrid {
 
     pub fn hide_play_on_uniform_lists(mut self) -> Self {
         self.is_play_hidden_for_uniform_lists = true;
+        self
+    }
+
+    pub fn with_more_buttons(mut self) -> Self {
+        self.has_more_buttons = true;
         self
     }
 
@@ -189,6 +196,7 @@ impl Render for ItemGrid {
                 if content.is_loved_tracks {
                     content.subtitle = "Collection".into();
                 }
+                let menu = super::menu_target::menu_target(item, None, cx);
                 let activate_item = item.clone();
                 let play_target = item.clone();
                 let can_play = content.has_play_button && media_target(item, None).is_some();
@@ -199,6 +207,12 @@ impl Render for ItemGrid {
                 .width(card_width)
                 .selector(format!("{}-{index}", self.id))
                 .on_click(cx.listener(move |this, _, _, cx| this.activate(&activate_item, cx)));
+                if let Some(target) = menu {
+                    card = card.menu(target);
+                }
+                if self.has_more_buttons {
+                    card = card.more_button();
+                }
                 if can_play {
                     card = card.on_play(
                         cx.listener(move |this, _, _, cx| this.play_item(&play_target, cx)),

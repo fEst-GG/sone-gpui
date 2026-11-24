@@ -1,76 +1,21 @@
-use std::cell::RefCell;
-use std::rc::Rc;
-
-use gpui_kit::base::Root;
-use gpui_kit::{
-    div, px, size, AnyView, AppContext, Context, Entity, IntoElement, Modifiers, ParentElement,
-    Render, Styled, TestAppContext, VisualTestContext, Window,
-};
+use gpui_kit::{AppContext, TestAppContext, VisualTestContext};
 use serde_json::{json, Value};
 
 use super::card_row::{CardRow, RowSpec};
 use super::feed::FeedView;
 use super::item_grid::ItemGrid;
 use super::loading::CurrentUser;
-use crate::appearance::{apply_theme, DEFAULT_THEME};
+use super::test_support::{
+    bounds, click, collect_views, hover, is_shown, open_page, open_player, right_click,
+};
 use crate::artwork::ArtworkCache;
-use crate::collection::test_support::open_library;
-use crate::navigation::{AppView, ViewSelected};
+use crate::collection::test_support::{connect_library, wait_until};
+use crate::navigation::AppView;
 use crate::playback::Player;
 
-struct Harness {
-    pages: Vec<AnyView>,
-}
-
-impl Render for Harness {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div().size_full().p_4().children(self.pages.clone())
-    }
-}
-
-fn open_player(cx: &mut TestAppContext) -> Entity<Player> {
-    cx.update(|cx| {
-        gpui_kit::init(cx);
-        apply_theme(DEFAULT_THEME, cx);
-        cx.set_global(ArtworkCache::default());
-    });
-    open_library(cx, |_| {});
-    let (_, events) = tokio::sync::mpsc::unbounded_channel();
-    cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx))
-}
-
-fn open_page(cx: &mut TestAppContext, page: AnyView) -> &mut VisualTestContext {
-    let (_, cx) = cx.add_window_view(|window, cx| {
-        Root::new(cx.new(|_| Harness { pages: vec![page] }), window, cx)
-    });
-    cx.simulate_resize(size(px(1200.), px(800.)));
-    cx.update(|window, cx| window.draw(cx).clear(cx));
-    cx.update(|window, cx| window.draw(cx).clear(cx));
-    cx
-}
-
-fn collect_views<T: gpui_kit::EventEmitter<ViewSelected> + 'static>(
-    entity: &Entity<T>,
-    cx: &mut VisualTestContext,
-) -> Rc<RefCell<Vec<AppView>>> {
-    let selected = Rc::new(RefCell::new(Vec::new()));
-    let log = selected.clone();
-    let subscription = cx.update(|_, cx| {
-        cx.subscribe(entity, move |_, ViewSelected(view), _| {
-            log.borrow_mut().push(view.clone())
-        })
-    });
-    std::mem::forget(subscription);
-    selected
-}
-
-fn click(cx: &mut VisualTestContext, selector: &str) {
-    let selector: &'static str = Box::leak(selector.to_string().into_boxed_str());
-    let bounds = cx
-        .debug_bounds(selector)
-        .unwrap_or_else(|| panic!("{selector} is not drawn"));
-    cx.simulate_click(bounds.center(), Modifiers::default());
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+fn open_grid_page(cx: &mut TestAppContext, grid: ItemGrid) -> &mut VisualTestContext {
+    let grid = cx.new(|_| grid);
+    open_page(cx, grid.into())
 }
 
 fn sample_items() -> Vec<Value> {
@@ -189,6 +134,69 @@ fn the_right_arrow_pages_the_row_forward(cx: &mut TestAppContext) {
     cx.update(|window, cx| window.draw(cx).clear(cx));
 
     assert!(row.read_with(cx, |row, _| row.can_scroll_left()));
+}
+
+#[gpui_kit::test]
+fn a_right_click_on_a_card_opens_its_context_menu(cx: &mut TestAppContext) {
+    let player = open_player(cx);
+    let grid = ItemGrid::new("grid", "Sample", sample_items(), None, player);
+    let cx = open_grid_page(cx, grid);
+
+    let card_center = bounds(cx, "grid-0").center();
+    right_click(cx, card_center);
+
+    assert!(is_shown(cx, "context-menu"));
+}
+
+#[gpui_kit::test]
+fn the_more_button_on_a_card_opens_the_same_menu(cx: &mut TestAppContext) {
+    let player = open_player(cx);
+    let grid = ItemGrid::new("grid", "Sample", sample_items(), None, player);
+    let cx = open_grid_page(cx, grid.with_more_buttons());
+
+    let card_center = bounds(cx, "grid-0").center();
+    hover(cx, card_center);
+    click(cx, "card-more");
+
+    assert!(is_shown(cx, "context-menu"));
+}
+
+#[gpui_kit::test]
+fn a_right_click_on_a_row_card_opens_its_context_menu(cx: &mut TestAppContext) {
+    let player = open_player(cx);
+    let row = cx.new(|_| CardRow::new("row", build_row_spec(sample_items(), None), player));
+    let cx = open_page(cx, row.into());
+
+    let card_center = bounds(cx, "row-2").center();
+    right_click(cx, card_center);
+
+    assert!(is_shown(cx, "context-menu"));
+}
+
+#[gpui_kit::test]
+fn a_grid_without_more_buttons_draws_none(cx: &mut TestAppContext) {
+    let player = open_player(cx);
+    let grid = ItemGrid::new("grid", "Sample", sample_items(), None, player);
+    let cx = open_grid_page(cx, grid);
+
+    assert!(!is_shown(cx, "card-more"));
+}
+
+#[gpui_kit::test]
+fn the_heart_on_a_card_adds_the_album_to_the_library(cx: &mut TestAppContext) {
+    let server = connect_library(cx, |_| {});
+    cx.update(|cx| cx.set_global(ArtworkCache::default()));
+    let (_, events) = tokio::sync::mpsc::unbounded_channel();
+    let player = cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx));
+    let items = vec![json!({ "id": 5, "title": "Discovery" })];
+    let cx = open_grid_page(cx, ItemGrid::new("grid", "Sample", items, None, player));
+
+    let card_center = bounds(cx, "grid-0").center();
+    hover(cx, card_center);
+    click(cx, "heart-5-false");
+
+    wait_until(cx, |_| server.state().is_liked("albums", "5"));
+    assert!(is_shown(cx, "heart-5-true"));
 }
 
 #[gpui_kit::test]
