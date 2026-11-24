@@ -32,6 +32,14 @@ impl HeartTarget {
     }
 }
 
+fn describe_heart_failure(kind: FavoriteKind) -> &'static str {
+    match kind {
+        FavoriteKind::Track => "Failed to update Loved tracks",
+        FavoriteKind::Video => "Failed to update favorite videos",
+        _ => "Failed to update library",
+    }
+}
+
 #[derive(IntoElement)]
 pub struct HeartButton {
     id: ElementId,
@@ -132,7 +140,7 @@ impl RenderOnce for HeartButton {
                     target.kind,
                     &target.id,
                     target.item.clone(),
-                    "Failed to update Loved tracks",
+                    describe_heart_failure(target.kind),
                     cx,
                 );
             })
@@ -151,5 +159,28 @@ impl RenderOnce for HeartButton {
                         ),
                     ),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use tidal_client::tidal_api::FavoriteKind;
+
+    use super::describe_heart_failure;
+
+    #[test]
+    fn a_failed_heart_names_what_it_tried_to_change() {
+        assert_eq!(
+            describe_heart_failure(FavoriteKind::Track),
+            "Failed to update Loved tracks"
+        );
+        assert_eq!(
+            describe_heart_failure(FavoriteKind::Video),
+            "Failed to update favorite videos"
+        );
+        assert_eq!(
+            describe_heart_failure(FavoriteKind::Album),
+            "Failed to update library"
+        );
     }
 }

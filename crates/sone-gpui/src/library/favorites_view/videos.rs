@@ -2,7 +2,7 @@ use gpui_kit::*;
 use tidal_client::tidal_api::{FavoriteKind, TidalTrack};
 
 use super::{FavoritesView, Match};
-use crate::appearance::{DerivedTheme, TypeRole};
+use crate::appearance::{DerivedTheme, TypeRole, SCROLLBAR_WIDTH};
 use crate::artwork::{to_tidal_image_url, ImageKind, TidalImage};
 use crate::collection::toggle_favorite;
 use crate::library::track_list::{format_artist_names, render_page_column, PAGE_MAX_WIDTH};
@@ -24,7 +24,8 @@ fn count_columns(width: f32) -> usize {
 
 impl FavoritesView {
     fn grid_width(&self) -> f32 {
-        f32::from(self.content_width.get()).min(PAGE_MAX_WIDTH) - 2. * PAGE_PADDING
+        (f32::from(self.content_width.get()) - SCROLLBAR_WIDTH).min(PAGE_MAX_WIDTH)
+            - 2. * PAGE_PADDING
     }
 
     pub(super) fn video_column_count(&self) -> usize {

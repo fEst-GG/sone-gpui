@@ -119,6 +119,10 @@ impl Collection {
         let stored_row = self.store.find_favorite(*kind, id)?;
         let edited_row = match (is_favorite, &stored_row) {
             (false, _) => None,
+            (true, Some(row)) if row.item.is_null() && item.is_some() => Some(Favorite {
+                item: item.unwrap_or_default(),
+                ..row.clone()
+            }),
             (true, Some(row)) => Some(row.clone()),
             (true, None) => Some(Favorite {
                 id: id.clone(),

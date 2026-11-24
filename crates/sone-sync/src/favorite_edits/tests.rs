@@ -1,7 +1,7 @@
 use fake_tidal::Fault;
 use serde_json::json;
 use sone_core::ErrorKind;
-use sone_store::ItemChanges;
+use sone_store::{Favorite, ItemChanges};
 use tidal_client::tidal_api::FavoriteKind;
 
 use crate::test_support::Fixture;
@@ -301,4 +301,36 @@ async fn a_playlist_of_someone_else_is_reconciled_with_the_library() {
         fixture.scheduler.take_triggers(),
         [SyncTrigger::EditSettled(SyncScope::Favorites)]
     );
+}
+
+#[tokio::test]
+async fn a_like_fills_in_a_blank_stored_row() {
+    let fixture = Fixture::start().await;
+    fixture
+        .collection
+        .store()
+        .upsert_favorites(
+            KIND,
+            &[Favorite {
+                id: "7".into(),
+                added_at: "2026-01-01T00:00:00.000+0000".into(),
+                item: serde_json::Value::Null,
+            }],
+        )
+        .unwrap();
+
+    fixture
+        .collection
+        .set_favorite(KIND, "7", Some(json!({ "id": 7, "title": "Song" })), true)
+        .await
+        .unwrap();
+
+    let row = fixture
+        .collection
+        .store()
+        .find_favorite(KIND, "7")
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.item, json!({ "id": 7, "title": "Song" }));
+    assert_eq!(row.added_at, "2026-01-01T00:00:00.000+0000");
 }
