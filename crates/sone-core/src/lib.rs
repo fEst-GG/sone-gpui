@@ -2,7 +2,7 @@ pub mod crypto;
 pub mod error;
 pub mod sub_status;
 
-pub use error::SoneError;
+pub use error::{ErrorKind, SoneError};
 
 use std::time::{SystemTime, UNIX_EPOCH};
 

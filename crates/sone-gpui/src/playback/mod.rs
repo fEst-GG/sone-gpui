@@ -175,10 +175,8 @@ impl Player {
         let client = state.tidal_client.clone();
         let quality_ceiling = self.quality_ceiling.clone();
         let is_normalization_enabled = self.is_normalization_enabled;
-        let stream_request = state.spawn(async move {
-            let mut client = client.lock().await;
-            resolve_stream_info(&mut client, track_id, &quality_ceiling).await
-        });
+        let stream_request = state
+            .spawn(async move { resolve_stream_info(&client, track_id, &quality_ceiling).await });
         self._play_task = Some(cx.spawn(async move |this, cx| {
             let stream_info = match stream_request
                 .await

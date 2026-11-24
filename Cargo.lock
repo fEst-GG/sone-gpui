@@ -1447,6 +1447,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "fake-tidal"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "fastrand"
 version = "2.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6046,6 +6055,7 @@ name = "tidal-client"
 version = "0.1.0"
 dependencies = [
  "base64 0.21.7",
+ "fake-tidal",
  "image",
  "log",
  "md5",

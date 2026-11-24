@@ -17,5 +17,8 @@ base64 = { workspace = true }
 md5 = { workspace = true }
 image = { workspace = true }
 
+[dev-dependencies]
+fake-tidal = { path = "../fake-tidal" }
+
 [lints]
 workspace = true

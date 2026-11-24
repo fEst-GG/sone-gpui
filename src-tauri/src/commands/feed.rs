@@ -46,7 +46,7 @@ pub async fn get_feed(state: State<'_, AppState>, user_id: u64) -> Result<FeedRe
         }
     }
 
-    let mut client = state.tidal_client.lock().await;
+    let client = state.tidal_client.lock().await;
     let feed = client.fetch_feed(user_id).await?;
     drop(client);
 

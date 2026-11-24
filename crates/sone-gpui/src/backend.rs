@@ -7,7 +7,7 @@ use sone_core::crypto::Crypto;
 use sone_net::proxy_http::ProxiedHttp;
 use tidal_client::tidal_api::TidalClient;
 use tokio::runtime::Runtime;
-use tokio::sync::{oneshot, Mutex};
+use tokio::sync::oneshot;
 use tokio::task::AbortHandle;
 
 use crate::playback::AudioCommandQueue;
@@ -15,7 +15,7 @@ use crate::playback::AudioCommandQueue;
 pub struct AppState {
     runtime: Runtime,
     pub http: ProxiedHttp,
-    pub tidal_client: Arc<Mutex<TidalClient>>,
+    pub tidal_client: TidalClient,
     pub settings_path: PathBuf,
     pub crypto: Arc<Crypto>,
     pub audio_commands: AudioCommandQueue,
@@ -31,7 +31,7 @@ impl AppState {
         crypto: Arc<Crypto>,
         audio_commands: AudioCommandQueue,
     ) -> Self {
-        let tidal_client = Arc::new(Mutex::new(TidalClient::new(http.clone())));
+        let tidal_client = TidalClient::new(http.clone());
         Self {
             runtime,
             http,

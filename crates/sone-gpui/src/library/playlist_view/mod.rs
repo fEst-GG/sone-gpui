@@ -65,8 +65,6 @@ impl PlaylistView {
                     let playlist_id = playlist_id.clone();
                     state.spawn(async move {
                         client
-                            .lock()
-                            .await
                             .get_playlist_tracks_page(&playlist_id, offset, PAGE_SIZE, None, None)
                             .await
                     })

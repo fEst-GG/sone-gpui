@@ -1,0 +1,14 @@
+[package]
+name = "fake-tidal"
+version = "0.1.0"
+license = "GPL-3.0-only"
+edition = "2021"
+publish = false
+
+[dependencies]
+axum = "0.7"
+serde_json = { workspace = true }
+tokio = { workspace = true }
+
+[lints]
+workspace = true

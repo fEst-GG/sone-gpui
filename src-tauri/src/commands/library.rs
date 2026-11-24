@@ -46,7 +46,7 @@ pub async fn get_user_playlists(
                         tokio::spawn(async move {
                             let st = handle.state::<AppState>();
                             let result = {
-                                let mut client = st.tidal_client.lock().await;
+                                let client = st.tidal_client.lock().await;
                                 client.get_user_playlists(user_id, offset, limit).await
                             };
                             if let Ok(fresh) = result {
@@ -74,7 +74,7 @@ pub async fn get_user_playlists(
         CacheResult::Miss => {}
     }
 
-    let mut client = state.tidal_client.lock().await;
+    let client = state.tidal_client.lock().await;
     let data = client.get_user_playlists(user_id, offset, limit).await?;
     drop(client);
 
@@ -142,7 +142,7 @@ pub async fn get_all_playlists(
                         tokio::spawn(async move {
                             let st = handle.state::<AppState>();
                             let result = {
-                                let mut client = st.tidal_client.lock().await;
+                                let client = st.tidal_client.lock().await;
                                 client
                                     .get_all_playlists(user_id, offset, limit, &o, &od)
                                     .await
@@ -176,7 +176,7 @@ pub async fn get_all_playlists(
     }
 
     let data = {
-        let mut client = state.tidal_client.lock().await;
+        let client = state.tidal_client.lock().await;
         client
             .get_all_playlists(user_id, offset, limit, &order, &order_direction)
             .await?
@@ -228,7 +228,7 @@ pub async fn get_playlist_tracks(
                         tokio::spawn(async move {
                             let st = handle.state::<AppState>();
                             let result = {
-                                let mut client = st.tidal_client.lock().await;
+                                let client = st.tidal_client.lock().await;
                                 client.get_playlist_tracks(&pid).await
                             };
                             if let Ok(fresh) = result {
@@ -256,7 +256,7 @@ pub async fn get_playlist_tracks(
         CacheResult::Miss => {}
     }
 
-    let mut client = state.tidal_client.lock().await;
+    let client = state.tidal_client.lock().await;
     let tracks = client.get_playlist_tracks(&playlist_id).await?;
     drop(client);
 
@@ -328,7 +328,7 @@ pub async fn get_playlist_tracks_page(
                         tokio::spawn(async move {
                             let st = handle.state::<AppState>();
                             let result = {
-                                let mut client = st.tidal_client.lock().await;
+                                let client = st.tidal_client.lock().await;
                                 client
                                     .get_playlist_tracks_page(
                                         &pid,
@@ -364,7 +364,7 @@ pub async fn get_playlist_tracks_page(
         CacheResult::Miss => {}
     }
 
-    let mut client = state.tidal_client.lock().await;
+    let client = state.tidal_client.lock().await;
     let tracks = client
         .get_playlist_tracks_page(
             &playlist_id,
@@ -429,7 +429,7 @@ pub async fn get_favorite_playlists(
                         tokio::spawn(async move {
                             let st = handle.state::<AppState>();
                             let result = {
-                                let mut client = st.tidal_client.lock().await;
+                                let client = st.tidal_client.lock().await;
                                 client.get_favorite_playlists(user_id, offset, limit).await
                             };
                             if let Ok(fresh) = result {
@@ -457,7 +457,7 @@ pub async fn get_favorite_playlists(
         CacheResult::Miss => {}
     }
 
-    let mut client = state.tidal_client.lock().await;
+    let client = state.tidal_client.lock().await;
     let data = client
         .get_favorite_playlists(user_id, offset, limit)
         .await?;
@@ -523,7 +523,7 @@ pub async fn get_favorite_albums(
                         tokio::spawn(async move {
                             let st = handle.state::<AppState>();
                             let result = {
-                                let mut client = st.tidal_client.lock().await;
+                                let client = st.tidal_client.lock().await;
                                 client.get_favorite_albums(user_id, offset, limit, &order_bg, &dir_bg).await
                             };
                             if let Ok(fresh) = result {
@@ -551,7 +551,7 @@ pub async fn get_favorite_albums(
         CacheResult::Miss => {}
     }
 
-    let mut client = state.tidal_client.lock().await;
+    let client = state.tidal_client.lock().await;
     let data = client.get_favorite_albums(user_id, offset, limit, &order, &order_direction).await?;
     drop(client);
 
@@ -583,7 +583,7 @@ pub async fn create_playlist(
         .create_playlist(&title, &description, &access_type)
         .await?;
     // Get user_id for cache invalidation before dropping the lock
-    let user_id = client.tokens.as_ref().and_then(|t| t.user_id);
+    let user_id = client.user_id();
     drop(client);
     if let Some(uid) = user_id {
         state.disk_cache.invalidate_tag(&format!("user:{}", uid)).await;
@@ -605,7 +605,7 @@ pub async fn update_playlist(
     let playlist = client
         .update_playlist(&playlist_id, &title, &description, &access_type)
         .await?;
-    let user_id = client.tokens.as_ref().and_then(|t| t.user_id);
+    let user_id = client.user_id();
     drop(client);
     if let Some(uid) = user_id {
         state.disk_cache.invalidate_tag(&format!("user:{}", uid)).await;
@@ -733,7 +733,7 @@ pub async fn get_favorite_tracks(
                         tokio::spawn(async move {
                             let st = handle.state::<AppState>();
                             let result = {
-                                let mut client = st.tidal_client.lock().await;
+                                let client = st.tidal_client.lock().await;
                                 client
                                     .get_favorite_tracks(user_id, offset, limit, &ord, &ord_dir)
                                     .await
@@ -763,7 +763,7 @@ pub async fn get_favorite_tracks(
         CacheResult::Miss => {}
     }
 
-    let mut client = state.tidal_client.lock().await;
+    let client = state.tidal_client.lock().await;
     let tracks = client
         .get_favorite_tracks(user_id, offset, limit, &order, &order_direction)
         .await?;
@@ -1095,7 +1095,7 @@ pub async fn remove_favorite_mix(
 #[tauri::command(rename_all = "camelCase")]
 pub async fn get_favorite_mix_ids(state: State<'_, AppState>) -> Result<Vec<String>, SoneError> {
     log::debug!("[get_favorite_mix_ids]");
-    let mut client = state.tidal_client.lock().await;
+    let client = state.tidal_client.lock().await;
     client.get_favorite_mix_ids().await
 }
 
@@ -1142,7 +1142,7 @@ pub async fn get_favorite_mixes(
                         tokio::spawn(async move {
                             let st = handle.state::<AppState>();
                             let result = {
-                                let mut client = st.tidal_client.lock().await;
+                                let client = st.tidal_client.lock().await;
                                 client.get_favorite_mixes(offset, limit, &order_bg, &dir_bg).await
                             };
                             if let Ok(fresh) = result {
@@ -1165,7 +1165,7 @@ pub async fn get_favorite_mixes(
         CacheResult::Miss => {}
     }
 
-    let mut client = state.tidal_client.lock().await;
+    let client = state.tidal_client.lock().await;
     let data = client.get_favorite_mixes(offset, limit, &order, &order_direction).await?;
     drop(client);
 
@@ -1247,7 +1247,7 @@ pub async fn get_favorite_artists(
                         tokio::spawn(async move {
                             let st = handle.state::<AppState>();
                             let result = {
-                                let mut client = st.tidal_client.lock().await;
+                                let client = st.tidal_client.lock().await;
                                 client.get_favorite_artists(user_id, offset, limit, &order_bg, &dir_bg).await
                             };
                             if let Ok(fresh) = result {
@@ -1275,7 +1275,7 @@ pub async fn get_favorite_artists(
         CacheResult::Miss => {}
     }
 
-    let mut client = state.tidal_client.lock().await;
+    let client = state.tidal_client.lock().await;
     let data = client.get_favorite_artists(user_id, offset, limit, &order, &order_direction).await?;
     drop(client);
 
@@ -1349,7 +1349,7 @@ pub async fn get_playlist_folders(
                         tokio::spawn(async move {
                             let st = handle.state::<AppState>();
                             let result = {
-                                let mut client = st.tidal_client.lock().await;
+                                let client = st.tidal_client.lock().await;
                                 client
                                     .get_playlist_folders(PlaylistFolderQuery {
                                         folder_id: &fi,
@@ -1396,7 +1396,7 @@ pub async fn get_playlist_folders(
     }
 
     let data = {
-        let mut client = state.tidal_client.lock().await;
+        let client = state.tidal_client.lock().await;
         client
             .get_playlist_folders(PlaylistFolderQuery {
                 folder_id: &folder_id,
@@ -1430,7 +1430,7 @@ pub async fn get_playlist_folders(
 pub async fn get_all_flattened_playlists(
     state: State<'_, AppState>,
 ) -> Result<Vec<serde_json::Value>, SoneError> {
-    let mut client = state.tidal_client.lock().await;
+    let client = state.tidal_client.lock().await;
     client.get_all_flattened_playlists().await
 }
 
@@ -1518,7 +1518,7 @@ pub async fn get_playlist_recommendations(
     offset: u32,
     limit: u32,
 ) -> Result<PaginatedTracks, SoneError> {
-    let mut client = state.tidal_client.lock().await;
+    let client = state.tidal_client.lock().await;
     client
         .get_playlist_recommendations(&playlist_id, offset, limit)
         .await

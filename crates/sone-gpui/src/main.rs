@@ -74,12 +74,7 @@ fn main() {
             );
             let is_signed_in = settings.auth_tokens.is_some();
             if is_signed_in {
-                auth::configure_client(
-                    &mut state.tidal_client.blocking_lock(),
-                    &settings,
-                    settings_path,
-                    crypto,
-                );
+                auth::configure_client(&state.tidal_client, &settings, settings_path, crypto);
             }
             cx.set_global(state);
             cx.set_global(ArtworkCache::default());

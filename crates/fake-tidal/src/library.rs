@@ -1,0 +1,276 @@
+use serde_json::{json, Value};
+
+use crate::collection::{format_time, FakeFolder, FakePlaylist, FakeState, Reply};
+use crate::request::FakeRequest;
+
+const FOLDER_PAGE_LIMIT: usize = 50;
+
+impl FakeState {
+    pub(crate) fn describe_playlist(&self, uuid: &str) -> Value {
+        let playlist = self.playlists.get(uuid).cloned().unwrap_or_default();
+        json!({
+            "uuid": uuid,
+            "title": playlist.title,
+            "description": playlist.description,
+            "numberOfTracks": playlist.items.len(),
+            "numberOfVideos": 0,
+            "duration": 180 * playlist.items.len(),
+            "lastUpdated": format_time(playlist.revision),
+            "publicPlaylist": playlist.is_public,
+            "sharingLevel": if playlist.is_public { "PUBLIC" } else { "PRIVATE" },
+            "creator": { "id": playlist.creator_id, "name": null },
+            "type": "USER",
+        })
+    }
+
+    pub(crate) fn apply_playlist(
+        &mut self,
+        uuid: &str,
+        rest: &[&str],
+        request: &FakeRequest,
+    ) -> Reply {
+        let Some(playlist) = self.playlists.get(uuid).cloned() else {
+            return Reply::not_found();
+        };
+        if request.method != "GET" {
+            let expected_etag = request.header("if-none-match").unwrap_or_default();
+            if expected_etag != playlist.revision.to_string() {
+                return Reply::error(412, json!({ "status": 412, "subStatus": 7002 }));
+            }
+        }
+        match (request.method.as_str(), rest) {
+            ("GET", []) => Reply::tagged(self.describe_playlist(uuid), playlist.revision),
+            ("GET", ["items"]) => {
+                let offset = request.number("offset", 0);
+                let items: Vec<Value> = playlist
+                    .items
+                    .iter()
+                    .enumerate()
+                    .skip(offset)
+                    .take(request.number("limit", 100))
+                    .map(|(index, id)| {
+                        let mut item = self.describe("tracks", &id.to_string());
+                        item["index"] = json!(index);
+                        json!({ "item": item, "type": "track", "cut": null })
+                    })
+                    .collect();
+                Reply::tagged(
+                    json!({ "items": items, "totalNumberOfItems": playlist.items.len() }),
+                    playlist.revision,
+                )
+            }
+            ("POST", ["items"]) => {
+                let ids: Vec<u64> = request
+                    .form("trackIds")
+                    .split(',')
+                    .filter_map(|id| id.parse().ok())
+                    .collect();
+                let is_duplicate = |id: &u64| playlist.items.contains(id);
+                let on_dupes = request.form("onDupes");
+                if on_dupes == "FAIL" && ids.iter().any(is_duplicate) {
+                    return Reply::error(409, json!({ "status": 409, "subStatus": 7008 }));
+                }
+                let added_ids: Vec<u64> = ids
+                    .into_iter()
+                    .filter(|id| on_dupes == "ADD" || !is_duplicate(id))
+                    .collect();
+                self.edit_playlist(uuid, |p| p.items.extend(&added_ids));
+                Reply::json(json!({ "addedItemIds": added_ids }))
+            }
+            ("DELETE", ["items", indices]) => {
+                let mut indices: Vec<usize> =
+                    indices.split(',').filter_map(|i| i.parse().ok()).collect();
+                indices.sort_unstable_by(|a, b| b.cmp(a));
+                if indices.iter().any(|i| *i >= playlist.items.len()) {
+                    return Reply::not_found();
+                }
+                self.edit_playlist(uuid, |p| {
+                    for index in indices {
+                        p.items.remove(index);
+                    }
+                });
+                Reply::json(json!({}))
+            }
+            ("DELETE", []) => {
+                self.playlists.remove(uuid);
+                Reply::text(204, String::new())
+            }
+            _ => Reply::not_found(),
+        }
+    }
+
+    pub(crate) fn apply_openapi_playlist(
+        &mut self,
+        method: &str,
+        rest: &[&str],
+        request: &FakeRequest,
+    ) -> Reply {
+        let body: Value = serde_json::from_str(&request.body).unwrap_or_default();
+        let attributes = &body["data"]["attributes"];
+        let read = |key: &str| attributes[key].as_str().unwrap_or_default().to_string();
+        match (method, rest) {
+            ("POST", []) => {
+                let revision = self.tick();
+                let uuid = format!("created-{revision}");
+                self.playlists.insert(
+                    uuid.clone(),
+                    FakePlaylist {
+                        title: read("name"),
+                        description: read("description"),
+                        creator_id: self.user_id,
+                        revision,
+                        folder_id: "root".into(),
+                        is_public: read("accessType") == "PUBLIC",
+                        ..Default::default()
+                    },
+                );
+                Reply::text(
+                    201,
+                    json!({ "data": { "id": uuid, "type": "playlists", "attributes": attributes } })
+                        .to_string(),
+                )
+            }
+            ("PATCH", [uuid]) => {
+                let (title, description) = (read("name"), read("description"));
+                let is_public = read("accessType") == "PUBLIC";
+                self.edit_playlist(uuid, |playlist| {
+                    playlist.title = title;
+                    playlist.description = description;
+                    playlist.is_public = is_public;
+                });
+                Reply::text(204, String::new())
+            }
+            _ => Reply::not_found(),
+        }
+    }
+
+    pub(crate) fn apply_mixes(&mut self, rest: &[&str], request: &FakeRequest) -> Reply {
+        let id = request.query("mixIds").to_string();
+        match (request.method.as_str(), rest) {
+            ("GET", []) => {
+                let mut mixes = self.mixes.clone();
+                mixes.sort_by_key(|(_, created)| std::cmp::Reverse(*created));
+                let items: Vec<Value> = mixes
+                    .iter()
+                    .map(|(id, created)| {
+                        json!({
+                            "id": id,
+                            "title": format!("Mix {id}"),
+                            "subTitle": "",
+                            "mixType": "TRACK_MIX",
+                            "dateAdded": format_time(*created),
+                        })
+                    })
+                    .collect();
+                Reply::json(json!({ "items": items, "cursor": null }))
+            }
+            ("PUT", ["add"]) => {
+                let created = self.tick();
+                self.mixes.push((id, created));
+                Reply::json(json!({}))
+            }
+            ("PUT", ["remove"]) => {
+                self.mixes.retain(|(entry, _)| *entry != id);
+                Reply::json(json!({}))
+            }
+            _ => Reply::not_found(),
+        }
+    }
+
+    pub(crate) fn apply_folders(&mut self, rest: &[&str], request: &FakeRequest) -> Reply {
+        let trns = request.query("trns");
+        match (request.method.as_str(), rest) {
+            ("GET", []) => self.list_folder(request),
+            ("PUT", ["create-folder"]) => {
+                let id = format!("folder-{}", self.tick());
+                let name = request.query("name").to_string();
+                self.folders.insert(id.clone(), FakeFolder { name });
+                Reply::json(json!({ "trn": format!("trn:folder:{id}") }))
+            }
+            ("PUT", ["rename"]) => {
+                let id = request.query("trn").trim_start_matches("trn:folder:");
+                if let Some(folder) = self.folders.get_mut(id) {
+                    folder.name = request.query("name").to_string();
+                }
+                Reply::json(json!({}))
+            }
+            ("PUT", ["remove"]) => {
+                for trn in trns.split(',') {
+                    if let Some(id) = trn.strip_prefix("trn:folder:") {
+                        self.folders.remove(id);
+                        self.playlists.retain(|_, p| p.folder_id != id);
+                    } else if let Some(uuid) = trn.strip_prefix("trn:playlist:") {
+                        self.playlists.remove(uuid);
+                    }
+                }
+                Reply::json(json!({}))
+            }
+            ("PUT", ["move"]) => {
+                let folder_id = request.query("folderId").to_string();
+                for trn in trns.split(',') {
+                    let uuid = trn.trim_start_matches("trn:playlist:");
+                    if let Some(playlist) = self.playlists.get_mut(uuid) {
+                        playlist.folder_id = folder_id.clone();
+                    }
+                }
+                Reply::json(json!({}))
+            }
+            _ => Reply::not_found(),
+        }
+    }
+
+    fn list_folder(&self, request: &FakeRequest) -> Reply {
+        let folder_id = request.query("folderId");
+        let mut entries: Vec<Value> = Vec::new();
+        if folder_id == "root" {
+            entries.extend(self.folders.iter().map(|(id, folder)| {
+                let count = self
+                    .playlists
+                    .values()
+                    .filter(|p| p.folder_id == *id)
+                    .count();
+                json!({
+                    "itemType": "FOLDER",
+                    "trn": format!("trn:folder:{id}"),
+                    "name": folder.name,
+                    "addedAt": format_time(0),
+                    "lastModifiedAt": format_time(0),
+                    "parent": null,
+                    "data": { "trn": format!("trn:folder:{id}"), "name": folder.name, "totalNumberOfItems": count },
+                })
+            }));
+        }
+        let mut playlists: Vec<(&String, &FakePlaylist)> = self
+            .playlists
+            .iter()
+            .filter(|(_, playlist)| playlist.folder_id == folder_id)
+            .collect();
+        playlists.sort_by_key(|(_, playlist)| std::cmp::Reverse(playlist.revision));
+        entries.extend(playlists.into_iter().map(|(uuid, playlist)| {
+            json!({
+                "itemType": "PLAYLIST",
+                "trn": format!("trn:playlist:{uuid}"),
+                "name": playlist.title,
+                "addedAt": format_time(playlist.revision),
+                "lastModifiedAt": format_time(playlist.revision),
+                "parent": null,
+                "data": self.describe_playlist(uuid),
+            })
+        }));
+        let total = entries.len();
+        let offset = request
+            .query("cursor")
+            .parse()
+            .unwrap_or_else(|_| request.number("offset", 0));
+        let limit = request
+            .number("limit", FOLDER_PAGE_LIMIT)
+            .min(FOLDER_PAGE_LIMIT);
+        let end = (offset + limit).min(total);
+        let page: Vec<Value> = entries.into_iter().skip(offset).take(limit).collect();
+        Reply::tagged_by_content(json!({
+            "items": page,
+            "cursor": (end < total).then(|| end.to_string()),
+            "totalNumberOfItems": total,
+        }))
+    }
+}

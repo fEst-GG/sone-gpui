@@ -59,14 +59,14 @@ fn store_refreshed_tokens(path: &Path, crypto: &Crypto, tokens: &AuthTokens) {
 }
 
 pub fn configure_client(
-    client: &mut TidalClient,
+    client: &TidalClient,
     settings: &Settings,
     settings_path: PathBuf,
     crypto: Arc<Crypto>,
 ) {
     let (client_id, client_secret) = settings::resolve_credentials(settings);
     client.set_credentials(&client_id, &client_secret);
-    client.tokens = settings.auth_tokens.clone();
+    client.set_tokens(settings.auth_tokens.clone());
     client.set_token_persist(Arc::new(move |tokens: &AuthTokens| {
         store_refreshed_tokens(&settings_path, &crypto, tokens);
     }));
@@ -75,15 +75,9 @@ pub fn configure_client(
 pub fn check_session(cx: &mut App) -> impl Future<Output = SessionStatus> {
     let state = AppState::global(cx);
     let client = state.tidal_client.clone();
-    let settings_path = state.settings_path.clone();
-    let crypto = Arc::clone(&state.crypto);
     let session = state.spawn(async move {
-        let mut client = client.lock().await;
         let user_id = client.get_session_info().await?;
-        if let Some(tokens) = client.tokens.as_mut().filter(|t| t.user_id.is_none()) {
-            tokens.user_id = Some(user_id);
-            store_refreshed_tokens(&settings_path, &crypto, tokens);
-        }
+        client.set_user_id(user_id);
         Ok(user_id)
     });
     async move {
@@ -109,6 +103,7 @@ fn is_auth_rejection(error: &SoneError) -> bool {
     matches!(
         error,
         SoneError::NotAuthenticated
+            | SoneError::SessionExpired { .. }
             | SoneError::Api {
                 status: 400 | 401 | 403,
                 ..
@@ -131,6 +126,7 @@ mod tests {
             expires_in: 3600,
             token_type: "Bearer".into(),
             user_id: Some(42),
+            issued_at_secs: None,
         }
     }
 

@@ -49,8 +49,7 @@ impl Sidebar {
                     let client = state.tidal_client.clone();
                     let cursor = cursor.clone();
                     state.spawn(async move {
-                        let mut client = client.lock().await;
-                        let user_id = client.tokens.as_ref().and_then(|t| t.user_id);
+                        let user_id = client.user_id();
                         client
                             .get_playlist_folders(PlaylistFolderQuery {
                                 folder_id: "root",
