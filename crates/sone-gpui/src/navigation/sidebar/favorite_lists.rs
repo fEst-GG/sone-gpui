@@ -10,7 +10,7 @@ use crate::appearance::DerivedTheme;
 use crate::artwork::{to_tidal_image_url, ImageKind, TidalImage};
 use crate::collection::Library;
 use crate::menu::{MediaTarget, MenuTarget};
-use crate::navigation::{AppView, MixInfo};
+use crate::navigation::{AppView, LibraryFilter, MixInfo};
 
 fn read_text<'a>(item: &'a Value, path: &str) -> Option<&'a str> {
     item.pointer(path)
@@ -66,10 +66,15 @@ impl Sidebar {
     }
 
     pub(super) fn render_albums(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> Div {
-        let favorites = Library::global(cx).read(cx).favorites(FavoriteKind::Album);
+        let mut favorites = Library::global(cx)
+            .read(cx)
+            .favorites(FavoriteKind::Album)
+            .to_vec();
         if favorites.is_empty() {
             return self.render_empty_list("No favorite albums yet", theme);
         }
+        self.sort_of(LibraryFilter::Albums, cx)
+            .sort_favorites(&mut favorites);
         let rows: Vec<Stateful<Div>> = favorites
             .iter()
             .filter_map(|favorite| self.render_album(favorite, theme, cx))
@@ -107,10 +112,15 @@ impl Sidebar {
     }
 
     pub(super) fn render_artists(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> Div {
-        let favorites = Library::global(cx).read(cx).favorites(FavoriteKind::Artist);
+        let mut favorites = Library::global(cx)
+            .read(cx)
+            .favorites(FavoriteKind::Artist)
+            .to_vec();
         if favorites.is_empty() {
             return self.render_empty_list("No followed artists yet", theme);
         }
+        self.sort_of(LibraryFilter::Artists, cx)
+            .sort_favorites(&mut favorites);
         let rows: Vec<Stateful<Div>> = favorites
             .iter()
             .filter_map(|favorite| self.render_artist(favorite, theme, cx))
@@ -155,10 +165,15 @@ impl Sidebar {
     }
 
     pub(super) fn render_mixes(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> Div {
-        let favorites = Library::global(cx).read(cx).favorites(FavoriteKind::Mix);
+        let mut favorites = Library::global(cx)
+            .read(cx)
+            .favorites(FavoriteKind::Mix)
+            .to_vec();
         if favorites.is_empty() {
             return self.render_empty_list("No favorite mixes yet", theme);
         }
+        self.sort_of(LibraryFilter::Mixes, cx)
+            .sort_favorites(&mut favorites);
         let rows: Vec<Stateful<Div>> = favorites
             .iter()
             .map(|favorite| self.render_mix(favorite, theme, cx))

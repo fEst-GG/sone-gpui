@@ -1,6 +1,7 @@
 use serde_json::{json, Value};
 
 use super::loading::{to_json, Client, PageError};
+use crate::navigation::LibrarySort;
 
 const RETAINED_SECTION_FILTER: [&str; 3] = ["PAGE_LINKS_CLOUD", "PAGE_LINKS", "SHORTCUT_LIST"];
 
@@ -108,22 +109,23 @@ pub async fn fetch_favorites_page(
     user_id: u64,
     offset: u32,
     limit: u32,
+    sort: LibrarySort,
 ) -> Result<Value, PageError> {
     use crate::navigation::LibraryFilter;
     match kind {
         LibraryFilter::Albums => to_json!(
             client
-                .get_favorite_albums(user_id, offset, limit, "DATE", "DESC")
+                .get_favorite_albums(user_id, offset, limit, sort.order, sort.direction())
                 .await
         ),
         LibraryFilter::Artists => to_json!(
             client
-                .get_favorite_artists(user_id, offset, limit, "DATE", "DESC")
+                .get_favorite_artists(user_id, offset, limit, sort.order, sort.direction())
                 .await
         ),
         LibraryFilter::Mixes => to_json!(
             client
-                .get_favorite_mixes(offset, limit, "DATE", "DESC")
+                .get_favorite_mixes(offset, limit, sort.order, sort.direction())
                 .await
         ),
         LibraryFilter::Playlists => Err(PageError::from("playlists use folder pages".to_string())),
@@ -136,6 +138,7 @@ pub async fn fetch_folder_page(
     offset: u32,
     limit: u32,
     cursor: String,
+    sort: LibrarySort,
 ) -> Result<Value, PageError> {
     client
         .get_playlist_folders(tidal_client::tidal_api::PlaylistFolderQuery {
@@ -143,8 +146,8 @@ pub async fn fetch_folder_page(
             include_only: "",
             offset,
             limit,
-            order: "DATE_UPDATED",
-            order_direction: "DESC",
+            order: sort.order,
+            order_direction: sort.direction(),
             cursor: &cursor,
         })
         .await

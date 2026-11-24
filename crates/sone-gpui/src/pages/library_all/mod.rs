@@ -1,4 +1,3 @@
-use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::*;
 use serde_json::Value;
 
@@ -8,7 +7,10 @@ use super::json::JsonExt;
 use super::loading::{request, CurrentUser, LoadState, PageError};
 use super::page::{page_container, page_root, render_empty, render_error};
 use crate::appearance::{render_tracked_text, DerivedTheme, TypeRole};
-use crate::navigation::{LibraryFilter, PlaylistFolder, ViewSelected};
+use crate::library::filter_input::{FilterChanged, FilterInput};
+use crate::navigation::{
+    LibraryFilter, LibrarySort, PlaylistFolder, SortChanged, SortDropdown, ViewSelected,
+};
 use crate::playback::Player;
 
 const PAGE_SIZE: u32 = 50;
@@ -50,7 +52,9 @@ pub struct LibraryAllView {
     items: Vec<Value>,
     is_complete: bool,
     query: String,
-    input: Option<Entity<InputState>>,
+    filter_input: Entity<FilterInput>,
+    sort_dropdown: Entity<SortDropdown>,
+    sort: LibrarySort,
     grid: Entity<ItemGrid>,
     player: Entity<Player>,
     _task: Option<Task<()>>,
@@ -78,25 +82,52 @@ impl LibraryAllView {
         let subscription = cx.subscribe(&grid, |_, _, event: &ViewSelected, cx| {
             cx.emit(ViewSelected(event.0.clone()))
         });
-        let mut view = Self {
+        let placeholder = resolve_view_labels(filter).1;
+        let filter_input = cx.new(|_| FilterInput::new(placeholder));
+        let sort_dropdown = cx.new(|cx| SortDropdown::new(filter, false, cx));
+        let filter_subscription =
+            cx.subscribe(&filter_input, |this, input, _: &FilterChanged, cx| {
+                this.query = input.read(cx).query().to_string();
+                this.refresh_grid(cx);
+                cx.notify();
+            });
+        let sort_subscription = cx.subscribe(&sort_dropdown, |this, _, event: &SortChanged, cx| {
+            this.change_sort(event.0, cx);
+        });
+        Self {
             filter,
             folder,
             state: LoadState::Loading,
             items: Vec::new(),
             is_complete: false,
             query: String::new(),
-            input: None,
+            filter_input,
+            sort_dropdown,
+            sort: LibrarySort::default_for(filter),
             grid,
             player,
             _task: None,
-            _subscriptions: vec![subscription],
-        };
-        view.fetch(0, String::new(), cx);
-        view
+            _subscriptions: vec![subscription, filter_subscription, sort_subscription],
+        }
+    }
+
+    fn change_sort(&mut self, sort: LibrarySort, cx: &mut Context<Self>) {
+        let is_first_load = matches!(self.state, LoadState::Loading) && self.items.is_empty();
+        if !is_first_load && sort == self.sort {
+            return;
+        }
+        self.sort = sort;
+        self.items.clear();
+        self.is_complete = false;
+        self.state = LoadState::Loading;
+        self.refresh_grid(cx);
+        self.fetch(0, String::new(), cx);
+        cx.notify();
     }
 
     fn fetch(&mut self, offset: u32, cursor: String, cx: &mut Context<Self>) {
         let filter = self.filter;
+        let sort = self.sort;
         let folder_id = self
             .folder
             .as_ref()
@@ -106,8 +137,10 @@ impl LibraryAllView {
             cx,
             move |client| async move {
                 if filter == LibraryFilter::Playlists {
-                    return api::fetch_folder_page(client, folder_id, offset, PAGE_SIZE, cursor)
-                        .await;
+                    return api::fetch_folder_page(
+                        client, folder_id, offset, PAGE_SIZE, cursor, sort,
+                    )
+                    .await;
                 }
                 let user_id = match user_id {
                     Some(user_id) => user_id,
@@ -115,7 +148,7 @@ impl LibraryAllView {
                         .await
                         .ok_or_else(|| PageError::from("Not signed in".to_string()))?,
                 };
-                api::fetch_favorites_page(client, filter, user_id, offset, PAGE_SIZE).await
+                api::fetch_favorites_page(client, filter, user_id, offset, PAGE_SIZE, sort).await
             },
             move |this, result, cx| this.apply(offset, result, cx),
         ));
@@ -176,30 +209,11 @@ impl LibraryAllView {
             cx.notify();
         });
     }
-
-    fn ensure_input(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Entity<InputState> {
-        if let Some(input) = &self.input {
-            return input.clone();
-        }
-        let placeholder = resolve_view_labels(self.filter).1;
-        let input = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder));
-        self._subscriptions
-            .push(cx.subscribe(&input, |this, input, event: &InputEvent, cx| {
-                if matches!(event, InputEvent::Change) {
-                    this.query = input.read(cx).value().to_string();
-                    this.refresh_grid(cx);
-                    cx.notify();
-                }
-            }));
-        self.input = Some(input.clone());
-        input
-    }
 }
 
 impl Render for LibraryAllView {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
-        let input = self.ensure_input(window, cx);
         let (title, _, singular, plural) = resolve_view_labels(self.filter);
         let heading = self
             .folder
@@ -244,38 +258,19 @@ impl Render for LibraryAllView {
                         .child(
                             div()
                                 .mt_1()
-                                .text_size(px(14.))
-                                .text_color(theme.text_muted)
-                                .child(format!("{} {noun}", self.items.len())),
+                                .flex()
+                                .items_center()
+                                .gap_3()
+                                .child(
+                                    div()
+                                        .text_size(px(14.))
+                                        .text_color(theme.text_muted)
+                                        .child(format!("{} {noun}", self.items.len())),
+                                )
+                                .child(self.sort_dropdown.clone()),
                         ),
                 )
-                .child(
-                    div().px_8().pb_6().child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .px(px(14.))
-                            .py_2()
-                            .rounded_md()
-                            .bg(theme.bg_surface_hover.alpha(0.6))
-                            .child(
-                                svg()
-                                    .path("icons/search.svg")
-                                    .size(px(16.))
-                                    .flex_shrink_0()
-                                    .text_color(theme.text_disabled),
-                            )
-                            .child(
-                                div().flex_1().text_size(px(13.)).child(
-                                    Input::new(&input)
-                                        .appearance(false)
-                                        .bordered(false)
-                                        .focus_bordered(false),
-                                ),
-                            ),
-                    ),
-                )
+                .child(div().px_8().pb_6().child(self.filter_input.clone()))
                 .child(div().px_8().pb_8().child(body)),
         )
     }

@@ -74,11 +74,13 @@ impl Sidebar {
     }
 
     fn render_playlists(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> Div {
-        let entries = Library::global(cx).read(cx).root_entries();
+        let mut entries = Library::global(cx).read(cx).root_entries().to_vec();
         if entries.is_empty() {
             return self.render_create_prompt(theme);
         }
 
+        self.sort_of(LibraryFilter::Playlists, cx)
+            .sort_entries(&mut entries);
         let loved_tracks = self
             .render_row(
                 "loved-tracks".into(),

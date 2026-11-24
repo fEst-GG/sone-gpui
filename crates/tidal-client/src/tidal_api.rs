@@ -653,6 +653,12 @@ pub struct FeedResponse {
     pub(crate) unseen_count: u32,
 }
 
+impl FeedResponse {
+    pub fn unseen_count(&self) -> u32 {
+        self.unseen_count
+    }
+}
+
 #[derive(Debug, Deserialize)]
 struct FeedActivitiesEnvelope {
     #[serde(default)]

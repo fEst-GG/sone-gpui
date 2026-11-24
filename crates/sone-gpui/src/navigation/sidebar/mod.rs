@@ -7,42 +7,119 @@ mod view;
 
 use gpui_kit::*;
 
-use super::{AppView, LibraryFilter, ViewSelected};
+use serde_json::json;
+
+use super::{
+    AppView, FeedUnseen, LibraryFilter, LibrarySort, SortChanged, SortDropdown, ViewSelected,
+};
 use crate::backend::AppState;
 use crate::collection::Library;
 
 pub struct Sidebar {
     current_view: AppView,
     is_collapsed: bool,
+    collapse_count: u32,
+    feed_unseen: Entity<FeedUnseen>,
+    _restore_task: Option<Task<()>>,
     active_filter: LibraryFilter,
     user_id: Option<u64>,
     scroll_handle: ScrollHandle,
+    sort_dropdowns: Vec<Entity<SortDropdown>>,
     _library_observation: Subscription,
+    _feed_observation: Subscription,
+    _sort_subscriptions: Vec<Subscription>,
 }
+
+const COLLAPSED_PREFERENCE: &str = "sidebar-collapsed";
+const EXPANDED_WIDTH: f32 = 280.;
+const COLLAPSED_WIDTH: f32 = 60.;
 
 impl EventEmitter<ViewSelected> for Sidebar {}
 
 impl Sidebar {
     pub fn new(current_view: AppView, cx: &mut Context<Self>) -> Self {
         let library = Library::global(cx);
-        Self {
+        let feed_unseen = FeedUnseen::global(cx);
+        let sort_dropdowns: Vec<Entity<SortDropdown>> = LibraryFilter::ALL
+            .into_iter()
+            .map(|filter| cx.new(|cx| SortDropdown::new(filter, true, cx)))
+            .collect();
+        let sort_subscriptions = sort_dropdowns
+            .iter()
+            .map(|dropdown| cx.subscribe(dropdown, |_, _, _: &SortChanged, cx| cx.notify()))
+            .collect();
+        let mut sidebar = Self {
             current_view,
             is_collapsed: false,
+            collapse_count: 0,
+            feed_unseen: feed_unseen.clone(),
+            _restore_task: None,
             active_filter: LibraryFilter::Playlists,
             user_id: AppState::global(cx).tidal_client.user_id(),
             scroll_handle: ScrollHandle::new(),
             _library_observation: cx.observe(&library, |_, _, cx| cx.notify()),
-        }
+            _feed_observation: cx.observe(&feed_unseen, |_, _, cx| cx.notify()),
+            sort_dropdowns,
+            _sort_subscriptions: sort_subscriptions,
+        };
+        sidebar.restore_collapsed(cx);
+        sidebar
+    }
+
+    fn restore_collapsed(&mut self, cx: &mut Context<Self>) {
+        let collection = Library::global(cx).read(cx).collection().clone();
+        let read_task = cx
+            .background_executor()
+            .spawn(async move { collection.store().preference(COLLAPSED_PREFERENCE) });
+        self._restore_task = Some(cx.spawn(async move |this, cx| {
+            let result = read_task.await;
+            this.update(cx, |this, cx| match result {
+                Ok(value) => {
+                    this.is_collapsed = value.and_then(|value| value.as_bool()).unwrap_or(false);
+                    cx.notify();
+                }
+                Err(e) => log::warn!("[sidebar] {e}"),
+            })
+            .ok();
+        }));
+    }
+
+    fn toggle_collapsed(&mut self, cx: &mut Context<Self>) {
+        self.is_collapsed = !self.is_collapsed;
+        self.collapse_count += 1;
+        let collection = Library::global(cx).read(cx).collection().clone();
+        let is_collapsed = self.is_collapsed;
+        cx.background_executor()
+            .spawn(async move {
+                if let Err(e) = collection
+                    .store()
+                    .set_preference(COLLAPSED_PREFERENCE, &json!(is_collapsed))
+                {
+                    log::warn!("[sidebar] {e}");
+                }
+            })
+            .detach();
+        cx.notify();
     }
 
     pub fn set_user_id(&mut self, user_id: u64, cx: &mut Context<Self>) {
         self.user_id = Some(user_id);
+        self.feed_unseen
+            .update(cx, |feed_unseen, cx| feed_unseen.load(user_id, cx));
         cx.notify();
     }
 
     pub fn set_current_view(&mut self, view: AppView, cx: &mut Context<Self>) {
         self.current_view = view;
         cx.notify();
+    }
+
+    fn sort_of(&self, filter: LibraryFilter, cx: &App) -> LibrarySort {
+        let index = LibraryFilter::ALL
+            .iter()
+            .position(|candidate| *candidate == filter)
+            .unwrap_or_default();
+        self.sort_dropdowns[index].read(cx).sort()
     }
 
     fn navigate(&mut self, view: AppView, cx: &mut Context<Self>) {

@@ -1,3 +1,5 @@
+use crate::appearance::ease_in_out;
+
 pub struct Blob {
     pub color: u32,
     pub size: [f32; 2],
@@ -100,31 +102,6 @@ pub const BLOBS: [Blob; 3] = [
     },
 ];
 
-fn bezier(parameter: f32, first: f32, second: f32) -> f32 {
-    let inverse = 1. - parameter;
-    3. * inverse * inverse * parameter * first
-        + 3. * inverse * parameter * parameter * second
-        + parameter * parameter * parameter
-}
-
-fn bezier_slope(parameter: f32, first: f32, second: f32) -> f32 {
-    let inverse = 1. - parameter;
-    3. * inverse * inverse * first
-        + 6. * inverse * parameter * (second - first)
-        + 3. * parameter * parameter * (1. - second)
-}
-
-fn ease_in_out(progress: f32) -> f32 {
-    const X1: f32 = 0.42;
-    const X2: f32 = 0.58;
-    let x = progress.clamp(0., 1.);
-    let mut parameter = x;
-    for _ in 0..8 {
-        parameter -= (bezier(parameter, X1, X2) - x) / bezier_slope(parameter, X1, X2);
-    }
-    bezier(parameter.clamp(0., 1.), 0., 1.)
-}
-
 impl<const N: usize> Track<N> {
     fn sample(&self, time_secs: f32) -> [f32; N] {
         let phase = (time_secs + self.delay_secs).rem_euclid(self.period_secs) / self.period_secs;
@@ -163,14 +140,6 @@ mod tests {
         let quarter = drift_start + 0.28 * blob.drift.period_secs;
         let [x, y] = blob.drift.sample(quarter);
         assert!((x - 0.152).abs() < 0.001 && (y - 0.061).abs() < 0.001);
-    }
-
-    #[test]
-    fn the_easing_follows_the_css_ease_in_out_curve() {
-        assert!((super::ease_in_out(0.5) - 0.5).abs() < 0.001);
-        assert!((super::ease_in_out(0.25) - 0.129).abs() < 0.01);
-        assert_eq!(super::ease_in_out(0.), 0.);
-        assert!((super::ease_in_out(1.) - 1.).abs() < 0.001);
     }
 
     #[test]

@@ -1,8 +1,11 @@
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
-use super::Sidebar;
-use crate::appearance::{render_scrollbar, DerivedTheme, TypeRole};
+use std::time::Duration;
+
+use super::{Sidebar, COLLAPSED_WIDTH, EXPANDED_WIDTH};
+use crate::appearance::{ease_in_out, render_scrollbar, DerivedTheme, TypeRole};
 use crate::navigation::{AppView, LibraryFilter};
 
 impl Sidebar {
@@ -18,8 +21,10 @@ impl Sidebar {
         let is_active = std::mem::discriminant(&self.current_view) == std::mem::discriminant(&view);
         let hover_bg = theme.border_subtle;
         let hover_text = theme.text_primary;
+        let show_unseen_dot = view == AppView::Feed && self.feed_unseen.read(cx).has_unseen();
         div()
             .id(id)
+            .tooltip(move |window, cx| Tooltip::new(label).build(window, cx))
             .w_full()
             .flex()
             .items_center()
@@ -37,11 +42,29 @@ impl Sidebar {
                         .hover(move |style| style.text_color(hover_text).bg(hover_bg))
                 }
             })
-            .child(svg().path(icon).size(px(20.)).text_color(if is_active {
-                theme.text_primary
-            } else {
-                theme.text_secondary
-            }))
+            .child(
+                div()
+                    .relative()
+                    .child(svg().path(icon).size(px(20.)).text_color(if is_active {
+                        theme.text_primary
+                    } else {
+                        theme.text_secondary
+                    }))
+                    .when(show_unseen_dot, |this| {
+                        this.child(
+                            div()
+                                .debug_selector(|| "feed-unseen-dot".into())
+                                .absolute()
+                                .top(px(-4.))
+                                .right(px(-4.))
+                                .size(px(12.))
+                                .rounded_full()
+                                .border_2()
+                                .border_color(theme.bg_sidebar)
+                                .bg(theme.accent),
+                        )
+                    }),
+            )
             .when(!self.is_collapsed, |this| {
                 this.child(
                     div()
@@ -93,12 +116,19 @@ impl Render for Sidebar {
         let theme = *DerivedTheme::global(cx);
         let library_hover = theme.text_primary;
         let show_all_hover = theme.text_primary;
-        div()
+        let (from_width, to_width) = if self.is_collapsed {
+            (EXPANDED_WIDTH, COLLAPSED_WIDTH)
+        } else {
+            (COLLAPSED_WIDTH, EXPANDED_WIDTH)
+        };
+        let sidebar = div()
+            .id("sidebar")
+            .debug_selector(|| "sidebar".into())
             .h_full()
             .flex()
             .flex_col()
             .flex_shrink_0()
-            .w(px(if self.is_collapsed { 60. } else { 280. }))
+            .w(px(to_width))
             .bg(theme.bg_sidebar)
             .border_r_1()
             .border_color(theme.border_subtle)
@@ -156,6 +186,7 @@ impl Render for Sidebar {
                             .child(
                                 div()
                                     .id("library-toggle")
+                                    .debug_selector(|| "library-toggle".into())
                                     .flex()
                                     .items_center()
                                     .gap_3()
@@ -185,25 +216,22 @@ impl Render for Sidebar {
                                         )
                                     })
                                     .on_click(cx.listener(|this, _, _, cx| {
-                                        this.is_collapsed = !this.is_collapsed;
-                                        cx.notify();
+                                        this.toggle_collapsed(cx);
                                     })),
                             )
                             .when(!self.is_collapsed, |this| {
                                 let filter = self.active_filter;
+                                let sort_dropdown = self.sort_dropdowns[LibraryFilter::ALL
+                                    .iter()
+                                    .position(|candidate| *candidate == filter)
+                                    .unwrap_or_default()]
+                                .clone();
                                 this.child(
                                     div()
                                         .flex()
                                         .items_center()
                                         .gap_1()
-                                        .child(
-                                            div().id("library-sort").p_1().cursor_pointer().child(
-                                                svg()
-                                                    .path("icons/arrow-up-down.svg")
-                                                    .size(px(14.))
-                                                    .text_color(theme.text_muted),
-                                            ),
-                                        )
+                                        .child(sort_dropdown)
                                         .child(
                                             div()
                                                 .id("library-show-all")
@@ -253,6 +281,16 @@ impl Render for Sidebar {
                             )
                             .child(render_scrollbar(&self.scroll_handle, &theme)),
                     ),
-            )
+            );
+        let from_width = if self.collapse_count == 0 {
+            to_width
+        } else {
+            from_width
+        };
+        sidebar.with_animation(
+            ("sidebar-width", self.collapse_count),
+            Animation::new(Duration::from_millis(300)).with_easing(ease_in_out),
+            move |this, progress| this.w(px(from_width + (to_width - from_width) * progress)),
+        )
     }
 }

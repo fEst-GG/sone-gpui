@@ -1,3 +1,4 @@
+mod easing;
 mod loved_gradient;
 mod palette;
 mod presets;
@@ -9,6 +10,7 @@ use gpui_kit::component::scroll::ScrollbarMode;
 use gpui_kit::component::theme::{Theme as KitTheme, ThemeMode};
 use gpui_kit::{px, App, SharedString};
 
+pub use easing::ease_in_out;
 pub use loved_gradient::render_loved_icon;
 pub use palette::DerivedTheme;
 pub use presets::{Theme, DEFAULT_THEME};

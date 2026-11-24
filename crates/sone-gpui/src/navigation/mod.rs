@@ -1,10 +1,17 @@
+mod feed_unseen;
 mod history;
 mod library_items;
+mod library_sort;
 mod sidebar;
+mod sort_dropdown;
 
 use gpui_kit::SharedString;
 
+pub use feed_unseen::FeedUnseen;
 pub use history::NavigationHistory;
+pub use library_sort::LibrarySort;
+pub use sort_dropdown::{SortChanged, SortDropdown};
+
 pub use library_items::{
     format_folder_subtitle, format_playlist_count, resolve_creator_name, PlaylistFolder,
     PlaylistSummary,
@@ -20,7 +27,7 @@ pub enum LibraryFilter {
 }
 
 impl LibraryFilter {
-    const ALL: [LibraryFilter; 4] = [
+    pub(crate) const ALL: [LibraryFilter; 4] = [
         LibraryFilter::Playlists,
         LibraryFilter::Albums,
         LibraryFilter::Artists,

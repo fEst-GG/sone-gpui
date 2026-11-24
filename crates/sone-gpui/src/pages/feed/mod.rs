@@ -11,7 +11,7 @@ use super::play::{play_media, MediaTarget};
 use crate::appearance::{render_tracked_text, DerivedTheme, TypeRole};
 use crate::artwork::{ImageKind, TidalImage};
 use crate::library::track_list::render_ai_badge;
-use crate::navigation::{AppView, MixInfo, ViewSelected};
+use crate::navigation::{AppView, FeedUnseen, MixInfo, ViewSelected};
 use crate::playback::Player;
 
 mod model;
@@ -56,6 +56,9 @@ impl FeedView {
             |this, result, cx| {
                 if let Err(error) = &result {
                     log::warn!("[feed] marking the feed seen failed: {}", error.message);
+                }
+                if result.is_ok() {
+                    FeedUnseen::global(cx).update(cx, |feed_unseen, cx| feed_unseen.mark_seen(cx));
                 }
                 this.seen_result = Some(result.map(|_| ()));
                 cx.notify();
