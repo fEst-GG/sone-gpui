@@ -293,6 +293,7 @@ impl Render for MixView {
                             self.image().map(|url| low_resolution_url(&url).into()),
                             BannerVariant::Blur,
                             &theme,
+                            cx,
                         ))
                         .child(self.render_header(data, &theme, cx))
                         .child(self.render_controls(&theme, cx)),

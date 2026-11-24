@@ -336,7 +336,7 @@ impl Render for AlbumView {
                     .child(
                         div()
                             .relative()
-                            .child(render_cover_banner(cover, BannerVariant::Dark, &theme))
+                            .child(render_cover_banner(cover, BannerVariant::Dark, &theme, cx))
                             .child(self.render_header(data, &theme, cx))
                             .child(self.render_controls(&theme, cx)),
                     )

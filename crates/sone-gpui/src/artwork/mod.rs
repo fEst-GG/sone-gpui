@@ -1,4 +1,6 @@
+mod backdrop;
 mod cache;
+mod png;
 
 use std::time::Instant;
 
@@ -7,6 +9,7 @@ use gpui_kit::*;
 
 use crate::appearance::DerivedTheme;
 
+pub use backdrop::lookup_backdrop;
 use cache::Artwork;
 pub use cache::ArtworkCache;
 
