@@ -27,14 +27,16 @@ pub use sone_net::{proxy, ProxySettings, ProxyType};
 use sone_audio::{audio, pipeline_probe, signal_path, EventSink};
 use sone_core::{crypto, error, now_secs};
 use sone_net::proxy_http;
+use tidal_client::settings::{
+    self, AuthMethod, LastfmCredentials, ListenBrainzCredentials, Settings,
+};
 use tidal_client::{embedded_config, tidal_api};
 
 use audio::{AudioDevice, AudioPlayer};
 use cache::DiskCache;
 use crypto::Crypto;
-use serde::{Deserialize, Serialize};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -43,154 +45,6 @@ use tauri_plugin_deep_link::DeepLinkExt;
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Shortcut, ShortcutState};
 use tidal_api::{AuthTokens, TidalClient};
 use tokio::sync::Mutex;
-
-mod defaults {
-    pub fn yes() -> bool { true }
-    pub fn volume() -> f32 { 1.0 }
-    pub fn mcp_enabled() -> bool { false }
-    pub fn mcp_port() -> u16 { 5577 }
-    pub fn overlay_enabled() -> bool { false }
-    pub fn overlay_port() -> u16 { 5578 }
-    pub fn overlay_host() -> String { "127.0.0.1".to_string() }
-    pub fn max_quality() -> String { "HI_RES_LOSSLESS".to_string() }
-}
-
-#[derive(Debug, Serialize, Deserialize, Clone, Default)]
-pub struct LastfmCredentials {
-    pub session_key: String,
-    pub username: String,
-}
-
-#[derive(Debug, Serialize, Deserialize, Clone, Default)]
-pub struct ListenBrainzCredentials {
-    pub token: String,
-    pub username: String,
-}
-
-#[derive(Debug, Serialize, Deserialize, Clone, Default)]
-pub struct ScrobbleSettings {
-    pub lastfm: Option<LastfmCredentials>,
-    pub librefm: Option<LastfmCredentials>,
-    pub listenbrainz: Option<ListenBrainzCredentials>,
-}
-
-/// Tracks which embedded credential pair the saved tokens belong to,
-/// so refresh-token requests use the matching client_id/secret.
-/// Only relevant when the user has not provided custom credentials.
-#[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum AuthMethod {
-    LoginCode,
-    Pkce,
-}
-
-impl Default for AuthMethod {
-    fn default() -> Self {
-        Self::LoginCode
-    }
-}
-
-#[derive(Debug, Serialize, Deserialize, Clone)]
-pub struct Settings {
-    pub auth_tokens: Option<AuthTokens>,
-    #[serde(default = "defaults::volume")]
-    pub volume: f32,
-    pub last_track_id: Option<u64>,
-    #[serde(default)]
-    pub client_id: String,
-    #[serde(default)]
-    pub client_secret: String,
-    /// Which embedded credential pair to use for refresh when `client_id`
-    /// is empty. Defaults to LoginCode for backward compatibility with
-    /// existing installs.
-    #[serde(default)]
-    pub auth_method: AuthMethod,
-    #[serde(default)]
-    pub minimize_to_tray: bool,
-    #[serde(default)]
-    pub decorations: bool,
-    /// One-shot flag: was the user migrated from native chrome to the
-    /// custom React titlebar? `false` (or missing) on existing installs
-    /// triggers a silent flip of `decorations` to `false` at startup.
-    #[serde(default)]
-    pub titlebar_migration_v1: bool,
-    #[serde(default)]
-    pub volume_normalization: bool,
-    #[serde(default)]
-    pub exclusive_mode: bool,
-    #[serde(default)]
-    pub exclusive_device: Option<String>,
-    #[serde(default)]
-    pub bit_perfect: bool,
-    #[serde(default = "defaults::yes")]
-    pub gapless: bool,
-    #[serde(default = "defaults::max_quality")]
-    pub max_quality: String,
-    #[serde(default)]
-    pub scrobble: ScrobbleSettings,
-    #[serde(default)]
-    pub proxy: ProxySettings,
-    #[serde(default = "defaults::yes")]
-    pub discord_rpc: bool,
-    #[serde(default)]
-    pub discord_status_text: String,
-    /// How many times we've shown the "legacy sign-in" notice to users still
-    /// on the device-code (LoginCode) auth method. Caps at 5; never resets.
-    #[serde(default)]
-    pub legacy_auth_notice_count: u8,
-    #[serde(default = "defaults::mcp_enabled")]
-    pub mcp_enabled: bool,
-    #[serde(default = "defaults::mcp_port")]
-    pub mcp_port: u16,
-    /// Persistent UUID token for the MCP URL path. Empty string means
-    /// "not yet generated" — bootstrap will populate and save on first run.
-    #[serde(default)]
-    pub mcp_token: String,
-    #[serde(default = "defaults::overlay_enabled")]
-    pub overlay_enabled: bool,
-    #[serde(default = "defaults::overlay_port")]
-    pub overlay_port: u16,
-    #[serde(default = "defaults::overlay_host")]
-    pub overlay_host: String,
-    /// Report plays to TIDAL (Recently Played). On by default; disable in
-    /// Settings → Scrobbling.
-    #[serde(default = "defaults::yes")]
-    pub report_plays: bool,
-}
-
-impl Default for Settings {
-    fn default() -> Self {
-        Self {
-            auth_tokens: None,
-            volume: 1.0,
-            last_track_id: None,
-            client_id: String::new(),
-            client_secret: String::new(),
-            auth_method: AuthMethod::default(),
-            minimize_to_tray: false,
-            decorations: false,
-            titlebar_migration_v1: true,
-            volume_normalization: false,
-            exclusive_mode: false,
-            exclusive_device: None,
-            bit_perfect: false,
-            gapless: true,
-            max_quality: "HI_RES_LOSSLESS".to_string(),
-            scrobble: Default::default(),
-            proxy: Default::default(),
-            discord_rpc: true,
-            discord_status_text: String::new(),
-            legacy_auth_notice_count: 0,
-            mcp_enabled: false,
-            mcp_port: 5577,
-            mcp_token: String::new(),
-            overlay_enabled: false,
-            overlay_port: 5578,
-            overlay_host: "127.0.0.1".to_string(),
-            report_plays: true,
-        }
-    }
-}
 
 struct TauriEventSink(tauri::AppHandle);
 
@@ -265,29 +119,6 @@ pub fn now_ms() -> u64 {
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_millis() as u64
-}
-
-/// Write refreshed tokens back into the stored settings. Called from every
-/// refresh, including the automatic one after a 401 — without it the stored
-/// access token stays stale and each launch burns a 401 before the first
-/// request succeeds.
-fn persist_auth_tokens(path: &Path, crypto: &Crypto, tokens: &AuthTokens) {
-    let mut settings = fs::read(path)
-        .ok()
-        .and_then(|data| crypto.decrypt(&data).ok())
-        .and_then(|plain| serde_json::from_slice::<Settings>(&plain).ok())
-        .unwrap_or_default();
-    settings.auth_tokens = Some(tokens.clone());
-
-    let write = || -> Result<(), SoneError> {
-        let json = serde_json::to_string_pretty(&settings)?;
-        let encrypted = crypto.encrypt(json.as_bytes())?;
-        fs::write(path, encrypted)?;
-        Ok(())
-    };
-    if let Err(e) = write() {
-        log::warn!("Failed to persist refreshed auth tokens: {e}");
-    }
 }
 
 impl AppState {
@@ -393,7 +224,7 @@ impl AppState {
         let max_quality = saved
             .as_ref()
             .map(|s| s.max_quality.clone())
-            .unwrap_or_else(defaults::max_quality);
+            .unwrap_or_else(settings::defaults::max_quality);
 
         // `saved` is `None` when the settings cannot be decrypted at all, and
         // the default proxy is disabled — so a failed decrypt overwrites an
@@ -473,7 +304,7 @@ impl AppState {
             let settings_path = settings_path.clone();
             let crypto = Arc::clone(&crypto);
             Arc::new(move |tokens: &AuthTokens| {
-                persist_auth_tokens(&settings_path, &crypto, tokens);
+                settings::persist_auth_tokens(&settings_path, &crypto, tokens);
             })
         });
 
@@ -549,17 +380,11 @@ impl AppState {
     }
 
     pub fn load_settings(&self) -> Option<Settings> {
-        let data = fs::read(&self.settings_path).ok()?;
-        let plain = self.crypto.decrypt(&data).ok()?;
-        let text = String::from_utf8(plain).ok()?;
-        serde_json::from_str(&text).ok()
+        settings::load(&self.settings_path, &self.crypto)
     }
 
     pub fn save_settings(&self, settings: &Settings) -> Result<(), SoneError> {
-        let json = serde_json::to_string_pretty(settings)?;
-        let encrypted = self.crypto.encrypt(json.as_bytes())?;
-        fs::write(&self.settings_path, encrypted)?;
-        Ok(())
+        settings::save(&self.settings_path, &self.crypto, settings)
     }
 
     // ---- Persistent state (not cache — survives restarts) ----
@@ -1202,18 +1027,4 @@ pub fn run() {
                 }
             }
         });
-}
-
-#[cfg(test)]
-mod settings_tests {
-    use super::Settings;
-
-    // Play reporting ships on. Existing configs predate the field, so the serde
-    // default is what governs upgrades — not just Settings::default().
-    #[test]
-    fn report_plays_defaults_on() {
-        assert!(Settings::default().report_plays);
-        let upgraded: Settings = serde_json::from_str("{}").unwrap();
-        assert!(upgraded.report_plays);
-    }
 }
