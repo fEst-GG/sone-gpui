@@ -159,10 +159,10 @@ impl PlaylistView {
     fn load_summary(&mut self, cx: &mut Context<Self>) {
         let collection = Library::global(cx).read(cx).collection().clone();
         let uuid = self.playlist.uuid.clone();
-        let read = cx
+        let read_task = cx
             .background_executor()
             .spawn(async move { collection.store().playlist(&uuid) });
-        self._summary_task = Some(cx.spawn(async move |this, cx| match read.await {
+        self._summary_task = Some(cx.spawn(async move |this, cx| match read_task.await {
             Ok(Some(playlist)) => {
                 this.update(cx, |this, cx| {
                     this.playlist = PlaylistSummary::from(&playlist);

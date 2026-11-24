@@ -5,12 +5,12 @@ use gpui_kit::{point, px, Modifiers, TestAppContext};
 use tidal_client::tidal_api::FavoriteKind;
 
 use super::{
-    click, find, is_shown, open_track_menu, open_window, wait_for_toast, WINDOW_HEIGHT,
+    click, find, is_shown, make_track, open_track_menu, open_window, wait_for_toast, WINDOW_HEIGHT,
     WINDOW_WIDTH,
 };
 use crate::collection::test_support::{connect_library, open_library, wait_until};
 use crate::collection::Library;
-use crate::menu::MenuHost;
+use crate::menu::{MediaTarget, MenuAnchor, MenuHost, MenuTarget};
 use crate::navigation::{AppView, ViewSelected};
 use crate::toast::ToastKind;
 
@@ -111,4 +111,23 @@ fn the_menu_heart_likes_the_track(cx: &mut TestAppContext) {
             .read(cx)
             .is_favorite(FavoriteKind::Track, "7"));
     });
+}
+
+#[gpui_kit::test]
+fn a_video_offers_nothing_the_player_cannot_play(cx: &mut TestAppContext) {
+    open_library(cx, |_| {});
+    let cx = open_window(cx, None);
+    cx.update(|window, cx| {
+        let video = Box::new(make_track(7).track);
+        let target = MenuTarget::Media(MediaTarget::Video(video));
+        let anchor = MenuAnchor::Cursor(point(px(100.), px(100.)));
+        MenuHost::open(target, anchor, window, cx);
+    });
+
+    click(cx, "menu-PlayNow");
+    click(cx, "menu-PlayNext");
+    assert!(is_shown(cx, "context-menu"));
+
+    cx.simulate_keystrokes("down enter");
+    assert!(is_shown(cx, "picker"));
 }

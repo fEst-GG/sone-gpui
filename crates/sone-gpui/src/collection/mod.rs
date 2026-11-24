@@ -49,6 +49,7 @@ pub struct Library {
     has_synced: bool,
     recent_ids: HashMap<RecentKind, Vec<String>>,
     reload_tasks: HashMap<CollectionKind, Task<()>>,
+    pending_reloads: HashSet<CollectionKind>,
     _recents_task: Option<Task<()>>,
     _event_task: Option<Task<()>>,
 }
@@ -95,6 +96,7 @@ impl Library {
             has_synced: false,
             recent_ids: HashMap::new(),
             reload_tasks: HashMap::new(),
+            pending_reloads: HashSet::new(),
             _recents_task: None,
             _event_task: None,
         };
@@ -116,6 +118,16 @@ impl Library {
 
     pub fn is_loading(&self) -> bool {
         !self.is_restored || (!self.has_synced && self.root_entries().is_empty())
+    }
+
+    pub fn is_loading_favorites(&self, kind: FavoriteKind) -> bool {
+        let is_unsettled = !self.has_synced
+            || self
+                .pending_reloads
+                .contains(&CollectionKind::Favorites(kind));
+        self.favorites
+            .get(&kind)
+            .is_none_or(|rows| rows.is_empty() && is_unsettled)
     }
 
     pub fn is_favorite(&self, kind: FavoriteKind, id: &str) -> bool {
@@ -151,12 +163,16 @@ impl Library {
             .spawn(async move { read_rows(&collection, kind) });
         let task = cx.spawn(async move |this, cx| {
             let result = read_task.await;
-            this.update(cx, |this, cx| match result {
-                Ok(rows) => this.replace_rows(rows, cx),
-                Err(e) => log::warn!("[library] {e}"),
+            this.update(cx, |this, cx| {
+                this.pending_reloads.remove(&kind);
+                match result {
+                    Ok(rows) => this.replace_rows(rows, cx),
+                    Err(e) => log::warn!("[library] {e}"),
+                }
             })
             .ok();
         });
+        self.pending_reloads.insert(kind);
         self.reload_tasks.insert(kind, task);
     }
 

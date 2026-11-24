@@ -169,3 +169,19 @@ fn a_rejected_session_is_reported(cx: &mut TestAppContext) {
     wait_until(cx, |_| *rejection_count.borrow() > 0);
     wait_until(cx, |cx| !is_heart_filled(cx));
 }
+
+#[gpui_kit::test]
+fn favorites_count_as_loading_until_their_rows_are_read(cx: &mut TestAppContext) {
+    open_library(cx, |_| {});
+    let is_loading = |library: &Library| library.is_loading_favorites(FavoriteKind::Track);
+    let library = cx.update(|cx| Library::global(cx));
+    assert!(library.read_with(cx, |library, _| is_loading(library)));
+
+    library.update(cx, |library, cx| library.mark_synced(cx));
+    assert!(!library.read_with(cx, |library, _| is_loading(library)));
+
+    library.update(cx, |library, cx| library.restore(cx));
+    assert!(library.read_with(cx, |library, _| is_loading(library)));
+    cx.run_until_parked();
+    assert!(!library.read_with(cx, |library, _| is_loading(library)));
+}

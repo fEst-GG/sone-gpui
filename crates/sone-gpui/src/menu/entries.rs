@@ -122,15 +122,19 @@ fn list_media_entries(target: &MediaTarget, cx: &App) -> Vec<MenuEntry> {
             .tone(ItemTone::Danger),
         );
     }
+    let is_unplayable = matches!(target, MediaTarget::Video(_));
     join_groups(vec![
         vec![
-            MenuItem::new(MenuAction::PlayNow, "icons/play.svg", "Play now"),
-            MenuItem::new(MenuAction::PlayNext, "icons/list-end.svg", "Play next"),
+            MenuItem::new(MenuAction::PlayNow, "icons/play.svg", "Play now")
+                .disabled(is_unplayable),
+            MenuItem::new(MenuAction::PlayNext, "icons/list-end.svg", "Play next")
+                .disabled(is_unplayable),
             MenuItem::new(
                 MenuAction::AddToQueue,
                 "icons/list-plus.svg",
                 "Add to play queue",
-            ),
+            )
+            .disabled(is_unplayable),
         ],
         playlist_group,
         favorite_group,

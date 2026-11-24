@@ -37,6 +37,7 @@ pub enum MediaTarget {
         mix_id: String,
         info: MixInfo,
     },
+    Video(Box<TidalTrack>),
 }
 
 #[derive(Clone)]
@@ -108,6 +109,7 @@ impl MediaTarget {
             Self::Playlist { playlist, .. } => &playlist.title,
             Self::Artist { name, .. } => name,
             Self::Mix { info, .. } => &info.title,
+            Self::Video(track) => &track.title,
         }
     }
 
@@ -118,6 +120,7 @@ impl MediaTarget {
             }
             Self::Artist { artist_id, .. } => Some((FavoriteKind::Artist, artist_id.to_string())),
             Self::Mix { mix_id, .. } => Some((FavoriteKind::Mix, mix_id.clone())),
+            Self::Video(_) => None,
         }
     }
 
@@ -141,6 +144,7 @@ impl MediaTarget {
             Self::Playlist { playlist, .. } => playlist.uuid.clone(),
             Self::Artist { artist_id, .. } => artist_id.to_string(),
             Self::Mix { mix_id, .. } => mix_id.clone(),
+            Self::Video(track) => track.id.to_string(),
         }
     }
 
@@ -149,6 +153,7 @@ impl MediaTarget {
             Self::Playlist { playlist, .. } => ShareTarget::Playlist(&playlist.uuid),
             Self::Artist { artist_id, .. } => ShareTarget::Artist(*artist_id),
             Self::Mix { mix_id, .. } => ShareTarget::Mix(mix_id),
+            Self::Video(track) => ShareTarget::Video(track.id),
         }
     }
 
@@ -159,6 +164,7 @@ impl MediaTarget {
                 client.get_artist_top_tracks(artist_id, TRACK_LIMIT).await
             }
             Self::Mix { mix_id, .. } => client.get_mix_items(&mix_id).await.map(|mix| mix.tracks),
+            Self::Video(track) => Ok(vec![*track]),
         };
         result.map_err(|e| e.log_safe())
     }

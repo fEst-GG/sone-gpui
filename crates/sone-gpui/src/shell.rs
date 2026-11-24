@@ -1,10 +1,12 @@
+use std::time::{Duration, Instant};
+
 use gpui_kit::*;
 use sone_sync::{CollectionChanged, CollectionKind, SyncTrigger};
 
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::auth::{self, Login, SessionStatus, SignedIn};
 use crate::collection::{Library, SessionRejected};
-use crate::library::PlaylistView;
+use crate::library::{FavoritesView, PlaylistView};
 use crate::menu::MenuHost;
 use crate::navigation::{AppView, Sidebar, ViewSelected};
 use crate::playback::Player;
@@ -12,17 +14,20 @@ use crate::player_bar::PlayerBar;
 use crate::toast::Toaster;
 
 const PAGE_MAX_WIDTH: f32 = 1520.;
+const REJECTION_COOLDOWN: Duration = Duration::from_secs(5 * 60);
 
 pub struct Layout {
     current_view: AppView,
     sidebar: Entity<Sidebar>,
     player_bar: Entity<PlayerBar>,
     playlist_view: Option<Entity<PlaylistView>>,
+    favorites_view: Option<Entity<FavoritesView>>,
+    is_favorites_pending: bool,
     player: Entity<Player>,
     _sidebar_subscription: Subscription,
     _menu_subscription: Subscription,
     _library_subscription: Subscription,
-    _playlist_subscription: Option<Subscription>,
+    _page_subscription: Option<Subscription>,
 }
 
 impl Layout {
@@ -44,11 +49,13 @@ impl Layout {
             sidebar,
             player_bar: cx.new(|cx| PlayerBar::new(player.clone(), cx)),
             playlist_view: None,
+            favorites_view: None,
+            is_favorites_pending: false,
             player,
             _sidebar_subscription: subscription,
             _menu_subscription: menu_subscription,
             _library_subscription: library_subscription,
-            _playlist_subscription: None,
+            _page_subscription: None,
         }
     }
 
@@ -74,7 +81,7 @@ impl Layout {
         if view == self.current_view {
             return;
         }
-        self._playlist_subscription = None;
+        self._page_subscription = None;
         self.playlist_view = match &view {
             AppView::Playlist {
                 playlist,
@@ -88,7 +95,7 @@ impl Layout {
                     playlist_view.load_tracks(cx);
                     playlist_view
                 });
-                self._playlist_subscription = Some(cx.subscribe(
+                self._page_subscription = Some(cx.subscribe(
                     &playlist_view,
                     |this, _, ViewSelected(view), cx| {
                         this.navigate(view.clone(), cx);
@@ -98,10 +105,25 @@ impl Layout {
             }
             _ => None,
         };
+        self.favorites_view = None;
+        self.is_favorites_pending = view == AppView::Favorites;
         self.current_view = view.clone();
         self.sidebar
             .update(cx, |sidebar, cx| sidebar.set_current_view(view, cx));
         cx.notify();
+    }
+
+    fn show_favorites(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.is_favorites_pending = false;
+        let player = self.player.clone();
+        let favorites_view = cx.new(|cx| FavoritesView::new(player, window, cx));
+        self._page_subscription = Some(cx.subscribe(
+            &favorites_view,
+            |this, _, ViewSelected(view), cx| {
+                this.navigate(view.clone(), cx);
+            },
+        ));
+        self.favorites_view = Some(favorites_view);
     }
 
     fn render_placeholder(&self, theme: &DerivedTheme) -> impl IntoElement {
@@ -123,11 +145,15 @@ impl Layout {
 }
 
 impl Render for Layout {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
-        let content = match &self.playlist_view {
-            Some(playlist_view) => render_page_area(playlist_view.clone()),
-            None => div()
+        if self.is_favorites_pending {
+            self.show_favorites(window, cx);
+        }
+        let content = match (&self.playlist_view, &self.favorites_view) {
+            (Some(playlist_view), _) => render_page_area(playlist_view.clone()),
+            (_, Some(favorites_view)) => render_page_area(favorites_view.clone()),
+            _ => div()
                 .id("main-scroll")
                 .flex_1()
                 .overflow_y_scroll()
@@ -189,6 +215,7 @@ pub struct RootView {
     screen: Screen,
     player: Entity<Player>,
     _login_subscription: Option<Subscription>,
+    rejected_at: Option<Instant>,
     _library_subscription: Subscription,
 }
 
@@ -197,7 +224,11 @@ impl RootView {
         let library = Library::global(cx);
         let library_subscription = cx.subscribe(&library, |this, _, _: &SessionRejected, cx| {
             if matches!(this.screen, Screen::Library(_)) {
-                Self::verify_session(cx);
+                let is_retry_due = this
+                    .rejected_at
+                    .replace(Instant::now())
+                    .is_none_or(|rejected_at| rejected_at.elapsed() > REJECTION_COOLDOWN);
+                Self::verify_session(cx, is_retry_due);
             }
         });
         if !is_signed_in {
@@ -206,19 +237,21 @@ impl RootView {
                 screen: Screen::Login(login),
                 player,
                 _login_subscription: Some(subscription),
+                rejected_at: None,
                 _library_subscription: library_subscription,
             };
         }
-        Self::verify_session(cx);
+        Self::verify_session(cx, true);
         Self {
             screen: Screen::Library(cx.new(|cx| Layout::new(player.clone(), cx))),
             player,
             _login_subscription: None,
+            rejected_at: None,
             _library_subscription: library_subscription,
         }
     }
 
-    fn verify_session(cx: &mut Context<Self>) {
+    fn verify_session(cx: &mut Context<Self>, is_sync_due: bool) {
         let session = auth::check_session(cx);
         cx.spawn(async move |this, cx| match session.await {
             SessionStatus::Invalid => {
@@ -229,7 +262,9 @@ impl RootView {
                     if let Screen::Library(layout) = &this.screen {
                         layout.update(cx, |layout, cx| layout.set_user_id(user_id, cx));
                     }
-                    Library::request_sync(SyncTrigger::Startup, cx);
+                    if is_sync_due {
+                        Library::request_sync(SyncTrigger::Startup, cx);
+                    }
                 })
                 .ok();
             }

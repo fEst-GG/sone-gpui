@@ -1,6 +1,5 @@
 mod header;
 mod header_actions;
-mod links;
 mod loading;
 mod rows;
 
@@ -157,7 +156,7 @@ impl Render for PlaylistView {
                             .map(|item| match item {
                                 0 => this.render_header(&theme, cx),
                                 1 => this.render_column_header(&theme),
-                                row => this.render_track_row(row - LEADING_ITEM_COUNT, &theme, cx),
+                                row => this.render_row(row - LEADING_ITEM_COUNT, &theme, cx),
                             })
                             .collect()
                     },
