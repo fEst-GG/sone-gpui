@@ -1,0 +1,145 @@
+mod quality_badge;
+mod track_info;
+mod transport;
+mod volume_slider;
+
+use gpui_kit::base::slider::{SliderEvent, SliderState};
+use gpui_kit::prelude::FluentBuilder;
+use gpui_kit::*;
+
+use crate::appearance::DerivedTheme;
+use crate::playback::Player;
+use quality_badge::{render_quality_badge, resolve_quality_badge};
+use volume_slider::VolumeSlider;
+
+pub struct PlayerBar {
+    player: Entity<Player>,
+    volume_slider: Entity<VolumeSlider>,
+    seek_slider: Entity<SliderState>,
+    drag_ratio: Option<f32>,
+    is_time_left_shown: bool,
+    _seek_subscription: Subscription,
+    _player_observation: Subscription,
+}
+
+impl PlayerBar {
+    pub fn new(player: Entity<Player>, cx: &mut Context<Self>) -> Self {
+        let seek_slider = cx.new(|_| SliderState::new().min(0.).max(1.).step(0.001));
+        let seek_subscription =
+            cx.subscribe(
+                &seek_slider,
+                |this, _, event: &SliderEvent, cx| match event {
+                    SliderEvent::Change(value) => {
+                        this.drag_ratio = Some(value.end());
+                        cx.notify();
+                    }
+                    SliderEvent::Release(value) => {
+                        this.drag_ratio = None;
+                        let ratio = value.end();
+                        this.player.update(cx, |player, cx| {
+                            let duration = player.current_track().map_or(0, |track| track.duration);
+                            player.seek(ratio * duration as f32, cx);
+                        });
+                        cx.notify();
+                    }
+                },
+            );
+        let player_observation = cx.observe(&player, |_, _, cx| cx.notify());
+        Self {
+            volume_slider: cx.new(|cx| VolumeSlider::new(player.clone(), cx)),
+            player,
+            seek_slider,
+            drag_ratio: None,
+            is_time_left_shown: false,
+            _seek_subscription: seek_subscription,
+            _player_observation: player_observation,
+        }
+    }
+}
+
+impl Render for PlayerBar {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = *DerivedTheme::global(cx);
+        let player = self.player.read(cx);
+        let has_track = player.current_track().is_some();
+        let badge = resolve_quality_badge(
+            player.stream_info(),
+            player
+                .current_track()
+                .and_then(|track| track.audio_quality.as_deref()),
+        );
+        div()
+            .h(px(90.))
+            .flex_shrink_0()
+            .bg(theme.bg_elevated)
+            .border_t_1()
+            .border_color(theme.border_subtle)
+            .px_4()
+            .flex()
+            .items_center()
+            .justify_between()
+            .child(
+                div()
+                    .w(relative(0.3))
+                    .min_w(px(180.))
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .child(self.render_track_info(&theme, cx)),
+            )
+            .child(self.render_transport(&theme, cx))
+            .child(
+                div()
+                    .w(relative(0.3))
+                    .min_w(px(180.))
+                    .flex()
+                    .items_center()
+                    .justify_end()
+                    .gap_4()
+                    .when_some(badge, |this, badge| {
+                        this.child(render_quality_badge(&badge, &theme))
+                    })
+                    .child(render_icon_button("lyrics", "icons/mic-vocal.svg", &theme))
+                    .child(self.volume_slider.clone())
+                    .child(render_icon_button("queue", "icons/list-music.svg", &theme))
+                    .when(has_track, |this| {
+                        this.child(render_icon_button(
+                            "maximize",
+                            "icons/maximize-2.svg",
+                            &theme,
+                        ))
+                    }),
+            )
+    }
+}
+
+fn render_round_button(
+    id: &'static str,
+    icon: &'static str,
+    icon_size: f32,
+    theme: &DerivedTheme,
+) -> Stateful<Div> {
+    let hover_bg = theme.border_subtle;
+    div()
+        .id(id)
+        .size(px(32.))
+        .rounded_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .cursor_pointer()
+        .hover(move |style| style.bg(hover_bg))
+        .child(
+            svg()
+                .path(icon)
+                .size(px(icon_size))
+                .text_color(theme.text_secondary),
+        )
+}
+
+fn render_icon_button(id: &'static str, icon: &'static str, theme: &DerivedTheme) -> Stateful<Div> {
+    div()
+        .id(id)
+        .cursor_pointer()
+        .child(svg().path(icon).size(px(16.)).text_color(theme.text_faint))
+}

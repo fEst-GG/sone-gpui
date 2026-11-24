@@ -7,7 +7,7 @@ mod format;
 mod library;
 mod navigation;
 mod playback;
-mod player;
+mod player_bar;
 mod shell;
 
 use std::path::PathBuf;

@@ -5,7 +5,7 @@ use crate::auth::{self, Login, SessionStatus, SignedIn};
 use crate::library::PlaylistView;
 use crate::navigation::{AppView, Sidebar, ViewSelected};
 use crate::playback::Player;
-use crate::player::PlayerBar;
+use crate::player_bar::PlayerBar;
 
 const PAGE_MAX_WIDTH: f32 = 1520.;
 

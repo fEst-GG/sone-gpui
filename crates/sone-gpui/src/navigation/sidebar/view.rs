@@ -1,0 +1,240 @@
+use gpui_kit::prelude::FluentBuilder;
+use gpui_kit::*;
+
+use super::Sidebar;
+use crate::appearance::{DerivedTheme, TypeRole};
+use crate::navigation::{AppView, LibraryFilter};
+
+impl Sidebar {
+    fn render_nav_button(
+        &self,
+        id: &'static str,
+        icon: &'static str,
+        label: &'static str,
+        view: AppView,
+        theme: &DerivedTheme,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let is_active = std::mem::discriminant(&self.current_view) == std::mem::discriminant(&view);
+        let hover_bg = theme.border_subtle;
+        let hover_text = theme.text_primary;
+        div()
+            .id(id)
+            .w_full()
+            .flex()
+            .items_center()
+            .gap_3()
+            .px(px(10.))
+            .py(px(10.))
+            .rounded_md()
+            .cursor_pointer()
+            .when(self.is_collapsed, |this| this.justify_center().px_0())
+            .map(|this| {
+                if is_active {
+                    this.text_color(theme.text_primary).bg(theme.hl_med)
+                } else {
+                    this.text_color(theme.text_secondary)
+                        .hover(move |style| style.text_color(hover_text).bg(hover_bg))
+                }
+            })
+            .child(svg().path(icon).size(px(20.)).text_color(if is_active {
+                theme.text_primary
+            } else {
+                theme.text_secondary
+            }))
+            .when(!self.is_collapsed, |this| {
+                this.child(
+                    div()
+                        .text_size(px(14.))
+                        .line_height(px(20.))
+                        .font_weight(if is_active {
+                            TypeRole::LabelLarge.emphasized_weight()
+                        } else {
+                            TypeRole::LabelLarge.weight()
+                        })
+                        .child(label),
+                )
+            })
+            .on_click(cx.listener(move |this, _, _, cx| this.navigate(view.clone(), cx)))
+    }
+    fn render_filter_pill(
+        &self,
+        filter: LibraryFilter,
+        theme: &DerivedTheme,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let is_active = self.active_filter == filter;
+        let hover_bg = theme.bg_inset;
+        div()
+            .id(filter.label())
+            .px(px(10.))
+            .py_1()
+            .rounded_full()
+            .text_size(px(12.))
+            .line_height(px(16.))
+            .font_weight(if is_active {
+                TypeRole::LabelMedium.emphasized_weight()
+            } else {
+                TypeRole::LabelMedium.weight()
+            })
+            .whitespace_nowrap()
+            .cursor_pointer()
+            .map(|this| {
+                if is_active {
+                    this.bg(theme.accent.alpha(0.15)).text_color(theme.accent)
+                } else {
+                    this.bg(theme.hl_med)
+                        .text_color(theme.text_secondary)
+                        .hover(move |style| style.bg(hover_bg))
+                }
+            })
+            .child(filter.label())
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.active_filter = filter;
+                cx.notify();
+            }))
+    }
+}
+
+impl Render for Sidebar {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = *DerivedTheme::global(cx);
+        let library_hover = theme.text_primary;
+        let show_all_hover = theme.text_primary;
+        div()
+            .h_full()
+            .flex()
+            .flex_col()
+            .flex_shrink_0()
+            .w(px(if self.is_collapsed { 60. } else { 280. }))
+            .bg(theme.bg_sidebar)
+            .border_r_1()
+            .border_color(theme.border_subtle)
+            .child(
+                div()
+                    .px_2()
+                    .pt_3()
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.))
+                    .child(self.render_nav_button(
+                        "nav-home",
+                        "icons/house.svg",
+                        "Home",
+                        AppView::Home,
+                        &theme,
+                        cx,
+                    ))
+                    .child(self.render_nav_button(
+                        "nav-explore",
+                        "icons/compass.svg",
+                        "Explore",
+                        AppView::Explore,
+                        &theme,
+                        cx,
+                    ))
+                    .child(self.render_nav_button(
+                        "nav-feed",
+                        "icons/bell.svg",
+                        "Feed",
+                        AppView::Feed,
+                        &theme,
+                        cx,
+                    )),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .flex()
+                    .flex_col()
+                    .min_h_0()
+                    .child(
+                        div()
+                            .px_2()
+                            .py(px(6.))
+                            .flex()
+                            .items_center()
+                            .map(|this| {
+                                if self.is_collapsed {
+                                    this.justify_center()
+                                } else {
+                                    this.justify_between()
+                                }
+                            })
+                            .child(
+                                div()
+                                    .id("library-toggle")
+                                    .flex()
+                                    .items_center()
+                                    .gap_3()
+                                    .px(px(10.))
+                                    .py_2()
+                                    .cursor_pointer()
+                                    .text_color(theme.text_secondary)
+                                    .hover(move |style| style.text_color(library_hover))
+                                    .when(self.is_collapsed, |this| {
+                                        this.justify_center().w_full().px_0()
+                                    })
+                                    .child(
+                                        svg()
+                                            .path("icons/library.svg")
+                                            .size(px(20.))
+                                            .text_color(theme.text_secondary),
+                                    )
+                                    .when(!self.is_collapsed, |this| {
+                                        this.child(
+                                            div()
+                                                .text_size(px(14.))
+                                                .line_height(px(20.))
+                                                .font_weight(
+                                                    TypeRole::TitleSmall.emphasized_weight(),
+                                                )
+                                                .child("Your Library"),
+                                        )
+                                    })
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.is_collapsed = !this.is_collapsed;
+                                        cx.notify();
+                                    })),
+                            )
+                            .when(!self.is_collapsed, |this| {
+                                let filter = self.active_filter;
+                                this.child(
+                                    div()
+                                        .id("library-show-all")
+                                        .px(px(10.))
+                                        .text_size(px(12.))
+                                        .line_height(px(16.))
+                                        .font_weight(TypeRole::LabelMedium.weight())
+                                        .text_color(theme.text_muted)
+                                        .hover(move |style| style.text_color(show_all_hover))
+                                        .cursor_pointer()
+                                        .child("Show all")
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            this.navigate(AppView::LibraryViewAll(filter), cx)
+                                        })),
+                                )
+                            }),
+                    )
+                    .when(!self.is_collapsed, |this| {
+                        this.child(
+                            div().px_2().pb_2().flex().gap(px(6.)).children(
+                                LibraryFilter::ALL
+                                    .into_iter()
+                                    .map(|filter| self.render_filter_pill(filter, &theme, cx)),
+                            ),
+                        )
+                    })
+                    .child(
+                        div()
+                            .id("library-list")
+                            .flex_1()
+                            .min_h_0()
+                            .overflow_y_scroll()
+                            .px(px(6.))
+                            .pb_2()
+                            .child(self.render_library_items(&theme, cx)),
+                    ),
+            )
+    }
+}

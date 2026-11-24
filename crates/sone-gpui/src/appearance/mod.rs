@@ -1,0 +1,75 @@
+mod palette;
+mod presets;
+mod typescale;
+
+use gpui_kit::component::theme::{Theme as KitTheme, ThemeMode};
+use gpui_kit::{px, App, SharedString};
+
+pub use palette::DerivedTheme;
+pub use presets::{Theme, DEFAULT_THEME};
+pub use typescale::TypeRole;
+
+pub const UI_FONT_FAMILY: &str = "Google Sans";
+
+pub fn apply_theme(theme: Theme, cx: &mut App) {
+    let derived = palette::derive_theme(theme.accent, theme.bg_base);
+    let mode = if derived.is_dark {
+        ThemeMode::Dark
+    } else {
+        ThemeMode::Light
+    };
+    KitTheme::change(mode, None, cx);
+    KitTheme::update(cx, |kit_theme| {
+        kit_theme.font_family = SharedString::from(UI_FONT_FAMILY);
+        kit_theme.font_size = px(16.);
+        kit_theme.radius = px(6.);
+        let colors = &mut kit_theme.colors;
+        colors.background = derived.bg_base.into();
+        colors.foreground = derived.text_primary.into();
+        colors.border = derived.border_subtle.into();
+        colors.input = derived.border_popover.into();
+        colors.ring = derived.accent.into();
+        colors.caret = derived.accent.into();
+        colors.selection = derived.accent.alpha(0.4).into();
+        colors.primary = derived.accent.into();
+        colors.primary_hover = derived.accent_hover.into();
+        colors.primary_active = derived.accent_hover.into();
+        colors.primary_foreground = derived.on_accent.into();
+        colors.secondary = derived.bg_button.into();
+        colors.secondary_hover = derived.bg_button_hover.into();
+        colors.secondary_active = derived.bg_button_hover.into();
+        colors.secondary_foreground = derived.text_primary.into();
+        colors.accent = derived.hl_med.into();
+        colors.accent_foreground = derived.text_primary.into();
+        colors.muted = derived.bg_surface.into();
+        colors.muted_foreground = derived.text_muted.into();
+        colors.popover = derived.bg_elevated.into();
+        colors.popover_foreground = derived.text_primary.into();
+        colors.sidebar = derived.bg_sidebar.into();
+        colors.sidebar_foreground = derived.text_secondary.into();
+        colors.sidebar_border = derived.border_subtle.into();
+        colors.sidebar_accent = derived.hl_med.into();
+        colors.sidebar_accent_foreground = derived.text_primary.into();
+        colors.sidebar_primary = derived.accent.into();
+        colors.sidebar_primary_foreground = derived.on_accent.into();
+        colors.list = derived.bg_base.into();
+        colors.list_hover = derived.hl_faint.into();
+        colors.list_active = derived.hl_med.into();
+        colors.list_even = derived.bg_base.into();
+        colors.list_head = derived.bg_base.into();
+        colors.scrollbar = derived.card_edge.into();
+        colors.scrollbar_thumb = derived.scrollbar.into();
+        colors.scrollbar_thumb_hover = derived.scrollbar_hover.into();
+        colors.slider_bar = derived.accent.into();
+        colors.slider_thumb = derived.text_primary.into();
+        colors.progress_bar = derived.accent.into();
+        colors.skeleton = derived.bg_surface_hover.into();
+        colors.link = derived.accent.into();
+        colors.link_hover = derived.accent_hover.into();
+        colors.link_active = derived.accent_hover.into();
+        colors.danger = derived.error.into();
+        colors.success = derived.success.into();
+        colors.warning = derived.warning.into();
+    });
+    cx.set_global(derived);
+}
