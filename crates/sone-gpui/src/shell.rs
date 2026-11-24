@@ -16,6 +16,7 @@ pub struct Layout {
     playlist_view: Option<Entity<PlaylistView>>,
     player: Entity<Player>,
     _sidebar_subscription: Subscription,
+    _playlist_subscription: Option<Subscription>,
 }
 
 impl Layout {
@@ -36,6 +37,7 @@ impl Layout {
             playlist_view: None,
             player,
             _sidebar_subscription: subscription,
+            _playlist_subscription: None,
         }
     }
 
@@ -48,6 +50,7 @@ impl Layout {
         if view == self.current_view {
             return;
         }
+        self._playlist_subscription = None;
         self.playlist_view = match &view {
             AppView::Playlist {
                 playlist,
@@ -55,12 +58,19 @@ impl Layout {
             } => {
                 let (playlist, is_user_playlist) = (playlist.clone(), *is_user_playlist);
                 let player = self.player.clone();
-                Some(cx.new(|cx| {
+                let playlist_view = cx.new(|cx| {
                     let mut playlist_view =
                         PlaylistView::new(playlist, is_user_playlist, player, cx);
                     playlist_view.load_tracks(cx);
                     playlist_view
-                }))
+                });
+                self._playlist_subscription = Some(cx.subscribe(
+                    &playlist_view,
+                    |this, _, ViewSelected(view), cx| {
+                        this.navigate(view.clone(), cx);
+                    },
+                ));
+                Some(playlist_view)
             }
             _ => None,
         };

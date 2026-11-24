@@ -1,3 +1,4 @@
+mod links;
 mod rows;
 
 use std::rc::Rc;
@@ -11,7 +12,7 @@ use tidal_client::tidal_api::TidalTrack;
 use super::track_list::{COLUMN_HEADER_HEIGHT, HEADER_HEIGHT, ROW_HEIGHT};
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::backend::AppState;
-use crate::navigation::PlaylistSummary;
+use crate::navigation::{PlaylistSummary, ViewSelected};
 use crate::playback::{is_video, PlaybackSource, Player};
 
 const PAGE_SIZE: u32 = 100;
@@ -29,6 +30,8 @@ pub struct PlaylistView {
     _load_task: Option<Task<()>>,
     _player_observation: Subscription,
 }
+
+impl EventEmitter<ViewSelected> for PlaylistView {}
 
 impl PlaylistView {
     pub fn new(

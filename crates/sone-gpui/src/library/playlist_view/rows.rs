@@ -6,9 +6,8 @@ use crate::appearance::{DerivedTheme, TypeRole};
 use crate::artwork::{to_tidal_image_url, ImageKind, TidalImage};
 use crate::format::{format_date_added, format_duration};
 use crate::library::track_list::{
-    format_artist_names, format_display_title, render_cell, render_explicit_badge,
-    render_page_column, render_skeleton_row, render_track_grid, render_track_number, Column,
-    HEADER_HEIGHT, ROW_HEIGHT,
+    format_display_title, render_cell, render_explicit_badge, render_page_column,
+    render_skeleton_row, render_track_grid, render_track_number, Column, HEADER_HEIGHT, ROW_HEIGHT,
 };
 use crate::navigation::{format_playlist_count, resolve_creator_name};
 
@@ -162,11 +161,7 @@ impl PlaylistView {
                     .cursor_pointer()
                     .when(is_active, |this| this.bg(hover_bg))
                     .hover(move |style| style.bg(hover_bg))
-                    .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
-                        if event.click_count() == 2 {
-                            this.play_from(index, cx);
-                        }
-                    }))
+                    .on_click(cx.listener(move |this, _, _, cx| this.play_from(index, cx)))
                     .child(render_cell(Column::Number).child(render_track_number(
                         index,
                         is_active,
@@ -218,30 +213,11 @@ impl PlaylistView {
                             ),
                     )
                     .child(
-                        render_cell(Column::Artist).child(
-                            div()
-                                .text_size(px(14.))
-                                .font_weight(TypeRole::BodyMedium.weight())
-                                .text_color(theme.text_muted)
-                                .truncate()
-                                .child(format_artist_names(track)),
-                        ),
+                        render_cell(Column::Artist)
+                            .child(self.render_artist_links(track, theme, cx)),
                     )
                     .child(
-                        render_cell(Column::Album).child(
-                            div()
-                                .text_size(px(14.))
-                                .font_weight(TypeRole::BodyMedium.weight())
-                                .text_color(theme.text_muted)
-                                .truncate()
-                                .child(
-                                    track
-                                        .album
-                                        .as_ref()
-                                        .map(|album| album.title.clone())
-                                        .unwrap_or_default(),
-                                ),
-                        ),
+                        render_cell(Column::Album).child(self.render_album_link(track, theme, cx)),
                     )
                     .when(self.is_user_playlist, |this| {
                         this.child(

@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
-use tidal_client::tidal_api::TidalTrack;
+use tidal_client::tidal_api::{TidalArtist, TidalTrack};
 
 use crate::appearance::{DerivedTheme, TypeRole};
 
@@ -10,6 +10,7 @@ pub(super) const PAGE_MAX_WIDTH: f32 = 1520.;
 pub(super) const HEADER_HEIGHT: f32 = 376.;
 pub(super) const COLUMN_HEADER_HEIGHT: f32 = 48.;
 pub(super) const ROW_HEIGHT: f32 = 60.;
+pub(super) const UNKNOWN_ARTIST: &str = "Unknown Artist";
 
 #[derive(Clone, Copy)]
 pub(super) enum Column {
@@ -178,19 +179,23 @@ pub fn format_display_title(track: &TidalTrack) -> String {
     }
 }
 
-pub fn format_artist_names(track: &TidalTrack) -> String {
+pub fn list_track_artists(track: &TidalTrack) -> Vec<&TidalArtist> {
     match &track.artists {
-        Some(artists) if !artists.is_empty() => artists
-            .iter()
-            .map(|artist| artist.name.as_str())
-            .collect::<Vec<_>>()
-            .join(", "),
-        _ => track
-            .artist
-            .as_ref()
-            .map(|artist| artist.name.clone())
-            .unwrap_or_else(|| "Unknown Artist".to_string()),
+        Some(artists) if !artists.is_empty() => artists.iter().collect(),
+        _ => track.artist.iter().collect(),
     }
+}
+
+pub fn format_artist_names(track: &TidalTrack) -> String {
+    let artists = list_track_artists(track);
+    if artists.is_empty() {
+        return UNKNOWN_ARTIST.to_string();
+    }
+    artists
+        .iter()
+        .map(|artist| artist.name.as_str())
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 #[cfg(test)]

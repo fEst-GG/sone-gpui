@@ -46,6 +46,14 @@ pub enum AppView {
     },
     PlaylistFolder(PlaylistFolder),
     LibraryViewAll(LibraryFilter),
+    Album {
+        album_id: u64,
+        title: String,
+    },
+    Artist {
+        artist_id: u64,
+        name: String,
+    },
 }
 
 impl AppView {
@@ -58,6 +66,8 @@ impl AppView {
             AppView::Playlist { playlist, .. } => playlist.title.clone().into(),
             AppView::PlaylistFolder(folder) => folder.name.clone().into(),
             AppView::LibraryViewAll(filter) => filter.label().into(),
+            AppView::Album { title, .. } => title.clone().into(),
+            AppView::Artist { name, .. } => name.clone().into(),
         }
     }
 }
