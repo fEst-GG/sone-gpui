@@ -67,7 +67,10 @@ pub enum AppView {
     Explore,
     Feed,
     Favorites,
-    Playlist(PlaylistSummary),
+    Playlist {
+        playlist: PlaylistSummary,
+        is_user_playlist: bool,
+    },
     PlaylistFolder(PlaylistFolder),
     LibraryViewAll(LibraryFilter),
 }
@@ -79,7 +82,7 @@ impl AppView {
             AppView::Explore => "Explore".into(),
             AppView::Feed => "Feed".into(),
             AppView::Favorites => "Loved Tracks".into(),
-            AppView::Playlist(playlist) => playlist.title.clone().into(),
+            AppView::Playlist { playlist, .. } => playlist.title.clone().into(),
             AppView::PlaylistFolder(folder) => folder.name.clone().into(),
             AppView::LibraryViewAll(filter) => filter.label().into(),
         }
@@ -373,9 +376,12 @@ impl Sidebar {
             LibraryItem::Playlist(playlist) => {
                 let is_active = matches!(
                     &self.current_view,
-                    AppView::Playlist(current) if current.uuid == playlist.uuid
+                    AppView::Playlist { playlist: current, .. } if current.uuid == playlist.uuid
                 );
-                let view = AppView::Playlist(playlist.clone());
+                let view = AppView::Playlist {
+                    playlist: playlist.clone(),
+                    is_user_playlist: is_own_playlist(playlist, self.user_id),
+                };
                 self.render_row(
                     SharedString::from(format!("playlist-{}", playlist.uuid)).into(),
                     div()

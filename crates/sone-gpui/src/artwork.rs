@@ -96,6 +96,7 @@ pub fn to_tidal_image_url(id: &str, size: u32) -> Option<SharedString> {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum ImageKind {
+    Album,
     Playlist,
 }
 
@@ -126,6 +127,7 @@ impl RenderOnce for TidalImage {
             Artwork::Pending => frame.bg(theme.bg_surface_hover),
             Artwork::Unavailable => {
                 let icon = match self.kind {
+                    ImageKind::Album => "icons/list-music.svg",
                     ImageKind::Playlist => "icons/play.svg",
                 };
                 frame

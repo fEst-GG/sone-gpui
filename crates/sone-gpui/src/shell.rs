@@ -2,7 +2,9 @@ use gpui_kit::*;
 
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::auth::{self, Login, SessionStatus, SignedIn};
+use crate::library::PlaylistView;
 use crate::navigation::{AppView, Sidebar, ViewSelected};
+use crate::playback::Player;
 use crate::player::PlayerBar;
 
 const PAGE_MAX_WIDTH: f32 = 1520.;
@@ -11,11 +13,13 @@ pub struct Layout {
     current_view: AppView,
     sidebar: Entity<Sidebar>,
     player_bar: Entity<PlayerBar>,
+    playlist_view: Option<Entity<PlaylistView>>,
+    player: Entity<Player>,
     _sidebar_subscription: Subscription,
 }
 
 impl Layout {
-    pub fn new(volume: f32, cx: &mut Context<Self>) -> Self {
+    pub fn new(player: Entity<Player>, cx: &mut Context<Self>) -> Self {
         let current_view = AppView::Home;
         let sidebar = cx.new(|cx| Sidebar::new(current_view.clone(), cx));
         let subscription = cx.subscribe(&sidebar, |this, _, ViewSelected(view), cx| {
@@ -24,7 +28,9 @@ impl Layout {
         Self {
             current_view,
             sidebar,
-            player_bar: cx.new(|cx| PlayerBar::new(volume, cx)),
+            player_bar: cx.new(|cx| PlayerBar::new(player.clone(), cx)),
+            playlist_view: None,
+            player,
             _sidebar_subscription: subscription,
         }
     }
@@ -33,6 +39,17 @@ impl Layout {
         if view == self.current_view {
             return;
         }
+        self.playlist_view = match &view {
+            AppView::Playlist {
+                playlist,
+                is_user_playlist,
+            } => {
+                let (playlist, is_user_playlist) = (playlist.clone(), *is_user_playlist);
+                let player = self.player.clone();
+                Some(cx.new(|cx| PlaylistView::new(playlist, is_user_playlist, player, cx)))
+            }
+            _ => None,
+        };
         self.current_view = view.clone();
         self.sidebar
             .update(cx, |sidebar, cx| sidebar.set_current_view(view, cx));
@@ -81,13 +98,19 @@ impl Render for Layout {
                             .flex_col()
                             .min_w_0()
                             .bg(theme.bg_base)
-                            .child(
-                                div()
+                            .child(match &self.playlist_view {
+                                Some(playlist_view) => div()
+                                    .flex_1()
+                                    .min_h_0()
+                                    .child(playlist_view.clone())
+                                    .into_any_element(),
+                                None => div()
                                     .id("main-scroll")
                                     .flex_1()
                                     .overflow_y_scroll()
-                                    .child(self.render_placeholder(&theme)),
-                            ),
+                                    .child(self.render_placeholder(&theme))
+                                    .into_any_element(),
+                            }),
                     ),
             )
             .child(self.player_bar.clone())
@@ -101,17 +124,17 @@ enum Screen {
 
 pub struct RootView {
     screen: Screen,
-    volume: f32,
+    player: Entity<Player>,
     _login_subscription: Option<Subscription>,
 }
 
 impl RootView {
-    pub fn new(is_signed_in: bool, volume: f32, cx: &mut Context<Self>) -> Self {
+    pub fn new(is_signed_in: bool, player: Entity<Player>, cx: &mut Context<Self>) -> Self {
         if !is_signed_in {
             let (login, subscription) = Self::create_login(cx);
             return Self {
                 screen: Screen::Login(login),
-                volume,
+                player,
                 _login_subscription: Some(subscription),
             };
         }
@@ -123,8 +146,8 @@ impl RootView {
         })
         .detach();
         Self {
-            screen: Screen::Library(cx.new(|cx| Layout::new(volume, cx))),
-            volume,
+            screen: Screen::Library(cx.new(|cx| Layout::new(player.clone(), cx))),
+            player,
             _login_subscription: None,
         }
     }
@@ -132,8 +155,8 @@ impl RootView {
     fn create_login(cx: &mut Context<Self>) -> (Entity<Login>, Subscription) {
         let login = cx.new(|_| Login::new());
         let subscription = cx.subscribe(&login, |this, _, _: &SignedIn, cx| {
-            let volume = this.volume;
-            this.screen = Screen::Library(cx.new(|cx| Layout::new(volume, cx)));
+            let player = this.player.clone();
+            this.screen = Screen::Library(cx.new(|cx| Layout::new(player, cx)));
             this._login_subscription = None;
             cx.notify();
         });

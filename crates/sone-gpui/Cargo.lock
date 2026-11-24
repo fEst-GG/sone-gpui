@@ -6870,6 +6870,7 @@ dependencies = [
 name = "sone-gpui"
 version = "0.1.0"
 dependencies = [
+ "base64 0.21.7",
  "dirs 5.0.1",
  "flexi_logger",
  "gpui-kit",
