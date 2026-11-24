@@ -214,3 +214,35 @@ async fn a_lost_answer_is_told_apart_from_a_request_that_was_never_sent() {
     assert_eq!(error.kind(), ErrorKind::Interrupted);
     assert!(server.state().is_liked("tracks", 7));
 }
+
+#[tokio::test]
+async fn a_malformed_credential_response_is_reported_without_its_tokens() {
+    const SECRET: &str = "eyJsecret";
+    let bodies = [
+        format!(r#"{{"access_token":"{SECRET}","refresh_token":"{SECRET}"}}"#),
+        format!(r#""{SECRET}""#),
+        format!(r#"{{"access_token":"a","expires_in":"{SECRET}"}}"#),
+        format!(r#"{{"access_token":"{SECRET}"#),
+    ];
+    let server = FakeTidal::start().await;
+    for body in bodies {
+        let client = connect(&server, "token-0");
+        let fail_next = |path: &str| {
+            server.fail_next("POST", path, Fault::Status(200, body.clone()));
+        };
+        fail_next("/auth/token");
+        let refresh = client.refresh_token().await.map(|_| ()).unwrap_err();
+        fail_next("/auth/device_authorization");
+        let device_code = client.start_device_auth().await.map(|_| ()).unwrap_err();
+        fail_next("/auth/token");
+        let device_token = client.poll_device_token("c").await.map(|_| ()).unwrap_err();
+        fail_next("/auth/token");
+        let exchange = client.exchange_pkce_code("c", "v", "r", "k").await;
+        let pkce_token = exchange.map(|_| ()).unwrap_err();
+
+        for error in [refresh, device_code, device_token, pkce_token] {
+            assert_eq!(error.kind(), ErrorKind::Internal, "{error}");
+            assert!(!error.to_string().contains(SECRET), "{error}");
+        }
+    }
+}

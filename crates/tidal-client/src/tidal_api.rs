@@ -28,6 +28,16 @@ fn rate_limited_error(secs: u64) -> SoneError {
     }
 }
 
+// serde_json quotes the offending value in its message, and here that value may be a token.
+fn describe_credential_error(error: serde_json::Error) -> SoneError {
+    SoneError::Parse(format!(
+        "unexpected credential response ({:?} error at line {} column {})",
+        error.classify(),
+        error.line(),
+        error.column()
+    ))
+}
+
 const TIDAL_CLIENT_VERSION: &str = "2026.9.15";
 /// Page size for a v2 view-all that lists nothing without one.
 const VIEW_ALL_LIMIT: &str = "50";
@@ -1427,8 +1437,8 @@ impl TidalClient {
             user_id: Option<u64>,
         }
 
-        let parsed = serde_json::from_str::<RefreshResponse>(&body)
-            .map_err(|e| SoneError::Parse(format!("{} - Body: {}", e, body)))?;
+        let parsed =
+            serde_json::from_str::<RefreshResponse>(&body).map_err(describe_credential_error)?;
 
         Ok(AuthTokens {
             access_token: parsed.access_token,
@@ -1554,8 +1564,7 @@ impl TidalClient {
             });
         }
 
-        serde_json::from_str::<DeviceAuthResponse>(&body)
-            .map_err(|e| SoneError::Parse(format!("{} - Body: {}", e, body)))
+        serde_json::from_str::<DeviceAuthResponse>(&body).map_err(describe_credential_error)
     }
 
     pub async fn poll_device_token(
@@ -1602,8 +1611,7 @@ impl TidalClient {
 
         let tokens = AuthTokens {
             issued_at_secs: Some(sone_core::now_secs()),
-            ..serde_json::from_str::<AuthTokens>(&body)
-                .map_err(|e| SoneError::Parse(format!("{} - Body: {}", e, body)))?
+            ..serde_json::from_str::<AuthTokens>(&body).map_err(describe_credential_error)?
         };
 
         self.set_tokens(Some(tokens.clone()));
@@ -1648,8 +1656,7 @@ impl TidalClient {
 
         let tokens = AuthTokens {
             issued_at_secs: Some(sone_core::now_secs()),
-            ..serde_json::from_str::<AuthTokens>(&body)
-                .map_err(|e| SoneError::Parse(format!("{} - Body: {}", e, body)))?
+            ..serde_json::from_str::<AuthTokens>(&body).map_err(describe_credential_error)?
         };
 
         self.set_tokens(Some(tokens.clone()));

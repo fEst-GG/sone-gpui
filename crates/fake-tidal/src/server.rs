@@ -149,8 +149,12 @@ async fn handle(shared: Shared, request: Request<Body>) -> Response<Body> {
     let request = read_request(request).await;
     lock(&shared.requests).push(request.clone());
     shared.arrivals.send_modify(|count| *count += 1);
-    if request.path == "/auth/token" {
-        return respond(lock(&shared.state).refresh_tokens(&request));
+    if request.path.starts_with("/auth/") {
+        return match take_fault(&shared, &request) {
+            Some(Fault::Status(status, body)) => respond(Reply::text(status, body)),
+            Some(Fault::DropBeforeApply | Fault::DropAfterApply) => drop_connection(),
+            None => respond(lock(&shared.state).refresh_tokens(&request)),
+        };
     }
     let is_authorized = {
         let state = lock(&shared.state);
@@ -169,14 +173,7 @@ async fn handle(shared: Shared, request: Request<Body>) -> Response<Body> {
     if request.method != "GET" {
         wait_for_release(&shared, &request).await;
     }
-    let fault = {
-        let mut faults = lock(&shared.faults);
-        faults
-            .iter()
-            .position(|f| f.matches(&request.method, &request.path))
-            .map(|position| faults.remove(position).fault)
-    };
-    match fault {
+    match take_fault(&shared, &request) {
         Some(Fault::Status(status, body)) => return respond(Reply::text(status, body)),
         Some(Fault::DropBeforeApply) => return drop_connection(),
         Some(Fault::DropAfterApply) => {
@@ -194,6 +191,14 @@ async fn handle(shared: Shared, request: Request<Body>) -> Response<Body> {
         None => lock(&shared.state).apply(&request),
     };
     respond(reply.revalidate(&request))
+}
+
+fn take_fault(shared: &Shared, request: &FakeRequest) -> Option<Fault> {
+    let mut faults = lock(&shared.faults);
+    faults
+        .iter()
+        .position(|f| f.matches(&request.method, &request.path))
+        .map(|position| faults.remove(position).fault)
 }
 
 async fn wait_for_release(shared: &Shared, request: &FakeRequest) {
