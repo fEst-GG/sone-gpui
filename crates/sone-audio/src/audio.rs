@@ -1,3 +1,4 @@
+use crate::local_media::{is_local_uri, LocalMedia, MediaOpener};
 use crate::signal_path::SignalPathTracker;
 use crate::EventSink;
 use gst::prelude::*;
@@ -120,6 +121,38 @@ impl AudioProxy {
         }
 
         plan.route(c, &self.caps)
+    }
+
+    fn pipeline_route(
+        &self,
+        uri: &str,
+        is_dash: bool,
+    ) -> Result<sone_net::proxy::Route, sone_net::proxy::BlockReason> {
+        if !is_local_uri(uri) {
+            return self.route_for(capability_of(is_dash));
+        }
+        // A local track needs no route, but a streamed one can join its pipeline later.
+        Ok(self
+            .route_for(sone_net::proxy::Capability::Lossy)
+            .or_else(|_| self.route_for(sone_net::proxy::Capability::Dash))
+            .unwrap_or(sone_net::proxy::Route::NoProxy))
+    }
+
+    fn branch_route(
+        &self,
+        uri: &str,
+        is_dash: bool,
+    ) -> Result<sone_net::proxy::Route, sone_net::proxy::BlockReason> {
+        if is_local_uri(uri) {
+            return Ok(sone_net::proxy::Route::NoProxy);
+        }
+        let route = self.route_for(capability_of(is_dash))?;
+        if matches!(route, sone_net::proxy::Route::Via { .. }) && !http_source_is_configurable() {
+            return Err(sone_net::proxy::BlockReason::new(
+                "this system's https source cannot be pointed at a proxy",
+            ));
+        }
+        Ok(route)
     }
 }
 
@@ -618,14 +651,21 @@ const STREAM_BUFFER_DURATION_NS: i64 = 30_000_000_000;
 /// duration, not this, is what binds.
 const STREAM_BUFFER_SIZE_BYTES: i32 = 40 * 1024 * 1024;
 
-fn make_stream_decodebin(uri: &str) -> Result<gst::Element, String> {
-    gst::ElementFactory::make("uridecodebin")
+pub(crate) fn make_stream_decodebin(
+    uri: &str,
+    local_media: &LocalMedia,
+) -> Result<gst::Element, String> {
+    let decodebin = gst::ElementFactory::make("uridecodebin")
         .property("uri", uri)
         .property("buffer-duration", STREAM_BUFFER_DURATION_NS)
         .property("buffer-size", STREAM_BUFFER_SIZE_BYTES)
         .property("use-buffering", true)
         .build()
-        .map_err(|e| format!("Failed to create uridecodebin: {e}"))
+        .map_err(|e| format!("Failed to create uridecodebin: {e}"))?;
+    if is_local_uri(uri) {
+        local_media.connect(&decodebin, uri)?;
+    }
+    Ok(decodebin)
 }
 
 /// 2b-A2: build + preroll the next-track branch on the executor thread.
@@ -643,8 +683,9 @@ fn attach_next_bin(
     concat: &gst::Element,
     uri: &str,
     is_dash: bool,
+    local_media: &LocalMedia,
 ) -> Result<(gst::Element, gst::Element), String> {
-    let udb = make_stream_decodebin(uri)?;
+    let udb = make_stream_decodebin(uri, local_media)?;
     // No route here: this bin joins a pipeline whose `watch_pipeline_sources`
     // hook already configures every HTTP source that appears under it.
     // Same props as the first branch's queue: 15s of decoded reservoir ahead of
@@ -809,6 +850,7 @@ fn run_attach_executor(
     next_bin: Arc<Mutex<Option<NextBinState>>>,
     audio_proxy: Arc<Mutex<AudioProxy>>,
     route_generation: Arc<AtomicU64>,
+    local_media: LocalMedia,
 ) {
     for job in job_rx {
         match job {
@@ -847,7 +889,7 @@ fn run_attach_executor(
                 }
                 let route = {
                     let ap = audio_proxy.lock().unwrap_or_else(|p| p.into_inner());
-                    ap.route_for(capability_of(is_dash))
+                    ap.branch_route(&uri, is_dash)
                 };
                 if let Err(blocked) = route {
                     // A branch we may not proxy is a branch we must not preroll.
@@ -858,7 +900,7 @@ fn run_attach_executor(
                     continue;
                 }
 
-                match attach_next_bin(&pipeline, &concat, &uri, is_dash) {
+                match attach_next_bin(&pipeline, &concat, &uri, is_dash, &local_media) {
                     Ok((bin, branch_queue)) => {
                         // Re-read the generation and store under ONE hold of the
                         // `next_bin` mutex, the same one `SetProxySettings` bumps
@@ -1968,6 +2010,7 @@ pub struct AudioPlayer {
     exclusive_device: Arc<Mutex<Option<String>>>,
     decoded_caps_cell: Arc<Mutex<Option<crate::pipeline_probe::PadCaps>>>,
     output_caps_cell: Arc<Mutex<Option<crate::pipeline_probe::PadCaps>>>,
+    local_media: LocalMedia,
 }
 
 impl AudioPlayer {
@@ -1989,6 +2032,8 @@ impl AudioPlayer {
             Arc::new(Mutex::new(None));
         let decoded_cell_thread = Arc::clone(&decoded_caps_cell);
         let output_cell_thread = Arc::clone(&output_caps_cell);
+        let local_media = LocalMedia::default();
+        let shared_local_media = local_media.clone();
 
         std::thread::spawn(move || {
             // GST_PLUGIN_PATH is set in main(), before any thread exists.
@@ -2110,12 +2155,14 @@ impl AudioPlayer {
                 let next_bin_exec = Arc::clone(&next_bin);
                 let audio_proxy_exec = Arc::clone(&audio_proxy);
                 let route_generation_exec = Arc::clone(&route_generation);
+                let local_media_exec = local_media.clone();
                 std::thread::spawn(move || {
                     run_attach_executor(
                         attach_rx,
                         next_bin_exec,
                         audio_proxy_exec,
                         route_generation_exec,
+                        local_media_exec,
                     )
                 });
             }
@@ -2211,7 +2258,7 @@ impl AudioPlayer {
                             let is_dash = uri.starts_with("data:application/dash");
                             let route = {
                                 let ap = audio_proxy.lock().unwrap_or_else(|p| p.into_inner());
-                                ap.route_for(capability_of(is_dash))
+                                ap.pipeline_route(&uri, is_dash)
                             };
                             let route = match route {
                                 Ok(r) => r,
@@ -2224,7 +2271,8 @@ impl AudioPlayer {
                                     return Err(format!("proxy blocked: {}", blocked.cause));
                                 }
                             };
-                            if matches!(route, sone_net::proxy::Route::Via { .. })
+                            if !is_local_uri(&uri)
+                                && matches!(route, sone_net::proxy::Route::Via { .. })
                                 && !http_source_is_configurable()
                             {
                                 return Err("proxy blocked: this system's https source \
@@ -2318,6 +2366,7 @@ impl AudioPlayer {
                                     let sink_closing = Arc::new(AtomicBool::new(false));
                                     let (pipe, u_vol, n_vol) = build_appsink_pipeline(AppsinkPipelineConfig {
                                         uri: &uri,
+                                        local_media: &local_media,
                                         is_dash,
                                         route,
                                         exclusive,
@@ -2429,7 +2478,7 @@ impl AudioPlayer {
                                 // about-to-finish. Legacy uridecodebin handles Tidal
                                 // `data:application/dash+xml` URIs and works on GStreamer
                                 // < 1.24.
-                                let uridecodebin = make_stream_decodebin(&uri)?;
+                                let uridecodebin = make_stream_decodebin(&uri, &local_media)?;
                                 // Per-branch upstream queue (C1): decouples the decoder from
                                 // concat's gate so the next branch can pre-buffer ahead while
                                 // the current track plays. With one branch it's a passthrough.
@@ -3702,7 +3751,12 @@ impl AudioPlayer {
             exclusive_device,
             decoded_caps_cell,
             output_caps_cell,
+            local_media: shared_local_media,
         }
+    }
+
+    pub fn set_media_opener(&self, opener: Arc<dyn MediaOpener>) {
+        self.local_media.set_opener(opener);
     }
 
     fn send_cmd<T>(&self, build: impl FnOnce(Reply<T>) -> AudioCommand) -> T {
@@ -3860,6 +3914,7 @@ fn stereo_pad_mix_matrix(out_channels: u32) -> gst::Array {
 #[cfg(target_os = "linux")]
 struct AppsinkPipelineConfig<'a> {
     uri: &'a str,
+    local_media: &'a LocalMedia,
     // Both decided by the caller: one tier decision serves this arm and the
     // normal one, so nothing here re-sniffs the URI.
     is_dash: bool,
@@ -3886,6 +3941,7 @@ fn build_appsink_pipeline(
 ) -> Result<(gst::Pipeline, Option<gst::Element>, Option<gst::Element>), String> {
     let AppsinkPipelineConfig {
         uri,
+        local_media,
         is_dash,
         route,
         exclusive,
@@ -3903,7 +3959,7 @@ fn build_appsink_pipeline(
 
     let pipe = gst::Pipeline::new();
     watch_pipeline_sources(&pipe, route);
-    let uridecodebin = make_stream_decodebin(uri)?;
+    let uridecodebin = make_stream_decodebin(uri, local_media)?;
     let device_channels = negotiated_fmt.channels;
     let audioconvert = gst::ElementFactory::make("audioconvert")
         .build()
@@ -4343,6 +4399,8 @@ pub fn gapless_supported() -> bool {
 
 #[cfg(test)]
 mod proxy_source_tests {
+    mod local_tracks;
+
     use super::*;
     use sone_net::proxy::{BlockReason, Capability, HostCaps, Route};
 
@@ -4665,7 +4723,13 @@ mod proxy_source_tests {
             let next_bin = Arc::clone(&next_bin);
             let route_generation = Arc::clone(&route_generation);
             std::thread::spawn(move || {
-                run_attach_executor(rx, next_bin, audio_proxy, route_generation)
+                run_attach_executor(
+                    rx,
+                    next_bin,
+                    audio_proxy,
+                    route_generation,
+                    LocalMedia::default(),
+                )
             })
         };
 
@@ -4882,7 +4946,10 @@ mod proxy_source_tests {
 
         let port = serve_once_per_connection(std::fs::read(&path).expect("read flac"));
         let pipeline = gst::Pipeline::new();
-        let udb = make_stream_decodebin(&format!("http://127.0.0.1:{port}/noise.flac"))
+        let udb = make_stream_decodebin(
+            &format!("http://127.0.0.1:{port}/noise.flac"),
+            &LocalMedia::default(),
+        )
             .expect("stream decodebin");
         let sink = gst::ElementFactory::make("fakesink")
             .property("sync", true)

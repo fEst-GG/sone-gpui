@@ -1,4 +1,5 @@
 pub mod audio;
+pub mod local_media;
 pub mod pipeline_probe;
 pub mod signal_path;
 
