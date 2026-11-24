@@ -2,11 +2,11 @@ use serde_json::Value;
 use sone_store::{Favorite, Folder, FolderEntry, FolderItem, Playlist};
 use tidal_client::tidal_api::FavoriteEntry;
 
-pub(crate) struct FolderPage {
-    pub(crate) entries: Vec<FolderEntry>,
-    pub(crate) item_count: u32,
-    pub(crate) cursor: Option<String>,
-    pub(crate) last_modified: Option<String>,
+pub struct FolderPage {
+    pub entries: Vec<FolderEntry>,
+    pub item_count: u32,
+    pub cursor: Option<String>,
+    pub last_modified: Option<String>,
 }
 
 fn read_text(value: &Value, key: &str) -> Option<String> {
@@ -21,7 +21,7 @@ fn read_count(value: &Value, key: &str) -> Option<u32> {
     value.get(key).and_then(Value::as_u64).map(|n| n as u32)
 }
 
-pub(crate) fn parse_folder_page(body: &Value) -> FolderPage {
+pub fn parse_folder_page(body: &Value) -> FolderPage {
     let items = body.get("items").and_then(Value::as_array);
     FolderPage {
         entries: items

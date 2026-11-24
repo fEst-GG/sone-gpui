@@ -1,36 +1,40 @@
 use serde_json::{json, Value};
+use sone_store::{FolderEntry, FolderItem};
+use sone_sync::parse_folder_page;
 
 use crate::navigation::LibraryFilter;
 use crate::pages::json::JsonExt;
 
 pub fn parse_folder_page_items(body: &Value) -> (Vec<Value>, Option<String>) {
-    let items = body
-        .list("items")
-        .iter()
-        .filter_map(|entry| {
-            let data = entry.get("data")?;
-            if entry.text("itemType") == Some("FOLDER") {
-                let trn = entry.text("trn").unwrap_or_default();
-                return Some(json!({
-                    "_itemType": "FOLDER",
-                    "id": trn.trim_start_matches("trn:folder:"),
-                    "name": entry.text("name").unwrap_or_default(),
-                    "totalNumberOfItems": data.get("totalNumberOfItems"),
-                }));
-            }
-            data.text("uuid")?;
-            let mut playlist = data.clone();
-            if let Some(image) = data.text("squareImage").filter(|id| !id.is_empty()) {
-                playlist["image"] = json!(image);
-            }
-            Some(playlist)
-        })
-        .collect();
-    let cursor = body
-        .text("cursor")
-        .filter(|cursor| !cursor.is_empty())
-        .map(str::to_string);
-    (items, cursor)
+    let page = parse_folder_page(body);
+    let items = page.entries.iter().map(read_entry).collect();
+    (items, page.cursor)
+}
+
+fn read_entry(entry: &FolderEntry) -> Value {
+    match &entry.item {
+        FolderItem::Folder(folder) => json!({
+            "_itemType": "FOLDER",
+            "id": folder.id,
+            "name": folder.name,
+            "totalNumberOfItems": folder.number_of_items,
+        }),
+        FolderItem::Playlist(playlist) => {
+            let creator = (playlist.creator_id.is_some() || playlist.creator_name.is_some())
+                .then(|| json!({ "id": playlist.creator_id, "name": playlist.creator_name }));
+            json!({
+                "uuid": playlist.uuid,
+                "title": playlist.title,
+                "description": playlist.description,
+                "image": playlist.image,
+                "duration": playlist.duration,
+                "numberOfTracks": playlist.number_of_tracks,
+                "numberOfVideos": playlist.number_of_videos,
+                "creator": creator,
+                "publicPlaylist": playlist.is_public,
+            })
+        }
+    }
 }
 
 pub fn matches_filter(filter: LibraryFilter, item: &Value, query: &str) -> bool {
@@ -85,6 +89,25 @@ mod tests {
         assert_eq!(items[0]["id"], "abc");
         assert_eq!(crate::pages::item::subtitle(&items[0], None), "3 playlists");
         assert_eq!(items[1]["image"], "s-1");
+    }
+
+    #[test]
+    fn a_playlist_keeps_the_creator_its_card_names() {
+        let body = json!({ "items": [
+            { "itemType": "PLAYLIST", "data": { "uuid": "u1", "creator": { "id": 0 } } },
+            { "itemType": "PLAYLIST", "data": { "uuid": "u2", "creator": { "id": 5, "name": "Ann" } } },
+            { "itemType": "PLAYLIST", "data": { "uuid": "u3" } }
+        ]});
+        let (items, _) = parse_folder_page_items(&body);
+        assert_eq!(
+            crate::pages::item::creator_name(&items[0]).as_deref(),
+            Some("TIDAL")
+        );
+        assert_eq!(
+            crate::pages::item::creator_name(&items[1]).as_deref(),
+            Some("Ann")
+        );
+        assert_eq!(crate::pages::item::creator_name(&items[2]), None);
     }
 
     #[test]

@@ -99,7 +99,10 @@ fn main() {
             cx.set_global(ArtworkCache::default());
             let title_bar_mode = TitleBarMode::resolve(
                 settings.decorations && settings.titlebar_migration_v1,
-                window_chrome::hide_title_bar_path(&config_dir).exists(),
+                window_chrome::is_title_bar_hidden(
+                    AppState::global(cx).collection.store(),
+                    &config_dir,
+                ),
             );
             let decorations = if title_bar_mode == TitleBarMode::Native {
                 WindowDecorations::Server

@@ -17,4 +17,5 @@ pub use event::{CollectionChanged, CollectionEvent, CollectionKind};
 pub use favorite_edits::FavoriteChange;
 pub use library_edits::{NewPlaylist, PlaylistItemRef};
 pub use pass::{SyncMode, SyncScope};
+pub use payload::{parse_folder_page, FolderPage};
 pub use schedule::{SyncRequester, SyncScheduler, SyncTrigger};
