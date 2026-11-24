@@ -1,4 +1,4 @@
-use aes_gcm::aead::{Aead, OsRng};
+use aes_gcm::aead::{Aead, OsRng, Payload};
 use aes_gcm::{AeadCore, Aes256Gcm, KeyInit};
 use std::fs;
 use std::path::Path;
@@ -10,6 +10,9 @@ const MAGIC: &[u8; 4] = b"SONE";
 const VERSION: u8 = 1;
 /// 4 (magic) + 1 (version) + 12 (nonce) = 17 bytes header before ciphertext.
 const HEADER_LEN: usize = 4 + 1 + 12;
+const NONCE_LEN: usize = 12;
+const TAG_LEN: usize = 16;
+pub const SEAL_OVERHEAD: usize = NONCE_LEN + TAG_LEN;
 
 pub struct Crypto {
     cipher: Aes256Gcm,
@@ -71,6 +74,44 @@ impl Crypto {
             .decrypt(nonce, ciphertext)
             .map_err(|e| SoneError::Crypto(e.to_string()))
     }
+}
+
+impl Crypto {
+    pub fn seal(&self, plaintext: &[u8], associated_data: &[u8]) -> Result<Vec<u8>, SoneError> {
+        let nonce = Aes256Gcm::generate_nonce(&mut OsRng);
+        let payload = Payload {
+            msg: plaintext,
+            aad: associated_data,
+        };
+        let ciphertext = self
+            .cipher
+            .encrypt(&nonce, payload)
+            .map_err(|e| SoneError::Crypto(e.to_string()))?;
+        let mut sealed = Vec::with_capacity(NONCE_LEN + ciphertext.len());
+        sealed.extend_from_slice(&nonce);
+        sealed.extend_from_slice(&ciphertext);
+        Ok(sealed)
+    }
+
+    pub fn open(&self, sealed: &[u8], associated_data: &[u8]) -> Result<Vec<u8>, SoneError> {
+        if sealed.len() < SEAL_OVERHEAD {
+            return Err(SoneError::Crypto("sealed data too short".into()));
+        }
+        let (nonce, ciphertext) = sealed.split_at(NONCE_LEN);
+        let payload = Payload {
+            msg: ciphertext,
+            aad: associated_data,
+        };
+        self.cipher
+            .decrypt(aes_gcm::Nonce::from_slice(nonce), payload)
+            .map_err(|e| SoneError::Crypto(e.to_string()))
+    }
+}
+
+pub fn generate_bytes<const LEN: usize>() -> [u8; LEN] {
+    let mut bytes = [0u8; LEN];
+    OsRng.fill_bytes(&mut bytes);
+    bytes
 }
 
 /// Check whether the data starts with the SONE magic header.
@@ -162,3 +203,26 @@ fn store_key_in_file(path: &Path, key: &[u8; 32]) -> Result<(), SoneError> {
 
 // Use rand's fill_bytes via the aead OsRng re-export
 use aes_gcm::aead::rand_core::RngCore;
+
+#[cfg(test)]
+mod tests {
+    use super::{Crypto, SEAL_OVERHEAD};
+
+    #[test]
+    fn sealed_data_opens_only_unchanged_and_with_its_associated_data() {
+        let crypto = Crypto::for_tests();
+        let sealed = crypto.seal(b"music", b"track 1").unwrap();
+        assert_eq!(sealed.len(), "music".len() + SEAL_OVERHEAD);
+        assert_eq!(crypto.open(&sealed, b"track 1").unwrap(), b"music");
+
+        assert!(crypto.open(&sealed, b"track 2").is_err());
+        assert!(Crypto::for_tests().open(&sealed, b"track 1").is_err());
+        assert!(crypto.open(b"music", b"track 1").is_err());
+        for index in 0..sealed.len() {
+            let mut changed = sealed.clone();
+            changed[index] ^= 1;
+            assert!(crypto.open(&changed, b"track 1").is_err());
+        }
+        assert_ne!(crypto.seal(b"music", b"track 1").unwrap(), sealed);
+    }
+}
