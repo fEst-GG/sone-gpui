@@ -1,7 +1,7 @@
 use std::time::{Duration, Instant};
 
 use fake_tidal::FakeTidal;
-use gpui_kit::{App, TestAppContext, VisualTestContext};
+use gpui_kit::{App, AppContext, TestAppContext, VisualTestContext};
 use sone_net::proxy::{plan, HostCaps};
 use sone_net::proxy_http::ProxiedHttp;
 use sone_net::ProxySettings;
@@ -11,6 +11,8 @@ use tidal_client::tidal_api::{AuthTokens, BaseUrls, TidalClient};
 use super::Library;
 use crate::appearance::{apply_theme, DEFAULT_THEME};
 use crate::backend::AppState;
+use crate::menu::MenuHost;
+use crate::playback::Player;
 use crate::toast::Toaster;
 
 const WAIT_LIMIT: Duration = Duration::from_secs(10);
@@ -27,9 +29,13 @@ fn install(state: AppState, cx: &mut App, fill: impl FnOnce(&LibraryStore)) {
     cx.set_global(state);
     Toaster::init(cx);
     Library::init(cx);
+    let (_, events) = tokio::sync::mpsc::unbounded_channel();
+    let player = cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx));
+    MenuHost::init(player, cx);
 }
 
 pub fn open_library(cx: &mut TestAppContext, fill: impl FnOnce(&LibraryStore)) {
+    cx.executor().allow_parking();
     cx.update(|cx| install(AppState::for_tests(), cx, fill));
     cx.run_until_parked();
 }
@@ -57,8 +63,8 @@ pub fn connect_library(cx: &mut TestAppContext, fill: impl FnOnce(&LibraryStore)
         user_id: Some(1),
         issued_at_secs: None,
     }));
-    cx.update(|cx| install(state.with_tidal_client(client), cx, fill));
     cx.executor().allow_parking();
+    cx.update(|cx| install(state.with_tidal_client(client), cx, fill));
     cx.run_until_parked();
     server
 }

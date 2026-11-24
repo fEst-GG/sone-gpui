@@ -1,5 +1,7 @@
 mod audio_engine;
 mod queue;
+#[cfg(test)]
+mod tests;
 
 use std::time::Duration;
 
@@ -25,6 +27,8 @@ pub struct PlaybackSource {
 
 pub struct Player {
     queue: Vec<TidalTrack>,
+    source_ids: Vec<u64>,
+    tail_count: usize,
     current_index: Option<usize>,
     source: Option<PlaybackSource>,
     is_playing: bool,
@@ -87,6 +91,8 @@ impl Player {
         });
         Self {
             queue: Vec::new(),
+            source_ids: Vec::new(),
+            tail_count: 0,
             current_index: None,
             source: None,
             is_playing: false,
@@ -129,28 +135,6 @@ impl Player {
 
     pub fn stream_info(&self) -> Option<&StreamInfo> {
         self.stream_info.as_ref()
-    }
-
-    pub fn play_queue(
-        &mut self,
-        queue: Vec<TidalTrack>,
-        index: usize,
-        source: PlaybackSource,
-        cx: &mut Context<Self>,
-    ) {
-        self.queue = queue;
-        self.source = Some(source);
-        self.play_index(index, cx);
-    }
-
-    pub fn append_to_queue(&mut self, source_id: &str, offset: usize, tracks: &[TidalTrack]) {
-        let is_same_source = self
-            .source
-            .as_ref()
-            .is_some_and(|source| source.id == source_id);
-        if is_same_source && offset == self.queue.len() {
-            self.queue.extend_from_slice(tracks);
-        }
     }
 
     fn play_index(&mut self, index: usize, cx: &mut Context<Self>) {

@@ -14,6 +14,7 @@ use super::PlaylistView;
 use crate::appearance::DerivedTheme;
 use crate::backend::AppState;
 use crate::collection::test_support::{connect_library, open_library, wait_until};
+use crate::collection::{Library, PlaylistItemRemoved};
 use crate::navigation::{AppView, PlaylistSummary, ViewSelected};
 use crate::playback::Player;
 use crate::shell::{render_layout, render_page_area};
@@ -229,4 +230,68 @@ fn a_rejected_change_of_access_is_undone(cx: &mut TestAppContext) {
             [(ToastKind::Error, "Failed to update playlist".to_string())]
         );
     });
+}
+
+#[gpui_kit::test]
+fn a_removed_track_leaves_the_list_before_the_reload(cx: &mut TestAppContext) {
+    let (view, cx) = open_playlist(cx);
+    view.update(cx, |view, _| {
+        view.server_indices = (0..TRACK_COUNT as u32).collect();
+        view.etag = Some("7".into());
+    });
+
+    cx.update(|_, cx| {
+        Library::global(cx).update(cx, |_, cx| {
+            cx.emit(PlaylistItemRemoved {
+                uuid: "playlist".into(),
+                index: 1,
+            })
+        });
+    });
+
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.tracks[1].id, 2);
+        assert_eq!(view.server_indices[..3], [0, 1, 2]);
+        assert_eq!(view.server_indices.len(), TRACK_COUNT - 1);
+        assert_eq!(view.etag, None);
+    });
+}
+
+#[gpui_kit::test]
+fn a_playlist_cut_short_while_loading_says_so(cx: &mut TestAppContext) {
+    let server = connect_library(cx, |_| {});
+    let items: Vec<u64> = (1..=150).collect();
+    server.state().add_playlist("p", "Road", &items);
+    let (view, cx) = open_server_playlist(cx, &server, true);
+
+    view.update(cx, |view, cx| {
+        view.tracks.truncate(100);
+        view.server_indices.truncate(100);
+        view.is_loading = true;
+        view.load_tracks(cx);
+    });
+    server.fail_next("GET", "/playlists/p/items", Fault::Status(500, "{}".into()));
+    wait_until(cx, |cx| view.read_with(cx, |view, _| !view.is_loading));
+
+    view.read_with(cx, |view, _| assert!(view.error.is_some()));
+}
+
+#[gpui_kit::test]
+fn a_reload_of_an_unfinished_list_keeps_feeding_the_queue(cx: &mut TestAppContext) {
+    let server = connect_library(cx, |_| {});
+    let items: Vec<u64> = (1..=150).collect();
+    server.state().add_playlist("p", "Road", &items);
+    let (view, cx) = open_server_playlist(cx, &server, true);
+    let player = view.read_with(cx, |view, _| view.player.clone());
+    view.update(cx, |view, cx| {
+        view.tracks.truncate(100);
+        view.server_indices.truncate(100);
+        view.is_loading = true;
+        view.play_from(0, cx);
+        view.load_tracks(cx);
+    });
+
+    wait_until(cx, |cx| view.read_with(cx, |view, _| !view.is_loading));
+
+    assert_eq!(player.read_with(cx, |player, _| player.queue_len()), 150);
 }

@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use crate::appearance::{DerivedTheme, TypeRole};
@@ -13,12 +14,19 @@ const BOTTOM_OFFSET: f32 = 104.;
 pub enum ToastKind {
     Success,
     Error,
+    Info,
+}
+
+pub struct ToastAction {
+    pub label: SharedString,
+    pub on_click: Box<dyn FnOnce(&mut App)>,
 }
 
 struct Toast {
     id: usize,
     message: SharedString,
     kind: ToastKind,
+    action: Option<ToastAction>,
     _dismiss_task: Task<()>,
 }
 
@@ -43,20 +51,42 @@ impl Toaster {
     }
 
     pub fn show(message: impl Into<SharedString>, kind: ToastKind, cx: &mut App) {
-        Self::global(cx).update(cx, |this, cx| this.push(message.into(), kind, cx));
+        Self::global(cx).update(cx, |this, cx| {
+            this.push(message.into(), kind, TOAST_DURATION, None, cx)
+        });
     }
 
-    fn push(&mut self, message: SharedString, kind: ToastKind, cx: &mut Context<Self>) {
+    pub fn show_with_action(
+        message: impl Into<SharedString>,
+        kind: ToastKind,
+        duration: Duration,
+        action: ToastAction,
+        cx: &mut App,
+    ) {
+        Self::global(cx).update(cx, |this, cx| {
+            this.push(message.into(), kind, duration, Some(action), cx)
+        });
+    }
+
+    fn push(
+        &mut self,
+        message: SharedString,
+        kind: ToastKind,
+        duration: Duration,
+        action: Option<ToastAction>,
+        cx: &mut Context<Self>,
+    ) {
         let id = self.next_id;
         self.next_id += 1;
         let dismiss_task = cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(TOAST_DURATION).await;
+            cx.background_executor().timer(duration).await;
             this.update(cx, |this, cx| this.dismiss(id, cx)).ok();
         });
         self.toasts.push(Toast {
             id,
             message,
             kind,
+            action,
             _dismiss_task: dismiss_task,
         });
         cx.notify();
@@ -65,6 +95,18 @@ impl Toaster {
     fn dismiss(&mut self, id: usize, cx: &mut Context<Self>) {
         self.toasts.retain(|toast| toast.id != id);
         cx.notify();
+    }
+
+    fn run_action(&mut self, id: usize, cx: &mut Context<Self>) {
+        let action = self
+            .toasts
+            .iter_mut()
+            .find(|toast| toast.id == id)
+            .and_then(|toast| toast.action.take());
+        self.dismiss(id, cx);
+        if let Some(action) = action {
+            cx.defer(move |cx| (action.on_click)(cx));
+        }
     }
 
     #[cfg(test)]
@@ -84,6 +126,7 @@ fn render_badge(kind: ToastKind, theme: &DerivedTheme) -> impl IntoElement {
             theme.error,
             theme.error.alpha(0.15),
         ),
+        ToastKind::Info => ("icons/check.svg", rgb(0xffffff), rgba(0xffffff1a)),
     };
     div()
         .size(px(20.))
@@ -133,6 +176,22 @@ impl Toaster {
                     .text_color(theme.text_secondary)
                     .child(toast.message.clone()),
             )
+            .when_some(toast.action.as_ref(), |this, action| {
+                this.child(
+                    div()
+                        .id("toast-action")
+                        .debug_selector(|| format!("toast-action-{id}"))
+                        .flex_shrink_0()
+                        .px_1()
+                        .text_size(px(12.))
+                        .font_weight(TypeRole::LabelMedium.emphasized_weight())
+                        .text_color(theme.accent)
+                        .cursor_pointer()
+                        .hover(|style| style.underline())
+                        .child(action.label.clone())
+                        .on_click(cx.listener(move |this, _, _, cx| this.run_action(id, cx))),
+                )
+            })
             .child(
                 div()
                     .id("toast-dismiss")

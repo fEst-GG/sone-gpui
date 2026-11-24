@@ -1,12 +1,13 @@
-use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use sone_store::FolderItem;
 
+use super::row::render_skeleton_row;
 use super::Sidebar;
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::artwork::{to_tidal_image_url, ImageKind, TidalImage};
 use crate::collection::Library;
+use crate::menu::{MediaTarget, MenuAnchor, MenuHost, MenuTarget, PlaylistDraft};
 use crate::navigation::library_items::{
     format_folder_subtitle, format_playlist_subtitle, is_own_playlist,
 };
@@ -17,74 +18,6 @@ const LOVED_TRACKS_GRADIENT_MIDDLE: u32 = 0x8e2de2;
 const LOVED_TRACKS_GRADIENT_END: u32 = 0x00d2ff;
 
 impl Sidebar {
-    pub(super) fn render_row(
-        &self,
-        id: ElementId,
-        thumbnail: AnyElement,
-        title: SharedString,
-        subtitle: SharedString,
-        is_active: bool,
-        theme: &DerivedTheme,
-    ) -> Stateful<Div> {
-        let hover_bg = theme.border_subtle;
-        let selector = format!("sidebar-{id}");
-        let tooltip_text = title.clone();
-        div()
-            .id(id)
-            .debug_selector(|| selector)
-            .w_full()
-            .flex()
-            .items_center()
-            .gap(px(10.))
-            .px(px(6.))
-            .py_2()
-            .rounded_md()
-            .cursor_pointer()
-            .when(self.is_collapsed, |this| this.justify_center())
-            .tooltip(move |window, cx| Tooltip::new(tooltip_text.clone()).build(window, cx))
-            .map(|this| {
-                if is_active {
-                    this.bg(theme.hl_med)
-                } else {
-                    this.hover(move |style| style.bg(hover_bg))
-                }
-            })
-            .child(
-                div()
-                    .size(px(40.))
-                    .flex_shrink_0()
-                    .rounded(px(4.))
-                    .overflow_hidden()
-                    .child(thumbnail),
-            )
-            .when(!self.is_collapsed, |this| {
-                this.child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .child(
-                            div()
-                                .text_size(px(14.))
-                                .line_height(px(19.25))
-                                .font_weight(TypeRole::TitleSmall.weight())
-                                .text_color(theme.text_primary)
-                                .truncate()
-                                .child(title),
-                        )
-                        .child(
-                            div()
-                                .mt(px(2.))
-                                .text_size(px(12.))
-                                .line_height(px(16.5))
-                                .font_weight(TypeRole::BodySmall.weight())
-                                .text_color(theme.text_faint)
-                                .truncate()
-                                .child(subtitle),
-                        ),
-                )
-            })
-    }
-
     pub(super) fn render_library_items(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> Div {
         if Library::global(cx).read(cx).is_loading() {
             return render_list().children((0..5).map(|_| render_skeleton_row(theme)));
@@ -115,10 +48,39 @@ impl Sidebar {
         })
     }
 
+    fn render_create_prompt(&self, theme: &DerivedTheme) -> Div {
+        let prompt = self.render_empty_list("Create your first playlist", theme);
+        prompt.when(!self.is_collapsed, |this| {
+            this.child(
+                div()
+                    .id("create-playlist")
+                    .debug_selector(|| "create-playlist".into())
+                    .mx_auto()
+                    .px_4()
+                    .py_2()
+                    .rounded_full()
+                    .bg(theme.text_primary)
+                    .text_size(px(14.))
+                    .font_weight(TypeRole::LabelLarge.emphasized_weight())
+                    .text_color(theme.bg_base)
+                    .cursor_pointer()
+                    .hover(|style| style.opacity(0.9))
+                    .child("Create playlist")
+                    .on_click(|_, window, cx| {
+                        let draft = PlaylistDraft::New {
+                            track_ids: Vec::new(),
+                            folder_id: None,
+                        };
+                        MenuHost::open_playlist_dialog(draft, window, cx);
+                    }),
+            )
+        })
+    }
+
     fn render_playlists(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> Div {
         let entries = Library::global(cx).read(cx).root_entries();
         if entries.is_empty() {
-            return self.render_empty_list("Create your first playlist", theme);
+            return self.render_create_prompt(theme);
         }
 
         let loved_tracks = self
@@ -195,6 +157,10 @@ impl Sidebar {
             is_active,
             theme,
         )
+        .on_mouse_down(
+            MouseButton::Right,
+            open_menu_on_press(MenuTarget::Folder(folder.clone())),
+        )
         .on_click(cx.listener(move |this, _, _, cx| this.navigate(view.clone(), cx)))
     }
 
@@ -230,35 +196,31 @@ impl Sidebar {
             is_active,
             theme,
         )
+        .on_mouse_down(
+            MouseButton::Right,
+            open_menu_on_press(MenuTarget::Media(MediaTarget::Playlist {
+                playlist: playlist.clone(),
+                is_user_playlist: is_own_playlist(playlist, self.user_id),
+            })),
+        )
         .on_click(cx.listener(move |this, _, _, cx| this.navigate(view.clone(), cx)))
+    }
+}
+
+pub(super) fn open_menu_on_press(
+    target: MenuTarget,
+) -> impl Fn(&MouseDownEvent, &mut Window, &mut App) {
+    move |event, window, cx| {
+        cx.stop_propagation();
+        MenuHost::open(
+            target.clone(),
+            MenuAnchor::Cursor(event.position),
+            window,
+            cx,
+        );
     }
 }
 
 pub(super) fn render_list() -> Div {
     div().flex().flex_col().gap(px(1.))
-}
-
-fn render_skeleton_row(theme: &DerivedTheme) -> impl IntoElement {
-    div()
-        .flex()
-        .items_center()
-        .gap(px(10.))
-        .px(px(6.))
-        .py_2()
-        .child(
-            div()
-                .size(px(40.))
-                .flex_shrink_0()
-                .rounded(px(4.))
-                .bg(theme.hl_med),
-        )
-        .child(
-            div()
-                .flex_1()
-                .flex()
-                .flex_col()
-                .gap(px(6.))
-                .child(div().h(px(14.)).w_3_4().rounded(px(4.)).bg(theme.hl_med))
-                .child(div().h(px(12.)).w_1_2().rounded(px(4.)).bg(theme.hl_med)),
-        )
 }

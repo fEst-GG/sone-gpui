@@ -1,5 +1,6 @@
 mod favorite_lists;
 mod library_list;
+mod row;
 #[cfg(test)]
 mod tests;
 mod view;

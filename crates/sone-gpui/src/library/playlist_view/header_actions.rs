@@ -6,6 +6,7 @@ use tidal_client::tidal_api::FavoriteKind;
 use super::PlaylistView;
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::collection::{show_failure, toggle_favorite, Library};
+use crate::menu::{MediaTarget, MenuAnchor, MenuHost, MenuTarget, PlaylistDraft};
 use crate::share::{copy_share_link, ShareTarget};
 use crate::toast::{ToastKind, Toaster};
 
@@ -69,7 +70,11 @@ impl PlaylistView {
                         tooltip: "Edit playlist",
                         is_active: false,
                     }
-                    .render(theme),
+                    .render(theme)
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        let draft = PlaylistDraft::Existing(this.playlist.clone());
+                        MenuHost::open_playlist_dialog(draft, window, cx);
+                    })),
                 )
                 .child(self.render_access(theme, cx))
         } else {
@@ -95,7 +100,14 @@ impl PlaylistView {
                     tooltip: "More options",
                     is_active: false,
                 }
-                .render(theme),
+                .render(theme)
+                .on_click(cx.listener(|this, event: &ClickEvent, window, cx| {
+                    let target = MenuTarget::Media(MediaTarget::Playlist {
+                        playlist: this.playlist.clone(),
+                        is_user_playlist: this.is_user_playlist,
+                    });
+                    MenuHost::open(target, MenuAnchor::Cursor(event.position()), window, cx);
+                })),
             )
     }
 
@@ -170,7 +182,7 @@ impl PlaylistView {
         );
         cx.spawn(async move |this, cx| {
             let result = edit.await;
-            this.update(cx, |this, cx| match result {
+            cx.update(|cx| match result {
                 Ok(()) => {
                     let message = if is_public {
                         "Playlist is now public"
@@ -179,13 +191,15 @@ impl PlaylistView {
                     };
                     Toaster::show(message, ToastKind::Success, cx);
                 }
-                Err(kind) => {
+                Err(kind) => show_failure(kind, "Failed to update playlist", cx),
+            });
+            if result.is_err() {
+                this.update(cx, |this, cx| {
                     this.playlist.is_public = !is_public;
                     cx.notify();
-                    show_failure(kind, "Failed to update playlist", cx);
-                }
-            })
-            .ok();
+                })
+                .ok();
+            }
         })
         .detach();
     }

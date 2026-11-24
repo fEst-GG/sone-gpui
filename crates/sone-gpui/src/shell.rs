@@ -1,10 +1,11 @@
 use gpui_kit::*;
-use sone_sync::SyncTrigger;
+use sone_sync::{CollectionChanged, CollectionKind, SyncTrigger};
 
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::auth::{self, Login, SessionStatus, SignedIn};
 use crate::collection::{Library, SessionRejected};
 use crate::library::PlaylistView;
+use crate::menu::MenuHost;
 use crate::navigation::{AppView, Sidebar, ViewSelected};
 use crate::playback::Player;
 use crate::player_bar::PlayerBar;
@@ -19,6 +20,8 @@ pub struct Layout {
     playlist_view: Option<Entity<PlaylistView>>,
     player: Entity<Player>,
     _sidebar_subscription: Subscription,
+    _menu_subscription: Subscription,
+    _library_subscription: Subscription,
     _playlist_subscription: Option<Subscription>,
 }
 
@@ -29,6 +32,13 @@ impl Layout {
         let subscription = cx.subscribe(&sidebar, |this, _, ViewSelected(view), cx| {
             this.navigate(view.clone(), cx);
         });
+        let menu_subscription =
+            cx.subscribe(&MenuHost::global(cx), |this, _, ViewSelected(view), cx| {
+                this.navigate(view.clone(), cx);
+            });
+        let library_subscription = cx.subscribe(&Library::global(cx), |this, _, change, cx| {
+            this.leave_removed_view(change, cx);
+        });
         Self {
             current_view,
             sidebar,
@@ -36,6 +46,8 @@ impl Layout {
             playlist_view: None,
             player,
             _sidebar_subscription: subscription,
+            _menu_subscription: menu_subscription,
+            _library_subscription: library_subscription,
             _playlist_subscription: None,
         }
     }
@@ -43,6 +55,19 @@ impl Layout {
     fn set_user_id(&mut self, user_id: u64, cx: &mut Context<Self>) {
         self.sidebar
             .update(cx, |sidebar, cx| sidebar.set_user_id(user_id, cx));
+    }
+
+    fn leave_removed_view(&mut self, change: &CollectionChanged, cx: &mut Context<Self>) {
+        let current_id = match &self.current_view {
+            AppView::Playlist { playlist, .. } => &playlist.uuid,
+            AppView::PlaylistFolder(folder) => &folder.id,
+            _ => return,
+        };
+        let is_removed = change.kind == CollectionKind::Library
+            && change.changes.removed_ids.contains(current_id);
+        if is_removed {
+            self.navigate(AppView::Home, cx);
+        }
     }
 
     fn navigate(&mut self, view: AppView, cx: &mut Context<Self>) {
@@ -245,6 +270,8 @@ impl Render for RootView {
             Screen::Login(login) => root.child(login.clone()),
             Screen::Library(layout) => root.child(layout.clone()),
         };
-        root.relative().child(Toaster::global(cx))
+        root.relative()
+            .child(Toaster::global(cx))
+            .child(MenuHost::global(cx))
     }
 }

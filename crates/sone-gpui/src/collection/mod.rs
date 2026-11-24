@@ -1,34 +1,38 @@
+mod edits;
 mod failure;
 mod heart;
+mod recents;
 #[cfg(test)]
 pub mod test_support;
 #[cfg(test)]
 mod tests;
 
 use std::collections::{HashMap, HashSet};
-use std::future::Future;
 use std::rc::Rc;
 
 use gpui_kit::*;
-use serde_json::Value;
 use sone_core::ErrorKind;
 use sone_store::{Favorite, FolderEntry, FolderItem, StoreError, ROOT_FOLDER_ID};
-use sone_sync::{
-    Collection, CollectionChanged, CollectionError, CollectionEvent, CollectionKind, SyncTrigger,
-};
+use sone_sync::{Collection, CollectionChanged, CollectionEvent, CollectionKind, SyncTrigger};
 use tidal_client::tidal_api::FavoriteKind;
 
+pub use edits::{show_failure, toggle_favorite};
 pub use failure::describe_failure;
 pub use heart::{HeartButton, HeartTarget};
+pub use recents::RecentKind;
 
 use crate::backend::AppState;
-use crate::toast::{ToastKind, Toaster};
 
 struct GlobalLibrary(Entity<Library>);
 
 impl Global for GlobalLibrary {}
 
 pub struct SessionRejected;
+
+pub struct PlaylistItemRemoved {
+    pub uuid: String,
+    pub index: u32,
+}
 
 #[derive(Default)]
 struct LibraryRows {
@@ -43,12 +47,15 @@ pub struct Library {
     folders: HashMap<String, Rc<Vec<FolderEntry>>>,
     is_restored: bool,
     has_synced: bool,
+    recent_ids: HashMap<RecentKind, Vec<String>>,
     reload_tasks: HashMap<CollectionKind, Task<()>>,
+    _recents_task: Option<Task<()>>,
     _event_task: Option<Task<()>>,
 }
 
 impl EventEmitter<CollectionChanged> for Library {}
 impl EventEmitter<SessionRejected> for Library {}
+impl EventEmitter<PlaylistItemRemoved> for Library {}
 
 impl Library {
     pub fn init(cx: &mut App) {
@@ -86,7 +93,9 @@ impl Library {
             folders: HashMap::new(),
             is_restored: false,
             has_synced: false,
+            recent_ids: HashMap::new(),
             reload_tasks: HashMap::new(),
+            _recents_task: None,
             _event_task: None,
         };
         library.restore(cx);
@@ -132,15 +141,16 @@ impl Library {
             self.reload(CollectionKind::Favorites(kind), cx);
         }
         self.reload(CollectionKind::Library, cx);
+        self.restore_recents(cx);
     }
 
     fn reload(&mut self, kind: CollectionKind, cx: &mut Context<Self>) {
         let collection = self.collection.clone();
-        let read = cx
+        let read_task = cx
             .background_executor()
             .spawn(async move { read_rows(&collection, kind) });
         let task = cx.spawn(async move |this, cx| {
-            let result = read.await;
+            let result = read_task.await;
             this.update(cx, |this, cx| match result {
                 Ok(rows) => this.replace_rows(rows, cx),
                 Err(e) => log::warn!("[library] {e}"),
@@ -177,10 +187,7 @@ impl Library {
                 self.has_synced = false;
                 self.restore(cx);
             }
-            CollectionEvent::Synced => {
-                self.has_synced = true;
-                cx.notify();
-            }
+            CollectionEvent::Synced => self.mark_synced(cx),
             CollectionEvent::SyncFailed(kind) => {
                 self.has_synced = true;
                 if kind == ErrorKind::SessionExpired {
@@ -191,62 +198,9 @@ impl Library {
         }
     }
 
-    pub fn set_favorite(
-        &mut self,
-        kind: FavoriteKind,
-        id: &str,
-        item: Option<Value>,
-        is_favorite: bool,
-        cx: &mut Context<Self>,
-    ) -> Task<Result<(), ErrorKind>> {
-        let ids = self.favorite_ids.entry(kind).or_default();
-        if is_favorite {
-            ids.insert(id.to_string());
-        } else {
-            ids.remove(id);
-        }
+    pub fn mark_synced(&mut self, cx: &mut Context<Self>) {
+        self.has_synced = true;
         cx.notify();
-        let collection = self.collection.clone();
-        let id = id.to_string();
-        let edit = AppState::global(cx).spawn_detached(async move {
-            collection.set_favorite(kind, &id, item, is_favorite).await
-        });
-        cx.spawn(async move |this, cx| {
-            let result = to_outcome(edit.await);
-            if result.is_err() {
-                this.update(cx, |this, cx| {
-                    this.reload(CollectionKind::Favorites(kind), cx)
-                })
-                .ok();
-            }
-            result
-        })
-    }
-
-    pub fn run_edit<T: Send + 'static, F>(
-        &self,
-        edit: impl FnOnce(Collection) -> F,
-        cx: &App,
-    ) -> Task<Result<T, ErrorKind>>
-    where
-        F: Future<Output = Result<T, CollectionError>> + Send + 'static,
-    {
-        let edit = AppState::global(cx).spawn_detached(edit(self.collection.clone()));
-        cx.spawn(async move |_| to_outcome(edit.await))
-    }
-}
-
-fn to_outcome<T>(result: Result<Result<T, CollectionError>, String>) -> Result<T, ErrorKind> {
-    match result {
-        Ok(Ok(value)) => Ok(value),
-        Ok(Err(error)) => {
-            log::warn!("[library] {error}");
-            Err(error.kind())
-        }
-        Err(message) => {
-            log::warn!("[library] {message}");
-            Err(ErrorKind::Internal)
-        }
     }
 }
 
@@ -270,30 +224,4 @@ fn read_rows(collection: &Collection, kind: CollectionKind) -> Result<LibraryRow
         }
     }
     Ok(rows)
-}
-
-pub fn toggle_favorite(
-    kind: FavoriteKind,
-    id: &str,
-    item: Option<Value>,
-    failure_message: &'static str,
-    cx: &mut App,
-) {
-    let library = Library::global(cx);
-    let task = library.update(cx, |library, cx| {
-        let is_favorite = !library.is_favorite(kind, id);
-        library.set_favorite(kind, id, item, is_favorite, cx)
-    });
-    cx.spawn(async move |cx| {
-        if let Err(kind) = task.await {
-            cx.update(|cx| show_failure(kind, failure_message, cx));
-        }
-    })
-    .detach();
-}
-
-pub fn show_failure(kind: ErrorKind, message: &'static str, cx: &mut App) {
-    if let Some(message) = describe_failure(kind, message) {
-        Toaster::show(message, ToastKind::Error, cx);
-    }
 }

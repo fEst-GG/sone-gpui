@@ -10,11 +10,13 @@ use gpui_kit::component::scroll::Scrollbar;
 use gpui_kit::component::{v_virtual_list, VirtualListScrollHandle};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
+use sone_sync::PlaylistItemRef;
 use tidal_client::tidal_api::TidalTrack;
 
 use super::track_list::{COLUMN_HEADER_HEIGHT, HEADER_HEIGHT, ROW_HEIGHT};
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::collection::Library;
+use crate::menu::{PlaylistContext, TrackTarget};
 use crate::navigation::{PlaylistSummary, ViewSelected};
 use crate::playback::{is_video, PlaybackSource, Player};
 
@@ -35,7 +37,7 @@ pub struct PlaylistView {
     _summary_task: Option<Task<()>>,
     _player_observation: Subscription,
     _library_observation: Subscription,
-    _library_subscription: Subscription,
+    _library_subscriptions: [Subscription; 2],
 }
 
 impl EventEmitter<ViewSelected> for PlaylistView {}
@@ -50,9 +52,14 @@ impl PlaylistView {
         let player_observation = cx.observe(&player, |_, _, cx| cx.notify());
         let library = Library::global(cx);
         let library_observation = cx.observe(&library, |_, _, cx| cx.notify());
-        let library_subscription = cx.subscribe(&library, |this, _, change, cx| {
-            this.handle_change(change, cx);
-        });
+        let library_subscriptions = [
+            cx.subscribe(&library, |this, _, change, cx| {
+                this.handle_change(change, cx);
+            }),
+            cx.subscribe(&library, |this, _, removal, cx| {
+                this.handle_removal(removal, cx);
+            }),
+        ];
         Self {
             playlist,
             is_user_playlist,
@@ -67,7 +74,27 @@ impl PlaylistView {
             _summary_task: None,
             _player_observation: player_observation,
             _library_observation: library_observation,
-            _library_subscription: library_subscription,
+            _library_subscriptions: library_subscriptions,
+        }
+    }
+
+    fn menu_target(&self, index: usize, track: &TidalTrack) -> TrackTarget {
+        let item = self
+            .server_indices
+            .get(index)
+            .map(|server_index| PlaylistItemRef {
+                index: *server_index,
+                track_id: track.id,
+                etag: self.etag.clone(),
+            });
+        TrackTarget {
+            track: track.clone(),
+            playlist: item
+                .filter(|_| self.is_user_playlist)
+                .map(|item| PlaylistContext {
+                    uuid: self.playlist.uuid.clone(),
+                    item,
+                }),
         }
     }
 
@@ -145,6 +172,10 @@ impl Render for PlaylistView {
                         .absolute()
                         .bottom_4()
                         .left_8()
+                        .px_3()
+                        .py_2()
+                        .rounded_md()
+                        .bg(theme.bg_surface)
                         .text_size(px(14.))
                         .font_weight(TypeRole::BodyMedium.weight())
                         .text_color(theme.text_muted)

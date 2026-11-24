@@ -4,13 +4,13 @@ use gpui_kit::*;
 use super::PlaylistView;
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::artwork::{to_tidal_image_url, ImageKind, TidalImage};
-use crate::collection::{HeartButton, HeartTarget};
 use crate::format::{format_date_added, format_duration};
 use crate::library::track_list::{
     format_display_title, render_cell, render_explicit_badge, render_page_column,
     render_skeleton_row, render_track_actions, render_track_grid, render_track_number, Column,
     ROW_HEIGHT,
 };
+use crate::menu::{MenuAnchor, MenuHost, MenuTarget};
 
 impl PlaylistView {
     pub(super) fn render_column_header(&self, theme: &DerivedTheme) -> AnyElement {
@@ -74,6 +74,18 @@ impl PlaylistView {
                     .when(is_active, |this| this.bg(hover_bg))
                     .hover(move |style| style.bg(hover_bg))
                     .on_click(cx.listener(move |this, _, _, cx| this.play_from(index, cx)))
+                    .on_mouse_down(
+                        MouseButton::Right,
+                        cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                            let Some(track) = this.tracks.get(index) else {
+                                return;
+                            };
+                            let target =
+                                MenuTarget::Track(Box::new(this.menu_target(index, track)));
+                            cx.stop_propagation();
+                            MenuHost::open(target, MenuAnchor::Cursor(event.position), window, cx);
+                        }),
+                    )
                     .child(render_cell(Column::Number).child(render_track_number(
                         index,
                         is_active,
@@ -158,7 +170,8 @@ impl PlaylistView {
                     )
                     .child(render_cell(Column::Actions).child(render_track_actions(
                         group,
-                        HeartButton::for_row(("track-heart", index), HeartTarget::for_track(track)),
+                        index,
+                        self.menu_target(index, track),
                         theme,
                     ))),
             )

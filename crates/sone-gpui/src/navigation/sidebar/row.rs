@@ -1,0 +1,101 @@
+use gpui_kit::component::tooltip::Tooltip;
+use gpui_kit::prelude::FluentBuilder;
+use gpui_kit::*;
+
+use super::Sidebar;
+use crate::appearance::{DerivedTheme, TypeRole};
+
+impl Sidebar {
+    pub(super) fn render_row(
+        &self,
+        id: ElementId,
+        thumbnail: AnyElement,
+        title: SharedString,
+        subtitle: SharedString,
+        is_active: bool,
+        theme: &DerivedTheme,
+    ) -> Stateful<Div> {
+        let hover_bg = theme.border_subtle;
+        let selector = format!("sidebar-{id}");
+        let tooltip_text = title.clone();
+        div()
+            .id(id)
+            .debug_selector(|| selector)
+            .w_full()
+            .flex()
+            .items_center()
+            .gap(px(10.))
+            .px(px(6.))
+            .py_2()
+            .rounded_md()
+            .cursor_pointer()
+            .when(self.is_collapsed, |this| this.justify_center())
+            .tooltip(move |window, cx| Tooltip::new(tooltip_text.clone()).build(window, cx))
+            .map(|this| {
+                if is_active {
+                    this.bg(theme.hl_med)
+                } else {
+                    this.hover(move |style| style.bg(hover_bg))
+                }
+            })
+            .child(
+                div()
+                    .size(px(40.))
+                    .flex_shrink_0()
+                    .rounded(px(4.))
+                    .overflow_hidden()
+                    .child(thumbnail),
+            )
+            .when(!self.is_collapsed, |this| {
+                this.child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(
+                            div()
+                                .text_size(px(14.))
+                                .line_height(px(19.25))
+                                .font_weight(TypeRole::TitleSmall.weight())
+                                .text_color(theme.text_primary)
+                                .truncate()
+                                .child(title),
+                        )
+                        .child(
+                            div()
+                                .mt(px(2.))
+                                .text_size(px(12.))
+                                .line_height(px(16.5))
+                                .font_weight(TypeRole::BodySmall.weight())
+                                .text_color(theme.text_faint)
+                                .truncate()
+                                .child(subtitle),
+                        ),
+                )
+            })
+    }
+}
+
+pub(super) fn render_skeleton_row(theme: &DerivedTheme) -> impl IntoElement {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(10.))
+        .px(px(6.))
+        .py_2()
+        .child(
+            div()
+                .size(px(40.))
+                .flex_shrink_0()
+                .rounded(px(4.))
+                .bg(theme.hl_med),
+        )
+        .child(
+            div()
+                .flex_1()
+                .flex()
+                .flex_col()
+                .gap(px(6.))
+                .child(div().h(px(14.)).w_3_4().rounded(px(4.)).bg(theme.hl_med))
+                .child(div().h(px(12.)).w_1_2().rounded(px(4.)).bg(theme.hl_med)),
+        )
+}

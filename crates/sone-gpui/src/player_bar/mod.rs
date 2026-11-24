@@ -11,6 +11,7 @@ use gpui_kit::*;
 
 use crate::appearance::DerivedTheme;
 use crate::collection::{HeartButton, HeartTarget, Library};
+use crate::menu::{AnchorButton, MenuAnchor, MenuHost, MenuTarget, TrackTarget};
 use crate::playback::Player;
 use quality_badge::{render_quality_badge, resolve_quality_badge};
 use volume_slider::VolumeSlider;
@@ -69,6 +70,10 @@ impl Render for PlayerBar {
         let player = self.player.read(cx);
         let has_track = player.current_track().is_some();
         let heart_target = player.current_track().map(HeartTarget::for_track);
+        let menu_target = player.current_track().map(|track| TrackTarget {
+            track: track.clone(),
+            playlist: None,
+        });
         let badge = resolve_quality_badge(
             player.stream_info(),
             player
@@ -99,6 +104,9 @@ impl Render for PlayerBar {
                                 .ml_1()
                                 .child(HeartButton::for_player_bar("player-heart", target)),
                         )
+                    })
+                    .when_some(menu_target, |this, target| {
+                        this.child(render_menu_button(target, &theme))
                     }),
             )
             .child(self.render_transport(&theme, cx))
@@ -125,6 +133,24 @@ impl Render for PlayerBar {
                     }),
             )
     }
+}
+
+fn render_menu_button(target: TrackTarget, theme: &DerivedTheme) -> impl IntoElement {
+    let button = AnchorButton {
+        id: "player-more".into(),
+        icon: "icons/ellipsis.svg",
+        icon_size: 16.,
+        padding: 0.,
+        tooltip: "More options",
+        color: theme.text_faint,
+    };
+    div()
+        .ml(px(2.))
+        .flex_shrink_0()
+        .child(button.render(theme, move |bounds, window, cx| {
+            let target = MenuTarget::Track(Box::new(target.clone()));
+            MenuHost::open(target, MenuAnchor::Button(bounds), window, cx);
+        }))
 }
 
 fn render_round_button(

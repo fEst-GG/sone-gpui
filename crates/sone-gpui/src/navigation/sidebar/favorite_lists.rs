@@ -4,11 +4,12 @@ use serde_json::Value;
 use sone_store::Favorite;
 use tidal_client::tidal_api::FavoriteKind;
 
-use super::library_list::render_list;
+use super::library_list::{open_menu_on_press, render_list};
 use super::Sidebar;
 use crate::appearance::DerivedTheme;
 use crate::artwork::{to_tidal_image_url, ImageKind, TidalImage};
 use crate::collection::Library;
+use crate::menu::{MediaTarget, MenuTarget};
 use crate::navigation::{AppView, MixInfo};
 
 fn read_text<'a>(item: &'a Value, path: &str) -> Option<&'a str> {
@@ -137,14 +138,19 @@ impl Sidebar {
         let picture = read_text(item, "/picture")
             .or_else(|| read_text(item, "/selectedAlbumCoverFallback"))
             .and_then(|id| to_tidal_image_url(id, 160));
-        let row = self.render_row(
-            SharedString::from(format!("artist-{artist_id}")).into(),
-            self.render_thumbnail(picture, ImageKind::Artist, "icons/user.svg", theme),
-            name.into(),
-            "Artist".into(),
-            is_active,
-            theme,
-        );
+        let row = self
+            .render_row(
+                SharedString::from(format!("artist-{artist_id}")).into(),
+                self.render_thumbnail(picture, ImageKind::Artist, "icons/user.svg", theme),
+                name.clone().into(),
+                "Artist".into(),
+                is_active,
+                theme,
+            )
+            .on_mouse_down(
+                MouseButton::Right,
+                open_menu_on_press(MenuTarget::Media(MediaTarget::Artist { artist_id, name })),
+            );
         Some(row.on_click(cx.listener(move |this, _, _, cx| this.navigate(view.clone(), cx))))
     }
 
@@ -180,19 +186,27 @@ impl Sidebar {
             mix_type: read("/mixType"),
             ..MixInfo::default()
         };
-        let row = self.render_row(
-            SharedString::from(format!("mix-{mix_id}")).into(),
-            self.render_thumbnail(
-                read("/images/SMALL/url").map(Into::into),
-                ImageKind::Album,
-                "icons/music.svg",
+        let row = self
+            .render_row(
+                SharedString::from(format!("mix-{mix_id}")).into(),
+                self.render_thumbnail(
+                    read("/images/SMALL/url").map(Into::into),
+                    ImageKind::Album,
+                    "icons/music.svg",
+                    theme,
+                ),
+                info.title.clone().into(),
+                info.subtitle.clone().unwrap_or_else(|| "Mix".into()).into(),
+                is_active,
                 theme,
-            ),
-            info.title.clone().into(),
-            info.subtitle.clone().unwrap_or_else(|| "Mix".into()).into(),
-            is_active,
-            theme,
-        );
+            )
+            .on_mouse_down(
+                MouseButton::Right,
+                open_menu_on_press(MenuTarget::Media(MediaTarget::Mix {
+                    mix_id: mix_id.clone(),
+                    info: info.clone(),
+                })),
+            );
         let view = AppView::Mix {
             mix_id,
             info: Some(info),

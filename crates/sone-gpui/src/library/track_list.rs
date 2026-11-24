@@ -5,7 +5,8 @@ use gpui_kit::*;
 use tidal_client::tidal_api::{TidalArtist, TidalTrack};
 
 use crate::appearance::{DerivedTheme, TypeRole};
-use crate::collection::HeartButton;
+use crate::collection::{HeartButton, HeartTarget};
+use crate::menu::{AnchorButton, MenuAnchor, MenuHost, MenuTarget, TrackTarget};
 
 pub(super) const PAGE_MAX_WIDTH: f32 = 1520.;
 pub(super) const HEADER_HEIGHT: f32 = 376.;
@@ -182,31 +183,51 @@ pub fn format_display_title(track: &TidalTrack) -> String {
 
 pub(super) fn render_track_actions(
     group: SharedString,
-    heart: HeartButton,
+    index: usize,
+    target: TrackTarget,
     theme: &DerivedTheme,
 ) -> Div {
-    let hover_text = theme.text_primary;
-    let render_action = |id: &'static str, icon: &'static str| {
-        div()
-            .id(id)
-            .p(px(6.))
-            .rounded_full()
-            .cursor_pointer()
-            .text_color(theme.text_muted)
-            .hover(move |style| style.text_color(hover_text))
-            .child(svg().path(icon).size(px(18.)).text_color(theme.text_muted))
+    let heart = HeartButton::for_row(
+        ("track-heart", index),
+        HeartTarget::for_track(&target.track),
+    );
+    let track_id = target.track.id;
+    let render_button = |id: ElementId, icon, tooltip| AnchorButton {
+        id,
+        icon,
+        icon_size: 18.,
+        padding: 6.,
+        tooltip,
+        color: theme.text_muted,
     };
+    let more_button = render_button(
+        ("track-more", index).into(),
+        "icons/ellipsis.svg",
+        "More options",
+    )
+    .render(theme, move |bounds, window, cx| {
+        let target = MenuTarget::Track(Box::new(target.clone()));
+        MenuHost::open(target, MenuAnchor::Button(bounds), window, cx);
+    });
+    let add_button = render_button(
+        ("track-add", index).into(),
+        "icons/plus.svg",
+        "Add to playlist",
+    )
+    .render(theme, move |bounds, window, cx| {
+        MenuHost::open_playlist_picker(vec![track_id], bounds, window, cx);
+    });
     div()
         .flex()
         .items_center()
         .justify_end()
         .gap_2()
         .child(
-            render_action("track-more", "icons/ellipsis.svg")
+            more_button
                 .opacity(0.)
                 .group_hover(group, |style| style.opacity(1.)),
         )
-        .child(render_action("track-add", "icons/plus.svg"))
+        .child(add_button)
         .child(heart)
 }
 

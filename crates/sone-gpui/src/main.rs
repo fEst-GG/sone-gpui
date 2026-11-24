@@ -6,6 +6,7 @@ mod backend;
 mod collection;
 mod format;
 mod library;
+mod menu;
 mod navigation;
 mod playback;
 mod player_bar;
@@ -26,6 +27,7 @@ use artwork::ArtworkCache;
 use assets::AppAssets;
 use backend::AppState;
 use collection::Library;
+use menu::MenuHost;
 use playback::Player;
 use shell::RootView;
 use toast::Toaster;
@@ -108,6 +110,7 @@ fn main() {
                     cx,
                 )
             });
+            MenuHost::init(player.clone(), cx);
             gpui_kit::open_window(options, cx, |window, cx| {
                 cx.new(|cx| {
                     cx.observe_window_activation(window, |_, window, cx| {

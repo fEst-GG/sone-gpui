@@ -4,7 +4,7 @@ use tidal_client::tidal_api::{PlaylistItemsPage, TidalTrack};
 
 use super::PlaylistView;
 use crate::backend::AppState;
-use crate::collection::Library;
+use crate::collection::{Library, PlaylistItemRemoved};
 use crate::navigation::PlaylistSummary;
 
 const PAGE_SIZE: u32 = 100;
@@ -33,6 +33,7 @@ impl ItemList {
 impl PlaylistView {
     pub fn load_tracks(&mut self, cx: &mut Context<Self>) {
         let is_reload = !self.tracks.is_empty();
+        let is_first_load = self.is_loading;
         self._load_task = Some(cx.spawn(async move |this, cx| {
             let mut list = ItemList::default();
             let mut offset = 0;
@@ -44,7 +45,7 @@ impl PlaylistView {
                     Ok(page) => page,
                     Err(message) => {
                         log::warn!("[playlist] tracks failed to load: {message}");
-                        this.update(cx, |this, cx| this.fail_loading(message, cx))
+                        this.update(cx, |this, cx| this.fail_loading(message, is_first_load, cx))
                             .ok();
                         return;
                     }
@@ -57,7 +58,7 @@ impl PlaylistView {
                 let is_alive = this
                     .update(cx, |this, cx| {
                         if is_shown {
-                            this.show_items(&list, is_done, is_reload, cx);
+                            this.show_items(&list, is_done, is_first_load, cx);
                         }
                     })
                     .is_ok();
@@ -92,15 +93,13 @@ impl PlaylistView {
         &mut self,
         list: &ItemList,
         is_done: bool,
-        is_reload: bool,
+        is_first_load: bool,
         cx: &mut Context<Self>,
     ) {
-        let shown_count = self.tracks.len();
-        if !is_reload {
+        if is_first_load {
             let source_id = self.playlist.uuid.clone();
-            let new_tracks = &list.tracks[shown_count.min(list.tracks.len())..];
             self.player.update(cx, |player, _| {
-                player.append_to_queue(&source_id, shown_count, new_tracks)
+                player.extend_source(&source_id, &list.tracks)
             });
         }
         self.tracks = list.tracks.clone();
@@ -122,9 +121,9 @@ impl PlaylistView {
         cx.notify();
     }
 
-    fn fail_loading(&mut self, message: String, cx: &mut Context<Self>) {
+    fn fail_loading(&mut self, message: String, is_first_load: bool, cx: &mut Context<Self>) {
         self.is_loading = false;
-        if self.tracks.is_empty() {
+        if is_first_load {
             self.error = Some(message.into());
         }
         cx.notify();
@@ -137,6 +136,24 @@ impl PlaylistView {
             self.load_summary(cx);
             self.load_tracks(cx);
         }
+    }
+
+    pub(super) fn handle_removal(&mut self, removal: &PlaylistItemRemoved, cx: &mut Context<Self>) {
+        let position = self
+            .server_indices
+            .iter()
+            .position(|index| *index == removal.index)
+            .filter(|_| removal.uuid == self.playlist.uuid);
+        let Some(position) = position else {
+            return;
+        };
+        self.tracks.remove(position);
+        self.server_indices.remove(position);
+        for index in &mut self.server_indices[position..] {
+            *index -= 1;
+        }
+        self.etag = None;
+        cx.notify();
     }
 
     fn load_summary(&mut self, cx: &mut Context<Self>) {
