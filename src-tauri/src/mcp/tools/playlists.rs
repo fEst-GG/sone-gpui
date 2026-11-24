@@ -112,7 +112,7 @@ impl SoneMcpServer {
         Parameters(_): Parameters<NoArgs>,
     ) -> Result<CallToolResult, ErrorData> {
         let state = self.app_handle.state::<AppState>();
-        let mut client = state.tidal_client.lock().await;
+        let client = state.tidal_client.lock().await;
         let user_id = require_user_id(&client)?;
         let owned = client
             .get_user_playlists(user_id, 0, 200)
@@ -229,7 +229,7 @@ impl SoneMcpServer {
         Parameters(args): Parameters<UpdatePlaylistArgs>,
     ) -> Result<CallToolResult, ErrorData> {
         let state = self.app_handle.state::<AppState>();
-        let mut client = state.tidal_client.lock().await;
+        let client = state.tidal_client.lock().await;
         // Fetch current playlist details to use as fallback for unchanged fields.
         let current = client
             .get_playlist_details(&args.playlist_uuid)

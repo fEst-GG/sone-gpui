@@ -1,0 +1,18 @@
+[package]
+name = "sone-store"
+version = "0.1.0"
+license = "GPL-3.0-only"
+edition = "2021"
+publish = false
+
+[dependencies]
+tidal-client = { path = "../tidal-client" }
+rusqlite = { version = "0.37", features = ["bundled"] }
+serde_json = { workspace = true }
+thiserror = "2"
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

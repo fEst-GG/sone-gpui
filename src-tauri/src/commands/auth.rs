@@ -108,12 +108,12 @@ pub async fn load_saved_auth(state: State<'_, AppState>) -> Result<Option<AuthTo
         );
         if let Some(ref tokens) = settings.auth_tokens {
             let (id, secret) = resolve_credentials(&settings);
-            let mut client = state.tidal_client.lock().await;
-            client.tokens = Some(tokens.clone());
+            let client = state.tidal_client.lock().await;
+            client.set_tokens(Some(tokens.clone()));
             client.set_credentials(&id, &secret);
             // Fetch session info to populate country_code for search
             match client.get_session_info().await {
-                Ok(_) => log::debug!("[load_saved_auth]: tokens restored, country_code: {}", client.country_code),
+                Ok(_) => log::debug!("[load_saved_auth]: tokens restored, country_code: {}", client.country_code()),
                 Err(e) => log::debug!("[load_saved_auth]: tokens restored but session info failed (will use default country_code): {}", e),
             }
             return Ok(Some(tokens.clone()));
@@ -204,7 +204,7 @@ pub async fn import_session(
             "Client ID and refresh token are required".into(),
         ));
     }
-    let mut client = state.tidal_client.lock().await;
+    let client = state.tidal_client.lock().await;
     client.set_credentials(&client_id, &client_secret);
 
     let final_tokens = if let Some(at) = access_token.filter(|s| !s.is_empty()) {
@@ -214,20 +214,22 @@ pub async fn import_session(
             expires_in: 86400,
             token_type: "Bearer".to_string(),
             user_id: None,
+            issued_at_secs: None,
         };
-        client.tokens = Some(tokens.clone());
+        client.set_tokens(Some(tokens.clone()));
         let user_id = client.get_session_info().await.ok();
         let tokens = AuthTokens { user_id, ..tokens };
-        client.tokens = Some(tokens.clone());
+        client.set_tokens(Some(tokens.clone()));
         tokens
     } else {
-        client.tokens = Some(AuthTokens {
+        client.set_tokens(Some(AuthTokens {
             access_token: String::new(),
             refresh_token: refresh_token.clone(),
             expires_in: 0,
             token_type: "Bearer".to_string(),
             user_id: None,
-        });
+            issued_at_secs: None,
+        }));
         let tokens = client.refresh_token().await?;
         // Refresh the session country for the refresh-only path too.
         if let Err(e) = client.get_session_info().await {
@@ -257,7 +259,7 @@ pub async fn start_device_auth(
     client_secret: String,
 ) -> Result<DeviceAuthResponse, SoneError> {
     log::debug!("[start_device_auth]");
-    let mut client = state.tidal_client.lock().await;
+    let client = state.tidal_client.lock().await;
     client.set_credentials(&client_id, &client_secret);
     client.start_device_auth().await
 }
@@ -271,7 +273,7 @@ pub async fn poll_device_auth(
     client_secret: String,
 ) -> Result<Option<AuthTokens>, SoneError> {
     log::debug!("[poll_device_auth]");
-    let mut client = state.tidal_client.lock().await;
+    let client = state.tidal_client.lock().await;
     client.set_credentials(&client_id, &client_secret);
 
     match client.poll_device_token(&device_code).await? {
@@ -308,7 +310,7 @@ pub async fn poll_device_auth(
 #[tauri::command]
 pub async fn refresh_tidal_auth(state: State<'_, AppState>) -> Result<AuthTokens, SoneError> {
     log::debug!("[refresh_tidal_auth]");
-    let mut client = state.tidal_client.lock().await;
+    let client = state.tidal_client.lock().await;
     // refresh_token persists the new tokens via the client's persist hook.
     client.refresh_token().await
 }
@@ -359,7 +361,7 @@ pub async fn complete_pkce_auth(
     client_secret: String,
 ) -> Result<AuthTokens, SoneError> {
     log::debug!("[complete_pkce_auth]");
-    let mut client = state.tidal_client.lock().await;
+    let client = state.tidal_client.lock().await;
     client.set_credentials(&client_id, &client_secret);
     let tokens = client
         .exchange_pkce_code(&code, &code_verifier, PKCE_REDIRECT_URI, &client_unique_key)
@@ -422,9 +424,9 @@ pub async fn logout(state: State<'_, AppState>) -> Result<(), SoneError> {
     // Clear the Tidal session: tokens + cached country. Preserve login
     // credentials (client_id/secret) for the next login.
     {
-        let mut client = state.tidal_client.lock().await;
-        client.tokens = None;
-        client.country_code = "US".to_string();
+        let client = state.tidal_client.lock().await;
+        client.set_tokens(None);
+        client.set_country_code("US");
     }
 
     // Clear auth tokens + purge scrobble creds from settings; keep the rest
@@ -484,7 +486,7 @@ pub fn consume_legacy_auth_notice(state: State<'_, AppState>) -> Result<bool, So
 #[tauri::command]
 pub async fn get_session_user_id(state: State<'_, AppState>) -> Result<u64, SoneError> {
     log::debug!("[get_session_user_id]");
-    let mut client = state.tidal_client.lock().await;
+    let client = state.tidal_client.lock().await;
     client.get_session_info().await
 }
 
@@ -605,7 +607,7 @@ async fn finish_embedded_pkce(
     let client_id = crate::embedded_config::stream_key_c();
     let client_secret = crate::embedded_config::stream_key_d();
 
-    let mut client = state.tidal_client.lock().await;
+    let client = state.tidal_client.lock().await;
     client.set_credentials(&client_id, &client_secret);
     let tokens = client
         .exchange_pkce_code(&code, &code_verifier, PKCE_REDIRECT_URI, &client_unique_key)
@@ -832,7 +834,7 @@ pub async fn get_user_profile(
     user_id: u64,
 ) -> Result<(String, Option<String>), SoneError> {
     log::debug!("[get_user_profile]");
-    let mut client = state.tidal_client.lock().await;
+    let client = state.tidal_client.lock().await;
     client.get_user_profile(user_id).await
 }
 

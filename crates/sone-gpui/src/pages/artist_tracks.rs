@@ -11,7 +11,7 @@ use super::view_all::artist_page_items;
 use super::PageScroll;
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::library::track_rows::{
-    render_track_header, render_track_row, RowPlayback, TrackColumns,
+    render_track_header, render_track_row, RowContent, RowPlayback, TrackColumns,
 };
 use crate::navigation::ViewSelected;
 use crate::playback::{PlaybackSource, Player};
@@ -219,8 +219,7 @@ impl Render for ArtistTracksView {
                 let is_active = is_this_source && current_id == Some(track.id);
                 let track_id = track.id;
                 list = list.child(render_track_row(
-                    index,
-                    track,
+                    RowContent::new(index, track),
                     columns,
                     RowPlayback {
                         is_active,

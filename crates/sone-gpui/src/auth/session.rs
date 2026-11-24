@@ -50,16 +50,9 @@ pub(super) fn store_login_tokens(
     })
 }
 
-async fn clear_session(
-    client: &tokio::sync::Mutex<TidalClient>,
-    path: &Path,
-    crypto: &Crypto,
-) -> Result<(), String> {
-    {
-        let mut client = client.lock().await;
-        client.tokens = None;
-        client.country_code = "US".to_string();
-    }
+async fn clear_session(client: &TidalClient, path: &Path, crypto: &Crypto) -> Result<(), String> {
+    client.set_tokens(None);
+    client.set_country_code("US");
     let _ = std::fs::remove_file(crate::header::history_path(path));
     update_settings(path, crypto, |stored_settings| {
         stored_settings.auth_tokens = None;
@@ -87,14 +80,14 @@ fn store_refreshed_tokens(path: &Path, crypto: &Crypto, tokens: &AuthTokens) {
 }
 
 pub fn configure_client(
-    client: &mut TidalClient,
+    client: &TidalClient,
     settings: &Settings,
     settings_path: PathBuf,
     crypto: Arc<Crypto>,
 ) {
     let (client_id, client_secret) = settings::resolve_credentials(settings);
     client.set_credentials(&client_id, &client_secret);
-    client.tokens = settings.auth_tokens.clone();
+    client.set_tokens(settings.auth_tokens.clone());
     client.set_token_persist(Arc::new(move |tokens: &AuthTokens| {
         store_refreshed_tokens(&settings_path, &crypto, tokens);
     }));
@@ -103,15 +96,9 @@ pub fn configure_client(
 pub fn check_session(cx: &mut App) -> impl Future<Output = SessionStatus> {
     let state = AppState::global(cx);
     let client = state.tidal_client.clone();
-    let settings_path = state.settings_path.clone();
-    let crypto = Arc::clone(&state.crypto);
     let session = state.spawn(async move {
-        let mut client = client.lock().await;
         let user_id = client.get_session_info().await?;
-        if let Some(tokens) = client.tokens.as_mut().filter(|t| t.user_id.is_none()) {
-            tokens.user_id = Some(user_id);
-            store_refreshed_tokens(&settings_path, &crypto, tokens);
-        }
+        client.set_user_id(user_id);
         Ok(user_id)
     });
     async move {
@@ -137,6 +124,7 @@ fn is_auth_rejection(error: &SoneError) -> bool {
     matches!(
         error,
         SoneError::NotAuthenticated
+            | SoneError::SessionExpired { .. }
             | SoneError::Api {
                 status: 400 | 401 | 403,
                 ..
@@ -159,6 +147,7 @@ mod tests {
             expires_in: 3600,
             token_type: "Bearer".into(),
             user_id: Some(42),
+            issued_at_secs: None,
         }
     }
 
@@ -248,14 +237,14 @@ mod tests {
             ..Settings::default()
         };
         settings::save(&path, &crypto, &existing).unwrap();
-        let client = tokio::sync::Mutex::new(tidal_client::tidal_api::TidalClient::new(
+        let client = tidal_client::tidal_api::TidalClient::new(
             sone_net::proxy_http::ProxiedHttp::blocked("tests send no requests"),
-        ));
-        client.lock().await.tokens = Some(make_tokens());
+        );
+        client.set_tokens(Some(make_tokens()));
 
         clear_session(&client, &path, &crypto).await.unwrap();
 
-        assert!(client.lock().await.tokens.is_none());
+        assert!(client.tokens().is_none());
         let stored_settings = settings::load(&path, &crypto).unwrap();
         assert!(stored_settings.auth_tokens.is_none());
         assert_eq!(stored_settings.last_track_id, None);

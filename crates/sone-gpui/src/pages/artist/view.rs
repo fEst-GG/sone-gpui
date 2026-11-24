@@ -6,7 +6,7 @@ use super::hero::{render_hero_background, HERO_HEIGHT};
 use super::{ArtistView, SectionView};
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::library::track_rows::{
-    render_track_header, render_track_row, RowPlayback, TrackColumns,
+    render_track_header, render_track_row, RowContent, RowPlayback, TrackColumns,
 };
 use crate::navigation::{AppView, ViewSelected};
 use crate::pages::controls::{copy_share_link, render_source_buttons};
@@ -243,8 +243,7 @@ impl ArtistView {
             let is_active = is_this_source && current_id == Some(track.id);
             let track_id = track.id;
             list = list.child(render_track_row(
-                index,
-                track,
+                RowContent::new(index, track),
                 columns,
                 RowPlayback {
                     is_active,

@@ -1,13 +1,29 @@
 use serde::Serialize;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ErrorKind {
+    SessionExpired,
+    Conflict,
+    RateLimited,
+    Network,
+    Interrupted,
+    Server,
+    Rejected,
+    Internal,
+}
+
 /// Structured error type for all Sone backend operations.
 /// Serialized as JSON to the frontend via Tauri IPC.
-#[derive(Debug, thiserror::Error, Serialize)]
+#[derive(Debug, Clone, thiserror::Error, Serialize)]
 #[serde(tag = "kind", content = "message")]
 pub enum SoneError {
     /// HTTP API returned a non-success status.
     #[error("API error ({status}): {body}")]
     Api { status: u16, body: String },
+
+    #[error("API error ({status}): {body}")]
+    #[serde(rename = "Api")]
+    SessionExpired { status: u16, body: String },
 
     /// JSON deserialization or other parse failure.
     #[error("Parse error: {0}")]
@@ -16,6 +32,10 @@ pub enum SoneError {
     /// Network/transport failure (timeout, DNS, connection refused).
     #[error("Network error: {0}")]
     Network(String),
+
+    #[error("Network error: {0}")]
+    #[serde(rename = "Network")]
+    Interrupted(String),
 
     /// No auth tokens available (user not logged in).
     #[error("Not authenticated")]
@@ -53,7 +73,27 @@ pub enum SoneError {
 impl SoneError {
     /// Returns true if this is a network/transport error.
     pub fn is_network(&self) -> bool {
-        matches!(self, SoneError::Network(_))
+        matches!(self, SoneError::Network(_) | SoneError::Interrupted(_))
+    }
+
+    pub fn kind(&self) -> ErrorKind {
+        match self {
+            SoneError::NotAuthenticated | SoneError::SessionExpired { .. } => {
+                ErrorKind::SessionExpired
+            }
+            SoneError::Network(_) | SoneError::ProxyBlocked { .. } => ErrorKind::Network,
+            SoneError::Interrupted(_) => ErrorKind::Interrupted,
+            SoneError::Api { status, body } => match status {
+                401 if !crate::sub_status::is_playbackinfo_sub_status(body) => {
+                    ErrorKind::SessionExpired
+                }
+                412 => ErrorKind::Conflict,
+                429 => ErrorKind::RateLimited,
+                500..=599 => ErrorKind::Server,
+                _ => ErrorKind::Rejected,
+            },
+            _ => ErrorKind::Internal,
+        }
     }
 
     /// Upstream is rate-limiting us. Never retry in a loop — a 429 is usually
@@ -81,7 +121,9 @@ impl SoneError {
     /// status for API errors; other variants carry no server response body.
     pub fn log_safe(&self) -> String {
         match self {
-            SoneError::Api { status, .. } => format!("API error (status {status})"),
+            SoneError::Api { status, .. } | SoneError::SessionExpired { status, .. } => {
+                format!("API error (status {status})")
+            }
             other => other.to_string(),
         }
     }
@@ -101,6 +143,10 @@ impl From<serde_json::Error> for SoneError {
 
 impl From<reqwest::Error> for SoneError {
     fn from(e: reqwest::Error) -> Self {
-        SoneError::Network(e.to_string())
+        if e.is_connect() || e.is_builder() {
+            SoneError::Network(e.to_string())
+        } else {
+            SoneError::Interrupted(e.to_string())
+        }
     }
 }

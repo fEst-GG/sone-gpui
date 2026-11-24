@@ -1,4 +1,4 @@
-use serde_json::Value;
+use sone_store::{Folder, Playlist};
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct PlaylistSummary {
@@ -21,57 +21,31 @@ pub struct PlaylistFolder {
     pub total_number_of_items: Option<u32>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub enum LibraryItem {
-    Folder(PlaylistFolder),
-    Playlist(PlaylistSummary),
-}
-
-pub fn parse_folder_page(body: &Value) -> (Vec<LibraryItem>, Option<String>) {
-    let items = body
-        .get("items")
-        .and_then(Value::as_array)
-        .map(|items| items.iter().filter_map(parse_folder_item).collect())
-        .unwrap_or_default();
-    let cursor = body
-        .get("cursor")
-        .and_then(Value::as_str)
-        .filter(|cursor| !cursor.is_empty())
-        .map(str::to_string);
-    (items, cursor)
-}
-
-fn parse_folder_item(item: &Value) -> Option<LibraryItem> {
-    let data = item.get("data")?;
-    let read_text =
-        |value: &Value, key: &str| value.get(key).and_then(Value::as_str).map(str::to_string);
-    let read_count = |key: &str| data.get(key).and_then(Value::as_u64).map(|n| n as u32);
-    if item.get("itemType").and_then(Value::as_str) == Some("FOLDER") {
-        let trn = read_text(item, "trn").unwrap_or_default();
-        return Some(LibraryItem::Folder(PlaylistFolder {
-            id: trn.trim_start_matches("trn:folder:").to_string(),
-            name: read_text(item, "name").unwrap_or_default(),
-            total_number_of_items: read_count("totalNumberOfItems"),
-        }));
+impl From<&Playlist> for PlaylistSummary {
+    fn from(playlist: &Playlist) -> Self {
+        Self {
+            uuid: playlist.uuid.clone(),
+            title: playlist.title.clone(),
+            description: playlist.description.clone(),
+            image: playlist.image.clone(),
+            duration: playlist.duration,
+            is_public: playlist.is_public,
+            number_of_tracks: playlist.number_of_tracks,
+            number_of_videos: playlist.number_of_videos,
+            creator_id: playlist.creator_id,
+            creator_name: playlist.creator_name.clone(),
+        }
     }
-    let creator = data.get("creator");
-    Some(LibraryItem::Playlist(PlaylistSummary {
-        uuid: read_text(data, "uuid")?,
-        title: read_text(data, "title").unwrap_or_default(),
-        description: read_text(data, "description").filter(|text| !text.is_empty()),
-        image: read_text(data, "squareImage")
-            .filter(|id| !id.is_empty())
-            .or_else(|| read_text(data, "image")),
-        duration: read_count("duration"),
-        is_public: data
-            .get("publicPlaylist")
-            .and_then(Value::as_bool)
-            .unwrap_or_else(|| read_text(data, "sharingLevel").as_deref() == Some("PUBLIC")),
-        number_of_tracks: read_count("numberOfTracks"),
-        number_of_videos: read_count("numberOfVideos"),
-        creator_id: creator.and_then(|c| c.get("id")).and_then(Value::as_u64),
-        creator_name: creator.and_then(|c| read_text(c, "name")),
-    }))
+}
+
+impl From<&Folder> for PlaylistFolder {
+    fn from(folder: &Folder) -> Self {
+        Self {
+            id: folder.id.clone(),
+            name: folder.name.clone(),
+            total_number_of_items: Some(folder.number_of_items),
+        }
+    }
 }
 
 pub fn format_playlist_count(
@@ -147,10 +121,8 @@ pub fn format_playlist_subtitle(playlist: &PlaylistSummary, user_id: Option<u64>
 #[cfg(test)]
 mod tests {
     use super::{
-        format_folder_subtitle, format_playlist_count, format_playlist_subtitle, parse_folder_page,
-        LibraryItem, PlaylistFolder, PlaylistSummary,
+        format_folder_subtitle, format_playlist_count, format_playlist_subtitle, PlaylistSummary,
     };
-    use serde_json::json;
 
     fn make_summary(creator_id: Option<u64>, creator_name: Option<&str>) -> PlaylistSummary {
         PlaylistSummary {
@@ -161,68 +133,6 @@ mod tests {
             creator_name: creator_name.map(str::to_string),
             ..Default::default()
         }
-    }
-
-    #[test]
-    fn a_folder_page_yields_folders_playlists_and_the_next_cursor() {
-        let body = json!({
-            "items": [
-                {
-                    "itemType": "FOLDER",
-                    "trn": "trn:folder:abc",
-                    "name": "Road",
-                    "data": { "totalNumberOfItems": 4 }
-                },
-                {
-                    "itemType": "PLAYLIST",
-                    "data": {
-                        "uuid": "p1",
-                        "title": "Morning",
-                        "squareImage": "sq-id",
-                        "image": "wide-id",
-                        "numberOfTracks": 12,
-                        "description": "Fresh picks",
-                        "duration": 3000,
-                        "sharingLevel": "PUBLIC",
-                        "creator": { "id": 7, "name": null }
-                    }
-                }
-            ],
-            "cursor": "next"
-        });
-
-        let (items, cursor) = parse_folder_page(&body);
-
-        assert_eq!(cursor.as_deref(), Some("next"));
-        assert_eq!(
-            items,
-            vec![
-                LibraryItem::Folder(PlaylistFolder {
-                    id: "abc".into(),
-                    name: "Road".into(),
-                    total_number_of_items: Some(4),
-                }),
-                LibraryItem::Playlist(PlaylistSummary {
-                    uuid: "p1".into(),
-                    title: "Morning".into(),
-                    description: Some("Fresh picks".into()),
-                    image: Some("sq-id".into()),
-                    duration: Some(3000),
-                    is_public: true,
-                    number_of_tracks: Some(12),
-                    number_of_videos: None,
-                    creator_id: Some(7),
-                    creator_name: None,
-                }),
-            ]
-        );
-    }
-
-    #[test]
-    fn an_empty_cursor_ends_the_pages() {
-        let (items, cursor) = parse_folder_page(&json!({ "items": [], "cursor": "" }));
-        assert!(items.is_empty());
-        assert!(cursor.is_none());
     }
 
     #[test]

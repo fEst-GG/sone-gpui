@@ -1,19 +1,24 @@
-use gpui_kit::base::Root;
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use fake_tidal::{FakeTidal, Fault};
+use gpui_kit::base::Root;
 use gpui_kit::{
     div, point, px, size, AppContext, Context, Entity, IntoElement, Modifiers, ParentElement,
     Render, ScrollDelta, ScrollEvent, Styled, TestAppContext, VisualTestContext, Window,
 };
+use sone_sync::{SyncMode, SyncScope};
 use tidal_client::tidal_api::TidalTrack;
 
 use super::PlaylistView;
 use crate::appearance::DerivedTheme;
-use crate::appearance::{apply_theme, DEFAULT_THEME};
+use crate::backend::AppState;
+use crate::collection::test_support::{connect_library, open_library, wait_until};
+use crate::collection::{Library, PlaylistItemRemoved};
 use crate::navigation::{AppView, PlaylistSummary, ViewSelected};
 use crate::playback::Player;
 use crate::shell::{render_layout, render_page_area};
+use crate::toast::{ToastKind, Toaster};
 
 const TRACK_COUNT: usize = 200;
 
@@ -49,10 +54,7 @@ fn make_tracks() -> Vec<TidalTrack> {
 }
 
 fn open_playlist(cx: &mut TestAppContext) -> (Entity<PlaylistView>, &mut VisualTestContext) {
-    cx.update(|cx| {
-        gpui_kit::init(cx);
-        apply_theme(DEFAULT_THEME, cx);
-    });
+    open_library(cx, |_| {});
     let (_, events) = tokio::sync::mpsc::unbounded_channel();
     let player = cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx));
     let playlist = PlaylistSummary {
@@ -118,4 +120,178 @@ fn a_click_on_an_artist_opens_the_artist_instead_of_playing(cx: &mut TestAppCont
             name: "Artist 0".into(),
         }]
     );
+}
+
+fn open_server_playlist<'a>(
+    cx: &'a mut TestAppContext,
+    server: &FakeTidal,
+    is_user_playlist: bool,
+) -> (Entity<PlaylistView>, &'a mut VisualTestContext) {
+    let (_, events) = tokio::sync::mpsc::unbounded_channel();
+    let player = cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx));
+    let playlist = PlaylistSummary {
+        uuid: "p".into(),
+        title: "Road".into(),
+        ..Default::default()
+    };
+    let playlist_view = cx.new(|cx| {
+        let mut view = PlaylistView::new(playlist, is_user_playlist, player, cx);
+        view.load_tracks(cx);
+        view
+    });
+    let harness = cx.new(|_| Harness {
+        playlist_view: playlist_view.clone(),
+    });
+    let (_, cx) = cx.add_window_view(|window, cx| Root::new(harness, window, cx));
+    cx.simulate_resize(size(px(1200.), px(800.)));
+    let item_count = server.state().playlists["p"].items.len();
+    wait_until(cx, |cx| {
+        playlist_view.read_with(cx, |view, _| view.tracks.len() == item_count)
+    });
+    redraw(cx);
+    (playlist_view, cx)
+}
+
+fn redraw(cx: &mut VisualTestContext) {
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+}
+
+fn list_track_ids(view: &Entity<PlaylistView>, cx: &mut VisualTestContext) -> Vec<u64> {
+    view.read_with(cx, |view, _| view.tracks.iter().map(|t| t.id).collect())
+}
+
+fn sync_account(cx: &mut VisualTestContext) {
+    cx.update(|_, cx| {
+        let collection = AppState::global(cx).collection.clone();
+        AppState::global(cx).block_on(async move {
+            collection
+                .sync(SyncMode::Delta, SyncScope::All)
+                .await
+                .unwrap();
+        });
+    });
+}
+
+#[gpui_kit::test]
+fn tracks_changed_elsewhere_are_shown_after_a_sync(cx: &mut TestAppContext) {
+    let server = connect_library(cx, |_| {});
+    server.state().add_playlist("p", "Road", &[10, 20]);
+    let (view, cx) = open_server_playlist(cx, &server, true);
+    sync_account(cx);
+    server.state().edit_playlist("p", |playlist| {
+        playlist.items = vec![30, 10];
+        playlist.title = "Highway".into();
+    });
+
+    sync_account(cx);
+
+    wait_until(cx, |cx| list_track_ids(&view, cx) == [30, 10]);
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.playlist.title, "Highway");
+        assert_eq!(view.server_indices, [0, 1]);
+    });
+}
+
+#[gpui_kit::test]
+fn the_header_heart_adds_a_playlist_of_someone_else(cx: &mut TestAppContext) {
+    let server = connect_library(cx, |_| {});
+    server.state().add_playlist("p", "Road", &[10]);
+    let (_, cx) = open_server_playlist(cx, &server, false);
+
+    let heart = cx.debug_bounds("playlist-Add").unwrap();
+    cx.simulate_click(heart.center(), Modifiers::default());
+    redraw(cx);
+
+    assert!(cx.debug_bounds("playlist-Added").is_some());
+    wait_until(cx, |_| server.state().is_liked("playlists", "p"));
+}
+
+#[gpui_kit::test]
+fn a_rejected_change_of_access_is_undone(cx: &mut TestAppContext) {
+    let server = connect_library(cx, |_| {});
+    server.state().add_playlist("p", "Road", &[10]);
+    server.fail_next("PATCH", "/playlists/p", Fault::Status(403, "{}".into()));
+    let held_reply = server.hold_next("PATCH", "/playlists/p");
+    let (_, cx) = open_server_playlist(cx, &server, true);
+
+    let access = cx.debug_bounds("playlist-Private").unwrap();
+    cx.simulate_click(access.center(), Modifiers::default());
+    redraw(cx);
+    assert!(cx.debug_bounds("playlist-Public").is_some());
+
+    held_reply.release();
+    wait_until(cx, |cx| {
+        redraw(cx);
+        cx.debug_bounds("playlist-Private").is_some()
+    });
+    cx.update(|_, cx| {
+        assert_eq!(
+            Toaster::global(cx).read(cx).messages(),
+            [(ToastKind::Error, "Failed to update playlist".to_string())]
+        );
+    });
+}
+
+#[gpui_kit::test]
+fn a_removed_track_leaves_the_list_before_the_reload(cx: &mut TestAppContext) {
+    let (view, cx) = open_playlist(cx);
+    view.update(cx, |view, _| {
+        view.server_indices = (0..TRACK_COUNT as u32).collect();
+        view.etag = Some("7".into());
+    });
+
+    cx.update(|_, cx| {
+        Library::global(cx).update(cx, |_, cx| {
+            cx.emit(PlaylistItemRemoved {
+                uuid: "playlist".into(),
+                index: 1,
+            })
+        });
+    });
+
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.tracks[1].id, 2);
+        assert_eq!(view.server_indices[..3], [0, 1, 2]);
+        assert_eq!(view.server_indices.len(), TRACK_COUNT - 1);
+        assert_eq!(view.etag, None);
+    });
+}
+
+#[gpui_kit::test]
+fn a_playlist_cut_short_while_loading_says_so(cx: &mut TestAppContext) {
+    let server = connect_library(cx, |_| {});
+    let items: Vec<u64> = (1..=150).collect();
+    server.state().add_playlist("p", "Road", &items);
+    let (view, cx) = open_server_playlist(cx, &server, true);
+
+    view.update(cx, |view, cx| {
+        view.tracks.truncate(100);
+        view.server_indices.truncate(100);
+        view.is_loading = true;
+        view.load_tracks(cx);
+    });
+    server.fail_next("GET", "/playlists/p/items", Fault::Status(500, "{}".into()));
+    wait_until(cx, |cx| view.read_with(cx, |view, _| !view.is_loading));
+
+    view.read_with(cx, |view, _| assert!(view.error.is_some()));
+}
+
+#[gpui_kit::test]
+fn a_reload_of_an_unfinished_list_keeps_feeding_the_queue(cx: &mut TestAppContext) {
+    let server = connect_library(cx, |_| {});
+    let items: Vec<u64> = (1..=150).collect();
+    server.state().add_playlist("p", "Road", &items);
+    let (view, cx) = open_server_playlist(cx, &server, true);
+    let player = view.read_with(cx, |view, _| view.player.clone());
+    view.update(cx, |view, cx| {
+        view.tracks.truncate(100);
+        view.server_indices.truncate(100);
+        view.is_loading = true;
+        view.play_from(0, cx);
+        view.load_tracks(cx);
+    });
+
+    wait_until(cx, |cx| view.read_with(cx, |view, _| !view.is_loading));
+
+    assert_eq!(player.read_with(cx, |player, _| player.queue_len()), 150);
 }

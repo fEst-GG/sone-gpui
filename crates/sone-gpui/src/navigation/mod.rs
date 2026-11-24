@@ -6,7 +6,8 @@ use gpui_kit::SharedString;
 
 pub use history::NavigationHistory;
 pub use library_items::{
-    format_playlist_count, resolve_creator_name, PlaylistFolder, PlaylistSummary,
+    format_folder_subtitle, format_playlist_count, resolve_creator_name, PlaylistFolder,
+    PlaylistSummary,
 };
 pub use sidebar::Sidebar;
 

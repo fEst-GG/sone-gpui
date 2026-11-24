@@ -9,6 +9,7 @@ use super::track_list::{
 use crate::appearance::{render_tracked_line, DerivedTheme, TypeRole};
 use crate::artwork::{to_tidal_image_url, ImageKind, TidalImage};
 use crate::format::{format_date_added, format_duration};
+use crate::menu::{MenuAnchor, MenuHost, MenuTarget, TrackTarget};
 use crate::navigation::{AppView, ViewSelected};
 use crate::pages::links::{render_artist_links, ArtistRef};
 use crate::playback::is_video;
@@ -29,6 +30,14 @@ impl TrackColumns {
         artist: true,
         album: true,
         date_added: false,
+        is_album_numbered: false,
+        row_height: Some(60.),
+    };
+    pub const FAVORITES: Self = Self {
+        cover: true,
+        artist: true,
+        album: true,
+        date_added: true,
         is_album_numbered: false,
         row_height: Some(60.),
     };
@@ -117,15 +126,40 @@ fn render_album_link<V: EventEmitter<ViewSelected> + 'static>(
         })
 }
 
+pub struct RowContent {
+    pub index: usize,
+    pub number: Option<usize>,
+    pub target: TrackTarget,
+}
+
+impl RowContent {
+    pub fn new(index: usize, track: &TidalTrack) -> Self {
+        Self {
+            index,
+            number: None,
+            target: TrackTarget {
+                track: track.clone(),
+                playlist: None,
+            },
+        }
+    }
+}
+
 pub fn render_track_row<V: EventEmitter<ViewSelected> + 'static>(
-    index: usize,
-    track: &TidalTrack,
+    content: RowContent,
     columns: TrackColumns,
     playback: RowPlayback,
     theme: &DerivedTheme,
     cx: &mut Context<V>,
     on_play: impl Fn(&mut V, usize, &mut Window, &mut Context<V>) + 'static,
 ) -> Stateful<Div> {
+    let RowContent {
+        index,
+        number: number_override,
+        target,
+    } = content;
+    let track = &target.track;
+    let menu_target = target.clone();
     let hover_bg = theme.hl_faint;
     let group = SharedString::from(format!("track-row-{index}"));
     let is_video = is_video(track);
@@ -134,7 +168,9 @@ pub fn render_track_row<V: EventEmitter<ViewSelected> + 'static>(
     } else {
         theme.text_primary
     };
-    let number = if columns.is_album_numbered {
+    let number = if let Some(number) = number_override {
+        number
+    } else if columns.is_album_numbered {
         track
             .track_number
             .filter(|number| *number > 0)
@@ -162,6 +198,14 @@ pub fn render_track_row<V: EventEmitter<ViewSelected> + 'static>(
         .when(playback.is_active, |this| this.bg(hover_bg))
         .hover(move |style| style.bg(hover_bg))
         .on_click(cx.listener(move |this, _, window, cx| on_play(this, index, window, cx)))
+        .on_mouse_down(
+            MouseButton::Right,
+            move |event: &MouseDownEvent, window, cx| {
+                cx.stop_propagation();
+                let target = MenuTarget::Track(Box::new(menu_target.clone()));
+                MenuHost::open(target, MenuAnchor::Cursor(event.position), window, cx);
+            },
+        )
         .child(render_cell(Column::Number).child(render_track_number(
             number,
             playback.is_active,
@@ -303,7 +347,12 @@ pub fn render_track_row<V: EventEmitter<ViewSelected> + 'static>(
                 .text_color(theme.text_muted)
                 .child(format_duration(track.duration)),
         )
-        .child(render_cell(Column::Actions).child(render_track_actions(group, theme)))
+        .child(render_cell(Column::Actions).child(render_track_actions(
+            group,
+            index,
+            target.clone(),
+            theme,
+        )))
 }
 
 fn render_video_badge(theme: &DerivedTheme) -> impl IntoElement {

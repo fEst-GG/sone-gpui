@@ -21,9 +21,9 @@ pub async fn resolve_play_uri(
     use_track_gain: bool,
 ) -> Result<ResolvedStream, SoneError> {
     let stream_info = {
-        let mut client = state.tidal_client.lock().await;
+        let client = state.tidal_client.lock().await;
         let ceiling = state.max_quality.lock().unwrap().clone();
-        resolve_stream_info(&mut client, track_id, &ceiling).await?
+        resolve_stream_info(&client, track_id, &ceiling).await?
     };
 
     log::debug!(
@@ -232,7 +232,7 @@ pub async fn get_video_stream_info(
     video_quality: Option<String>,
 ) -> Result<VideoStreamInfo, SoneError> {
     let quality = video_quality.unwrap_or_else(|| "HIGH".to_string());
-    let mut client = state.tidal_client.lock().await;
+    let client = state.tidal_client.lock().await;
     client.get_video_stream_url(video_id, &quality).await
 }
 
@@ -241,7 +241,7 @@ pub async fn get_video_metadata(
     state: State<'_, AppState>,
     video_id: u64,
 ) -> Result<TidalVideo, SoneError> {
-    let mut client = state.tidal_client.lock().await;
+    let client = state.tidal_client.lock().await;
     client.get_video(video_id).await
 }
 

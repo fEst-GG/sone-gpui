@@ -1,11 +1,9 @@
 use std::future::Future;
-use std::sync::Arc;
 
 use gpui_kit::*;
 use serde_json::Value;
 use sone_core::SoneError;
 use tidal_client::tidal_api::TidalClient;
-use tokio::sync::Mutex;
 
 use crate::backend::AppState;
 
@@ -121,7 +119,7 @@ mod tests {
     }
 }
 
-pub type Client = Arc<Mutex<TidalClient>>;
+pub type Client = TidalClient;
 
 macro_rules! to_json {
     ($result:expr) => {

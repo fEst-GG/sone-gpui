@@ -3,7 +3,7 @@ use gpui_kit::*;
 use super::{SearchResults, SearchView, PREVIEW_TRACKS, TAB_ORDER};
 use crate::appearance::{render_tracked_line, DerivedTheme, TypeRole};
 use crate::library::track_rows::{
-    render_track_header, render_track_row, RowPlayback, TrackColumns,
+    render_track_header, render_track_row, RowContent, RowPlayback, TrackColumns,
 };
 use crate::navigation::SearchTab;
 use crate::pages::detail::render_go_back;
@@ -126,8 +126,7 @@ impl SearchView {
             let is_active = is_this_source && current_id == Some(track.id);
             let track_id = track.id;
             list = list.child(render_track_row(
-                index,
-                track,
+                RowContent::new(index, track),
                 columns,
                 RowPlayback {
                     is_active,

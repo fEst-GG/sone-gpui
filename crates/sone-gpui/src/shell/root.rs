@@ -1,11 +1,19 @@
+use std::time::{Duration, Instant};
+
 use gpui_kit::*;
+use sone_sync::SyncTrigger;
 
 use super::{Layout, LoggedOut};
 use crate::appearance::DerivedTheme;
 use crate::auth::{self, Login, SessionStatus, SignedIn};
+use crate::collection::{Library, SessionRejected};
+use crate::menu::MenuHost;
 use crate::pages::CurrentUser;
 use crate::playback::Player;
+use crate::toast::Toaster;
 use crate::window_chrome::{render_resize_edges, render_title_bar, TitleBarMode};
+
+const REJECTION_COOLDOWN: Duration = Duration::from_secs(5 * 60);
 
 enum Screen {
     Login(Entity<Login>),
@@ -17,6 +25,8 @@ pub struct RootView {
     player: Entity<Player>,
     is_signing_out: bool,
     title_bar_mode: TitleBarMode,
+    rejected_at: Option<Instant>,
+    _library_subscription: Subscription,
     _window_subscriptions: Vec<Subscription>,
     _login_subscription: Option<Subscription>,
     _logout_subscription: Option<Subscription>,
@@ -30,11 +40,23 @@ impl RootView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        let library_subscription =
+            cx.subscribe(&Library::global(cx), |this, _, _: &SessionRejected, cx| {
+                if matches!(this.screen, Screen::Library(_)) {
+                    let is_retry_due = this
+                        .rejected_at
+                        .replace(Instant::now())
+                        .is_none_or(|rejected_at| rejected_at.elapsed() > REJECTION_COOLDOWN);
+                    this.verify_session(is_retry_due, cx);
+                }
+            });
         let mut root = Self {
             screen: Screen::Login(cx.new(|_| Login::new())),
             player,
             is_signing_out: false,
             title_bar_mode,
+            rejected_at: None,
+            _library_subscription: library_subscription,
             _window_subscriptions: vec![
                 cx.observe_window_bounds(window, |_, _, cx| cx.notify()),
                 cx.observe_window_activation(window, |_, _, cx| cx.notify()),
@@ -58,6 +80,11 @@ impl RootView {
         }));
         self.screen = Screen::Library(layout);
         self._login_subscription = None;
+        self.verify_session(true, cx);
+        cx.notify();
+    }
+
+    fn verify_session(&mut self, is_sync_due: bool, cx: &mut Context<Self>) {
         let session = auth::check_session(cx);
         cx.spawn(async move |this, cx| match session.await {
             SessionStatus::Invalid => {
@@ -67,6 +94,9 @@ impl RootView {
                 this.update(cx, |this, cx| {
                     if let Screen::Library(layout) = &this.screen {
                         layout.update(cx, |layout, cx| layout.set_user_id(user_id, cx));
+                    }
+                    if is_sync_due {
+                        Library::request_sync(SyncTrigger::Startup, cx);
                     }
                 })
                 .ok();
@@ -114,7 +144,7 @@ impl RootView {
 
 impl Render for RootView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = DerivedTheme::global(cx);
+        let theme = *DerivedTheme::global(cx);
         let content = match &self.screen {
             Screen::Login(login) => login.clone().into_any_element(),
             Screen::Library(layout) => layout.clone().into_any_element(),
@@ -128,13 +158,13 @@ impl Render for RootView {
             .text_color(theme.text_primary)
             .line_height(relative(1.5));
         if self.title_bar_mode.shows_title_bar() {
-            root = root.child(render_title_bar(window, theme));
+            root = root.child(render_title_bar(window, &theme));
         }
         root = root.child(div().flex_1().min_h_0().overflow_hidden().child(content));
         if self.title_bar_mode.shows_resize_edges() {
             root = root.children(render_resize_edges(window));
         }
-        root
+        root.child(Toaster::global(cx)).child(MenuHost::global(cx))
     }
 }
 
@@ -146,7 +176,7 @@ mod tests {
     use super::RootView;
     use crate::appearance::{apply_theme, DEFAULT_THEME};
     use crate::artwork::ArtworkCache;
-    use crate::backend::AppState;
+    use crate::collection::test_support::open_library;
     use crate::playback::Player;
     use crate::window_chrome::TitleBarMode;
 
@@ -154,9 +184,9 @@ mod tests {
         cx.update(|cx| {
             gpui_kit::init(cx);
             apply_theme(DEFAULT_THEME, cx);
-            cx.set_global(AppState::for_tests());
             cx.set_global(ArtworkCache::default());
         });
+        open_library(cx, |_| {});
         let (_, events) = tokio::sync::mpsc::unbounded_channel();
         let player = cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx));
         let (_, cx) = cx.add_window_view(|window, cx| {

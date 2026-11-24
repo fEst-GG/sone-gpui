@@ -86,7 +86,7 @@ impl SoneMcpServer {
     ) -> Result<CallToolResult, ErrorData> {
         let limit = limit.unwrap_or(10).min(50) as usize;
         let state = self.app_handle.state::<AppState>();
-        let mut client = state.tidal_client.lock().await;
+        let client = state.tidal_client.lock().await;
 
         // Fetch the track detail to get the TRACK_MIX mix ID from the `mixes` field.
         let track_detail = client

@@ -3,7 +3,7 @@ use crate::appearance::{DerivedTheme, TypeRole};
 use crate::artwork::{to_tidal_artist_image_url, ImageKind, TidalImage};
 use crate::format::format_total_duration;
 use crate::library::track_rows::{
-    render_track_header, render_track_row, RowPlayback, TrackColumns,
+    render_track_header, render_track_row, RowContent, RowPlayback, TrackColumns,
 };
 use crate::navigation::{AppView, ViewSelected};
 use crate::pages::banner::{low_resolution_url, render_cover_banner, BannerVariant};
@@ -249,8 +249,7 @@ impl MixView {
             let is_active = is_this_source && current_id == Some(track.id);
             let track_id = track.id;
             list = list.child(render_track_row(
-                index,
-                track,
+                RowContent::new(index, track),
                 TrackColumns::PLAYLIST,
                 RowPlayback {
                     is_active,

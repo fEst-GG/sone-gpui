@@ -1,0 +1,98 @@
+use std::sync::Arc;
+
+use sone_core::SoneError;
+use sone_store::{Account, ItemChanges, LibraryStore};
+use tidal_client::tidal_api::TidalClient;
+use tokio::sync::mpsc;
+
+use crate::event::{CollectionChanged, CollectionEvent, CollectionKind};
+use crate::pending_edits::PendingEdits;
+use crate::schedule::SyncRequester;
+use crate::CollectionError;
+
+#[derive(Clone)]
+pub struct Collection {
+    pub(crate) client: TidalClient,
+    pub(crate) store: Arc<LibraryStore>,
+    pub(crate) pending_edits: Arc<PendingEdits>,
+    pub(crate) sync_lock: Arc<tokio::sync::Mutex<()>>,
+    pub(crate) library_lock: Arc<tokio::sync::Mutex<()>>,
+    pub(crate) requester: SyncRequester,
+    events: mpsc::UnboundedSender<CollectionEvent>,
+}
+
+impl Collection {
+    pub fn new(
+        client: TidalClient,
+        store: LibraryStore,
+        requester: SyncRequester,
+    ) -> (Self, mpsc::UnboundedReceiver<CollectionEvent>) {
+        let (events, receiver) = mpsc::unbounded_channel();
+        let collection = Self {
+            client,
+            store: Arc::new(store),
+            pending_edits: Arc::default(),
+            sync_lock: Arc::default(),
+            library_lock: Arc::default(),
+            requester,
+            events,
+        };
+        (collection, receiver)
+    }
+
+    pub fn store(&self) -> &LibraryStore {
+        &self.store
+    }
+
+    pub fn requester(&self) -> &SyncRequester {
+        &self.requester
+    }
+
+    pub(crate) fn user_id(&self) -> Result<u64, CollectionError> {
+        self.client
+            .user_id()
+            .ok_or_else(|| SoneError::NotConfigured("no TIDAL account".into()).into())
+    }
+
+    pub(crate) fn ensure_account(&self, user_id: u64) -> Result<(), CollectionError> {
+        let account = Account {
+            user_id,
+            country_code: self.client.country_code(),
+        };
+        let stored_account = self.store.account()?;
+        if stored_account.as_ref() == Some(&account) {
+            return Ok(());
+        }
+        self.store.set_account(&account)?;
+        if stored_account.is_none_or(|stored| stored.user_id != user_id) {
+            self.emit(CollectionEvent::AccountChanged);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn check_account(&self, user_id: u64) -> Result<(), CollectionError> {
+        if self.client.user_id() != Some(user_id) {
+            return Err(SoneError::NotConfigured("another TIDAL account".into()).into());
+        }
+        Ok(())
+    }
+
+    pub(crate) fn emit(&self, event: CollectionEvent) {
+        let _ = self.events.send(event);
+    }
+
+    pub(crate) fn emit_changes(&self, kind: CollectionKind, changes: ItemChanges) {
+        if !changes.is_empty() {
+            self.emit(CollectionEvent::Changed(CollectionChanged {
+                kind,
+                changes,
+            }));
+        }
+    }
+}
+
+pub(crate) fn folder_collection(folder_id: &str) -> String {
+    format!("folder:{folder_id}")
+}
+
+pub(crate) const FAVORITES_COLLECTION: &str = "favorites";

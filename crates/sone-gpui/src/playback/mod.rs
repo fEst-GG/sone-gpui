@@ -1,5 +1,7 @@
 mod audio_engine;
 mod queue;
+#[cfg(test)]
+mod tests;
 
 use std::time::Duration;
 
@@ -25,6 +27,8 @@ pub struct PlaybackSource {
 
 pub struct Player {
     queue: Vec<TidalTrack>,
+    source_ids: Vec<u64>,
+    tail_count: usize,
     current_index: Option<usize>,
     source: Option<PlaybackSource>,
     is_playing: bool,
@@ -87,6 +91,8 @@ impl Player {
         });
         Self {
             queue: Vec::new(),
+            source_ids: Vec::new(),
+            tail_count: 0,
             current_index: None,
             source: None,
             is_playing: false,
@@ -131,28 +137,6 @@ impl Player {
         self.stream_info.as_ref()
     }
 
-    pub fn play_queue(
-        &mut self,
-        queue: Vec<TidalTrack>,
-        index: usize,
-        source: PlaybackSource,
-        cx: &mut Context<Self>,
-    ) {
-        self.queue = queue;
-        self.source = Some(source);
-        self.play_index(index, cx);
-    }
-
-    pub fn append_to_queue(&mut self, source_id: &str, offset: usize, tracks: &[TidalTrack]) {
-        let is_same_source = self
-            .source
-            .as_ref()
-            .is_some_and(|source| source.id == source_id);
-        if is_same_source && offset == self.queue.len() {
-            self.queue.extend_from_slice(tracks);
-        }
-    }
-
     fn play_index(&mut self, index: usize, cx: &mut Context<Self>) {
         let Some(track) = self.queue.get(index) else {
             return;
@@ -175,10 +159,8 @@ impl Player {
         let client = state.tidal_client.clone();
         let quality_ceiling = self.quality_ceiling.clone();
         let is_normalization_enabled = self.is_normalization_enabled;
-        let stream_request = state.spawn(async move {
-            let mut client = client.lock().await;
-            resolve_stream_info(&mut client, track_id, &quality_ceiling).await
-        });
+        let stream_request = state
+            .spawn(async move { resolve_stream_info(&client, track_id, &quality_ceiling).await });
         self._play_task = Some(cx.spawn(async move |this, cx| {
             let stream_info = match stream_request
                 .await
@@ -358,37 +340,5 @@ impl Player {
             }
             _ => {}
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use gpui_kit::{AppContext, TestAppContext};
-
-    use super::Player;
-    use crate::backend::AppState;
-
-    #[gpui_kit::test]
-    fn clearing_the_player_drops_the_queue_so_another_account_cannot_resume_it(
-        cx: &mut TestAppContext,
-    ) {
-        cx.update(|cx| cx.set_global(AppState::for_tests()));
-        let (_, events) = tokio::sync::mpsc::unbounded_channel();
-        let player = cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx));
-        player.update(cx, |player, _| {
-            player.queue = vec![serde_json::from_value(
-                serde_json::json!({ "id": 1, "title": "Song", "duration": 200 }),
-            )
-            .unwrap()];
-            player.current_index = Some(0);
-        });
-
-        player.update(cx, |player, cx| player.clear(cx));
-
-        player.read_with(cx, |player, _| {
-            assert!(player.current_track().is_none());
-            assert!(player.source().is_none());
-            assert!(player.queue.is_empty());
-        });
     }
 }

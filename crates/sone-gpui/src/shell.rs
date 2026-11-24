@@ -2,10 +2,13 @@ use std::time::{Duration, Instant};
 
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
+use sone_sync::{CollectionChanged, CollectionKind};
 
 use crate::appearance::{has_overflow, render_scrollbar, DerivedTheme, TypeRole, SCROLLBAR_WIDTH};
+use crate::collection::Library;
 use crate::header::{render_header, EntryOpened, LogOutRequested, MenuEntry, SearchBar, UserMenu};
-use crate::library::PlaylistView;
+use crate::library::{FavoritesView, PlaylistView};
+use crate::menu::MenuHost;
 use crate::navigation::{AppView, NavigationHistory, Sidebar, ViewSelected};
 use crate::pages::{self, CurrentUser, Page, PageScroll};
 use crate::playback::Player;
@@ -27,6 +30,8 @@ pub struct Layout {
     sidebar: Entity<Sidebar>,
     player_bar: Entity<PlayerBar>,
     playlist_view: Option<Entity<PlaylistView>>,
+    favorites_view: Option<Entity<FavoritesView>>,
+    is_favorites_pending: bool,
     page: Option<Page>,
     scroll: PageScroll,
     smooth_scroll: SmoothScroll,
@@ -39,7 +44,9 @@ pub struct Layout {
     focus_handle: FocusHandle,
     _sidebar_subscription: Subscription,
     _header_subscriptions: Vec<Subscription>,
-    _playlist_subscription: Option<Subscription>,
+    _page_subscription: Option<Subscription>,
+    _menu_subscription: Subscription,
+    _library_subscription: Subscription,
 }
 
 impl EventEmitter<LoggedOut> for Layout {}
@@ -60,15 +67,16 @@ impl Layout {
         } else {
             AppView::NotFound
         };
-        let sidebar = cx.new(|cx| {
-            let mut sidebar = Sidebar::new(current_view.clone());
-            if is_networked {
-                sidebar.load_library(cx);
-            }
-            sidebar
-        });
+        let sidebar = cx.new(|cx| Sidebar::new(current_view.clone(), cx));
         let subscription = cx.subscribe(&sidebar, |this, _, ViewSelected(view), cx| {
             this.navigate(view.clone(), cx);
+        });
+        let menu_subscription =
+            cx.subscribe(&MenuHost::global(cx), |this, _, ViewSelected(view), cx| {
+                this.navigate(view.clone(), cx);
+            });
+        let library_subscription = cx.subscribe(&Library::global(cx), |this, _, change, cx| {
+            this.leave_removed_view(change, cx);
         });
         let user_menu = cx.new(|_| UserMenu::new());
         let header_subscriptions = vec![
@@ -89,6 +97,8 @@ impl Layout {
             sidebar,
             player_bar: cx.new(|cx| PlayerBar::new(player.clone(), cx)),
             playlist_view: None,
+            favorites_view: None,
+            is_favorites_pending: false,
             page: None,
             smooth_scroll: SmoothScroll::new(&scroll.0),
             scroll,
@@ -101,7 +111,9 @@ impl Layout {
             focus_handle: cx.focus_handle(),
             _sidebar_subscription: subscription,
             _header_subscriptions: header_subscriptions,
-            _playlist_subscription: None,
+            _page_subscription: None,
+            _menu_subscription: menu_subscription,
+            _library_subscription: library_subscription,
         };
         layout.show_current(cx);
         layout
@@ -152,8 +164,37 @@ impl Layout {
         self.history.current()
     }
 
+    fn leave_removed_view(&mut self, change: &CollectionChanged, cx: &mut Context<Self>) {
+        let current_id = match self.history.current() {
+            AppView::Playlist { playlist, .. } => &playlist.uuid,
+            AppView::PlaylistFolder(folder) => &folder.id,
+            _ => return,
+        };
+        let is_removed = change.kind == CollectionKind::Library
+            && change.changes.removed_ids.contains(current_id);
+        if is_removed {
+            self.navigate(AppView::Home, cx);
+        }
+    }
+
+    fn show_favorites(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.is_favorites_pending = false;
+        let player = self.player.clone();
+        let favorites_view = cx.new(|cx| FavoritesView::new(player, window, cx));
+        self._page_subscription = Some(cx.subscribe(
+            &favorites_view,
+            |this, _, ViewSelected(view), cx| {
+                this.navigate(view.clone(), cx);
+            },
+        ));
+        self.favorites_view = Some(favorites_view);
+    }
+
     fn remember_scroll_offset(&mut self) {
-        if self.playlist_view.is_none() && self.pending_restore.is_none() {
+        if self.playlist_view.is_none()
+            && self.favorites_view.is_none()
+            && self.pending_restore.is_none()
+        {
             let offset = -f32::from(self.scroll.0.offset().y);
             self.history.record_scroll_offset(offset.max(0.));
         }
@@ -161,7 +202,9 @@ impl Layout {
 
     fn show_current(&mut self, cx: &mut Context<Self>) {
         let view = self.history.current().clone();
-        self._playlist_subscription = None;
+        self._page_subscription = None;
+        self.favorites_view = None;
+        self.is_favorites_pending = view == AppView::Favorites;
         self.page = None;
         self.playlist_view = match &view {
             AppView::Playlist {
@@ -176,7 +219,7 @@ impl Layout {
                     playlist_view.load_tracks(cx);
                     playlist_view
                 });
-                self._playlist_subscription = Some(cx.subscribe(
+                self._page_subscription = Some(cx.subscribe(
                     &playlist_view,
                     |this, _, ViewSelected(view), cx| {
                         this.navigate(view.clone(), cx);
@@ -186,7 +229,7 @@ impl Layout {
             }
             _ => None,
         };
-        if self.playlist_view.is_none() {
+        if self.playlist_view.is_none() && !self.is_favorites_pending {
             self.page = pages::build_page(&view, &self.player, &self.scroll, cx);
             self.scroll.0.set_offset(point(px(0.), px(0.)));
             let target = self.history.scroll_offset();
@@ -262,6 +305,9 @@ impl Layout {
 impl Render for Layout {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
+        if self.is_favorites_pending {
+            self.show_favorites(window, cx);
+        }
         let search_bar = self.ensure_search_bar(window, cx);
         if window.focused(cx).is_none() {
             window.focus(&self.focus_handle, cx);
@@ -285,9 +331,10 @@ impl Render for Layout {
             Box::new(cx.listener(|this, _, _, cx| this.go_forward(cx))),
             &theme,
         );
-        let page_content = match (&self.playlist_view, &self.page) {
-            (Some(playlist_view), _) => render_page_area(playlist_view.clone()),
-            (None, page) => div()
+        let page_content = match (&self.playlist_view, &self.favorites_view, &self.page) {
+            (Some(playlist_view), _, _) => render_page_area(playlist_view.clone()),
+            (_, Some(favorites_view), _) => render_page_area(favorites_view.clone()),
+            (None, None, page) => div()
                 .relative()
                 .flex_1()
                 .min_h_0()

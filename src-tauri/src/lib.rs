@@ -299,7 +299,7 @@ impl AppState {
             Arc::clone(&audio_player),
         ));
 
-        let mut tidal_client = TidalClient::new(proxied_http.clone());
+        let tidal_client = TidalClient::new(proxied_http.clone());
         tidal_client.set_token_persist({
             let settings_path = settings_path.clone();
             let crypto = Arc::clone(&crypto);

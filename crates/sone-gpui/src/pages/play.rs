@@ -56,7 +56,6 @@ async fn fetch_first_tracks(
     client: Client,
     target: MediaTarget,
 ) -> Result<Vec<TidalTrack>, String> {
-    let mut client = client.lock().await;
     match target {
         MediaTarget::Album(id) => client
             .get_album_tracks(id, 0, PAGE_SIZE)

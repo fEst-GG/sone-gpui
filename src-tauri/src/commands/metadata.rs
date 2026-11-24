@@ -16,7 +16,7 @@ pub async fn get_stream_url(
         track_id,
         quality
     );
-    let mut client = state.tidal_client.lock().await;
+    let client = state.tidal_client.lock().await;
     client.get_stream_url(track_id, &quality).await
 }
 
@@ -26,7 +26,7 @@ pub async fn get_playlist_details(
     playlist_id: String,
 ) -> Result<serde_json::Value, SoneError> {
     log::debug!("[get_playlist_details]: playlist_id={}", playlist_id);
-    let mut client = state.tidal_client.lock().await;
+    let client = state.tidal_client.lock().await;
     client.get_playlist_details(&playlist_id).await
 }
 
@@ -36,7 +36,7 @@ pub async fn get_track(
     track_id: u64,
 ) -> Result<serde_json::Value, SoneError> {
     log::debug!("[get_track]: track_id={}", track_id);
-    let mut client = state.tidal_client.lock().await;
+    let client = state.tidal_client.lock().await;
     client.get_track(track_id).await
 }
 
@@ -46,7 +46,7 @@ pub async fn get_track_lyrics(
     track_id: u64,
 ) -> Result<TidalLyrics, SoneError> {
     log::debug!("[get_track_lyrics]: track_id={}", track_id);
-    let mut client = state.tidal_client.lock().await;
+    let client = state.tidal_client.lock().await;
     client.get_track_lyrics(track_id).await
 }
 
@@ -71,7 +71,7 @@ pub async fn get_track_credits(
         CacheResult::Miss => {}
     }
 
-    let mut client = state.tidal_client.lock().await;
+    let client = state.tidal_client.lock().await;
     let credits = client.get_track_credits(track_id).await?;
     drop(client);
 

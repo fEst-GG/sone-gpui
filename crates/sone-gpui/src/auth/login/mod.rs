@@ -55,7 +55,6 @@ impl Login {
         let state = AppState::global(cx);
         let client = state.tidal_client.clone();
         let response = state.spawn(async move {
-            let mut client = client.lock().await;
             client.set_credentials(
                 &embedded_config::stream_key_a(),
                 &embedded_config::stream_key_b(),
@@ -93,9 +92,7 @@ impl Login {
                 let poll = cx.read_global(|state: &AppState, _| {
                     let client = state.tidal_client.clone();
                     let device_code = device_code.clone();
-                    state.spawn(
-                        async move { client.lock().await.poll_device_token(&device_code).await },
-                    )
+                    state.spawn(async move { client.poll_device_token(&device_code).await })
                 });
                 match poll.await {
                     Ok(Err(e)) if e.is_network() => {
@@ -131,17 +128,15 @@ impl Login {
                 return;
             }
         };
-        let client = state.tidal_client.clone();
-        let settings_path = state.settings_path.clone();
-        let crypto = Arc::clone(&state.crypto);
-        let configured = state.spawn(async move {
-            configure_client(&mut *client.lock().await, &settings, settings_path, crypto);
-        });
+        configure_client(
+            &state.tidal_client,
+            &settings,
+            state.settings_path.clone(),
+            Arc::clone(&state.crypto),
+        );
+        let session = check_session(cx);
         cx.spawn(async move |this, cx| {
-            if let Err(message) = configured.await {
-                log::warn!("[login] the client was not configured: {message}");
-            }
-            let status = cx.update(check_session).await;
+            let status = session.await;
             this.update(cx, |this, cx| match status {
                 SessionStatus::Invalid => {
                     this.fail("TIDAL rejected the new session. Try again.".into(), cx)

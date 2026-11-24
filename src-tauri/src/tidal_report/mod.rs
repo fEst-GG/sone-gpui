@@ -402,19 +402,17 @@ impl TidalReporter {
         let state = self.app_handle.state::<crate::AppState>();
         let client = state.tidal_client.lock().await;
         client
-            .tokens
-            .as_ref()
-            .map(|t| (t.access_token.clone(), client.client_id.clone()))
+            .tokens()
+            .map(|t| (t.access_token, client.client_id()))
     }
 
     async fn refresh_snapshot(&self) -> Option<(String, String)> {
         let state = self.app_handle.state::<crate::AppState>();
-        let mut client = state.tidal_client.lock().await;
+        let client = state.tidal_client.lock().await;
         match client.refresh_token().await {
             Ok(_) => client
-                .tokens
-                .as_ref()
-                .map(|t| (t.access_token.clone(), client.client_id.clone())),
+                .tokens()
+                .map(|t| (t.access_token, client.client_id())),
             Err(e) => {
                 log::debug!("tidal-report: token refresh failed: {e}");
                 None

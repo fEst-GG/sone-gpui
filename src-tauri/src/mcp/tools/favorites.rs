@@ -46,7 +46,7 @@ impl SoneMcpServer {
         let limit = args.limit.unwrap_or(50).min(100);
         let offset = args.offset.unwrap_or(0);
         let state = self.app_handle.state::<AppState>();
-        let mut client = state.tidal_client.lock().await;
+        let client = state.tidal_client.lock().await;
         let user_id = require_user_id(&client)?;
         let resp = client
             .get_favorite_tracks(user_id, offset, limit, "DATE", "DESC")
@@ -76,7 +76,7 @@ impl SoneMcpServer {
         let limit = args.limit.unwrap_or(50).min(100);
         let offset = args.offset.unwrap_or(0);
         let state = self.app_handle.state::<AppState>();
-        let mut client = state.tidal_client.lock().await;
+        let client = state.tidal_client.lock().await;
         let user_id = require_user_id(&client)?;
         let resp = client
             .get_favorite_albums(user_id, offset, limit, "DATE", "DESC")
@@ -106,7 +106,7 @@ impl SoneMcpServer {
         let limit = args.limit.unwrap_or(50).min(100);
         let offset = args.offset.unwrap_or(0);
         let state = self.app_handle.state::<AppState>();
-        let mut client = state.tidal_client.lock().await;
+        let client = state.tidal_client.lock().await;
         let user_id = require_user_id(&client)?;
         let resp = client
             .get_favorite_artists(user_id, offset, limit, "DATE", "DESC")

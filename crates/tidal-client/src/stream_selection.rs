@@ -31,7 +31,7 @@ fn quality_tiers(ceiling: &str, has_secret: bool) -> Vec<&'static str> {
 }
 
 pub async fn resolve_stream_info(
-    client: &mut TidalClient,
+    client: &TidalClient,
     track_id: u64,
     ceiling: &str,
 ) -> Result<StreamInfo, SoneError> {
@@ -39,7 +39,7 @@ pub async fn resolve_stream_info(
     // Without client_secret, skip Hi-Res (those credentials typically return
     // encrypted DASH streams that require Widevine). With a secret, the
     // confidential PKCE credentials may return unencrypted Hi-Res BTS streams.
-    let has_secret = !client.client_secret.is_empty();
+    let has_secret = client.has_client_secret();
     let tiers = quality_tiers(ceiling, has_secret);
 
     let mut result: Option<StreamInfo> = None;

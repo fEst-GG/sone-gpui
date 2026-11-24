@@ -10,8 +10,7 @@ use gpui_kit::{
 };
 
 use super::PlayerBar;
-use crate::appearance::{apply_theme, DEFAULT_THEME};
-use crate::backend::AppState;
+use crate::collection::test_support::open_library;
 use crate::playback::Player;
 
 const POINTER_FRACTIONS: [f32; 4] = [0.1, 0.25, 0.75, 0.9];
@@ -34,11 +33,7 @@ impl Render for Harness {
 fn open_player_bar(
     cx: &mut TestAppContext,
 ) -> (Entity<Player>, Entity<PlayerBar>, &mut VisualTestContext) {
-    cx.update(|cx| {
-        gpui_kit::init(cx);
-        apply_theme(DEFAULT_THEME, cx);
-        cx.set_global(AppState::for_tests());
-    });
+    open_library(cx, |_| {});
     let (_, events) = tokio::sync::mpsc::unbounded_channel();
     let player = cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx));
     let player_bar = cx.new(|cx| PlayerBar::new(player.clone(), cx));

@@ -14,7 +14,7 @@ use super::item_grid::ItemGrid;
 use super::loading::CurrentUser;
 use crate::appearance::{apply_theme, DEFAULT_THEME};
 use crate::artwork::ArtworkCache;
-use crate::backend::AppState;
+use crate::collection::test_support::open_library;
 use crate::navigation::{AppView, ViewSelected};
 use crate::playback::Player;
 
@@ -32,9 +32,9 @@ fn open_player(cx: &mut TestAppContext) -> Entity<Player> {
     cx.update(|cx| {
         gpui_kit::init(cx);
         apply_theme(DEFAULT_THEME, cx);
-        cx.set_global(AppState::for_tests());
         cx.set_global(ArtworkCache::default());
     });
+    open_library(cx, |_| {});
     let (_, events) = tokio::sync::mpsc::unbounded_channel();
     cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx))
 }
