@@ -400,10 +400,10 @@ fn a_snapshot_restores_the_queue_without_reusing_instance_ids() {
     let mut model = make_playing_model(&[1, 2, 3]);
     advance_to(&mut model, AdvanceOptions::default());
     model.add_to_queue(make_tracks(&[90]), None);
-    let json = serde_json::to_string(&model.snapshot(7, 41.5)).unwrap();
+    let json = serde_json::to_string(&model.snapshot(7)).unwrap();
 
     let snapshot: QueueSnapshot = serde_json::from_str(&json).unwrap();
-    assert_eq!((snapshot.user_id, snapshot.position_secs), (7, 41.5));
+    assert_eq!(snapshot.user_id, 7);
     let mut restored = QueueModel::new();
     restored.restore(snapshot);
     assert_eq!(current_id(&restored), current_id(&model));

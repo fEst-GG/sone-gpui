@@ -20,8 +20,6 @@ where
 pub struct QueueSnapshot {
     pub user_id: u64,
     #[serde(default)]
-    pub position_secs: f32,
-    #[serde(default)]
     pub current: Option<QueueEntry>,
     #[serde(default, deserialize_with = "deserialize_lenient")]
     pub manual: Vec<QueueEntry>,
@@ -40,11 +38,10 @@ pub struct QueueSnapshot {
 }
 
 impl QueueModel {
-    pub fn snapshot(&self, user_id: u64, position_secs: f32) -> QueueSnapshot {
+    pub fn snapshot(&self, user_id: u64) -> QueueSnapshot {
         let start = self.history.len().saturating_sub(MAX_HISTORY);
         QueueSnapshot {
             user_id,
-            position_secs,
             current: self.current().cloned(),
             manual: self.manual.clone(),
             context: self.context.clone(),

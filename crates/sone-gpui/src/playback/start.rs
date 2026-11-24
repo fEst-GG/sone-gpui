@@ -27,7 +27,8 @@ impl Player {
         self.is_starting = true;
         self.is_stopped = false;
         self.gapless.reset();
-        self.schedule_save(cx);
+        self.schedule_queue_save(cx);
+        self.schedule_position_save(cx);
         cx.notify();
 
         let generation = self.play_generation;
@@ -88,7 +89,8 @@ impl Player {
         self.is_playing = false;
         self.is_stopped = true;
         self.stream_info = None;
-        self.schedule_save(cx);
+        self.pending_stream_info = None;
+        self.schedule_position_save(cx);
         AppState::global(cx).audio_commands.stop();
         cx.notify();
     }

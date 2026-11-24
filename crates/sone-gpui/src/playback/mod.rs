@@ -39,7 +39,8 @@ pub struct Player {
     gapless: GaplessSlot,
     is_gapless_enabled: bool,
     restored_position_secs: Option<f32>,
-    save_task: Option<Task<()>>,
+    queue_save_task: Option<Task<()>>,
+    position_save_task: Option<Task<()>>,
     is_playing: bool,
     is_starting: bool,
     is_stopped: bool,
@@ -83,7 +84,7 @@ impl Player {
         });
         let position_task = cx.spawn(async move |this, cx| loop {
             cx.background_executor().timer(POSITION_POLL_INTERVAL).await;
-            this.update(cx, |this, cx| this.schedule_position_save(cx))
+            this.update(cx, |this, cx| this.save_position_on_tick(cx))
                 .ok();
             let Ok(generation) = this.read_with(cx, |this, _| {
                 (this.is_playing && !this.is_starting).then_some(this.position_generation)
@@ -111,7 +112,8 @@ impl Player {
             gapless: GaplessSlot::default(),
             is_gapless_enabled: true,
             restored_position_secs: None,
-            save_task: None,
+            queue_save_task: None,
+            position_save_task: None,
             is_playing: false,
             is_starting: false,
             is_stopped: true,
@@ -132,7 +134,7 @@ impl Player {
             _event_task: event_task,
             _quit_subscription: cx.on_app_quit(|this, cx| {
                 let local_play = this.end_local_play(this.position_secs, cx);
-                let save_task = this.save_now(cx);
+                let save_task = this.save_on_quit(cx);
                 async move {
                     local_play.await;
                     save_task.await;
@@ -193,7 +195,7 @@ impl Player {
             return;
         }
         self.is_playing = !self.is_playing;
-        self.schedule_save(cx);
+        self.schedule_position_save(cx);
         cx.notify();
         if self.is_starting {
             if !self.is_playing {

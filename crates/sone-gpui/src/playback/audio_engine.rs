@@ -45,7 +45,6 @@ impl EventSink for ChannelEventSink {
 #[derive(Debug, Clone, PartialEq)]
 pub enum AudioCall {
     Play {
-        generation: u64,
         uri: String,
     },
     Stop,
@@ -55,6 +54,63 @@ pub enum AudioCall {
         uri: String,
     },
     ClearNext,
+}
+
+trait PlayTarget {
+    fn set_normalization_gain(&self, gain: f64) -> Result<(), String>;
+    fn play_url(&self, uri: &str) -> Result<(), String>;
+}
+
+impl PlayTarget for AudioPlayer {
+    fn set_normalization_gain(&self, gain: f64) -> Result<(), String> {
+        AudioPlayer::set_normalization_gain(self, gain)
+    }
+
+    fn play_url(&self, uri: &str) -> Result<(), String> {
+        AudioPlayer::play_url(self, uri, None)
+    }
+}
+
+struct RecordingTarget(Arc<Mutex<Vec<AudioCall>>>);
+
+impl PlayTarget for RecordingTarget {
+    fn set_normalization_gain(&self, _: f64) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn play_url(&self, uri: &str) -> Result<(), String> {
+        self.0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(AudioCall::Play {
+                uri: uri.to_string(),
+            });
+        Ok(())
+    }
+}
+
+struct PlayJob {
+    latest_generation: Arc<AtomicU64>,
+    events: UnboundedSender<AudioEvent>,
+    generation: u64,
+    uri: String,
+    norm_gain: f64,
+}
+
+impl PlayJob {
+    fn run(self, target: &impl PlayTarget) -> Result<(), String> {
+        if self.latest_generation.load(Ordering::SeqCst) != self.generation {
+            return Ok(());
+        }
+        let result = target
+            .set_normalization_gain(self.norm_gain)
+            .and_then(|()| target.play_url(&self.uri));
+        let _ = self.events.send(AudioEvent::PlayStarted {
+            generation: self.generation,
+            result: result.clone(),
+        });
+        result
+    }
 }
 
 pub struct NextTrack {
@@ -165,30 +221,19 @@ impl AudioCommandQueue {
     }
 
     pub fn play(&self, generation: u64, uri: String, norm_gain: f64) {
-        if self.recorded.is_some() && self.latest_generation.load(Ordering::SeqCst) != generation {
-            return;
-        }
-        if self.record(AudioCall::Play {
+        let job = PlayJob {
+            latest_generation: Arc::clone(&self.latest_generation),
+            events: self.events.clone(),
             generation,
-            uri: uri.clone(),
-        }) {
-            return;
-        }
-        let events = self.events.clone();
-        let latest = Arc::clone(&self.latest_generation);
-        self.send(move |audio_player| {
-            if latest.load(Ordering::SeqCst) != generation {
-                return Ok(());
+            uri,
+            norm_gain,
+        };
+        match &self.recorded {
+            Some(calls) => {
+                let _ = job.run(&RecordingTarget(Arc::clone(calls)));
             }
-            let result = audio_player
-                .set_normalization_gain(norm_gain)
-                .and_then(|()| audio_player.play_url(&uri, None));
-            let _ = events.send(AudioEvent::PlayStarted {
-                generation,
-                result: result.clone(),
-            });
-            result
-        });
+            None => self.send(move |audio_player| job.run(audio_player)),
+        }
     }
 
     pub fn query_position(&self, reply: oneshot::Sender<Result<f32, String>>) {

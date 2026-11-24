@@ -121,6 +121,9 @@ impl Player {
             Err(message) => {
                 log::warn!("[gapless] track {track_id} was not armed: {message}");
                 self.gapless.failed = Some((track_id, qid, Instant::now() + FAILED_RETRY_DELAY));
+                if self.gapless.armed_track.take().is_some() {
+                    AppState::global(cx).audio_commands.clear_next();
+                }
                 return;
             }
         };

@@ -168,3 +168,40 @@ fn a_track_still_starting_does_not_start_after_the_player_stops(cx: &mut TestApp
         .iter()
         .any(|call| matches!(call, AudioCall::Play { .. })));
 }
+
+#[gpui_kit::test]
+fn events_already_queued_when_the_player_stops_are_ignored(cx: &mut TestAppContext) {
+    let server = connect_library(cx, |_| {});
+    let (player, events, cx) = start(&server, &[1, 2, 3], cx);
+    wait_until(cx, |cx| has_armed(cx, 2));
+    let qid = player.read_with(cx, |player, _| player.model().context()[0].qid);
+
+    player.update(cx, |player, cx| player.stop(cx));
+    let advanced = format!(r#"{{"trackId":2,"qid":"{qid}"}}"#);
+    for (name, payload) in [("track-finished", "null"), ("track-advanced", &advanced)] {
+        let (name, payload) = (name.into(), payload.to_string());
+        events.send(AudioEvent::Pipeline { name, payload }).unwrap();
+    }
+    cx.run_until_parked();
+
+    assert_eq!(current_id(&player, cx), Some(1));
+    assert!(player.read_with(cx, |player, _| !player.is_playing()));
+    let plays = calls(cx)
+        .iter()
+        .filter(|call| matches!(call, AudioCall::Play { .. }))
+        .count();
+    assert_eq!(plays, 1);
+}
+
+#[gpui_kit::test]
+fn a_next_track_that_cannot_be_resolved_leaves_nothing_armed(cx: &mut TestAppContext) {
+    let server = connect_library(cx, |_| {});
+    let (player, _events, cx) = start(&server, &[1, 2], cx);
+    wait_until(cx, |cx| has_armed(cx, 2));
+    assert!(!calls(cx).contains(&AudioCall::ClearNext));
+
+    player.update(cx, |player, cx| player.insert_next(make_tracks(&[9]), cx));
+
+    wait_until(cx, |cx| calls(cx).contains(&AudioCall::ClearNext));
+    assert_eq!(player.read_with(cx, |p, _| p.armed_track_id()), None);
+}

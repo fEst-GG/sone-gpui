@@ -185,6 +185,7 @@ fn render_mode_button(
     theme: &DerivedTheme,
 ) -> Stateful<Div> {
     let hover_bg = theme.border_subtle;
+    let hover_color = theme.text_primary;
     let color = if is_active {
         theme.accent
     } else {
@@ -192,6 +193,7 @@ fn render_mode_button(
     };
     div()
         .id(id)
+        .group(id)
         .relative()
         .size(px(32.))
         .rounded_full()
@@ -199,9 +201,18 @@ fn render_mode_button(
         .items_center()
         .justify_center()
         .cursor_pointer()
-        .text_color(color)
-        .hover(move |style| style.bg(hover_bg))
-        .child(svg().path(icon).size(px(15.)).text_color(color))
+        .when(!is_active, |this| {
+            this.hover(move |style| style.bg(hover_bg))
+        })
+        .child(
+            svg()
+                .path(icon)
+                .size(px(15.))
+                .text_color(color)
+                .when(!is_active, |this| {
+                    this.group_hover(id, move |style| style.text_color(hover_color))
+                }),
+        )
         .when_some(badge, |this, badge| {
             this.child(
                 div()
@@ -213,6 +224,8 @@ fn render_mode_button(
                     .bg(theme.accent)
                     .text_color(theme.on_accent)
                     .text_size(px(7.))
+                    .font_weight(FontWeight::BOLD)
+                    .line_height(relative(1.))
                     .flex()
                     .items_center()
                     .justify_center()

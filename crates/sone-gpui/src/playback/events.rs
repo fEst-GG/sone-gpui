@@ -76,6 +76,9 @@ impl Player {
             }
             AudioEvent::Pipeline { name, payload } => (name, payload),
         };
+        if self.is_stopped {
+            return;
+        }
         if self.is_starting {
             if name == "audio-error" && self.pending_stream_info.is_some() {
                 self.start_error = Some(payload);

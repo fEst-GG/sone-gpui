@@ -123,10 +123,15 @@ fn a_queue_comes_back_paused_at_its_saved_position_after_a_restart(cx: &mut Test
     player.update(cx, |player, cx| {
         player.position_secs = 41.;
         player.add_to_queue(make_tracks(&[90]), cx);
-        player.save_now(cx).detach();
+        player.save_queue(cx).detach();
+        player.save_position(cx).detach();
     });
-    cx.run_until_parked();
     wait_for_save(cx);
+    wait_for_preference(
+        "playback_position",
+        |value| value["position_secs"] == 41.0,
+        cx,
+    );
 
     let (_, events) = tokio::sync::mpsc::unbounded_channel();
     let new_player = cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx));
@@ -165,7 +170,7 @@ fn wait_for_preference(
 fn a_queue_saved_for_another_account_is_not_restored(cx: &mut TestAppContext) {
     let player = open_player(cx);
     play(&player, &[1, 2], cx);
-    player.update(cx, |player, cx| player.save_now(cx).detach());
+    player.update(cx, |player, cx| player.save_queue(cx).detach());
     wait_for_save(cx);
     cx.update(|cx| {
         let store = AppState::global(cx).collection.store();
@@ -187,7 +192,7 @@ fn a_queue_saved_for_another_account_is_not_restored(cx: &mut TestAppContext) {
 fn signing_out_clears_the_queue_and_the_saved_copy(cx: &mut TestAppContext) {
     let player = open_player(cx);
     play(&player, &[1, 2], cx);
-    player.update(cx, |player, cx| player.save_now(cx).detach());
+    player.update(cx, |player, cx| player.save_queue(cx).detach());
     wait_for_save(cx);
 
     player.update(cx, |player, cx| player.sign_out(cx));
@@ -206,11 +211,66 @@ fn a_superseded_play_is_never_sent_to_the_audio_thread() {
     queue.supersede(2);
     queue.play(1, "old".into(), 1.);
     queue.play(2, "new".into(), 1.);
-    assert_eq!(
-        queue.calls(),
-        [AudioCall::Play {
-            generation: 2,
-            uri: "new".into()
-        }]
+    assert_eq!(queue.calls(), [AudioCall::Play { uri: "new".into() }]);
+}
+
+#[gpui_kit::test]
+fn a_saved_position_does_not_apply_to_another_track(cx: &mut TestAppContext) {
+    let player = open_player(cx);
+    play(&player, &[1, 2], cx);
+    player.update(cx, |player, cx| {
+        player.position_secs = 30.;
+        player.save_queue(cx).detach();
+        player.save_position(cx).detach();
+    });
+    wait_for_save(cx);
+    player.update(cx, |player, cx| {
+        player.play_next(cx);
+        player.save_queue(cx).detach();
+    });
+    wait_for_preference(
+        "playback_queue",
+        |value| value["current"]["track"]["id"] == 2,
+        cx,
     );
+    let (_, events) = tokio::sync::mpsc::unbounded_channel();
+    let new_player = cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx));
+    new_player.update(cx, |player, cx| player.restore(cx));
+
+    assert_eq!(current_id(&new_player, cx), Some(2));
+    new_player.read_with(cx, |player, _| assert_eq!(player.position_secs(), 0.));
+}
+
+#[gpui_kit::test]
+fn pausing_and_playing_save_the_position_without_rewriting_the_queue(cx: &mut TestAppContext) {
+    let player = open_player(cx);
+    play(&player, &[1, 2], cx);
+    cx.executor()
+        .advance_clock(std::time::Duration::from_secs(2));
+    wait_for_preference("playback_queue", |value| !value.is_null(), cx);
+    wait_for_preference("playback_position", |value| !value.is_null(), cx);
+    cx.update(|cx| {
+        let store = AppState::global(cx).collection.store();
+        for key in ["playback_queue", "playback_position"] {
+            store
+                .set_preference(key, &serde_json::json!("sentinel"))
+                .unwrap();
+        }
+    });
+
+    player.update(cx, |player, cx| {
+        player.is_starting = false;
+        player.is_stopped = false;
+        player.toggle_play(cx);
+        player.toggle_play(cx);
+    });
+    cx.executor()
+        .advance_clock(std::time::Duration::from_secs(2));
+    wait_for_preference("playback_position", |value| value != "sentinel", cx);
+
+    cx.update(|cx| {
+        let store = AppState::global(cx).collection.store();
+        let queue = store.preference("playback_queue").unwrap().unwrap();
+        assert_eq!(queue, "sentinel");
+    });
 }
