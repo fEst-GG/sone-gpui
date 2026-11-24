@@ -7,12 +7,15 @@ mod card_row;
 pub mod cards;
 pub mod controls;
 pub mod detail;
+mod explore;
+mod feed;
 mod grid_section;
 mod h_scroll;
 mod home;
 pub mod item;
 mod item_grid;
 pub mod json;
+mod library_all;
 pub mod links;
 pub mod loading;
 pub mod measure;
@@ -22,14 +25,17 @@ mod not_found;
 pub mod overlay;
 pub mod page;
 pub mod play;
+mod profile;
 pub mod profile_art;
+mod profile_playlists;
+mod search;
 mod sections;
 pub mod text;
 mod view_all;
 
 use gpui_kit::*;
 
-use crate::navigation::{AppView, ViewSelected};
+use crate::navigation::{AppView, ViewReplaced, ViewSelected};
 use crate::playback::Player;
 
 pub use loading::CurrentUser;
@@ -119,6 +125,67 @@ pub fn build_page(
             Some(mount(
                 cx.new(|cx| {
                     artist_tracks::ArtistTracksView::new(artist_id, artist_name, player, scroll, cx)
+                }),
+                cx,
+            ))
+        }
+        AppView::Explore => Some(mount(cx.new(explore::ExploreView::new), cx)),
+        AppView::ExplorePage { api_path, title } => {
+            let (api_path, title) = (api_path.clone(), title.clone());
+            Some(mount(
+                cx.new(|cx| explore::ExploreSubView::new(api_path, title, player, cx)),
+                cx,
+            ))
+        }
+        AppView::Feed => Some(mount(cx.new(|cx| feed::FeedView::new(player, cx)), cx)),
+        AppView::Profile => Some(mount(
+            cx.new(|cx| profile::ProfileView::new(player, cx)),
+            cx,
+        )),
+        AppView::ProfilePlaylists {
+            playlists,
+            profile_name,
+        } => {
+            let (playlists, profile_name) = (playlists.clone(), profile_name.clone());
+            Some(mount(
+                cx.new(|cx| {
+                    profile_playlists::ProfilePlaylistsView::new(
+                        playlists,
+                        profile_name,
+                        player,
+                        cx,
+                    )
+                }),
+                cx,
+            ))
+        }
+        AppView::Search { query, tab } => {
+            let (query, tab) = (query.clone(), *tab);
+            let entity = cx.new(|cx| search::SearchView::new(query, tab, player, scroll, cx));
+            let mut page = mount(entity.clone(), cx);
+            let replaced = cx.subscribe(&entity, |layout, _, ViewReplaced(view), cx| {
+                layout.replace_current_view(view.clone(), cx);
+            });
+            page._subscription = Subscription::join(page._subscription, replaced);
+            Some(page)
+        }
+        AppView::LibraryViewAll(filter) => {
+            let filter = *filter;
+            Some(mount(
+                cx.new(|cx| library_all::LibraryAllView::new(filter, None, player, cx)),
+                cx,
+            ))
+        }
+        AppView::PlaylistFolder(folder) => {
+            let folder = folder.clone();
+            Some(mount(
+                cx.new(|cx| {
+                    library_all::LibraryAllView::new(
+                        crate::navigation::LibraryFilter::Playlists,
+                        Some(folder),
+                        player,
+                        cx,
+                    )
                 }),
                 cx,
             ))

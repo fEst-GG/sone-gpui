@@ -1,0 +1,82 @@
+use gpui_kit::*;
+
+use super::item_grid::ItemGrid;
+use super::page::{page_container, page_root, render_empty};
+use super::profile::playlist_card_item;
+use crate::appearance::{DerivedTheme, TypeRole};
+use crate::navigation::{ProfilePlaylistSummary, ViewSelected};
+use crate::playback::Player;
+
+pub struct ProfilePlaylistsView {
+    count: usize,
+    grid: Entity<ItemGrid>,
+    _subscription: Subscription,
+}
+
+impl EventEmitter<ViewSelected> for ProfilePlaylistsView {}
+
+impl ProfilePlaylistsView {
+    pub fn new(
+        playlists: Vec<ProfilePlaylistSummary>,
+        profile_name: String,
+        player: Entity<Player>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let items = playlists
+            .iter()
+            .map(|playlist| playlist_card_item(playlist, &profile_name))
+            .collect();
+        let grid = cx.new(|_| {
+            ItemGrid::new("profile-playlists", "Public playlists", items, None, player)
+                .without_play_buttons()
+        });
+        let subscription = cx.subscribe(&grid, |_, _, event: &ViewSelected, cx| {
+            cx.emit(ViewSelected(event.0.clone()))
+        });
+        Self {
+            count: playlists.len(),
+            grid,
+            _subscription: subscription,
+        }
+    }
+}
+
+impl Render for ProfilePlaylistsView {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = *DerivedTheme::global(cx);
+        let noun = if self.count == 1 {
+            "playlist"
+        } else {
+            "playlists"
+        };
+        page_root(&theme).child(
+            page_container()
+                .child(
+                    div()
+                        .px_8()
+                        .pt_10()
+                        .pb_6()
+                        .child(
+                            div()
+                                .text_size(px(32.))
+                                .line_height(px(40.))
+                                .font_weight(TypeRole::HeadlineLarge.emphasized_weight())
+                                .text_color(theme.text_primary)
+                                .child("Public playlists"),
+                        )
+                        .child(
+                            div()
+                                .mt_1()
+                                .text_size(px(14.))
+                                .text_color(theme.text_muted)
+                                .child(format!("{} {noun}", self.count)),
+                        ),
+                )
+                .child(div().px_8().pb_8().child(if self.count == 0 {
+                    render_empty(&theme, "No public playlists").into_any_element()
+                } else {
+                    self.grid.clone().into_any_element()
+                })),
+        )
+    }
+}

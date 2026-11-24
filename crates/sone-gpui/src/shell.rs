@@ -118,6 +118,10 @@ impl Layout {
         self.show_current(cx);
     }
 
+    pub(crate) fn replace_current_view(&mut self, view: AppView, _: &mut Context<Self>) {
+        self.history.replace_current(view);
+    }
+
     pub fn go_back(&mut self, cx: &mut Context<Self>) {
         self.remember_scroll_offset();
         if self.history.go_back() {
@@ -130,6 +134,11 @@ impl Layout {
         if self.history.go_forward() {
             self.show_current(cx);
         }
+    }
+
+    #[cfg(test)]
+    pub fn scroll_offset(&self) -> f32 {
+        -f32::from(self.scroll.0.offset().y)
     }
 
     #[cfg(test)]

@@ -1,14 +1,14 @@
 use gpui_kit::base::Root;
 use gpui_kit::{
-    px, size, AppContext, Entity, Modifiers, MouseButton, MouseUpEvent, NavigationDirection,
-    TestAppContext, VisualTestContext,
+    point, px, size, AppContext, Entity, Modifiers, MouseButton, MouseUpEvent, NavigationDirection,
+    ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext,
 };
 
 use super::Layout;
 use crate::appearance::{apply_theme, DEFAULT_THEME};
 use crate::artwork::ArtworkCache;
 use crate::backend::AppState;
-use crate::navigation::AppView;
+use crate::navigation::{AppView, ProfilePlaylistSummary};
 use crate::playback::Player;
 
 fn open_layout(cx: &mut TestAppContext) -> (Entity<Layout>, &mut VisualTestContext) {
@@ -29,11 +29,17 @@ fn open_layout(cx: &mut TestAppContext) -> (Entity<Layout>, &mut VisualTestConte
 }
 
 fn first_view() -> AppView {
-    AppView::Explore
+    AppView::ProfilePlaylists {
+        playlists: Vec::new(),
+        profile_name: "First".into(),
+    }
 }
 
 fn second_view() -> AppView {
-    AppView::Feed
+    AppView::ProfilePlaylists {
+        playlists: Vec::new(),
+        profile_name: "Second".into(),
+    }
 }
 
 fn current_view(layout: &Entity<Layout>, cx: &VisualTestContext) -> AppView {
@@ -95,4 +101,53 @@ fn navigating_after_going_back_drops_the_forward_views(cx: &mut TestAppContext) 
     click(cx, "header-forward");
 
     assert_eq!(current_view(&layout, cx), second_view());
+}
+
+fn tall_view() -> AppView {
+    let playlists = (0..60)
+        .map(|index| ProfilePlaylistSummary {
+            id: format!("p{index}"),
+            title: format!("Playlist {index}"),
+            access_type: None,
+            number_of_tracks: Some(1),
+            cover_url: None,
+        })
+        .collect();
+    AppView::ProfilePlaylists {
+        playlists,
+        profile_name: "Tall".into(),
+    }
+}
+
+fn draw_frames(cx: &mut VisualTestContext) {
+    for _ in 0..4 {
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+    }
+}
+
+#[gpui_kit::test]
+fn going_back_restores_the_scroll_position_of_the_page(cx: &mut TestAppContext) {
+    let (layout, cx) = open_layout(cx);
+    visit(&layout, cx, &[tall_view()]);
+    draw_frames(cx);
+    cx.simulate_event(ScrollEvent {
+        position: point(px(700.), px(400.)),
+        delta: ScrollDelta::Pixels(point(px(0.), px(-500.))),
+        ..Default::default()
+    });
+    draw_frames(cx);
+    let scrolled = layout.read_with(cx, |layout, _| layout.scroll_offset());
+    assert!(scrolled > 300., "the page did not scroll: {scrolled}");
+
+    visit(&layout, cx, &[second_view()]);
+    draw_frames(cx);
+    assert_eq!(layout.read_with(cx, |layout, _| layout.scroll_offset()), 0.);
+    click(cx, "header-back");
+    draw_frames(cx);
+
+    let restored = layout.read_with(cx, |layout, _| layout.scroll_offset());
+    assert!(
+        (restored - scrolled).abs() < 1.,
+        "restored {restored}, left at {scrolled}"
+    );
 }

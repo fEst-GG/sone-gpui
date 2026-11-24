@@ -30,7 +30,24 @@ pub fn grid_card_width(width: f32) -> f32 {
     ((width - (columns - 1.) * GRID_GAP) / columns).max(0.)
 }
 
+#[derive(Clone, Copy)]
+pub enum GridColumns {
+    Container,
+    Viewport { max_columns: usize },
+}
+
+fn viewport_columns(viewport_width: f32) -> usize {
+    match viewport_width {
+        w if w >= 1280. => 6,
+        w if w >= 1024. => 5,
+        w if w >= 768. => 4,
+        w if w >= 640. => 3,
+        _ => 2,
+    }
+}
+
 pub struct ItemGrid {
+    columns: GridColumns,
     id: SharedString,
     title: String,
     items: Vec<Value>,
@@ -62,11 +79,22 @@ impl ItemGrid {
             is_loading_more: false,
             has_play_buttons: true,
             is_play_hidden_for_uniform_lists: false,
+            columns: GridColumns::Container,
         }
+    }
+
+    pub fn with_columns(mut self, columns: GridColumns) -> Self {
+        self.columns = columns;
+        self
     }
 
     pub fn hide_play_on_uniform_lists(mut self) -> Self {
         self.is_play_hidden_for_uniform_lists = true;
+        self
+    }
+
+    pub fn without_play_buttons(mut self) -> Self {
+        self.has_play_buttons = false;
         self
     }
 
@@ -119,10 +147,17 @@ impl ItemGrid {
 }
 
 impl Render for ItemGrid {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
         let width = self.width.get().unwrap_or(1000.);
-        let card_width = grid_card_width(width);
+        let card_width = match self.columns {
+            GridColumns::Container => grid_card_width(width),
+            GridColumns::Viewport { max_columns } => {
+                let columns =
+                    viewport_columns(f32::from(window.viewport_size().width)).min(max_columns);
+                ((width - (columns as f32 - 1.) * GRID_GAP) / columns as f32).max(0.)
+            }
+        };
         let all_artists = !self.items.is_empty()
             && self
                 .items

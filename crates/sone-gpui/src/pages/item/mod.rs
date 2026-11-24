@@ -123,6 +123,26 @@ pub fn kind(item: &Value, section_type: Option<&str>) -> ItemKind {
     ItemKind::Unknown
 }
 
+pub fn id_text(item: &Value) -> String {
+    if is_magazine(item) {
+        let data = magazine_data(item);
+        return data
+            .text("artifactId")
+            .map(str::to_string)
+            .or_else(|| data.count("id").map(|id| id.to_string()))
+            .unwrap_or_default();
+    }
+    if let Some(id) = item.count("id") {
+        return id.to_string();
+    }
+    item.text("id")
+        .or_else(|| item.text("uuid"))
+        .or_else(|| item.text("mixId"))
+        .or_else(|| item.text("apiPath"))
+        .unwrap_or_default()
+        .to_string()
+}
+
 pub fn mix_id(item: &Value) -> Option<String> {
     non_empty(item.text("mixId"))
         .map(str::to_string)

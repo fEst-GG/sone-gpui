@@ -240,7 +240,7 @@ impl SearchBar {
         self.suggestions = Suggestions::default();
         self.remember(&query);
         self.close(cx);
-        cx.emit(ViewSelected(AppView::Search { query }));
+        cx.emit(ViewSelected(AppView::Search { query, tab: None }));
     }
 
     fn submit(&mut self, _window: &mut Window, cx: &mut Context<Self>) {

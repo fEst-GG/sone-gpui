@@ -138,7 +138,8 @@ fn enter_without_a_highlighted_row_searches_for_the_typed_query(cx: &mut TestApp
     assert_eq!(
         *selected.borrow(),
         vec![AppView::Search {
-            query: "daft".into()
+            query: "daft".into(),
+            tab: None
         }]
     );
     assert!(!search_bar.read_with(cx, |bar, _| bar.is_open));

@@ -58,6 +58,7 @@ pub enum AppView {
     },
     Search {
         query: String,
+        tab: Option<SearchTab>,
     },
     ViewAll {
         title: String,
@@ -68,12 +69,31 @@ pub enum AppView {
         mix_id: String,
         info: Option<MixInfo>,
     },
+    ExplorePage {
+        api_path: String,
+        title: String,
+    },
     ArtistTracks {
         artist_id: u64,
         artist_name: String,
     },
     Profile,
     NotFound,
+    ProfilePlaylists {
+        playlists: Vec<ProfilePlaylistSummary>,
+        profile_name: String,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SearchTab {
+    All,
+    TopHits,
+    Tracks,
+    Videos,
+    Playlists,
+    Albums,
+    Artists,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -85,6 +105,15 @@ pub struct MixInfo {
     pub artist_id: Option<u64>,
     pub artist_name: Option<String>,
     pub artist_picture: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProfilePlaylistSummary {
+    pub id: String,
+    pub title: String,
+    pub access_type: Option<String>,
+    pub number_of_tracks: Option<u32>,
+    pub cover_url: Option<String>,
 }
 
 impl AppView {
@@ -100,7 +129,9 @@ impl AppView {
             AppView::Album { title, .. } => title.clone().into(),
             AppView::Artist { name, .. } => name.clone().into(),
             AppView::Search { query, .. } => format!("Results for \"{query}\"").into(),
-            AppView::ViewAll { title, .. } => title.clone().into(),
+            AppView::ViewAll { title, .. } | AppView::ExplorePage { title, .. } => {
+                title.clone().into()
+            }
             AppView::Mix { info, .. } => info
                 .as_ref()
                 .map(|info| info.title.clone())
@@ -109,8 +140,11 @@ impl AppView {
             AppView::ArtistTracks { artist_name, .. } => artist_name.clone().into(),
             AppView::Profile => "Profile".into(),
             AppView::NotFound => "Page not found".into(),
+            AppView::ProfilePlaylists { profile_name, .. } => profile_name.clone().into(),
         }
     }
 }
 
 pub struct ViewSelected(pub AppView);
+
+pub struct ViewReplaced(pub AppView);

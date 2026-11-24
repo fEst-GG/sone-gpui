@@ -3,7 +3,7 @@ use std::borrow::Cow;
 use gpui_kit::assets::AllAssets;
 use gpui_kit::{App, AssetSource, Result, SharedString};
 
-const APP_ICONS: [(&str, &[u8]); 6] = [
+const APP_ICONS: [(&str, &[u8]); 11] = [
     (
         "icons/heart-filled.svg",
         include_bytes!("../assets/icons/heart-filled.svg"),
@@ -27,6 +27,26 @@ const APP_ICONS: [(&str, &[u8]); 6] = [
     (
         "icons/sone-logo.svg",
         include_bytes!("../assets/icons/sone-logo.svg"),
+    ),
+    (
+        "icons/social-facebook.svg",
+        include_bytes!("../assets/icons/social-facebook.svg"),
+    ),
+    (
+        "icons/social-instagram.svg",
+        include_bytes!("../assets/icons/social-instagram.svg"),
+    ),
+    (
+        "icons/social-snapchat.svg",
+        include_bytes!("../assets/icons/social-snapchat.svg"),
+    ),
+    (
+        "icons/social-tiktok.svg",
+        include_bytes!("../assets/icons/social-tiktok.svg"),
+    ),
+    (
+        "icons/social-twitter.svg",
+        include_bytes!("../assets/icons/social-twitter.svg"),
     ),
 ];
 

@@ -1,0 +1,129 @@
+use gpui_kit::*;
+use serde_json::Value;
+
+use super::{is_nav_link_section, nav_links, NavLink};
+use crate::appearance::{DerivedTheme, TypeRole};
+use crate::navigation::{AppView, ViewSelected};
+use crate::pages::api;
+use crate::pages::json::JsonExt;
+use crate::pages::loading::{request, Load, PageError};
+use crate::pages::page::{page_container, page_root, render_empty, render_error};
+use crate::pages::sections::{build_sections, SectionView};
+use crate::pages::view_all::section_items;
+use crate::playback::Player;
+
+pub struct ExploreSubView {
+    title: String,
+    state: Load<()>,
+    nav_items: Vec<NavLink>,
+    sections: Vec<SectionView>,
+    _task: Option<Task<()>>,
+    _subscriptions: Vec<Subscription>,
+    player: Entity<Player>,
+}
+
+impl EventEmitter<ViewSelected> for ExploreSubView {}
+
+impl ExploreSubView {
+    pub fn new(
+        api_path: String,
+        title: String,
+        player: Entity<Player>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let task = request(
+            cx,
+            move |client| api::fetch_page(client, api_path),
+            |this, result, cx| this.apply(result, cx),
+        );
+        Self {
+            title,
+            state: Load::Loading,
+            nav_items: Vec::new(),
+            sections: Vec::new(),
+            _task: Some(task),
+            _subscriptions: Vec::new(),
+            player,
+        }
+    }
+
+    fn apply(&mut self, result: Result<Value, PageError>, cx: &mut Context<Self>) {
+        match result {
+            Err(error) => self.state = Load::Failed(error),
+            Ok(page) => {
+                let sections = page.list("sections");
+                let is_all_nav = !sections.is_empty() && sections.iter().all(is_nav_link_section);
+                if is_all_nav {
+                    self.nav_items = nav_links(&section_items(&page));
+                } else {
+                    let player = self.player.clone();
+                    let (views, subscriptions) =
+                        build_sections("explore-sub", sections, None, &player, cx);
+                    self.sections = views;
+                    self._subscriptions = subscriptions;
+                }
+                self.state = Load::Ready(());
+            }
+        }
+        cx.notify();
+    }
+}
+
+impl Render for ExploreSubView {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = *DerivedTheme::global(cx);
+        let hover_text = theme.text_primary;
+        let body = match &self.state {
+            Load::Loading => {
+                crate::pages::item_grid::render_grid_skeleton(1000., &theme).into_any_element()
+            }
+            Load::Failed(error) => {
+                render_error(&theme, "Failed to load content", &error.message).into_any_element()
+            }
+            Load::Ready(()) if self.nav_items.is_empty() && self.sections.is_empty() => {
+                render_empty(&theme, "No content found").into_any_element()
+            }
+            Load::Ready(()) if !self.nav_items.is_empty() => div()
+                .grid()
+                .grid_cols(4)
+                .gap_x_10()
+                .gap_y_6()
+                .children(self.nav_items.iter().enumerate().map(|(index, link)| {
+                    let target = link.clone();
+                    div()
+                        .id(ElementId::NamedInteger("nav-link".into(), index as u64))
+                        .text_size(px(15.))
+                        .font_weight(TypeRole::LabelLarge.weight())
+                        .text_color(theme.text_secondary)
+                        .cursor_pointer()
+                        .hover(move |style| style.text_color(hover_text))
+                        .child(link.title.clone())
+                        .on_click(cx.listener(move |_, _, _, cx| {
+                            cx.emit(ViewSelected(AppView::ExplorePage {
+                                api_path: target.api_path.clone(),
+                                title: target.title.clone(),
+                            }))
+                        }))
+                }))
+                .into_any_element(),
+            Load::Ready(()) => div()
+                .children(self.sections.iter().map(SectionView::element))
+                .into_any_element(),
+        };
+        page_root(&theme).child(
+            page_container().px_6().py_8().child(
+                div()
+                    .child(
+                        div()
+                            .mb_8()
+                            .text_size(px(32.))
+                            .line_height(px(40.))
+                            .font_weight(TypeRole::HeadlineLarge.emphasized_weight())
+                            .text_color(theme.text_primary)
+                            .child(self.title.clone()),
+                    )
+                    .child(body),
+            ),
+        )
+    }
+}

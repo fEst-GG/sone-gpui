@@ -35,6 +35,10 @@ impl NavigationHistory {
         self.entries[self.index].scroll_offset = offset;
     }
 
+    pub fn replace_current(&mut self, view: AppView) {
+        self.entries[self.index].view = view;
+    }
+
     pub fn can_go_back(&self) -> bool {
         self.index > 0
     }
@@ -122,6 +126,19 @@ mod tests {
         assert_eq!(history.scroll_offset(), 320.);
         history.go_forward();
         assert_eq!(history.scroll_offset(), 75.);
+    }
+
+    #[test]
+    fn replacing_the_current_view_keeps_the_entry_and_its_scroll_offset() {
+        let mut history = NavigationHistory::new(AppView::Home);
+        history.push(artist(1));
+        history.record_scroll_offset(40.);
+        history.replace_current(artist(2));
+        assert_eq!(history.current(), &artist(2));
+        assert_eq!(history.scroll_offset(), 40.);
+        assert!(history.go_back());
+        assert!(history.go_forward());
+        assert_eq!(history.current(), &artist(2));
     }
 
     #[test]

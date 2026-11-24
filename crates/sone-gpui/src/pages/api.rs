@@ -77,9 +77,17 @@ pub async fn artist_view_all(
         .map_err(PageError::from)
 }
 
+pub async fn search(client: Client, query: String, limit: u32) -> Result<Value, PageError> {
+    to_json!(client.lock().await.search(&query, limit).await)
+}
+
 pub async fn suggestions(client: Client, query: String, limit: u32) -> Result<Value, PageError> {
     let response = client.lock().await.get_suggestions(&query, limit).await;
     serde_json::to_value(response).map_err(PageError::from)
+}
+
+pub async fn feed(client: Client, user_id: u64) -> Result<Value, PageError> {
+    to_json!(client.lock().await.fetch_feed(user_id).await)
 }
 
 pub async fn profile(client: Client, user_id: u64) -> Result<Value, PageError> {
@@ -88,4 +96,65 @@ pub async fn profile(client: Client, user_id: u64) -> Result<Value, PageError> {
 
 pub async fn user_name(client: Client, user_id: u64) -> Result<Value, PageError> {
     to_json!(client.lock().await.get_user_profile(user_id).await)
+}
+
+pub async fn session_user_id(client: Client) -> Option<u64> {
+    client
+        .lock()
+        .await
+        .tokens
+        .as_ref()
+        .and_then(|tokens| tokens.user_id)
+}
+
+pub async fn favorite_page(
+    client: Client,
+    kind: crate::navigation::LibraryFilter,
+    user_id: u64,
+    offset: u32,
+    limit: u32,
+) -> Result<Value, PageError> {
+    use crate::navigation::LibraryFilter;
+    let mut client = client.lock().await;
+    match kind {
+        LibraryFilter::Albums => to_json!(
+            client
+                .get_favorite_albums(user_id, offset, limit, "DATE", "DESC")
+                .await
+        ),
+        LibraryFilter::Artists => to_json!(
+            client
+                .get_favorite_artists(user_id, offset, limit, "DATE", "DESC")
+                .await
+        ),
+        LibraryFilter::Mixes => to_json!(
+            client
+                .get_favorite_mixes(offset, limit, "DATE", "DESC")
+                .await
+        ),
+        LibraryFilter::Playlists => Err(PageError::from("playlists use folder pages".to_string())),
+    }
+}
+
+pub async fn folder_page(
+    client: Client,
+    folder_id: String,
+    offset: u32,
+    limit: u32,
+    cursor: String,
+) -> Result<Value, PageError> {
+    client
+        .lock()
+        .await
+        .get_playlist_folders(tidal_client::tidal_api::PlaylistFolderQuery {
+            folder_id: &folder_id,
+            include_only: "",
+            offset,
+            limit,
+            order: "DATE_UPDATED",
+            order_direction: "DESC",
+            cursor: &cursor,
+        })
+        .await
+        .map_err(PageError::from)
 }
