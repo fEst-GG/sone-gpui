@@ -1,0 +1,53 @@
+mod account;
+mod favorites;
+mod folders;
+mod playlists;
+mod schema;
+mod sync_state;
+
+use std::path::Path;
+use std::sync::{Mutex, MutexGuard};
+
+use rusqlite::Connection;
+
+pub use account::Account;
+pub use favorites::Favorite;
+pub use folders::{Folder, FolderContents, FolderEntry, FolderItem, ItemChanges, ROOT_FOLDER_ID};
+pub use playlists::Playlist;
+pub use sync_state::SyncState;
+
+#[derive(Debug, thiserror::Error)]
+pub enum StoreError {
+    #[error("library database: {0}")]
+    Database(#[from] rusqlite::Error),
+    #[error("library database was written by a newer version (schema {0})")]
+    NewerSchema(u32),
+}
+
+pub struct LibraryStore {
+    connection: Mutex<Connection>,
+}
+
+impl LibraryStore {
+    pub fn open(path: &Path) -> Result<Self, StoreError> {
+        Self::from_connection(Connection::open(path)?)
+    }
+
+    pub fn open_in_memory() -> Result<Self, StoreError> {
+        Self::from_connection(Connection::open_in_memory()?)
+    }
+
+    fn from_connection(mut connection: Connection) -> Result<Self, StoreError> {
+        connection.pragma_update(None, "journal_mode", "WAL")?;
+        connection.pragma_update(None, "synchronous", "NORMAL")?;
+        connection.busy_timeout(std::time::Duration::from_secs(5))?;
+        schema::migrate(&mut connection)?;
+        Ok(Self {
+            connection: Mutex::new(connection),
+        })
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Connection> {
+        self.connection.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
