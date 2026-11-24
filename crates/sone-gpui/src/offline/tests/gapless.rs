@@ -154,13 +154,13 @@ fn a_track_still_starting_does_not_start_after_the_player_stops(cx: &mut TestApp
         !server.requests_to("GET", "playbackinfo").is_empty()
     });
 
-    let started = player.read_with(cx, |player, _| player.play_generation());
+    let started_generation = player.read_with(cx, |player, _| player.play_generation());
     player.update(cx, |player, cx| player.stop(cx));
     held_reply.release();
     cx.run_until_parked();
 
     player.read_with(cx, |player, _| {
-        assert_ne!(player.play_generation(), started);
+        assert_ne!(player.play_generation(), started_generation);
         assert!(!player.is_start_pending());
         assert!(!player.is_stream_resolved());
     });
