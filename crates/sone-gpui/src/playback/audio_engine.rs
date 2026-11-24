@@ -49,6 +49,13 @@ pub struct AudioCommandQueue {
 }
 
 impl AudioCommandQueue {
+    #[cfg(test)]
+    pub fn for_tests() -> Self {
+        let (sender, _) = mpsc::channel();
+        let (events, _) = unbounded_channel();
+        Self { sender, events }
+    }
+
     pub fn start(audio_player: Arc<AudioPlayer>, events: UnboundedSender<AudioEvent>) -> Self {
         let (sender, receiver) = mpsc::channel::<AudioCommand>();
         let spawn_result = std::thread::Builder::new()

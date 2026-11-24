@@ -42,6 +42,17 @@ impl AppState {
         }
     }
 
+    #[cfg(test)]
+    pub fn for_tests() -> Self {
+        Self::new(
+            Runtime::new().expect("tokio runtime failed to start"),
+            ProxiedHttp::blocked("tests send no requests"),
+            std::env::temp_dir().join("sone-gpui-tests-settings.json"),
+            Arc::new(Crypto::for_tests()),
+            AudioCommandQueue::for_tests(),
+        )
+    }
+
     pub fn global(cx: &App) -> &Self {
         cx.global::<Self>()
     }

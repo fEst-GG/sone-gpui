@@ -1,4 +1,6 @@
 mod quality_badge;
+#[cfg(test)]
+mod tests;
 mod track_info;
 mod transport;
 mod volume_slider;

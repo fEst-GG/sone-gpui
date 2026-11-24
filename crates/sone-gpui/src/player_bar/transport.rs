@@ -131,6 +131,7 @@ impl PlayerBar {
                                         .items_center()
                                         .child(
                                             SliderIndicator::new(&self.seek_slider)
+                                                .debug_selector(|| "seek-bar".into())
                                                 .relative()
                                                 .w_full()
                                                 .h(px(5.))

@@ -1,15 +1,19 @@
 use gpui_kit::base::slider::{SliderEvent, SliderState};
 use gpui_kit::base::{Slider, SliderIndicator, SliderTrack};
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use crate::appearance::DerivedTheme;
 use crate::playback::Player;
 
 const WHEEL_STEP: f32 = 0.05;
+const KNOB_SIZE: f32 = 10.;
 
 pub struct VolumeSlider {
     player: Entity<Player>,
     pre_mute_volume: f32,
+    is_hovered: bool,
+    is_dragging: bool,
     slider: Entity<SliderState>,
     _slider_subscription: Subscription,
     _player_observation: Subscription,
@@ -20,12 +24,16 @@ impl VolumeSlider {
         let slider = cx.new(|_| SliderState::new().min(0.).max(1.).step(0.01));
         let slider_subscription = cx.subscribe(&slider, |this, _, event: &SliderEvent, cx| {
             let (SliderEvent::Change(value) | SliderEvent::Release(value)) = event;
+            this.is_dragging = matches!(event, SliderEvent::Change(_));
             this.set_volume(value.end(), cx);
+            cx.notify();
         });
         let player_observation = cx.observe(&player, |_, _, cx| cx.notify());
         Self {
             player,
             pre_mute_volume: 0.,
+            is_hovered: false,
+            is_dragging: false,
             slider,
             _slider_subscription: slider_subscription,
             _player_observation: player_observation,
@@ -65,11 +73,15 @@ impl Render for VolumeSlider {
         };
         let fill = relative(volume);
         let hover_text = theme.text_primary;
-        let accent = theme.accent;
+        let is_active = self.is_hovered || self.is_dragging;
+        let bar_height = if is_active { 4. } else { 3. };
         div()
             .id("volume-slider")
-            .group("volume")
             .w(px(120.))
+            .on_hover(cx.listener(|this, is_hovered: &bool, _, cx| {
+                this.is_hovered = *is_hovered;
+                cx.notify();
+            }))
             .flex()
             .items_center()
             .gap_2()
@@ -110,10 +122,10 @@ impl Render for VolumeSlider {
                         .items_center()
                         .child(
                             SliderIndicator::new(&self.slider)
+                                .debug_selector(|| "volume-bar".into())
                                 .relative()
                                 .w_full()
-                                .h(px(3.))
-                                .group_hover("volume", |style| style.h(px(4.)))
+                                .h(px(bar_height))
                                 .rounded_full()
                                 .bg(theme.slider_track)
                                 .child(
@@ -124,22 +136,26 @@ impl Render for VolumeSlider {
                                         .h_full()
                                         .w(fill)
                                         .rounded_full()
-                                        .bg(theme.slider_fill)
-                                        .group_hover("volume", move |style| style.bg(accent)),
+                                        .bg(if is_active {
+                                            theme.accent
+                                        } else {
+                                            theme.slider_fill
+                                        }),
                                 )
-                                .child(
-                                    div()
-                                        .absolute()
-                                        .top(px(-3.5))
-                                        .left(fill)
-                                        .ml(px(-5.))
-                                        .size(px(10.))
-                                        .rounded_full()
-                                        .bg(theme.text_primary)
-                                        .shadow_sm()
-                                        .opacity(0.)
-                                        .group_hover("volume", |style| style.opacity(1.)),
-                                ),
+                                .when(is_active, |this| {
+                                    this.child(
+                                        div()
+                                            .debug_selector(|| "volume-knob".into())
+                                            .absolute()
+                                            .top(px((bar_height - KNOB_SIZE) / 2.))
+                                            .left(fill)
+                                            .ml(px(-KNOB_SIZE / 2.))
+                                            .size(px(KNOB_SIZE))
+                                            .rounded_full()
+                                            .bg(theme.text_primary)
+                                            .shadow_sm(),
+                                    )
+                                }),
                         ),
                 ),
             )
