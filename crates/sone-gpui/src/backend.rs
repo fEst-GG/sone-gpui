@@ -3,7 +3,6 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use gpui_kit::{App, Global};
-use sone_audio::audio::AudioPlayer;
 use sone_core::crypto::Crypto;
 use sone_net::proxy_http::ProxiedHttp;
 use tidal_client::tidal_api::TidalClient;
@@ -19,7 +18,6 @@ pub struct AppState {
     pub tidal_client: Arc<Mutex<TidalClient>>,
     pub settings_path: PathBuf,
     pub crypto: Arc<Crypto>,
-    pub audio_player: Arc<AudioPlayer>,
     pub audio_commands: AudioCommandQueue,
 }
 
@@ -31,7 +29,6 @@ impl AppState {
         http: ProxiedHttp,
         settings_path: PathBuf,
         crypto: Arc<Crypto>,
-        audio_player: Arc<AudioPlayer>,
         audio_commands: AudioCommandQueue,
     ) -> Self {
         let tidal_client = Arc::new(Mutex::new(TidalClient::new(http.clone())));
@@ -41,7 +38,6 @@ impl AppState {
             tidal_client,
             settings_path,
             crypto,
-            audio_player,
             audio_commands,
         }
     }
@@ -68,17 +64,6 @@ impl AppState {
                 .await
                 .map_err(|_| "background task ended without a result".to_string())
         }
-    }
-
-    pub fn spawn_blocking<T>(
-        &self,
-        work: impl FnOnce() -> T + Send + 'static,
-    ) -> impl Future<Output = Result<T, String>> + 'static
-    where
-        T: Send + 'static,
-    {
-        let task = self.runtime.spawn_blocking(work);
-        async move { task.await.map_err(|e| e.to_string()) }
     }
 }
 

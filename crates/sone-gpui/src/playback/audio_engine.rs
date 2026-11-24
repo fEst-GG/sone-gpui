@@ -7,6 +7,7 @@ use sone_audio::EventSink;
 use sone_net::ProxySettings;
 use tidal_client::tidal_api::StreamInfo;
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
+use tokio::sync::oneshot;
 
 #[derive(Debug, PartialEq)]
 pub enum AudioEvent {
@@ -76,6 +77,13 @@ impl AudioCommandQueue {
                 result: result.clone(),
             });
             result
+        });
+    }
+
+    pub fn query_position(&self, reply: oneshot::Sender<Result<f32, String>>) {
+        self.send(move |audio_player| {
+            let _ = reply.send(audio_player.get_position());
+            Ok(())
         });
     }
 

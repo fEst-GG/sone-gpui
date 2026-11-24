@@ -11,7 +11,7 @@ use super::track_list::{COLUMN_HEADER_HEIGHT, HEADER_HEIGHT, ROW_HEIGHT};
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::backend::AppState;
 use crate::navigation::PlaylistSummary;
-use crate::playback::{PlaybackSource, Player};
+use crate::playback::{is_video, PlaybackSource, Player};
 
 const PAGE_SIZE: u32 = 100;
 const SKELETON_ROW_COUNT: usize = 10;
@@ -123,6 +123,9 @@ impl PlaylistView {
     }
 
     fn play_from(&mut self, index: usize, cx: &mut Context<Self>) {
+        if self.tracks.get(index).is_some_and(is_video) {
+            return;
+        }
         let queue = self.tracks.clone();
         let source = PlaybackSource {
             id: self.playlist.uuid.clone(),

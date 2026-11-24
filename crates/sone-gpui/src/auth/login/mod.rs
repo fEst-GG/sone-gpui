@@ -146,7 +146,7 @@ impl Login {
                 SessionStatus::Invalid => {
                     this.fail("TIDAL rejected the new session. Try again.".into(), cx)
                 }
-                SessionStatus::Active | SessionStatus::Unknown => cx.emit(SignedIn),
+                SessionStatus::Active { .. } | SessionStatus::Unknown => cx.emit(SignedIn),
             })
             .ok();
         })

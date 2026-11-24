@@ -64,7 +64,7 @@ impl Sidebar {
                 offset += items.len() as u32;
                 let is_updated = this
                     .update(cx, |this, cx| {
-                        this.user_id = user_id;
+                        this.user_id = user_id.or(this.user_id);
                         this.items.extend(items);
                         this.is_loading = false;
                         cx.notify();
@@ -90,6 +90,11 @@ impl Sidebar {
             user_id: None,
             _load_task: load_task,
         }
+    }
+
+    pub fn set_user_id(&mut self, user_id: u64, cx: &mut Context<Self>) {
+        self.user_id = Some(user_id);
+        cx.notify();
     }
 
     pub fn set_current_view(&mut self, view: AppView, cx: &mut Context<Self>) {

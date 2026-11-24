@@ -12,7 +12,7 @@ use crate::backend::AppState;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SessionStatus {
-    Active,
+    Active { user_id: u64 },
     Invalid,
     Unknown,
 }
@@ -84,11 +84,11 @@ pub fn check_session(cx: &mut App) -> impl Future<Output = SessionStatus> {
             tokens.user_id = Some(user_id);
             store_refreshed_tokens(&settings_path, &crypto, tokens);
         }
-        Ok(())
+        Ok(user_id)
     });
     async move {
         match session.await {
-            Ok(Ok(())) => SessionStatus::Active,
+            Ok(Ok(user_id)) => SessionStatus::Active { user_id },
             Ok(Err(e)) if is_auth_rejection(&e) => {
                 log::warn!("[auth] the saved session was rejected: {e}");
                 SessionStatus::Invalid

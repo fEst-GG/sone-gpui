@@ -35,6 +35,11 @@ impl Layout {
         }
     }
 
+    fn set_user_id(&mut self, user_id: u64, cx: &mut Context<Self>) {
+        self.sidebar
+            .update(cx, |sidebar, cx| sidebar.set_user_id(user_id, cx));
+    }
+
     fn navigate(&mut self, view: AppView, cx: &mut Context<Self>) {
         if view == self.current_view {
             return;
@@ -139,10 +144,19 @@ impl RootView {
             };
         }
         let session = auth::check_session(cx);
-        cx.spawn(async move |this, cx| {
-            if session.await == SessionStatus::Invalid {
+        cx.spawn(async move |this, cx| match session.await {
+            SessionStatus::Invalid => {
                 this.update(cx, |this, cx| this.show_login(cx)).ok();
             }
+            SessionStatus::Active { user_id } => {
+                this.update(cx, |this, cx| {
+                    if let Screen::Library(layout) = &this.screen {
+                        layout.update(cx, |layout, cx| layout.set_user_id(user_id, cx));
+                    }
+                })
+                .ok();
+            }
+            SessionStatus::Unknown => {}
         })
         .detach();
         Self {

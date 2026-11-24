@@ -1,16 +1,19 @@
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use gpui_kit::*;
 
 use crate::appearance::DerivedTheme;
 use crate::backend::AppState;
 
+const RETRY_DELAY: Duration = Duration::from_secs(30);
+
 #[derive(Clone)]
 enum Artwork {
     Pending,
     Ready(Arc<Image>),
-    Unavailable,
+    Unavailable { retry_at: Instant },
 }
 
 #[derive(Default)]
@@ -22,8 +25,10 @@ impl Global for ArtworkCache {}
 
 impl ArtworkCache {
     fn lookup(url: &SharedString, cx: &mut App) -> Artwork {
-        if let Some(artwork) = cx.global::<Self>().entries.get(url) {
-            return artwork.clone();
+        match cx.global::<Self>().entries.get(url) {
+            Some(Artwork::Unavailable { retry_at }) if Instant::now() >= *retry_at => {}
+            Some(artwork) => return artwork.clone(),
+            None => {}
         }
         cx.global_mut::<Self>()
             .entries
@@ -51,7 +56,9 @@ impl ArtworkCache {
                 ))),
                 Err(message) => {
                     log::warn!("[artwork] {url}: {message}");
-                    Artwork::Unavailable
+                    Artwork::Unavailable {
+                        retry_at: Instant::now() + RETRY_DELAY,
+                    }
                 }
             };
             cx.update(|cx| {
@@ -117,7 +124,9 @@ impl RenderOnce for TidalImage {
         let theme = *DerivedTheme::global(cx);
         let artwork = match &self.url {
             Some(url) => ArtworkCache::lookup(url, cx),
-            None => Artwork::Unavailable,
+            None => Artwork::Unavailable {
+                retry_at: Instant::now(),
+            },
         };
         let frame = div().size_full().overflow_hidden();
         match artwork {
@@ -125,7 +134,7 @@ impl RenderOnce for TidalImage {
                 frame.child(img(image).size_full().object_fit(ObjectFit::Cover))
             }
             Artwork::Pending => frame.bg(theme.bg_surface_hover),
-            Artwork::Unavailable => {
+            Artwork::Unavailable { .. } => {
                 let icon = match self.kind {
                     ImageKind::Album => "icons/list-music.svg",
                     ImageKind::Playlist => "icons/play.svg",

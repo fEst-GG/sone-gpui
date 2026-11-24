@@ -69,7 +69,6 @@ fn main() {
                 http,
                 settings_path.clone(),
                 Arc::clone(&crypto),
-                audio_player,
                 audio_engine.commands,
             );
             let is_signed_in = settings.auth_tokens.is_some();

@@ -162,7 +162,7 @@ impl PlaylistView {
                     .when(is_active, |this| this.bg(hover_bg))
                     .hover(move |style| style.bg(hover_bg))
                     .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
-                        if event.click_count() >= 2 {
+                        if event.click_count() == 2 {
                             this.play_from(index, cx);
                         }
                     }))
