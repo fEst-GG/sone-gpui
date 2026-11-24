@@ -2,7 +2,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::PlaylistView;
-use crate::appearance::{render_tracked_text, DerivedTheme, TypeRole};
+use crate::appearance::{cover_glow, render_tracked_text, DerivedTheme, TypeRole};
 use crate::artwork::{to_tidal_image_url, ImageKind, TidalImage};
 use crate::format::format_total_duration;
 use crate::library::track_list::{render_page_column, HEADER_HEIGHT};
@@ -66,14 +66,17 @@ impl PlaylistView {
                     .rounded_lg()
                     .overflow_hidden()
                     .bg(theme.bg_surface_hover)
-                    .shadow_2xl()
-                    .child(TidalImage::new(
-                        self.playlist
-                            .image
-                            .as_deref()
-                            .and_then(|id| to_tidal_image_url(id, 640)),
-                        ImageKind::Playlist,
-                    )),
+                    .shadow(cover_glow())
+                    .child(
+                        TidalImage::new(
+                            self.playlist
+                                .image
+                                .as_deref()
+                                .and_then(|id| to_tidal_image_url(id, 640)),
+                            ImageKind::Playlist,
+                        )
+                        .rounded(px(8.)),
+                    ),
             )
             .child(
                 div()

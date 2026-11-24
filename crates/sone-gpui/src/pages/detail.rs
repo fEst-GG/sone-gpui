@@ -1,7 +1,7 @@
 use gpui_kit::*;
 
 use super::page::{page_container, page_root, pulse};
-use crate::appearance::{render_tracked_text, DerivedTheme, TypeRole};
+use crate::appearance::{cover_glow, render_tracked_text, DerivedTheme, TypeRole};
 use crate::navigation::{AppView, ViewSelected};
 
 pub fn render_detail_skeleton(theme: &DerivedTheme) -> Div {
@@ -109,7 +109,7 @@ pub fn render_cover_box(content: AnyElement, theme: &DerivedTheme) -> Div {
         .rounded_lg()
         .overflow_hidden()
         .bg(theme.bg_surface_hover)
-        .shadow_2xl()
+        .shadow(cover_glow())
         .child(content)
 }
 
