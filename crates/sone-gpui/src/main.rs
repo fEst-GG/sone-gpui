@@ -11,6 +11,7 @@ mod pages;
 mod playback;
 mod player_bar;
 mod shell;
+mod window_chrome;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -24,6 +25,7 @@ use assets::AppAssets;
 use backend::AppState;
 use playback::Player;
 use shell::RootView;
+use window_chrome::TitleBarMode;
 
 fn main() {
     if std::env::var_os("SOUP_FORCE_HTTP1").is_none() {
@@ -85,7 +87,17 @@ fn main() {
             }
             cx.set_global(state);
             cx.set_global(ArtworkCache::default());
+            let title_bar_mode = TitleBarMode::resolve(
+                settings.decorations && settings.titlebar_migration_v1,
+                window_chrome::hide_title_bar_path(&config_dir).exists(),
+            );
+            let decorations = if title_bar_mode == TitleBarMode::Native {
+                WindowDecorations::Server
+            } else {
+                WindowDecorations::Client
+            };
             let options = WindowOptions {
+                window_decorations: Some(decorations),
                 window_bounds: Some(WindowBounds::centered(None, size(px(1200.), px(800.)), cx)),
                 titlebar: Some(TitlebarOptions {
                     title: Some("SONE".into()),
@@ -103,8 +115,8 @@ fn main() {
                     cx,
                 )
             });
-            gpui_kit::open_window(options, cx, |_, cx| {
-                cx.new(|cx| RootView::new(is_signed_in, player, cx))
+            gpui_kit::open_window(options, cx, |window, cx| {
+                cx.new(|cx| RootView::new(is_signed_in, title_bar_mode, player, window, cx))
             })
             .expect("failed to open window");
         });

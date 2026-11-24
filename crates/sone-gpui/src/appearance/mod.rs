@@ -1,5 +1,6 @@
 mod palette;
 mod presets;
+mod tracked_text;
 mod typescale;
 
 use gpui_kit::component::scroll::ScrollbarMode;
@@ -8,6 +9,7 @@ use gpui_kit::{px, App, SharedString};
 
 pub use palette::DerivedTheme;
 pub use presets::{Theme, DEFAULT_THEME};
+pub use tracked_text::render_tracked_text;
 pub use typescale::TypeRole;
 
 pub const UI_FONT_FAMILY: &str = "Google Sans";
