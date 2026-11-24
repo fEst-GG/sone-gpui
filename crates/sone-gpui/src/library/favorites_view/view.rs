@@ -1,13 +1,12 @@
 use std::rc::Rc;
 
 use gpui_kit::base::ElementExt;
-use gpui_kit::component::scroll::Scrollbar;
 use gpui_kit::component::v_virtual_list;
 use gpui_kit::*;
 
 use super::header::{HEADER_HEIGHT, TABS_HEIGHT};
 use super::{FavoritesTab, FavoritesView, Match};
-use crate::appearance::{DerivedTheme, TypeRole};
+use crate::appearance::{render_scrollbar, DerivedTheme, TypeRole, SCROLLBAR_WIDTH};
 use crate::library::track_list::{
     render_page_column, render_skeleton_row, COLUMN_HEADER_HEIGHT, ROW_HEIGHT,
 };
@@ -241,22 +240,30 @@ impl Render for FavoritesView {
                 }
             })
             .child(
-                v_virtual_list(
-                    view,
-                    "favorites",
-                    Rc::new(sizes),
-                    move |this, range, window, cx| {
-                        range
-                            .filter_map(|index| {
-                                let item = items.get(index)?;
-                                Some(this.render_item(index, item, &theme, window, cx))
-                            })
-                            .collect()
-                    },
-                )
-                .track_scroll(&self.scroll_handle)
-                .size_full(),
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .bottom_0()
+                    .right(px(SCROLLBAR_WIDTH))
+                    .child(
+                        v_virtual_list(
+                            view,
+                            "favorites",
+                            Rc::new(sizes),
+                            move |this, range, window, cx| {
+                                range
+                                    .filter_map(|index| {
+                                        let item = items.get(index)?;
+                                        Some(this.render_item(index, item, &theme, window, cx))
+                                    })
+                                    .collect()
+                            },
+                        )
+                        .track_scroll(&self.scroll_handle)
+                        .size_full(),
+                    ),
             )
-            .child(Scrollbar::vertical(&self.scroll_handle))
+            .child(render_scrollbar(&self.scroll_handle, &theme))
     }
 }

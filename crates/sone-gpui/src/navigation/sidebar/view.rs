@@ -1,9 +1,8 @@
-use gpui_kit::component::scroll::Scrollbar;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::Sidebar;
-use crate::appearance::{DerivedTheme, TypeRole};
+use crate::appearance::{render_scrollbar, DerivedTheme, TypeRole};
 use crate::navigation::{AppView, LibraryFilter};
 
 impl Sidebar {
@@ -252,7 +251,7 @@ impl Render for Sidebar {
                                     .pb_2()
                                     .child(self.render_library_items(&theme, cx)),
                             )
-                            .child(Scrollbar::vertical(&self.scroll_handle)),
+                            .child(render_scrollbar(&self.scroll_handle, &theme)),
                     ),
             )
     }

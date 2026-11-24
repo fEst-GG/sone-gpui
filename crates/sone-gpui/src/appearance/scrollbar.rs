@@ -1,4 +1,4 @@
-use gpui_kit::component::scroll::Scrollbar;
+use gpui_kit::component::scroll::{Scrollbar, ScrollbarHandle};
 use gpui_kit::*;
 
 use super::DerivedTheme;
@@ -7,7 +7,7 @@ pub const SCROLLBAR_WIDTH: f32 = 10.;
 const THUMB_WIDTH: f32 = 4.;
 const THUMB_INSET: f32 = 3.;
 
-pub fn render_scrollbar(handle: &ScrollHandle, theme: &DerivedTheme) -> Scrollbar {
+pub fn render_scrollbar<H: ScrollbarHandle + Clone>(handle: &H, theme: &DerivedTheme) -> Scrollbar {
     let thumb = theme.scrollbar;
     let thumb_hover = theme.scrollbar_hover;
     Scrollbar::vertical(handle).styles(move |styles| {

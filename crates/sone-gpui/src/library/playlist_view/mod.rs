@@ -5,7 +5,6 @@ mod rows;
 
 use std::rc::Rc;
 
-use gpui_kit::component::scroll::Scrollbar;
 use gpui_kit::component::{v_virtual_list, VirtualListScrollHandle};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -13,7 +12,7 @@ use sone_sync::PlaylistItemRef;
 use tidal_client::tidal_api::TidalTrack;
 
 use super::track_list::{COLUMN_HEADER_HEIGHT, HEADER_HEIGHT, ROW_HEIGHT};
-use crate::appearance::{DerivedTheme, TypeRole};
+use crate::appearance::{render_scrollbar, DerivedTheme, TypeRole, SCROLLBAR_WIDTH};
 use crate::collection::Library;
 use crate::menu::{PlaylistContext, TrackTarget};
 use crate::navigation::{PlaylistSummary, ViewSelected};
@@ -147,24 +146,34 @@ impl Render for PlaylistView {
                 linear_color_stop(theme.bg_base, 1.),
             ))
             .child(
-                v_virtual_list(
-                    view,
-                    "playlist-tracks",
-                    self.item_sizes(),
-                    move |this, range, _, cx| {
-                        range
-                            .map(|item| match item {
-                                0 => this.render_header(&theme, cx),
-                                1 => this.render_column_header(&theme),
-                                row => this.render_row(row - LEADING_ITEM_COUNT, &theme, cx),
-                            })
-                            .collect()
-                    },
-                )
-                .track_scroll(&self.scroll_handle)
-                .size_full(),
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .bottom_0()
+                    .right(px(SCROLLBAR_WIDTH))
+                    .child(
+                        v_virtual_list(
+                            view,
+                            "playlist-tracks",
+                            self.item_sizes(),
+                            move |this, range, _, cx| {
+                                range
+                                    .map(|item| match item {
+                                        0 => this.render_header(&theme, cx),
+                                        1 => this.render_column_header(&theme),
+                                        row => {
+                                            this.render_row(row - LEADING_ITEM_COUNT, &theme, cx)
+                                        }
+                                    })
+                                    .collect()
+                            },
+                        )
+                        .track_scroll(&self.scroll_handle)
+                        .size_full(),
+                    ),
             )
-            .child(Scrollbar::vertical(&self.scroll_handle))
+            .child(render_scrollbar(&self.scroll_handle, &theme))
             .when_some(self.error.clone(), |this, error| {
                 this.child(
                     div()
