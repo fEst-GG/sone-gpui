@@ -16,6 +16,7 @@ pub(crate) struct PendingEdits {
 #[derive(Default)]
 struct State {
     sequence: u64,
+    generation: u64,
     first_valid_ticket: u64,
     favorites: HashMap<FavoriteKey, FavoriteSlot>,
     settled_favorites: HashMap<FavoriteKey, u64>,
@@ -36,6 +37,7 @@ pub(crate) struct RowEdit {
 }
 
 pub(crate) struct FavoriteTurn {
+    pub(crate) generation: u64,
     pub(crate) edited_row: Option<Favorite>,
     pub(crate) request_lock: Arc<tokio::sync::Mutex<()>>,
 }
@@ -55,8 +57,10 @@ impl PendingEdits {
     pub(crate) fn discard_all(&self) {
         let mut state = self.lock();
         state.sequence += 1;
+        state.generation += 1;
         state.first_valid_ticket = self.last_ticket.load(Ordering::Relaxed) + 1;
         state.favorite_tickets.clear();
+        state.favorites.clear();
     }
 
     pub(crate) fn reserve_ticket(&self) -> u64 {
@@ -83,6 +87,7 @@ impl PendingEdits {
         } = edit_row()?;
         state.favorite_tickets.insert(key.clone(), ticket);
         state.sequence += 1;
+        let generation = state.generation;
         let slot = state
             .favorites
             .entry(key.clone())
@@ -93,6 +98,7 @@ impl PendingEdits {
             });
         slot.edit_count += 1;
         Ok(Some(FavoriteTurn {
+            generation,
             edited_row,
             request_lock: slot.request_lock.clone(),
         }))
@@ -109,14 +115,21 @@ impl PendingEdits {
             .and_then(|slot| slot.server_row.clone())
     }
 
-    pub(crate) fn set_server_row(&self, key: &FavoriteKey, row: Option<Favorite>) {
-        if let Some(slot) = self.lock().favorites.get_mut(key) {
+    pub(crate) fn set_server_row(&self, key: &FavoriteKey, generation: u64, row: Option<Favorite>) {
+        let mut state = self.lock();
+        if generation != state.generation {
+            return;
+        }
+        if let Some(slot) = state.favorites.get_mut(key) {
             slot.server_row = row;
         }
     }
 
-    pub(crate) fn settle_favorite(&self, key: &FavoriteKey) {
+    pub(crate) fn settle_favorite(&self, key: &FavoriteKey, generation: u64) -> bool {
         let mut state = self.lock();
+        if generation != state.generation {
+            return false;
+        }
         state.sequence += 1;
         let sequence = state.sequence;
         state.settled_favorites.insert(key.clone(), sequence);
@@ -126,6 +139,7 @@ impl PendingEdits {
                 state.favorites.remove(key);
             }
         }
+        true
     }
 
     pub(crate) fn apply_unedited<T>(
@@ -168,5 +182,74 @@ impl PendingEdits {
     pub(crate) fn is_library_edited(&self, since: EditMarker) -> bool {
         let state = self.lock();
         state.library_count > 0 || state.library_settled_at > since.0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use tidal_client::tidal_api::FavoriteKind;
+
+    use super::{FavoriteKey, PendingEdits, RowEdit};
+
+    fn key() -> FavoriteKey {
+        (FavoriteKind::Track, "7".to_string())
+    }
+
+    fn begin(edits: &PendingEdits) -> u64 {
+        let ticket = edits.reserve_ticket();
+        let turn = edits
+            .begin_favorite(&key(), ticket, || {
+                Ok(RowEdit {
+                    stored_row: None,
+                    edited_row: None,
+                })
+            })
+            .unwrap()
+            .unwrap();
+        turn.generation
+    }
+
+    #[test]
+    fn a_discard_drops_the_slots_of_the_edits_in_flight() {
+        let edits = PendingEdits::default();
+        begin(&edits);
+        edits.discard_all();
+
+        let marker = edits.marker();
+
+        assert!(!edits.has_favorite_edits(marker));
+    }
+
+    #[test]
+    fn an_edit_discarded_in_flight_cannot_settle_the_next_accounts_slot() {
+        let edits = PendingEdits::default();
+        let discarded_generation = begin(&edits);
+        edits.discard_all();
+        begin(&edits);
+
+        assert!(!edits.settle_favorite(&key(), discarded_generation));
+
+        let marker = edits.marker();
+        assert!(edits.has_favorite_edits(marker));
+    }
+
+    #[test]
+    fn an_edit_discarded_in_flight_cannot_set_the_next_accounts_server_row() {
+        let edits = PendingEdits::default();
+        let discarded_generation = begin(&edits);
+        edits.discard_all();
+        begin(&edits);
+
+        edits.set_server_row(
+            &key(),
+            discarded_generation,
+            Some(sone_store::Favorite {
+                id: "7".into(),
+                added_at: String::new(),
+                item: serde_json::Value::Null,
+            }),
+        );
+
+        assert_eq!(edits.server_row(&key()), None);
     }
 }

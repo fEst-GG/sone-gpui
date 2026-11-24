@@ -334,3 +334,27 @@ async fn a_like_fills_in_a_blank_stored_row() {
     assert_eq!(row.item, json!({ "id": 7, "title": "Song" }));
     assert_eq!(row.added_at, "2026-01-01T00:00:00.000+0000");
 }
+
+#[tokio::test]
+async fn an_edit_in_flight_at_sign_out_leaves_no_pending_slot() {
+    let mut fixture = Fixture::start().await;
+    let held_reply = fixture.server.hold_next("POST", "favorites/tracks");
+    let edit = tokio::spawn({
+        let collection = fixture.collection.clone();
+        async move { collection.set_favorite(KIND, "7", None, true).await }
+    });
+    fixture
+        .server
+        .wait_for_request("POST", "favorites/tracks")
+        .await;
+
+    fixture.collection.sign_out().await.unwrap();
+    fixture.scheduler.take_triggers();
+    let marker = fixture.collection.pending_edits.marker();
+    assert!(!fixture.collection.pending_edits.has_favorite_edits(marker));
+
+    held_reply.release();
+    let _ = edit.await.unwrap();
+    assert!(!fixture.collection.pending_edits.has_favorite_edits(marker));
+    assert!(fixture.scheduler.take_triggers().is_empty());
+}

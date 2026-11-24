@@ -3,6 +3,7 @@ use std::time::{Duration, Instant};
 use gpui_kit::*;
 use sone_sync::SyncTrigger;
 
+use super::pointer_exit::render_pointer_exit_listener;
 use super::{Layout, LoggedOut};
 use crate::appearance::DerivedTheme;
 use crate::auth::{self, Login, SessionStatus, SignedIn};
@@ -22,6 +23,7 @@ enum Screen {
 }
 
 pub struct RootView {
+    window_handle: AnyWindowHandle,
     screen: Screen,
     player: Entity<Player>,
     is_signing_out: bool,
@@ -52,6 +54,7 @@ impl RootView {
                 }
             });
         let mut root = Self {
+            window_handle: window.window_handle(),
             screen: Screen::Login(cx.new(|_| Login::new())),
             player,
             is_signing_out: false,
@@ -148,10 +151,22 @@ impl RootView {
         .detach();
     }
 
+    fn dismiss_menus(&self, cx: &mut Context<Self>) {
+        let window_handle = self.window_handle;
+        cx.defer(move |cx| {
+            window_handle
+                .update(cx, |_, window, cx| {
+                    MenuHost::global(cx).update(cx, |host, cx| host.dismiss(window, cx));
+                })
+                .ok();
+        });
+    }
+
     fn show_login(&mut self, cx: &mut Context<Self>) {
         self.player.update(cx, |player, cx| player.clear(cx));
         cx.set_global(CurrentUser(None));
         crate::pages::reset_caches(cx);
+        self.dismiss_menus(cx);
         FeedUnseen::global(cx).update(cx, |feed_unseen, cx| feed_unseen.reset(cx));
         let login = cx.new(|_| Login::new());
         self._login_subscription = Some(cx.subscribe(&login, |this, _, _: &SignedIn, cx| {
@@ -185,14 +200,16 @@ impl Render for RootView {
         if self.title_bar_mode.shows_resize_edges() {
             root = root.children(render_resize_edges(window));
         }
-        root.child(Toaster::global(cx)).child(MenuHost::global(cx))
+        root.child(render_pointer_exit_listener())
+            .child(Toaster::global(cx))
+            .child(MenuHost::global(cx))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use gpui_kit::base::Root;
-    use gpui_kit::{px, size, AppContext, TestAppContext};
+    use gpui_kit::{point, px, size, AppContext, TestAppContext};
 
     use fake_tidal::Fault;
     use serde_json::json;
@@ -205,6 +222,7 @@ mod tests {
     use crate::backend::AppState;
     use crate::collection::test_support::open_library;
     use crate::collection::test_support::{connect_library, wait_until};
+    use crate::menu::{MediaTarget, MenuAnchor, MenuHost, MenuTarget, PlaylistDraft};
     use crate::playback::Player;
     use crate::window_chrome::TitleBarMode;
 
@@ -269,5 +287,86 @@ mod tests {
             store.favorites(FavoriteKind::Track).unwrap()
         });
         assert!(store_rows.is_empty());
+    }
+
+    #[gpui_kit::test]
+    fn a_rejected_session_closes_the_dialog_that_was_open(cx: &mut TestAppContext) {
+        connect_library(cx, |_| {});
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            apply_theme(DEFAULT_THEME, cx);
+            cx.set_global(ArtworkCache::default());
+        });
+        let (_, events) = tokio::sync::mpsc::unbounded_channel();
+        let player = cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx));
+        let (root, cx) = cx.add_window_view(|window, cx| {
+            RootView::new(true, TitleBarMode::Native, player, window, cx)
+        });
+        cx.update(|window, cx| {
+            let draft = PlaylistDraft::New {
+                track_ids: Vec::new(),
+                folder_id: None,
+            };
+            MenuHost::open_playlist_dialog(draft, window, cx);
+        });
+        assert!(cx.update(|_, cx| MenuHost::global(cx).read(cx).is_open()));
+
+        root.update(cx, |root, cx| root.reject_session(cx));
+        wait_until(cx, |cx| {
+            root.read_with(cx, |root, _| matches!(root.screen, Screen::Login(_)))
+        });
+
+        assert!(!cx.update(|_, cx| MenuHost::global(cx).read(cx).is_open()));
+    }
+
+    #[gpui_kit::test]
+    fn escape_leaves_fullscreen_once_no_menu_or_dialog_is_open(cx: &mut TestAppContext) {
+        connect_library(cx, |_| {});
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            apply_theme(DEFAULT_THEME, cx);
+            cx.set_global(ArtworkCache::default());
+        });
+        let (_, events) = tokio::sync::mpsc::unbounded_channel();
+        let player = cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx));
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            RootView::new(true, TitleBarMode::Native, player, window, cx)
+        });
+        cx.simulate_resize(size(px(1200.), px(800.)));
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, _| window.toggle_fullscreen());
+        cx.simulate_keystrokes("ctrl-k escape");
+        assert!(cx.update(|window, _| window.is_fullscreen()));
+        cx.update(|window, cx| {
+            let target = MenuTarget::Media(MediaTarget::Artist {
+                artist_id: 9,
+                name: "Daft Punk".into(),
+            });
+            MenuHost::open(
+                target,
+                MenuAnchor::Cursor(point(px(300.), px(300.))),
+                window,
+                cx,
+            );
+        });
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.simulate_keystrokes("escape");
+        assert!(cx.update(|window, _| window.is_fullscreen()));
+        assert!(!cx.update(|_, cx| MenuHost::global(cx).read(cx).is_open()));
+        cx.update(|window, cx| {
+            let draft = PlaylistDraft::New {
+                track_ids: Vec::new(),
+                folder_id: None,
+            };
+            MenuHost::open_playlist_dialog(draft, window, cx);
+        });
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+
+        cx.simulate_keystrokes("escape");
+        assert!(cx.update(|window, _| window.is_fullscreen()));
+        assert!(!cx.update(|_, cx| MenuHost::global(cx).read(cx).is_open()));
+
+        cx.simulate_keystrokes("escape");
+        assert!(!cx.update(|window, _| window.is_fullscreen()));
     }
 }

@@ -13,11 +13,18 @@ use crate::{Collection, CollectionError};
 struct FavoriteEdit<'a> {
     collection: &'a Collection,
     key: &'a FavoriteKey,
+    generation: u64,
 }
 
 impl Drop for FavoriteEdit<'_> {
     fn drop(&mut self) {
-        self.collection.pending_edits.settle_favorite(self.key);
+        let is_current = self
+            .collection
+            .pending_edits
+            .settle_favorite(self.key, self.generation);
+        if !is_current {
+            return;
+        }
         let scope = match self.key.0 {
             FavoriteKind::Playlist => SyncScope::All,
             _ => SyncScope::Favorites,
@@ -81,6 +88,7 @@ impl Collection {
         let _edit = FavoriteEdit {
             collection: self,
             key: &key,
+            generation: turn.generation,
         };
         let _request = turn.request_lock.lock().await;
         if !self.pending_edits.is_latest(&key, ticket) {
@@ -92,7 +100,8 @@ impl Collection {
             .await;
         match result {
             Ok(()) => {
-                self.pending_edits.set_server_row(&key, turn.edited_row);
+                self.pending_edits
+                    .set_server_row(&key, turn.generation, turn.edited_row);
                 Ok(())
             }
             Err(error) => {

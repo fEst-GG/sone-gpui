@@ -19,6 +19,7 @@ const SCROLL_RESTORE_TIMEOUT: Duration = Duration::from_secs(15);
 
 mod menu_overlay;
 mod navigation;
+mod pointer_exit;
 mod root;
 
 pub use root::RootView;
@@ -244,6 +245,9 @@ impl Render for Layout {
             match event.keystroke.key.as_str() {
                 "k" if modifiers.control => {
                     search_shortcut.update(cx, |search_bar, cx| search_bar.focus_input(window, cx));
+                }
+                "escape" if window.is_fullscreen() && !MenuHost::global(cx).read(cx).is_open() => {
+                    window.toggle_fullscreen()
                 }
                 "left" if modifiers.alt => this.go_back(cx),
                 "right" if modifiers.alt => this.go_forward(cx),

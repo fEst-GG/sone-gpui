@@ -182,6 +182,15 @@ impl MenuHost {
         cx.notify();
     }
 
+    pub fn dismiss(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.menu = None;
+        self.picker = None;
+        self.dialog = None;
+        self.previous_focus = None;
+        window.blur(cx);
+        cx.notify();
+    }
+
     fn list_items(&self, cx: &App) -> Vec<MenuItem> {
         self.list_entries(cx)
             .into_iter()
