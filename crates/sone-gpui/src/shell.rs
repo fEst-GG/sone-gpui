@@ -10,6 +10,7 @@ use crate::navigation::{AppView, NavigationHistory, Sidebar, ViewSelected};
 use crate::pages::{self, CurrentUser, Page, PageScroll};
 use crate::playback::Player;
 use crate::player_bar::PlayerBar;
+use crate::smooth_scroll::SmoothScroll;
 
 const PAGE_MAX_WIDTH: f32 = 1520.;
 const SCROLL_RESTORE_TIMEOUT: Duration = Duration::from_secs(15);
@@ -28,6 +29,7 @@ pub struct Layout {
     playlist_view: Option<Entity<PlaylistView>>,
     page: Option<Page>,
     scroll: PageScroll,
+    smooth_scroll: SmoothScroll,
     pending_restore: Option<(f32, Instant)>,
     has_scrollbar_gutter: bool,
     search_bar: Option<Entity<SearchBar>>,
@@ -81,13 +83,15 @@ impl Layout {
                 cx.emit(LoggedOut);
             }),
         ];
+        let scroll = PageScroll(ScrollHandle::new());
         let mut layout = Self {
             history: NavigationHistory::new(current_view.clone()),
             sidebar,
             player_bar: cx.new(|cx| PlayerBar::new(player.clone(), cx)),
             playlist_view: None,
             page: None,
-            scroll: PageScroll(ScrollHandle::new()),
+            smooth_scroll: SmoothScroll::new(&scroll.0),
+            scroll,
             pending_restore: None,
             has_scrollbar_gutter: false,
             search_bar: None,
@@ -302,6 +306,7 @@ impl Render for Layout {
                             None => self.render_placeholder(&theme).into_any_element(),
                         }),
                 )
+                .child(self.smooth_scroll.render_listener())
                 .child(render_scrollbar(&self.scroll.0, &theme))
                 .into_any_element(),
         };

@@ -2,7 +2,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::PlaylistView;
-use crate::appearance::{DerivedTheme, TypeRole};
+use crate::appearance::{render_tracked_line, DerivedTheme, TypeRole};
 use crate::artwork::{to_tidal_image_url, ImageKind, TidalImage};
 use crate::format::{format_date_added, format_duration};
 use crate::library::track_list::{
@@ -13,7 +13,11 @@ use crate::library::track_list::{
 
 impl PlaylistView {
     pub(super) fn render_column_header(&self, theme: &DerivedTheme) -> AnyElement {
-        let render_label = |text: &'static str| div().whitespace_nowrap().child(text);
+        let render_label = |text: &'static str| {
+            div()
+                .whitespace_nowrap()
+                .child(render_tracked_line(text, 12., 0.1))
+        };
         render_page_column()
             .px_8()
             .child(

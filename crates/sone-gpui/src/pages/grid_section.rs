@@ -10,7 +10,7 @@ use super::json::JsonExt;
 use super::links::{artist_refs, render_artist_links};
 use super::measure::MeasuredWidth;
 use super::play::{self, parse_tracks, play_media};
-use crate::appearance::{render_loved_icon, DerivedTheme, TypeRole};
+use crate::appearance::{render_loved_icon, render_tracked_line, DerivedTheme, TypeRole};
 use crate::artwork::{ImageKind, TidalImage};
 use crate::library::track_list::{render_ai_badge, render_explicit_badge};
 use crate::navigation::{AppView, ViewSelected};
@@ -303,7 +303,7 @@ impl Render for GridSection {
                                 .text_color(theme.text_muted)
                                 .cursor_pointer()
                                 .hover(move |style| style.text_color(hover_text))
-                                .child("VIEW ALL")
+                                .child(render_tracked_line("VIEW ALL", 13., 0.05))
                                 .on_click(cx.listener(move |_, _, _, cx| {
                                     cx.emit(ViewSelected(view.clone()))
                                 })),

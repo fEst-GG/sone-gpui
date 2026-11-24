@@ -11,6 +11,7 @@ mod pages;
 mod playback;
 mod player_bar;
 mod shell;
+mod smooth_scroll;
 mod window_chrome;
 
 use std::path::PathBuf;

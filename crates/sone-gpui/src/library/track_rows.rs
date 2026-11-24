@@ -6,7 +6,7 @@ use super::track_list::{
     format_display_title, render_ai_badge, render_cell, render_explicit_badge,
     render_track_actions, render_track_grid, render_track_number, Column,
 };
-use crate::appearance::{DerivedTheme, TypeRole};
+use crate::appearance::{render_tracked_line, DerivedTheme, TypeRole};
 use crate::artwork::{to_tidal_image_url, ImageKind, TidalImage};
 use crate::format::{format_date_added, format_duration};
 use crate::navigation::{AppView, ViewSelected};
@@ -59,7 +59,11 @@ pub fn track_artist_refs(track: &TidalTrack) -> Vec<ArtistRef> {
 }
 
 pub fn render_track_header(columns: TrackColumns, theme: &DerivedTheme) -> Div {
-    let render_label = |text: &'static str| div().whitespace_nowrap().child(text);
+    let render_label = |text: &'static str| {
+        div()
+            .whitespace_nowrap()
+            .child(render_tracked_line(text, 12., 0.1))
+    };
     render_track_grid()
         .py_3()
         .mb_2()

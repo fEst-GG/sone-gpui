@@ -3,7 +3,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::{Row, SearchBar, Step};
-use crate::appearance::{DerivedTheme, TypeRole};
+use crate::appearance::{render_tracked_text, DerivedTheme, TypeRole};
 
 const WIDE_WINDOW: f32 = 1024.;
 const DROPDOWN_WIDTH: f32 = 420.;
@@ -156,7 +156,7 @@ impl SearchBar {
                     .text_size(px(11.))
                     .font_weight(TypeRole::LabelSmall.emphasized_weight())
                     .text_color(theme.text_faint)
-                    .child("RECENT SEARCHES")
+                    .child(render_tracked_text("RECENT SEARCHES", 11., 0.05))
                     .into_any_element(),
             );
         }

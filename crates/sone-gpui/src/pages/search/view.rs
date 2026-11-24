@@ -1,7 +1,7 @@
 use gpui_kit::*;
 
 use super::{SearchResults, SearchView, PREVIEW_TRACKS, TAB_ORDER};
-use crate::appearance::{DerivedTheme, TypeRole};
+use crate::appearance::{render_tracked_line, DerivedTheme, TypeRole};
 use crate::library::track_rows::{
     render_track_header, render_track_row, RowPlayback, TrackColumns,
 };
@@ -99,7 +99,7 @@ impl SearchView {
                     .text_color(theme.text_muted)
                     .cursor_pointer()
                     .hover(move |style| style.text_color(hover_text))
-                    .child("VIEW ALL")
+                    .child(render_tracked_line("VIEW ALL", 13., 0.05))
                     .on_click(cx.listener(move |this, _, _, cx| this.set_tab(tab, cx))),
             )
     }

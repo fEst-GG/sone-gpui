@@ -1,7 +1,7 @@
 use gpui_kit::*;
 
 use super::page::{page_container, page_root, pulse};
-use crate::appearance::{DerivedTheme, TypeRole};
+use crate::appearance::{render_tracked_text, DerivedTheme, TypeRole};
 use crate::navigation::{AppView, ViewSelected};
 
 pub fn render_detail_skeleton(theme: &DerivedTheme) -> Div {
@@ -125,7 +125,7 @@ pub fn render_detail_title(kicker: &str, title: String, theme: &DerivedTheme) ->
                 .text_size(px(12.))
                 .font_weight(TypeRole::LabelMedium.emphasized_weight())
                 .text_color(theme.text_secondary)
-                .child(kicker.to_uppercase()),
+                .child(render_tracked_text(&kicker.to_uppercase(), 12., 0.1)),
         )
         .child(
             div()

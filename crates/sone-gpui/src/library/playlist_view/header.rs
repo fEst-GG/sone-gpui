@@ -2,7 +2,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::PlaylistView;
-use crate::appearance::{DerivedTheme, TypeRole};
+use crate::appearance::{render_tracked_text, DerivedTheme, TypeRole};
 use crate::artwork::{to_tidal_image_url, ImageKind, TidalImage};
 use crate::format::format_total_duration;
 use crate::library::track_list::{render_page_column, HEADER_HEIGHT};
@@ -76,7 +76,7 @@ impl PlaylistView {
                             .text_size(px(12.))
                             .font_weight(TypeRole::LabelMedium.emphasized_weight())
                             .text_color(theme.text_secondary)
-                            .child("PLAYLIST"),
+                            .child(render_tracked_text("PLAYLIST", 12., 0.1)),
                     )
                     .child(
                         div()
@@ -130,7 +130,7 @@ impl PlaylistView {
                             .text_size(px(12.))
                             .font_weight(TypeRole::LabelMedium.weight())
                             .text_color(theme.text_muted)
-                            .child(count.to_uppercase()),
+                            .child(render_tracked_text(&count.to_uppercase(), 12., 0.025)),
                     ),
             )
     }
