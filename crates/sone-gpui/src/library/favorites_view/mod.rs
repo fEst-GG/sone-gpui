@@ -47,7 +47,7 @@ impl FavoritesTab {
 }
 
 #[derive(Clone, Copy)]
-struct Match {
+struct TrackMatch {
     position: usize,
     number: usize,
 }
@@ -57,7 +57,7 @@ struct FavoriteTracks {
     rows: Rc<Vec<Favorite>>,
     tracks: Vec<TidalTrack>,
     loved_positions: Vec<usize>,
-    matches: Vec<Match>,
+    matches: Vec<TrackMatch>,
     is_parsed: bool,
     _parse_task: Option<Task<()>>,
 }
@@ -202,7 +202,7 @@ impl FavoritesView {
                 .iter()
                 .enumerate()
                 .filter(|(_, position)| query.is_empty() || is_match(&tracks[**position], &query))
-                .map(|(number, position)| Match {
+                .map(|(number, position)| TrackMatch {
                     position: *position,
                     number,
                 })

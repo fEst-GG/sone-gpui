@@ -55,7 +55,7 @@ impl Collection {
         request: impl Future<Output = Result<T, CollectionError>>,
         apply: impl FnOnce(&T) -> Result<ItemChanges, StoreError>,
     ) -> Result<T, CollectionError> {
-        let _turn = self.library_lock.lock().await;
+        let _library_guard = self.library_lock.lock().await;
         let _edit = LibraryEdit::begin(self);
         let value = request.await?;
         let changes = apply(&value)?;

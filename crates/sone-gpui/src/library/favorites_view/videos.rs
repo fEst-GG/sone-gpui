@@ -1,7 +1,7 @@
 use gpui_kit::*;
 use tidal_client::tidal_api::{FavoriteKind, TidalTrack};
 
-use super::{FavoritesView, Match};
+use super::{FavoritesView, TrackMatch};
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::artwork::{to_tidal_image_url, ImageKind, TidalImage};
 use crate::collection::toggle_favorite;
@@ -46,7 +46,7 @@ impl FavoritesView {
 
     pub(super) fn render_video_row(
         &self,
-        row: &[Match],
+        row: &[TrackMatch],
         theme: &DerivedTheme,
         cx: &mut Context<Self>,
     ) -> AnyElement {

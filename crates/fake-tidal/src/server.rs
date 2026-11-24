@@ -14,7 +14,7 @@ use crate::request::{parse_pairs, FakeRequest};
 const MAX_BODY_BYTES: usize = 1 << 20;
 
 #[derive(Clone, Default)]
-struct Shared {
+struct ServerContext {
     state: Arc<Mutex<FakeState>>,
     requests: Arc<Mutex<Vec<FakeRequest>>>,
     faults: Arc<Mutex<Vec<PendingFault>>>,
@@ -39,7 +39,7 @@ impl HeldReply {
 
 pub struct FakeTidal {
     origin: String,
-    shared: Shared,
+    context: ServerContext,
     shutdown: Option<oneshot::Sender<()>>,
 }
 
@@ -49,10 +49,10 @@ impl FakeTidal {
             .await
             .expect("no loopback port");
         let origin = format!("http://{}", listener.local_addr().expect("no address"));
-        let shared = Shared::default();
+        let context = ServerContext::default();
         let router = Router::new().fallback({
-            let shared = shared.clone();
-            move |request: Request<Body>| handle(shared.clone(), request)
+            let context = context.clone();
+            move |request: Request<Body>| handle(context.clone(), request)
         });
         let (shutdown, stop_signal) = oneshot::channel::<()>();
         tokio::spawn(async move {
@@ -64,7 +64,7 @@ impl FakeTidal {
         });
         Self {
             origin,
-            shared,
+            context,
             shutdown: Some(shutdown),
         }
     }
@@ -74,11 +74,11 @@ impl FakeTidal {
     }
 
     pub fn state(&self) -> MutexGuard<'_, FakeState> {
-        lock(&self.shared.state)
+        lock(&self.context.state)
     }
 
     pub fn requests(&self) -> Vec<FakeRequest> {
-        lock(&self.shared.requests).clone()
+        lock(&self.context.requests).clone()
     }
 
     pub fn requests_to(&self, method: &str, path_part: &str) -> Vec<FakeRequest> {
@@ -89,11 +89,11 @@ impl FakeTidal {
     }
 
     pub fn clear_requests(&self) {
-        lock(&self.shared.requests).clear();
+        lock(&self.context.requests).clear();
     }
 
     pub fn fail_next(&self, method: &str, path_part: &str, fault: Fault) {
-        lock(&self.shared.faults).push(PendingFault {
+        lock(&self.context.faults).push(PendingFault {
             method: method.into(),
             path_part: path_part.into(),
             fault,
@@ -101,14 +101,14 @@ impl FakeTidal {
     }
 
     pub async fn wait_for_request(&self, method: &str, path_part: &str) {
-        let mut arrivals = self.shared.arrivals.subscribe();
+        let mut arrivals = self.context.arrivals.subscribe();
         while self.requests_to(method, path_part).is_empty() {
             arrivals.changed().await.expect("the fake server is gone");
         }
     }
 
     pub async fn release_unauthorized(&self) {
-        let barrier = lock(&self.shared.unauthorized_barrier).clone();
+        let barrier = lock(&self.context.unauthorized_barrier).clone();
         if let Some(barrier) = barrier {
             barrier.wait().await;
         }
@@ -116,7 +116,7 @@ impl FakeTidal {
 
     pub fn hold_next(&self, method: &str, path_part: &str) -> HeldReply {
         let (sender, receiver) = oneshot::channel();
-        lock(&self.shared.held_replies).push(PendingHold {
+        lock(&self.context.held_replies).push(PendingHold {
             method: method.into(),
             path_part: path_part.into(),
             release_signal: receiver,
@@ -125,11 +125,11 @@ impl FakeTidal {
     }
 
     pub fn held_count(&self) -> usize {
-        lock(&self.shared.held_replies).len()
+        lock(&self.context.held_replies).len()
     }
 
     pub fn hold_unauthorized_until(&self, request_count: usize) {
-        *lock(&self.shared.unauthorized_barrier) = Some(Arc::new(Barrier::new(request_count)));
+        *lock(&self.context.unauthorized_barrier) = Some(Arc::new(Barrier::new(request_count)));
     }
 }
 
@@ -145,23 +145,23 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-async fn handle(shared: Shared, request: Request<Body>) -> Response<Body> {
+async fn handle(context: ServerContext, request: Request<Body>) -> Response<Body> {
     let request = read_request(request).await;
-    lock(&shared.requests).push(request.clone());
-    shared.arrivals.send_modify(|count| *count += 1);
+    lock(&context.requests).push(request.clone());
+    context.arrivals.send_modify(|count| *count += 1);
     if request.path.starts_with("/auth/") {
-        return match take_fault(&shared, &request) {
+        return match take_fault(&context, &request) {
             Some(Fault::Status(status, body)) => respond(Reply::text(status, body)),
             Some(Fault::DropBeforeApply | Fault::DropAfterApply) => drop_connection(),
-            None => respond(lock(&shared.state).refresh_tokens(&request)),
+            None => respond(lock(&context.state).refresh_tokens(&request)),
         };
     }
     let is_authorized = {
-        let state = lock(&shared.state);
+        let state = lock(&context.state);
         request.header("authorization") == Some(&format!("Bearer {}", state.access_token))
     };
     if !is_authorized {
-        let barrier = lock(&shared.unauthorized_barrier).clone();
+        let barrier = lock(&context.unauthorized_barrier).clone();
         if let Some(barrier) = barrier {
             barrier.wait().await;
         }
@@ -171,39 +171,39 @@ async fn handle(shared: Shared, request: Request<Body>) -> Response<Body> {
         ));
     }
     if request.method != "GET" {
-        wait_for_release(&shared, &request).await;
+        wait_for_release(&context, &request).await;
     }
-    match take_fault(&shared, &request) {
+    match take_fault(&context, &request) {
         Some(Fault::Status(status, body)) => return respond(Reply::text(status, body)),
         Some(Fault::DropBeforeApply) => return drop_connection(),
         Some(Fault::DropAfterApply) => {
-            lock(&shared.state).apply(&request);
+            lock(&context.state).apply(&request);
             return drop_connection();
         }
         None => {}
     }
-    let snapshot = (request.method == "GET").then(|| lock(&shared.state).apply(&request));
+    let snapshot = (request.method == "GET").then(|| lock(&context.state).apply(&request));
     let reply = match snapshot {
         Some(snapshot) => {
-            wait_for_release(&shared, &request).await;
+            wait_for_release(&context, &request).await;
             snapshot
         }
-        None => lock(&shared.state).apply(&request),
+        None => lock(&context.state).apply(&request),
     };
     respond(reply.revalidate(&request))
 }
 
-fn take_fault(shared: &Shared, request: &FakeRequest) -> Option<Fault> {
-    let mut faults = lock(&shared.faults);
+fn take_fault(context: &ServerContext, request: &FakeRequest) -> Option<Fault> {
+    let mut faults = lock(&context.faults);
     faults
         .iter()
         .position(|f| f.matches(&request.method, &request.path))
         .map(|position| faults.remove(position).fault)
 }
 
-async fn wait_for_release(shared: &Shared, request: &FakeRequest) {
+async fn wait_for_release(context: &ServerContext, request: &FakeRequest) {
     let hold = {
-        let mut holds = lock(&shared.held_replies);
+        let mut holds = lock(&context.held_replies);
         holds
             .iter()
             .position(|hold| {

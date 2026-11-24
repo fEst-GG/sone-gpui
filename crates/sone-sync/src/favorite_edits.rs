@@ -75,17 +75,17 @@ impl Collection {
         let user_id = self.user_id()?;
         let key = (kind, id);
         self.ensure_account(user_id)?;
-        let turn = self
+        let pending_edit = self
             .pending_edits
             .begin_favorite(&key, ticket, || self.edit_row(&key, item, is_favorite))?;
-        let Some(turn) = turn else {
+        let Some(pending_edit) = pending_edit else {
             return Ok(());
         };
         let _edit = FavoriteEdit {
             collection: self,
             key: &key,
         };
-        let _request = turn.request_lock.lock().await;
+        let _request = pending_edit.request_lock.lock().await;
         if !self.pending_edits.is_latest(&key, ticket) {
             return Ok(());
         }
@@ -95,7 +95,8 @@ impl Collection {
             .await;
         match result {
             Ok(()) => {
-                self.pending_edits.set_server_row(&key, turn.edited_row);
+                self.pending_edits
+                    .set_server_row(&key, pending_edit.edited_row);
                 Ok(())
             }
             Err(error) => {

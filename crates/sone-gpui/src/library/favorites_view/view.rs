@@ -6,7 +6,7 @@ use gpui_kit::component::v_virtual_list;
 use gpui_kit::*;
 
 use super::header::{HEADER_HEIGHT, TABS_HEIGHT};
-use super::{FavoritesTab, FavoritesView, Match};
+use super::{FavoritesTab, FavoritesView, TrackMatch};
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::library::track_list::{
     render_page_column, render_skeleton_row, COLUMN_HEADER_HEIGHT, ROW_HEIGHT,
@@ -24,9 +24,9 @@ pub(super) enum ListItem {
     Tabs,
     ColumnHeader,
     Skeleton,
-    Track(Match),
+    Track(TrackMatch),
     Footer(usize),
-    VideoRow(Vec<Match>),
+    VideoRow(Vec<TrackMatch>),
     Empty,
 }
 
@@ -102,7 +102,7 @@ impl FavoritesView {
     fn render_track(
         &self,
         index: usize,
-        track_match: Match,
+        track_match: TrackMatch,
         theme: &DerivedTheme,
         cx: &mut Context<Self>,
     ) -> AnyElement {

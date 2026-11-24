@@ -10,11 +10,11 @@ pub(crate) type FavoriteKey = (FavoriteKind, String);
 #[derive(Default)]
 pub(crate) struct PendingEdits {
     last_ticket: AtomicU64,
-    state: Mutex<State>,
+    state: Mutex<PendingEditsState>,
 }
 
 #[derive(Default)]
-struct State {
+struct PendingEditsState {
     sequence: u64,
     favorites: HashMap<FavoriteKey, FavoriteSlot>,
     settled_favorites: HashMap<FavoriteKey, u64>,
@@ -34,7 +34,7 @@ pub(crate) struct RowEdit {
     pub(crate) edited_row: Option<Favorite>,
 }
 
-pub(crate) struct FavoriteTurn {
+pub(crate) struct PendingFavoriteEdit {
     pub(crate) edited_row: Option<Favorite>,
     pub(crate) request_lock: Arc<tokio::sync::Mutex<()>>,
 }
@@ -43,7 +43,7 @@ pub(crate) struct FavoriteTurn {
 pub(crate) struct EditMarker(u64);
 
 impl PendingEdits {
-    fn lock(&self) -> MutexGuard<'_, State> {
+    fn lock(&self) -> MutexGuard<'_, PendingEditsState> {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
 
@@ -60,7 +60,7 @@ impl PendingEdits {
         key: &FavoriteKey,
         ticket: u64,
         edit_row: impl FnOnce() -> Result<RowEdit, StoreError>,
-    ) -> Result<Option<FavoriteTurn>, StoreError> {
+    ) -> Result<Option<PendingFavoriteEdit>, StoreError> {
         let mut state = self.lock();
         let last_ticket = state.favorite_tickets.get(key).copied().unwrap_or(0);
         if last_ticket > ticket {
@@ -81,7 +81,7 @@ impl PendingEdits {
                 request_lock: Arc::default(),
             });
         slot.edit_count += 1;
-        Ok(Some(FavoriteTurn {
+        Ok(Some(PendingFavoriteEdit {
             edited_row,
             request_lock: slot.request_lock.clone(),
         }))

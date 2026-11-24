@@ -20,7 +20,7 @@ const LISTED_KINDS: [FavoriteKind; 5] = [
     FavoriteKind::Video,
 ];
 
-struct Walk {
+struct FavoritesListing {
     favorites: Vec<Favorite>,
     is_complete: bool,
 }
@@ -84,12 +84,12 @@ impl Collection {
                 .filter(|id| !stored_ids.contains(*id) || blank_ids.contains(*id))
                 .cloned()
                 .collect();
-            let is_walk_needed = mode == SyncMode::Full || !new_ids.is_empty();
+            let is_listing_needed = mode == SyncMode::Full || !new_ids.is_empty();
             let mut favorites = Vec::new();
-            if is_walk_needed {
+            if is_listing_needed {
                 let wanted_ids = (mode == SyncMode::Delta).then_some(&new_ids);
-                let walk = self.walk_favorites(user_id, kind, wanted_ids).await?;
-                favorites = walk.favorites;
+                let listing = self.list_favorites(user_id, kind, wanted_ids).await?;
+                favorites = listing.favorites;
                 favorites.retain(|favorite| match mode {
                     SyncMode::Full => server_ids.contains(&favorite.id),
                     SyncMode::Delta => new_ids.contains(&favorite.id),
@@ -118,10 +118,10 @@ impl Collection {
         kind: FavoriteKind,
         marker: EditMarker,
     ) -> Result<(), CollectionError> {
-        let walk = self.walk_favorites(user_id, kind, None).await?;
+        let listing = self.list_favorites(user_id, kind, None).await?;
         let mut removed_ids = Vec::new();
-        if walk.is_complete {
-            let server_ids: HashSet<&String> = walk.favorites.iter().map(|f| &f.id).collect();
+        if listing.is_complete {
+            let server_ids: HashSet<&String> = listing.favorites.iter().map(|f| &f.id).collect();
             removed_ids = self
                 .store
                 .favorite_ids(kind)?
@@ -129,15 +129,15 @@ impl Collection {
                 .filter(|id| !server_ids.contains(id))
                 .collect();
         }
-        self.store_favorites(user_id, kind, walk.favorites, removed_ids, marker)
+        self.store_favorites(user_id, kind, listing.favorites, removed_ids, marker)
     }
 
-    async fn walk_favorites(
+    async fn list_favorites(
         &self,
         user_id: u64,
         kind: FavoriteKind,
         wanted_ids: Option<&HashSet<String>>,
-    ) -> Result<Walk, CollectionError> {
+    ) -> Result<FavoritesListing, CollectionError> {
         let mut favorites: Vec<Favorite> = Vec::new();
         let mut missing_ids = wanted_ids.cloned();
         let mut cursor = None;
@@ -165,14 +165,14 @@ impl Collection {
             };
             let is_satisfied = missing_ids.as_ref().is_some_and(HashSet::is_empty);
             if !has_more || is_satisfied || page.item_count == 0 {
-                return Ok(Walk {
+                return Ok(FavoritesListing {
                     favorites,
                     is_complete: !has_more,
                 });
             }
             cursor = page.cursor;
         }
-        Ok(Walk {
+        Ok(FavoritesListing {
             favorites,
             is_complete: false,
         })
