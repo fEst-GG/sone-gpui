@@ -60,6 +60,7 @@ fn main() {
         .with_assets(AppAssets)
         .run(move |cx| {
             gpui_kit::init(cx);
+            cx.set_text_rendering_mode(TextRenderingMode::Grayscale);
             if let Err(e) = assets::register_fonts(cx) {
                 log::error!("the bundled UI font could not be loaded: {e}");
             }
