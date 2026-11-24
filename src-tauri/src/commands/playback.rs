@@ -37,7 +37,7 @@ pub async fn resolve_play_uri(
         .tidal_reporter
         .note_stream_resolved(
             track_id,
-            crate::tidal_report::StreamMeta {
+            sone_services::tidal_report::StreamMeta {
                 actual_product_id: stream_info.track_id,
                 quality: stream_info
                     .audio_quality
@@ -269,8 +269,8 @@ pub async fn resume_track(state: State<'_, AppState>) -> Result<(), SoneError> {
 pub(crate) async fn stop_playback(state: &AppState) -> Result<(), SoneError> {
     let result = state.audio_player.stop().map_err(SoneError::Audio);
     #[cfg(target_os = "linux")]
-    state.mpris.send(crate::mpris::MprisCommand::Stop);
-    state.discord.send(crate::discord::DiscordCommand::Stop);
+    state.mpris.send(sone_services::mpris::MprisCommand::Stop);
+    state.discord.send(sone_services::discord::DiscordCommand::Stop);
     state.tidal_reporter.on_track_stopped().await;
     state.scrobble_manager.on_track_stopped().await;
     result
@@ -290,7 +290,7 @@ pub fn set_volume(state: State<'_, AppState>, level: f32) -> Result<(), SoneErro
         .map_err(SoneError::Audio)?;
 
     #[cfg(target_os = "linux")]
-    state.mpris.send(crate::mpris::MprisCommand::SetVolume {
+    state.mpris.send(sone_services::mpris::MprisCommand::SetVolume {
         volume: level as f64,
     });
 
@@ -322,10 +322,10 @@ pub async fn seek_track(state: State<'_, AppState>, position_secs: f32) -> Resul
         .seek(position_secs)
         .map_err(SoneError::Audio);
     #[cfg(target_os = "linux")]
-    state.mpris.send(crate::mpris::MprisCommand::Seeked {
+    state.mpris.send(sone_services::mpris::MprisCommand::Seeked {
         position_secs: position_secs as f64,
     });
-    state.discord.send(crate::discord::DiscordCommand::Seeked {
+    state.discord.send(sone_services::discord::DiscordCommand::Seeked {
         position_secs: position_secs as f64,
     });
     state.tidal_reporter.on_seek().await;
@@ -390,8 +390,8 @@ pub fn update_mpris_metadata(
     metadata: MprisMetadata,
 ) -> Result<(), SoneError> {
     #[cfg(target_os = "linux")]
-    state.mpris.send(crate::mpris::MprisCommand::SetMetadata(Box::new(
-        crate::mpris::TrackMetadata {
+    state.mpris.send(sone_services::mpris::MprisCommand::SetMetadata(Box::new(
+        sone_services::mpris::TrackMetadata {
         track_id: metadata.track_id,
         title: metadata.title.clone(),
         artist: metadata.artist.clone(),
@@ -412,7 +412,7 @@ pub fn update_mpris_metadata(
     )));
     state
         .discord
-        .send(crate::discord::DiscordCommand::SetMetadata {
+        .send(sone_services::discord::DiscordCommand::SetMetadata {
             title: metadata.title,
             artist: metadata.artist,
             album: metadata.album,
@@ -434,10 +434,10 @@ pub fn update_mpris_playback_status(
     #[cfg(target_os = "linux")]
     state
         .mpris
-        .send(crate::mpris::MprisCommand::SetPlaybackStatus { is_playing });
+        .send(sone_services::mpris::MprisCommand::SetPlaybackStatus { is_playing });
     state
         .discord
-        .send(crate::discord::DiscordCommand::SetPlaying {
+        .send(sone_services::discord::DiscordCommand::SetPlaying {
             is_playing,
             position_secs: position_secs.unwrap_or(0.0),
         });
@@ -453,7 +453,7 @@ pub fn update_mpris_shuffle(
     #[cfg(target_os = "linux")]
     state
         .mpris
-        .send(crate::mpris::MprisCommand::SetShuffle { enabled });
+        .send(sone_services::mpris::MprisCommand::SetShuffle { enabled });
     Ok(())
 }
 
@@ -466,7 +466,7 @@ pub fn update_mpris_fullscreen(
     #[cfg(target_os = "linux")]
     state
         .mpris
-        .send(crate::mpris::MprisCommand::SetFullscreen { fullscreen });
+        .send(sone_services::mpris::MprisCommand::SetFullscreen { fullscreen });
     Ok(())
 }
 
@@ -479,7 +479,7 @@ pub fn update_mpris_loop_status(
     #[cfg(target_os = "linux")]
     state
         .mpris
-        .send(crate::mpris::MprisCommand::SetLoopStatus { mode });
+        .send(sone_services::mpris::MprisCommand::SetLoopStatus { mode });
     Ok(())
 }
 

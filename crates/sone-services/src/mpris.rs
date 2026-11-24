@@ -1,7 +1,7 @@
 use mpris_server::{LoopStatus, Metadata, PlaybackStatus, Player, Time, TrackId};
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Duration;
-use tauri::{Emitter, Manager};
 use tokio::sync::mpsc;
 use tokio::time::MissedTickBehavior;
 
@@ -43,12 +43,35 @@ pub enum MprisCommand {
     Stop,
 }
 
+pub enum MprisRequest {
+    TogglePlay,
+    Play,
+    Pause,
+    Stop,
+    Next,
+    Previous,
+    Seek { offset_secs: f64 },
+    SetVolume { volume: f64 },
+    SetShuffle { enabled: bool },
+    SetLoopMode { mode: u8 },
+    SetFullscreen { fullscreen: bool },
+    SetPosition { position_secs: f64 },
+    OpenUri { uri: String },
+    Raise,
+    Quit,
+}
+
+pub trait MprisHost: Send + Sync {
+    fn handle_request(&self, request: MprisRequest);
+    fn position_secs(&self) -> Option<f64>;
+}
+
 pub struct MprisHandle {
     tx: mpsc::UnboundedSender<MprisCommand>,
 }
 
 impl MprisHandle {
-    pub fn new(app_handle: tauri::AppHandle) -> Self {
+    pub fn new(host: Arc<dyn MprisHost>) -> Self {
         let (tx, mut rx) = mpsc::unbounded_channel::<MprisCommand>();
 
         std::thread::spawn(move || {
@@ -60,7 +83,6 @@ impl MprisHandle {
             let local = tokio::task::LocalSet::new();
 
             local.block_on(&rt, async move {
-                let app_handle_for_tick = app_handle.clone();
                 // snapd's mpris interface rejects dotted names, and the snap's
                 // desktop file is exported as <snap>_<app>. Everything else keeps
                 // the reverse-DNS app id (Flathub requires it).
@@ -107,91 +129,80 @@ impl MprisHandle {
                 player.set_identity("SONE").await.ok();
                 player.set_desktop_entry(desktop_entry).await.ok();
 
-                // Wire control callbacks — reuse existing tray event system
-                let app = app_handle.clone();
-                player.connect_play_pause(move |_| {
-                    app.emit("tray:toggle-play", ()).ok();
-                });
+                // Wire control callbacks
+                let on_request = {
+                    let host = Arc::clone(&host);
+                    Arc::new(move |request: MprisRequest| host.handle_request(request))
+                };
 
-                let app = app_handle.clone();
-                player.connect_play(move |_| {
-                    app.emit("mpris:play", ()).ok();
-                });
+                let send = Arc::clone(&on_request);
+                player.connect_play_pause(move |_| send(MprisRequest::TogglePlay));
 
-                let app = app_handle.clone();
-                player.connect_pause(move |_| {
-                    app.emit("mpris:pause", ()).ok();
-                });
+                let send = Arc::clone(&on_request);
+                player.connect_play(move |_| send(MprisRequest::Play));
 
-                let app = app_handle.clone();
-                player.connect_stop(move |_| {
-                    app.emit("mpris:stop", ()).ok();
-                });
+                let send = Arc::clone(&on_request);
+                player.connect_pause(move |_| send(MprisRequest::Pause));
 
-                let app = app_handle.clone();
-                player.connect_next(move |_| {
-                    app.emit("tray:next-track", ()).ok();
-                });
+                let send = Arc::clone(&on_request);
+                player.connect_stop(move |_| send(MprisRequest::Stop));
 
-                let app = app_handle.clone();
-                player.connect_previous(move |_| {
-                    app.emit("tray:prev-track", ()).ok();
-                });
+                let send = Arc::clone(&on_request);
+                player.connect_next(move |_| send(MprisRequest::Next));
 
-                let app = app_handle.clone();
+                let send = Arc::clone(&on_request);
+                player.connect_previous(move |_| send(MprisRequest::Previous));
+
+                let send = Arc::clone(&on_request);
                 player.connect_seek(move |_, offset| {
                     let offset_secs = offset.as_micros() as f64 / 1_000_000.0;
-                    app.emit("mpris:seek", offset_secs).ok();
+                    send(MprisRequest::Seek { offset_secs });
                 });
 
-                let app = app_handle.clone();
+                let send = Arc::clone(&on_request);
                 player.connect_set_volume(move |_, volume| {
-                    app.emit("mpris:set-volume", volume).ok();
+                    send(MprisRequest::SetVolume { volume });
                 });
 
-                let app = app_handle.clone();
-                player.connect_set_shuffle(move |_, shuffle| {
-                    app.emit("mpris:set-shuffle", shuffle).ok();
+                let send = Arc::clone(&on_request);
+                player.connect_set_shuffle(move |_, enabled| {
+                    send(MprisRequest::SetShuffle { enabled });
                 });
 
-                let app = app_handle.clone();
+                let send = Arc::clone(&on_request);
                 player.connect_set_loop_status(move |_, status| {
                     let mode: u8 = match status {
                         LoopStatus::None => 0,
                         LoopStatus::Playlist => 1,
                         LoopStatus::Track => 2,
                     };
-                    app.emit("mpris:set-loop-status", mode).ok();
+                    send(MprisRequest::SetLoopMode { mode });
                 });
 
-                let app = app_handle.clone();
-                player.connect_raise(move |_| {
-                    crate::tray::restore_window(&app);
-                });
+                let send = Arc::clone(&on_request);
+                player.connect_raise(move |_| send(MprisRequest::Raise));
 
-                let app = app_handle.clone();
-                player.connect_quit(move |_| {
-                    app.exit(0);
-                });
+                let send = Arc::clone(&on_request);
+                player.connect_quit(move |_| send(MprisRequest::Quit));
 
-                let app = app_handle.clone();
+                let send = Arc::clone(&on_request);
                 player.connect_set_fullscreen(move |_, fullscreen| {
-                    app.emit("mpris:set-fullscreen", fullscreen).ok();
+                    send(MprisRequest::SetFullscreen { fullscreen });
                 });
 
                 player.connect_set_rate(move |_, _rate| {
                     // SONE plays at fixed 1.0×; MinimumRate=MaximumRate=1.0 advertises this.
                 });
 
-                let app = app_handle.clone();
+                let send = Arc::clone(&on_request);
                 player.connect_open_uri(move |_, uri| {
-                    app.emit("mpris:open-uri", uri).ok();
+                    send(MprisRequest::OpenUri { uri: uri.to_string() });
                 });
 
-                let app = app_handle.clone();
+                let send = Arc::clone(&on_request);
                 player.connect_set_position(move |_, _track_id, position| {
-                    let secs = position.as_micros() as f64 / 1_000_000.0;
-                    app.emit("mpris:set-position", secs).ok();
+                    let position_secs = position.as_micros() as f64 / 1_000_000.0;
+                    send(MprisRequest::SetPosition { position_secs });
                 });
 
                 // Run the D-Bus server in the background
@@ -203,6 +214,7 @@ impl MprisHandle {
                 // so clients re-poll on UI updates or extrapolate from the last
                 // value — either way they need a fresh anchor.
                 let player_for_tick = Rc::clone(&player);
+                let host_for_tick = Arc::clone(&host);
                 tokio::task::spawn_local(async move {
                     let mut interval = tokio::time::interval(Duration::from_secs(1));
                     interval.set_missed_tick_behavior(MissedTickBehavior::Delay);
@@ -212,15 +224,11 @@ impl MprisHandle {
                         if player_for_tick.playback_status() != PlaybackStatus::Playing {
                             continue;
                         }
-                        let Some(state) = app_handle_for_tick.try_state::<crate::AppState>()
-                        else {
-                            continue;
-                        };
                         // Blocking pool: this runtime also serves D-Bus.
-                        let player = state.audio_player.clone();
-                        let pos = tokio::task::spawn_blocking(move || player.get_position()).await;
-                        if let Ok(Ok(secs)) = pos {
-                            let micros = (secs as f64 * 1_000_000.0) as i64;
+                        let host = Arc::clone(&host_for_tick);
+                        let pos = tokio::task::spawn_blocking(move || host.position_secs()).await;
+                        if let Ok(Some(secs)) = pos {
+                            let micros = (secs * 1_000_000.0) as i64;
                             player_for_tick.set_position(Time::from_micros(micros));
                         }
                     }

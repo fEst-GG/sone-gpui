@@ -1,0 +1,7 @@
+pub mod discord;
+mod discord_ipc;
+pub mod idle_inhibit;
+#[cfg(target_os = "linux")]
+pub mod mpris;
+pub mod scrobble;
+pub mod tidal_report;

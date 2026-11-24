@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tokio::sync::RwLock;
 
-use crate::SoneError;
+use sone_core::SoneError;
 
 use super::{ScrobbleProvider, ScrobbleResult, ScrobbleTrack};
 
@@ -27,11 +27,11 @@ pub struct TokenData {
 
 pub struct ListenBrainzProvider {
     token: RwLock<Option<TokenData>>,
-    http: crate::proxy_http::ProxiedHttp,
+    http: sone_net::proxy_http::ProxiedHttp,
 }
 
 impl ListenBrainzProvider {
-    pub fn new(http: crate::proxy_http::ProxiedHttp) -> Self {
+    pub fn new(http: sone_net::proxy_http::ProxiedHttp) -> Self {
         Self {
             token: RwLock::new(None),
             http,

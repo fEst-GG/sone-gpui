@@ -5,7 +5,7 @@ use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use tokio::sync::RwLock;
 
-use crate::SoneError;
+use sone_core::SoneError;
 
 use super::{ScrobbleProvider, ScrobbleResult, ScrobbleTrack};
 
@@ -30,7 +30,7 @@ pub struct AudioscrobblerProvider {
     api_key: String,
     api_secret: String,
     session: RwLock<Option<SessionData>>,
-    http: crate::proxy_http::ProxiedHttp,
+    http: sone_net::proxy_http::ProxiedHttp,
 }
 
 impl AudioscrobblerProvider {
@@ -40,7 +40,7 @@ impl AudioscrobblerProvider {
         auth_base_url: &'static str,
         api_key: String,
         api_secret: String,
-        http: crate::proxy_http::ProxiedHttp,
+        http: sone_net::proxy_http::ProxiedHttp,
     ) -> Self {
         Self {
             name,

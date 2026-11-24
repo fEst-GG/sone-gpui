@@ -8,8 +8,8 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
 
-use crate::crypto::Crypto;
-use crate::SoneError;
+use sone_core::crypto::Crypto;
+use sone_core::SoneError;
 
 const MAX_ENTRIES: usize = 500;
 const MAX_ATTEMPTS: u32 = 10;
@@ -70,7 +70,7 @@ impl ReportQueue {
     /// Remove and return up to `max` non-expired entries (with attempt counts),
     /// dropping any that exceeded the age/attempt caps.
     pub async fn take_batch(&self, max: usize) -> Vec<(String, u32)> {
-        let now = crate::now_secs() as i64;
+        let now = sone_core::now_secs() as i64;
         let mut entries = self.entries.lock().await;
         entries.retain(|e| e.attempts < MAX_ATTEMPTS && now - e.queued_at <= MAX_AGE_SECS);
         let take = max.min(entries.len());
@@ -90,7 +90,7 @@ impl ReportQueue {
         if items.is_empty() {
             return;
         }
-        let now = crate::now_secs() as i64;
+        let now = sone_core::now_secs() as i64;
         {
             let mut entries = self.entries.lock().await;
             for (body, attempts) in items {

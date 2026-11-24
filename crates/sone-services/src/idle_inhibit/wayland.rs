@@ -1,7 +1,8 @@
 use std::sync::mpsc;
+use std::sync::Arc;
 
-use gtk::glib::translate::ToGlibPtr;
-use gtk::prelude::*;
+use super::{IdleWindow, WaylandHandles};
+
 use wayland_client::backend::{Backend, ObjectId};
 use wayland_client::globals::{registry_queue_init, GlobalListContents};
 use wayland_client::protocol::wl_registry::WlRegistry;
@@ -32,31 +33,23 @@ impl Dispatch<ZwpIdleInhibitorV1, ()> for State {
 }
 
 /// All fields are Send (wayland-client sys objects are Send+Sync). Only the
-/// initial pointer acquisition + create_inhibitor must run on the GTK main thread.
+/// initial pointer acquisition + create_inhibitor must run on the host's main thread.
 pub struct WaylandInhibitor {
     _conn: Connection,
     inhibitor: ZwpIdleInhibitorV1,
 }
 
 impl WaylandInhibitor {
-    /// Build an inhibitor for the given window. MUST be called from the GTK main
-    /// thread (does GDK pointer access). Returns None if not on Wayland, the
+    /// Build an inhibitor for the given window. MUST be called from the host's main
+    /// thread (the handles are only valid there). Returns None if not on Wayland, the
     /// surface isn't realized, or the compositor lacks idle-inhibit.
-    fn build(window: &tauri::WebviewWindow) -> Option<Self> {
-        let gtk_win = window.gtk_window().ok()?;
-        let gdk_win = gtk_win.window()?; // realized only after show
-        let gdk_display = gdk_win.display();
-
-        let display_ptr_gdk: *mut gdk::ffi::GdkDisplay = gdk_display.to_glib_none().0;
-        let window_ptr_gdk: *mut gdk::ffi::GdkWindow = gdk_win.to_glib_none().0;
-        let display_ptr = unsafe {
-            gdk_wayland_sys::gdk_wayland_display_get_wl_display(display_ptr_gdk as *mut _)
-        };
-        let surface_ptr = unsafe {
-            gdk_wayland_sys::gdk_wayland_window_get_wl_surface(window_ptr_gdk as *mut _)
-        };
+    fn build(window: &dyn IdleWindow) -> Option<Self> {
+        let WaylandHandles {
+            display: display_ptr,
+            surface: surface_ptr,
+        } = window.wayland_handles()?;
         if display_ptr.is_null() || surface_ptr.is_null() {
-            log::warn!("GDK wl_display/wl_surface unavailable (not realized or not Wayland)");
+            log::warn!("wl_display/wl_surface unavailable (not realized or not Wayland)");
             return None;
         }
 
@@ -87,13 +80,14 @@ impl WaylandInhibitor {
         Some(Self { _conn: conn, inhibitor })
     }
 
-    /// Public entry: hops to the GTK main thread to build the inhibitor.
-    pub fn start(window: &tauri::WebviewWindow) -> Option<Self> {
+    /// Public entry: hops to the host's main thread to build the inhibitor.
+    pub fn start(window: &Arc<dyn IdleWindow>) -> Option<Self> {
         let (tx, rx) = mpsc::channel::<Option<WaylandInhibitor>>();
-        let win = window.clone();
-        if window.run_on_main_thread(move || {
-            let _ = tx.send(WaylandInhibitor::build(&win));
-        }).is_err() {
+        let win = Arc::clone(window);
+        let task = Box::new(move || {
+            let _ = tx.send(WaylandInhibitor::build(&*win));
+        });
+        if !window.run_on_main_thread(task) {
             return None;
         }
         match rx.recv_timeout(std::time::Duration::from_secs(5)) {

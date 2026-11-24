@@ -1,8 +1,8 @@
 pub mod lastfm;
 pub mod librefm;
 pub mod listenbrainz;
-pub mod musicbrainz;
-pub mod queue;
+mod musicbrainz;
+mod queue;
 
 use std::path::Path;
 use std::sync::Arc;
@@ -10,10 +10,9 @@ use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
-use tauri::Emitter;
 use tokio::sync::{Mutex, RwLock};
 
-use crate::crypto::Crypto;
+use sone_core::crypto::Crypto;
 
 // ---------------------------------------------------------------------------
 // Data types
@@ -156,27 +155,31 @@ impl TrackPlayback {
 // ScrobbleManager
 // ---------------------------------------------------------------------------
 
+pub trait AuthErrorNotifier: Send + Sync {
+    fn notify_auth_error(&self, provider: &str);
+}
+
 pub struct ScrobbleManager {
     providers: RwLock<Vec<Box<dyn ScrobbleProvider>>>,
     queue: queue::ScrobbleQueue,
     current_track: Arc<Mutex<Option<TrackPlayback>>>,
-    app_handle: tauri::AppHandle,
+    notifier: Arc<dyn AuthErrorNotifier>,
     mb_lookup: Arc<musicbrainz::MusicBrainzLookup>,
 }
 
 impl ScrobbleManager {
     pub fn new(
-        app_handle: tauri::AppHandle,
+        notifier: Arc<dyn AuthErrorNotifier>,
         crypto: Arc<Crypto>,
         config_dir: &Path,
-        http: crate::proxy_http::ProxiedHttp,
+        http: sone_net::proxy_http::ProxiedHttp,
     ) -> Self {
         let queue_path = config_dir.join("scrobble_queue.bin");
         Self {
             providers: RwLock::new(Vec::new()),
             queue: queue::ScrobbleQueue::new(&queue_path, crypto),
             current_track: Arc::new(Mutex::new(None)),
-            app_handle,
+            notifier,
             mb_lookup: Arc::new(musicbrainz::MusicBrainzLookup::new(config_dir, http)),
         }
     }
@@ -398,7 +401,7 @@ impl ScrobbleManager {
                 }
                 ScrobbleResult::AuthError(msg) => {
                     log::warn!("Scrobble auth error for {name}: {msg}");
-                    let _ = self.app_handle.emit("scrobble-auth-error", &name);
+                    self.notifier.notify_auth_error(&name);
                 }
                 ScrobbleResult::Retryable(msg) => {
                     log::warn!("Scrobble failed for {name} (will retry): {msg}");
@@ -486,7 +489,7 @@ impl ScrobbleManager {
                         match &result {
                             Ok(ScrobbleResult::AuthError(msg)) => {
                                 log::warn!("Auth error draining queue for {provider_name}: {msg}");
-                                let _ = self.app_handle.emit("scrobble-auth-error", provider_name);
+                                self.notifier.notify_auth_error(provider_name);
                             }
                             Ok(ScrobbleResult::Retryable(msg)) => {
                                 log::warn!("Retry failed for {provider_name}: {msg}");
@@ -546,7 +549,7 @@ impl ScrobbleManager {
                 }
                 Ok(ScrobbleResult::AuthError(msg)) => {
                     log::warn!("Now playing auth error for {name}: {msg}");
-                    let _ = self.app_handle.emit("scrobble-auth-error", &name);
+                    self.notifier.notify_auth_error(&name);
                 }
                 Ok(ScrobbleResult::Retryable(msg)) => {
                     log::debug!("Now playing failed for {name} (non-critical): {msg}");

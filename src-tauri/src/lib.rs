@@ -1,20 +1,14 @@
 pub mod cache;
 mod commands;
-mod discord;
-mod discord_ipc;
 mod embedded_lastfm;
 mod embedded_librefm;
-mod idle_inhibit;
 pub mod logging;
-#[cfg(target_os = "linux")]
-mod mpris;
-mod scrobble;
+mod service_hosts;
 mod theme_config;
 #[cfg(target_os = "linux")]
 mod tray;
 #[cfg(target_os = "linux")]
 mod window_state;
-mod tidal_report;
 pub mod mcp;
 pub mod overlay;
 mod http_util;
@@ -24,6 +18,9 @@ pub use signal_path::{SignalPath, SignalPathTracker};
 pub use sone_core::SoneError;
 pub use sone_net::{proxy, ProxySettings, ProxyType};
 
+use sone_services::{discord, idle_inhibit, scrobble, tidal_report};
+#[cfg(target_os = "linux")]
+use sone_services::mpris;
 use sone_audio::{audio, pipeline_probe, signal_path, EventSink};
 use sone_core::{crypto, error, now_secs};
 use sone_net::proxy_http;
@@ -256,7 +253,7 @@ impl AppState {
         let proxied_http = crate::proxy_http::ProxiedHttp::from_settings(&proxy_settings, &host_caps);
 
         let scrobble_manager = scrobble::ScrobbleManager::new(
-            app_handle.clone(),
+            Arc::new(service_hosts::TauriAuthErrorNotifier(app_handle.clone())),
             crypto.clone(),
             &config_dir,
             proxied_http.clone(),
@@ -264,7 +261,8 @@ impl AppState {
 
         let report_plays = saved.as_ref().map(|s| s.report_plays).unwrap_or(true);
         let tidal_reporter = tidal_report::TidalReporter::new(
-            app_handle.clone(),
+            Arc::new(service_hosts::TauriTokenSource(app_handle.clone())),
+            tauri::async_runtime::handle().inner().clone(),
             crypto.clone(),
             &config_dir,
             proxied_http.clone(),
@@ -330,7 +328,7 @@ impl AppState {
             last_replay_gain: AtomicU64::new(f64::NAN.to_bits()),
             last_peak_amplitude: AtomicU64::new(f64::NAN.to_bits()),
             #[cfg(target_os = "linux")]
-            mpris: mpris::MprisHandle::new(app_handle),
+            mpris: mpris::MprisHandle::new(Arc::new(service_hosts::TauriMprisHost(app_handle))),
             scrobble_manager,
             tidal_reporter,
             discord: discord_handle,
@@ -560,7 +558,7 @@ pub fn run() {
                         // Last.fm
                         if let Some(ref creds) = settings.scrobble.lastfm {
                             if crate::embedded_lastfm::has_stream_keys() {
-                                let provider = crate::scrobble::lastfm::AudioscrobblerProvider::new(
+                                let provider = sone_services::scrobble::lastfm::AudioscrobblerProvider::new(
                                     "lastfm",
                                     "https://ws.audioscrobbler.com/2.0/",
                                     "https://www.last.fm/api/auth/",
@@ -582,9 +580,9 @@ pub fn run() {
                         // Libre.fm
                         if let Some(ref creds) = settings.scrobble.librefm {
                             if crate::embedded_librefm::has_stream_keys() {
-                                let provider = crate::scrobble::lastfm::AudioscrobblerProvider::new(
+                                let provider = sone_services::scrobble::lastfm::AudioscrobblerProvider::new(
                                     "librefm",
-                                    crate::scrobble::librefm::LIBREFM_API_URL,
+                                    sone_services::scrobble::librefm::LIBREFM_API_URL,
                                     "https://libre.fm/api/auth/",
                                     crate::embedded_librefm::stream_key_a(),
                                     crate::embedded_librefm::stream_key_b(),
@@ -604,7 +602,7 @@ pub fn run() {
                         // ListenBrainz
                         if let Some(ref creds) = settings.scrobble.listenbrainz {
                             let provider =
-                                crate::scrobble::listenbrainz::ListenBrainzProvider::new(http_client.clone());
+                                sone_services::scrobble::listenbrainz::ListenBrainzProvider::new(http_client.clone());
                             provider
                                 .set_token(creds.token.clone(), creds.username.clone())
                                 .await;
@@ -1014,7 +1012,7 @@ pub fn run() {
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
                 let state = app.state::<AppState>();
-                state.discord.send(crate::discord::DiscordCommand::Disconnect);
+                state.discord.send(sone_services::discord::DiscordCommand::Disconnect);
                 tauri::async_runtime::block_on(async {
                     state.idle_inhibitor.lock().await.uninhibit().await;
                     state.scrobble_manager.flush().await;

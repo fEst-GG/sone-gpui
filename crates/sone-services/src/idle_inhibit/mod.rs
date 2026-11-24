@@ -9,6 +9,20 @@ mod wayland;
 mod x11;
 
 use std::collections::HashSet;
+use std::ffi::c_void;
+use std::sync::Arc;
+
+pub struct WaylandHandles {
+    pub display: *mut c_void,
+    pub surface: *mut c_void,
+}
+
+/// `wayland_handles` is called only inside a task passed to `run_on_main_thread`;
+/// the returned pointers are valid on that thread only.
+pub trait IdleWindow: Send + Sync {
+    fn run_on_main_thread(&self, task: Box<dyn FnOnce() + Send>) -> bool;
+    fn wayland_handles(&self) -> Option<WaylandHandles>;
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DisplayServer {
@@ -69,6 +83,12 @@ pub struct IdleInhibitor {
     wayland: Option<wayland::WaylandInhibitor>,
 }
 
+impl Default for IdleInhibitor {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl IdleInhibitor {
     pub fn new() -> Self {
         Self {
@@ -82,7 +102,7 @@ impl IdleInhibitor {
 
     /// Inhibit screen blanking + system sleep. Runs every applicable layer for
     /// the detected display server — no short-circuit.
-    pub async fn inhibit(&mut self, window: &tauri::WebviewWindow) {
+    pub async fn inhibit(&mut self, window: &Arc<dyn IdleWindow>) {
         if self.active {
             return;
         }
@@ -117,7 +137,7 @@ impl IdleInhibitor {
         }
     }
 
-    pub async fn acquire(&mut self, holder: &str, window: &tauri::WebviewWindow) {
+    pub async fn acquire(&mut self, holder: &str, window: &Arc<dyn IdleWindow>) {
         if self.holders.add(holder) {
             self.inhibit(window).await;
         }

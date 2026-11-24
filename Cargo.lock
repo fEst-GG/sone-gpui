@@ -5316,7 +5316,6 @@ dependencies = [
  "axum",
  "base64 0.21.7",
  "dirs 5.0.1",
- "discord-rich-presence",
  "flexi_logger",
  "futures-util",
  "gdk",
@@ -5328,8 +5327,6 @@ dependencies = [
  "ksni",
  "libc",
  "log",
- "md5",
- "mpris-server",
  "notify",
  "notify-debouncer-full",
  "rand 0.10.1",
@@ -5343,6 +5340,7 @@ dependencies = [
  "sone-audio",
  "sone-core",
  "sone-net",
+ "sone-services",
  "tauri",
  "tauri-build",
  "tauri-plugin-deep-link",
@@ -5358,12 +5356,7 @@ dependencies = [
  "tokio-util",
  "uuid 1.20.0",
  "walkdir",
- "wayland-backend",
- "wayland-client",
- "wayland-protocols",
  "webkit2gtk",
- "x11rb",
- "zbus",
 ]
 
 [[package]]
@@ -5426,6 +5419,32 @@ dependencies = [
  "tempfile",
  "tidal-client",
  "tokio",
+]
+
+[[package]]
+name = "sone-services"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "base64 0.21.7",
+ "discord-rich-presence",
+ "libc",
+ "log",
+ "md5",
+ "mpris-server",
+ "reqwest 0.11.27",
+ "serde",
+ "serde_json",
+ "sone-core",
+ "sone-net",
+ "tempfile",
+ "tokio",
+ "uuid 1.20.0",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-protocols",
+ "x11rb",
+ "zbus",
 ]
 
 [[package]]

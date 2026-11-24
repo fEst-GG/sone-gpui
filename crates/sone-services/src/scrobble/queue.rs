@@ -4,8 +4,8 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
 
-use crate::crypto::Crypto;
-use crate::SoneError;
+use sone_core::crypto::Crypto;
+use sone_core::SoneError;
 
 use super::ScrobbleTrack;
 
@@ -92,7 +92,7 @@ impl ScrobbleQueue {
             track,
             attempts: 0,
             last_attempt: None,
-            queued_at: crate::now_secs() as i64,
+            queued_at: sone_core::now_secs() as i64,
         });
 
         // Cap at MAX_ENTRIES, drop oldest
@@ -121,7 +121,7 @@ impl ScrobbleQueue {
     /// Remove entries for disconnected providers and entries that have exceeded
     /// the maximum retry attempts.
     pub async fn cleanup(&self, connected_providers: &[String]) {
-        let now = crate::now_secs() as i64;
+        let now = sone_core::now_secs() as i64;
         let max_age_secs = 14 * 86400; // 14 days
         let mut entries = self.entries.lock().await;
         let before = entries.len();
@@ -173,7 +173,7 @@ impl ScrobbleQueue {
         if tracks.is_empty() {
             return;
         }
-        let now = crate::now_secs() as i64;
+        let now = sone_core::now_secs() as i64;
         let mut entries = self.entries.lock().await;
         for (track, prev_attempts) in tracks {
             entries.push(QueueEntry {

@@ -7,6 +7,7 @@
 
 mod event;
 mod queue;
+mod uplink;
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -14,12 +15,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use tauri::{AppHandle, Manager};
+use tokio::runtime::Handle;
 use tokio::sync::Mutex;
 
-use crate::crypto::Crypto;
-use event::{SendOutcome, SessionEvent, SourceType};
+use sone_core::crypto::Crypto;
+use event::{SessionEvent, SourceType};
 use queue::ReportQueue;
+use uplink::Uplink;
+pub use uplink::TokenSource;
 
 fn now_ms() -> i64 {
     SystemTime::now()
@@ -144,28 +147,32 @@ impl PlaySession {
 
 pub struct TidalReporter {
     enabled: AtomicBool,
-    app_handle: AppHandle,
+    runtime: Handle,
     current: Mutex<Option<PlaySession>>,
     pending_meta: Mutex<HashMap<u64, StreamMeta>>,
-    queue: ReportQueue,
-    http: crate::proxy_http::ProxiedHttp,
+    uplink: Arc<Uplink>,
 }
 
 impl TidalReporter {
     pub fn new(
-        app_handle: AppHandle,
+        tokens: Arc<dyn TokenSource>,
+        runtime: Handle,
         crypto: Arc<Crypto>,
         config_dir: &Path,
-        http: crate::proxy_http::ProxiedHttp,
+        http: sone_net::proxy_http::ProxiedHttp,
         enabled: bool,
     ) -> Self {
+        let queue = ReportQueue::new(&config_dir.join("tidal_report_queue.bin"), crypto);
         Self {
             enabled: AtomicBool::new(enabled),
-            app_handle,
+            runtime,
             current: Mutex::new(None),
             pending_meta: Mutex::new(HashMap::new()),
-            queue: ReportQueue::new(&config_dir.join("tidal_report_queue.bin"), crypto),
-            http,
+            uplink: Arc::new(Uplink {
+                tokens,
+                queue,
+                http,
+            }),
         }
     }
 
@@ -178,7 +185,7 @@ impl TidalReporter {
     }
 
     pub async fn queue_size(&self) -> usize {
-        self.queue.len().await
+        self.uplink.queue.len().await
     }
 
     // --- Stream metadata ---------------------------------------------------
@@ -351,7 +358,7 @@ impl TidalReporter {
     /// Logout: drop everything pending.
     pub async fn clear(&self) {
         self.clear_session().await;
-        self.queue.clear().await;
+        self.uplink.queue.clear().await;
     }
 
     /// Shutdown: send the in-flight session synchronously (short timeout) and
@@ -365,16 +372,16 @@ impl TidalReporter {
                     .map(|s| s.to_event(false))
             };
             if let Some(ev) = ev {
-                if let Some(body) = self.build_body(&ev).await {
+                if let Some(body) = self.uplink.build_body(&ev).await {
                     let _ = tokio::time::timeout(
                         Duration::from_secs(2),
-                        self.post_events(vec![(body, 0)]),
+                        self.uplink.post_events(vec![(body, 0)]),
                     )
                     .await;
                 }
             }
         }
-        self.queue.flush().await;
+        self.uplink.queue.flush().await;
     }
 
     /// Startup / on-enable: flush the offline outbox.
@@ -382,49 +389,16 @@ impl TidalReporter {
         if !self.enabled() {
             return;
         }
-        let mut remaining = self.queue.len().await;
+        let mut remaining = self.uplink.queue.len().await;
         while remaining > 0 {
-            let batch = self.queue.take_batch(event::MAX_BATCH).await;
+            let batch = self.uplink.queue.take_batch(event::MAX_BATCH).await;
             if batch.is_empty() {
                 break;
             }
             let took = batch.len();
-            self.post_events(batch).await;
+            self.uplink.post_events(batch).await;
             remaining = remaining.saturating_sub(took);
         }
-    }
-
-    // --- Sending -----------------------------------------------------------
-
-    /// Snapshot (access_token, oauth_client_id) from the TIDAL client without
-    /// holding the lock across any network I/O.
-    async fn token_snapshot(&self) -> Option<(String, String)> {
-        let state = self.app_handle.state::<crate::AppState>();
-        let client = state.tidal_client.lock().await;
-        client
-            .tokens()
-            .map(|t| (t.access_token, client.client_id()))
-    }
-
-    async fn refresh_snapshot(&self) -> Option<(String, String)> {
-        let state = self.app_handle.state::<crate::AppState>();
-        let client = state.tidal_client.lock().await;
-        match client.refresh_token().await {
-            Ok(_) => client
-                .tokens()
-                .map(|t| (t.access_token, client.client_id())),
-            Err(e) => {
-                log::debug!("tidal-report: token refresh failed: {e}");
-                None
-            }
-        }
-    }
-
-    /// Build a frozen MessageBody for an event using current JWT claims.
-    async fn build_body(&self, ev: &SessionEvent) -> Option<String> {
-        let (access_token, _) = self.token_snapshot().await?;
-        let claims = event::parse_claims(&access_token);
-        Some(event::build_body(ev, &claims))
     }
 
     /// Build and send entirely in the background. Nothing here may await the
@@ -441,111 +415,17 @@ impl TidalReporter {
                 .map(|(t, id)| format!("{}/{}", t.as_tidal(), id))
                 .unwrap_or_else(|| "<none>".into())
         );
-        let handle = self.app_handle.clone();
-        tauri::async_runtime::spawn(async move {
-            let state = handle.state::<crate::AppState>();
-            let reporter = &state.tidal_reporter;
-            let Some(body) = reporter.build_body(&ev).await else {
+        let uplink = self.uplink.clone();
+        self.runtime.spawn(async move {
+            let Some(body) = uplink.build_body(&ev).await else {
                 log::warn!(
                     "tidal-report: no TIDAL token — cannot report track={}",
                     ev.requested_product_id
                 );
                 return;
             };
-            reporter.post_events(vec![(body, 0)]).await;
+            uplink.post_events(vec![(body, 0)]).await;
         });
-    }
-
-    /// POST a batch (bodies with prior attempt counts); requeue/drop on failure.
-    async fn post_events(&self, items: Vec<(String, u32)>) {
-        if items.is_empty() {
-            return;
-        }
-        let bodies: Vec<String> = items.iter().map(|(b, _)| b.clone()).collect();
-
-        let Some((access_token, client_id)) = self.token_snapshot().await else {
-            self.queue.requeue(items).await;
-            return;
-        };
-
-        match self.try_post(&bodies, &access_token, &client_id).await {
-            SendOutcome::Accepted => {
-                log::debug!(
-                    "tidal-report: {} event(s) accepted by ec.tidal.com",
-                    bodies.len()
-                )
-            }
-            SendOutcome::SenderFault => {
-                log::warn!(
-                    "tidal-report: {} event(s) rejected (SenderFault), dropping",
-                    bodies.len()
-                );
-            }
-            SendOutcome::Retryable => self.queue.requeue(items).await,
-            SendOutcome::AuthFailed => {
-                if let Some((token, cid)) = self.refresh_snapshot().await {
-                    match self.try_post(&bodies, &token, &cid).await {
-                        SendOutcome::Accepted => {}
-                        SendOutcome::SenderFault => {
-                            log::warn!("tidal-report: rejected after refresh, dropping");
-                        }
-                        _ => self.queue.requeue(items).await,
-                    }
-                } else {
-                    self.queue.requeue(items).await;
-                }
-            }
-        }
-    }
-
-    async fn try_post(
-        &self,
-        bodies: &[String],
-        access_token: &str,
-        client_id: &str,
-    ) -> SendOutcome {
-        let now = now_ms();
-        let events: Vec<(String, String)> = bodies
-            .iter()
-            .map(|b| {
-                (
-                    b.clone(),
-                    event::build_headers(client_id, access_token, now),
-                )
-            })
-            .collect();
-        let form = event::sqs_form(&events);
-        let http = match self.http.client() {
-            Ok(c) => c,
-            // Requeue rather than drop: the play happened, only the proxy is
-            // unusable right now.
-            Err(e) => {
-                log::debug!("tidal-report: proxy blocked, requeueing ({})", e.cause);
-                return SendOutcome::Retryable;
-            }
-        };
-
-        let send = http
-            .post(event::EC_URL)
-            .header("Authorization", format!("Bearer {access_token}"))
-            .form(&form)
-            .send();
-        match tokio::time::timeout(Duration::from_secs(10), send).await {
-            Ok(Ok(resp)) => {
-                let status = resp.status();
-                let body = resp.text().await.unwrap_or_default();
-                log::debug!("tidal-report: POST {} -> {status}", event::EC_URL);
-                event::classify(status, &body)
-            }
-            Ok(Err(e)) => {
-                log::debug!("tidal-report: POST failed: {e}");
-                SendOutcome::Retryable
-            }
-            Err(_) => {
-                log::debug!("tidal-report: POST timed out");
-                SendOutcome::Retryable
-            }
-        }
     }
 }
 

@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use tauri::{Manager, State};
 
@@ -335,11 +336,11 @@ pub fn get_discord_rpc(state: State<'_, AppState>) -> bool {
 #[tauri::command]
 pub fn set_discord_rpc(state: State<'_, AppState>, enabled: bool) -> Result<(), SoneError> {
     if enabled {
-        state.discord.send(crate::discord::DiscordCommand::Connect);
+        state.discord.send(sone_services::discord::DiscordCommand::Connect);
     } else {
         state
             .discord
-            .send(crate::discord::DiscordCommand::Disconnect);
+            .send(sone_services::discord::DiscordCommand::Disconnect);
     }
     let mut settings = state.load_settings().unwrap_or_default();
     settings.discord_rpc = enabled;
@@ -389,7 +390,7 @@ pub fn get_discord_status_text(state: State<'_, AppState>) -> String {
 pub fn set_discord_status_text(state: State<'_, AppState>, text: String) -> Result<(), SoneError> {
     state
         .discord
-        .send(crate::discord::DiscordCommand::SetStatusText { text: text.clone() });
+        .send(sone_services::discord::DiscordCommand::SetStatusText { text: text.clone() });
 
     let mut settings = state.load_settings().unwrap_or_default();
     settings.discord_status_text = text;
@@ -653,6 +654,8 @@ pub async fn inhibit_idle(
     holder: Option<String>,
 ) -> Result<(), SoneError> {
     let holder = holder.as_deref().unwrap_or("default");
+    let window: Arc<dyn sone_services::idle_inhibit::IdleWindow> =
+        Arc::new(crate::service_hosts::TauriIdleWindow(window));
     state
         .idle_inhibitor
         .lock()

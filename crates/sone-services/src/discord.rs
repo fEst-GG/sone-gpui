@@ -56,6 +56,12 @@ struct CurrentActivity {
     play_start_epoch: i64,
 }
 
+impl Default for DiscordHandle {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl DiscordHandle {
     pub fn new() -> Self {
         let (tx, rx) = mpsc::channel::<DiscordCommand>();

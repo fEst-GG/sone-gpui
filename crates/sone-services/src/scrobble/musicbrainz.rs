@@ -45,7 +45,7 @@ impl From<CachedValue> for MbidLookup {
 }
 
 pub struct MusicBrainzLookup {
-    http: crate::proxy_http::ProxiedHttp,
+    http: sone_net::proxy_http::ProxiedHttp,
     cache: Mutex<HashMap<String, MbidLookup>>,
     cache_path: PathBuf,
     last_request: Mutex<Instant>,
@@ -53,7 +53,7 @@ pub struct MusicBrainzLookup {
 }
 
 impl MusicBrainzLookup {
-    pub fn new(config_dir: &std::path::Path, http: crate::proxy_http::ProxiedHttp) -> Self {
+    pub fn new(config_dir: &std::path::Path, http: sone_net::proxy_http::ProxiedHttp) -> Self {
         let cache_path = config_dir.join("mbid_cache.json");
         let cache = Self::load_cache(&cache_path);
 

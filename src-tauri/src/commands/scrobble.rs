@@ -1,8 +1,8 @@
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
-use crate::scrobble::listenbrainz::ListenBrainzProvider;
-use crate::scrobble::{ProviderStatus, ScrobbleTrack};
+use sone_services::scrobble::listenbrainz::ListenBrainzProvider;
+use sone_services::scrobble::{ProviderStatus, ScrobbleTrack};
 use crate::{AppState, LastfmCredentials, ListenBrainzCredentials, SoneError};
 
 #[derive(Debug, Serialize)]
@@ -175,7 +175,7 @@ pub async fn connect_lastfm(state: State<'_, AppState>) -> Result<AuthStartRespo
         return Err(SoneError::Scrobble("Last.fm not configured".into()));
     }
     let http_client = state.proxied_http.clone();
-    let provider = crate::scrobble::lastfm::AudioscrobblerProvider::new(
+    let provider = sone_services::scrobble::lastfm::AudioscrobblerProvider::new(
         "lastfm",
         "https://ws.audioscrobbler.com/2.0/",
         "https://www.last.fm/api/auth/",
@@ -195,9 +195,9 @@ pub async fn connect_librefm(state: State<'_, AppState>) -> Result<AuthStartResp
         return Err(SoneError::Scrobble("Libre.fm not configured".into()));
     }
     let http_client = state.proxied_http.clone();
-    let provider = crate::scrobble::lastfm::AudioscrobblerProvider::new(
+    let provider = sone_services::scrobble::lastfm::AudioscrobblerProvider::new(
         "librefm",
-        crate::scrobble::librefm::LIBREFM_API_URL,
+        sone_services::scrobble::librefm::LIBREFM_API_URL,
         "https://libre.fm/api/auth/",
         crate::embedded_librefm::stream_key_a(),
         crate::embedded_librefm::stream_key_b(),
@@ -236,7 +236,7 @@ pub async fn complete_audioscrobbler_auth(
             (
                 crate::embedded_librefm::stream_key_a(),
                 crate::embedded_librefm::stream_key_b(),
-                crate::scrobble::librefm::LIBREFM_API_URL,
+                sone_services::scrobble::librefm::LIBREFM_API_URL,
                 "https://libre.fm/api/auth/",
             )
         }
@@ -248,7 +248,7 @@ pub async fn complete_audioscrobbler_auth(
     };
 
     let http_client = state.proxied_http.clone();
-    let provider = crate::scrobble::lastfm::AudioscrobblerProvider::new(
+    let provider = sone_services::scrobble::lastfm::AudioscrobblerProvider::new(
         if provider_name == "lastfm" {
             "lastfm"
         } else {

@@ -411,7 +411,7 @@ pub async fn logout(state: State<'_, AppState>) -> Result<(), SoneError> {
     // Disconnect Discord RPC (close the IPC socket).
     state
         .discord
-        .send(crate::discord::DiscordCommand::Disconnect);
+        .send(sone_services::discord::DiscordCommand::Disconnect);
 
     // Stop the MCP server (cancel its task, drop the listener).
     if let Some(handle) = state.mcp_handle.lock().await.take() {
@@ -456,7 +456,7 @@ pub(crate) async fn restore_session_services(app: &AppHandle) {
     if discord_rpc {
         state
             .discord
-            .send(crate::discord::DiscordCommand::Connect);
+            .send(sone_services::discord::DiscordCommand::Connect);
     }
     crate::mcp::ensure_mcp_started(app).await;
 }
