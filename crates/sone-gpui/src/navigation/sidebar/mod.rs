@@ -14,6 +14,7 @@ use super::{
 };
 use crate::backend::AppState;
 use crate::collection::Library;
+use crate::smooth_scroll::SmoothScroll;
 
 pub struct Sidebar {
     current_view: AppView,
@@ -24,6 +25,7 @@ pub struct Sidebar {
     active_filter: LibraryFilter,
     user_id: Option<u64>,
     scroll_handle: ScrollHandle,
+    smooth_scroll: SmoothScroll,
     sort_dropdowns: Vec<Entity<SortDropdown>>,
     _library_observation: Subscription,
     _feed_observation: Subscription,
@@ -48,6 +50,7 @@ impl Sidebar {
             .iter()
             .map(|dropdown| cx.subscribe(dropdown, |_, _, _: &SortChanged, cx| cx.notify()))
             .collect();
+        let scroll_handle = ScrollHandle::new();
         let mut sidebar = Self {
             current_view,
             is_collapsed: false,
@@ -56,7 +59,8 @@ impl Sidebar {
             _restore_task: None,
             active_filter: LibraryFilter::Playlists,
             user_id: AppState::global(cx).tidal_client.user_id(),
-            scroll_handle: ScrollHandle::new(),
+            smooth_scroll: SmoothScroll::new(&scroll_handle),
+            scroll_handle,
             _library_observation: cx.observe(&library, |_, _, cx| cx.notify()),
             _feed_observation: cx.observe(&feed_unseen, |_, _, cx| cx.notify()),
             sort_dropdowns,

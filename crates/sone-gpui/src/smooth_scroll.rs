@@ -45,6 +45,11 @@ impl SmoothScroll {
         }
     }
 
+    #[cfg(test)]
+    pub fn target_offset(&self) -> f32 {
+        self.animation.borrow().target
+    }
+
     fn scroll_by(&self, delta: f32) {
         let max = f32::from(self.handle.max_offset().y);
         let mut animation = self.animation.borrow_mut();

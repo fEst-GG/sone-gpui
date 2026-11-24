@@ -101,6 +101,20 @@ fn a_wheel_over_the_track_list_scrolls_the_playlist(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_wheel_notch_over_the_playlist_moves_it_186_pixels(cx: &mut TestAppContext) {
+    let (playlist_view, cx) = open_playlist(cx);
+
+    cx.simulate_event(ScrollEvent {
+        position: point(px(700.), px(500.)),
+        delta: ScrollDelta::Lines(point(0., -3.)),
+        ..Default::default()
+    });
+
+    let target = playlist_view.read_with(cx, |view, _| view.smooth_scroll.target_offset());
+    assert_eq!(target, -186.);
+}
+
+#[gpui_kit::test]
 fn a_click_on_an_artist_opens_the_artist_instead_of_playing(cx: &mut TestAppContext) {
     let (playlist_view, cx) = open_playlist(cx);
     let selected_views = Rc::new(RefCell::new(Vec::new()));

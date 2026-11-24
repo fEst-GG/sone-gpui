@@ -278,6 +278,7 @@ impl Render for FavoritesView {
                         .size_full(),
                     ),
             )
+            .child(self.smooth_scroll.render_listener())
             .child(render_scrollbar(&self.scroll_handle, &theme))
     }
 }

@@ -18,6 +18,7 @@ use crate::library::filter_input::{is_match, FilterChanged, FilterInput, FILTER_
 use crate::menu::{PlaylistContext, TrackTarget};
 use crate::navigation::{PlaylistSummary, ViewSelected};
 use crate::playback::{is_video, PlaybackSource, Player};
+use crate::smooth_scroll::SmoothScroll;
 
 const SKELETON_ROW_COUNT: usize = 10;
 const LEADING_ITEM_COUNT: usize = 3;
@@ -36,6 +37,7 @@ pub struct PlaylistView {
     error: Option<SharedString>,
     player: Entity<Player>,
     scroll_handle: VirtualListScrollHandle,
+    smooth_scroll: SmoothScroll,
     _load_task: Option<Task<()>>,
     _summary_task: Option<Task<()>>,
     _player_observation: Subscription,
@@ -64,6 +66,7 @@ impl PlaylistView {
                 this.handle_removal(removal, cx);
             }),
         ];
+        let scroll_handle = VirtualListScrollHandle::new();
         let filter = cx.new(|_| FilterInput::new("Filter playlist on title, artist or album"));
         let filter_subscription = cx.subscribe(&filter, |this, filter, _: &FilterChanged, cx| {
             this.query = filter.read(cx).query().to_string();
@@ -82,7 +85,8 @@ impl PlaylistView {
             is_loading: true,
             error: None,
             player,
-            scroll_handle: VirtualListScrollHandle::new(),
+            smooth_scroll: SmoothScroll::new(scroll_handle.base_handle()),
+            scroll_handle,
             _load_task: None,
             _summary_task: None,
             _player_observation: player_observation,
@@ -225,6 +229,7 @@ impl Render for PlaylistView {
                         .size_full(),
                     ),
             )
+            .child(self.smooth_scroll.render_listener())
             .child(render_scrollbar(&self.scroll_handle, &theme))
             .when_some(self.error.clone(), |this, error| {
                 this.child(

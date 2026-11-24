@@ -279,6 +279,7 @@ impl Render for Sidebar {
                                     .pb_2()
                                     .child(self.render_library_items(&theme, cx)),
                             )
+                            .child(self.smooth_scroll.render_listener())
                             .child(render_scrollbar(&self.scroll_handle, &theme)),
                     ),
             );

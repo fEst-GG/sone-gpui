@@ -20,6 +20,7 @@ use crate::collection::Library;
 use crate::library::filter_input::{is_match, FilterChanged, FilterInput};
 use crate::navigation::ViewSelected;
 use crate::playback::{is_video, PlaybackSource, Player};
+use crate::smooth_scroll::SmoothScroll;
 use banner::Banner;
 use sorting::{SortColumn, TrackSort};
 
@@ -70,6 +71,7 @@ pub struct FavoritesView {
     banner: Entity<Banner>,
     player: Entity<Player>,
     scroll_handle: VirtualListScrollHandle,
+    smooth_scroll: SmoothScroll,
     content_width: Rc<Cell<Pixels>>,
     _sort_task: Option<Task<()>>,
     _subscriptions: [Subscription; 3],
@@ -109,6 +111,7 @@ impl FavoritesView {
                 this.update_matches(cx);
             }),
         ];
+        let scroll_handle = VirtualListScrollHandle::new();
         let mut view = Self {
             tab: FavoritesTab::Tracks,
             tracks: FavoriteTracks::default(),
@@ -118,7 +121,8 @@ impl FavoritesView {
             filter,
             banner: cx.new(|cx| Banner::new(window, cx)),
             player,
-            scroll_handle: VirtualListScrollHandle::new(),
+            smooth_scroll: SmoothScroll::new(scroll_handle.base_handle()),
+            scroll_handle,
             content_width: Rc::default(),
             _sort_task: None,
             _subscriptions: subscriptions,
