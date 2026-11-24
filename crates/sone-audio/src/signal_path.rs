@@ -67,18 +67,18 @@ pub struct SignalPath {
 
 pub struct SignalPathTracker {
     state: Mutex<SignalPath>,
-    events: Arc<dyn EventSink>,
+    event_sink: Arc<dyn EventSink>,
 }
 
 impl SignalPathTracker {
-    pub fn new(events: Arc<dyn EventSink>) -> Self {
+    pub fn new(event_sink: Arc<dyn EventSink>) -> Self {
         Self {
             state: Mutex::new(SignalPath {
                 user_volume: 1.0,
                 norm_gain_factor: 1.0,
                 ..Default::default()
             }),
-            events,
+            event_sink,
         }
     }
 
@@ -87,7 +87,7 @@ impl SignalPathTracker {
     }
 
     fn emit(&self, snap: SignalPath) {
-        let _ = self.events.emit("signal-path-changed", snap);
+        let _ = self.event_sink.emit("signal-path-changed", snap);
     }
 
     /// Clear per-track signal info but keep mode flags / volume / device.

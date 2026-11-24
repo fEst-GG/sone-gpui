@@ -453,13 +453,13 @@ impl AppState {
             discord_handle.send(discord::DiscordCommand::Connect);
         }
 
-        let events: Arc<dyn EventSink> = Arc::new(TauriEventSink(app_handle.clone()));
-        let signal_path = Arc::new(SignalPathTracker::new(Arc::clone(&events)));
+        let event_sink: Arc<dyn EventSink> = Arc::new(TauriEventSink(app_handle.clone()));
+        let signal_path = Arc::new(SignalPathTracker::new(Arc::clone(&event_sink)));
         signal_path.set_audio_modes(exclusive_mode, bit_perfect);
         signal_path.set_normalization_enabled(volume_normalization);
 
         let audio_player = Arc::new(AudioPlayer::new(
-            events,
+            event_sink,
             Arc::clone(&signal_path),
             proxy_settings.clone(),
         ));

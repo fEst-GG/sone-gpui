@@ -1190,7 +1190,7 @@ fn configure_alsa_hwparams(
 fn spawn_alsa_writer(
     device: &str,
     initial_format: &PcmFormat,
-    events: Arc<dyn EventSink>,
+    event_sink: Arc<dyn EventSink>,
     tearing_down: Arc<AtomicBool>,
     frames_written: Arc<AtomicU64>,
     current_sample_rate: Arc<AtomicU32>,
@@ -1287,7 +1287,7 @@ fn spawn_alsa_writer(
                     if from != current.gst_format {
                         log::info!("[alsa-writer] bit-depth promotion: {from} -> {}", current.gst_format);
                         sp.record_bit_depth_promotion(&from, &current.gst_format);
-                        events.emit(
+                        event_sink.emit(
                             "audio-bit-depth-changed",
                             serde_json::json!({ "from": from, "to": current.gst_format }),
                         ).ok();
@@ -1306,14 +1306,14 @@ fn spawn_alsa_writer(
             /// then belong to no track, and `tearing_down` already belongs to
             /// the next one (it suppresses that track's `track-finished`).
             fn report_fault(
-                events: &Arc<dyn EventSink>,
+                event_sink: &Arc<dyn EventSink>,
                 tearing_down: &AtomicBool,
                 stop: &AtomicBool,
                 payload: serde_json::Value,
                 tear_down: bool,
             ) {
                 if stop.load(Ordering::Acquire) { return; }
-                events.emit("audio-error", payload).ok();
+                event_sink.emit("audio-error", payload).ok();
                 if tear_down { tearing_down.store(true, Ordering::SeqCst); }
             }
 
@@ -1515,7 +1515,7 @@ fn spawn_alsa_writer(
                                         Err(_) => {
                                             *decoded_cell.lock().unwrap() = None;
                                             *output_cell.lock().unwrap() = None;
-                                            report_fault(&events, &tearing_down, &stop, serde_json::json!({ "kind": "device_disconnected" }), true);
+                                            report_fault(&event_sink, &tearing_down, &stop, serde_json::json!({ "kind": "device_disconnected" }), true);
                                             break 'main;
                                         }
                                     }
@@ -1552,7 +1552,7 @@ fn spawn_alsa_writer(
                                             chunk.format.gst_format, chunk.format.channels,
                                             negotiated.gst_format, negotiated.channels
                                         );
-                                        report_fault(&events, &tearing_down, &stop, serde_json::json!({ "kind": "device_changed" }), true);
+                                        report_fault(&event_sink, &tearing_down, &stop, serde_json::json!({ "kind": "device_changed" }), true);
                                         return;
                                     }
                                     sp.set_output(&negotiated.gst_format, negotiated.sample_rate, negotiated.channels);
@@ -1565,7 +1565,7 @@ fn spawn_alsa_writer(
                                 }
                                 Err(e) => {
                                     log::error!("[alsa-writer] reopen failed: {e}");
-                                    report_fault(&events, &tearing_down, &stop, serde_json::json!({ "kind": "format_change_failed", "message": e }), true);
+                                    report_fault(&event_sink, &tearing_down, &stop, serde_json::json!({ "kind": "format_change_failed", "message": e }), true);
                                     return; // pcm already dropped, just exit thread
                                 }
                             }
@@ -1577,7 +1577,7 @@ fn spawn_alsa_writer(
                             Ok(()) => {}
                             Err(WRITE_STOPPED) => break 'main,
                             Err(kind) => {
-                                report_fault(&events, &tearing_down, &stop, serde_json::json!({ "kind": kind }), true);
+                                report_fault(&event_sink, &tearing_down, &stop, serde_json::json!({ "kind": kind }), true);
                                 break;
                             }
                         }
@@ -1599,7 +1599,7 @@ fn spawn_alsa_writer(
                                             "[alsa-writer] channel mismatch after format-hint reopen: requested={}ch, ALSA={}ch",
                                             requested.channels, negotiated.channels
                                         );
-                                        report_fault(&events, &tearing_down, &stop, serde_json::json!({ "kind": "device_changed" }), true);
+                                        report_fault(&event_sink, &tearing_down, &stop, serde_json::json!({ "kind": "device_changed" }), true);
                                         return;
                                     }
                                     sp.set_output(&negotiated.gst_format, negotiated.sample_rate, negotiated.channels);
@@ -1612,7 +1612,7 @@ fn spawn_alsa_writer(
                                 }
                                 Err(e) => {
                                     log::error!("[alsa-writer] reopen for format hint failed: {e}");
-                                    report_fault(&events, &tearing_down, &stop, serde_json::json!({ "kind": "format_change_failed", "message": e }), true);
+                                    report_fault(&event_sink, &tearing_down, &stop, serde_json::json!({ "kind": "format_change_failed", "message": e }), true);
                                     return;
                                 }
                             }
@@ -1623,7 +1623,7 @@ fn spawn_alsa_writer(
                     Ok(WriterCommand::Resampling { from, to }) => {
                         log::info!("[alsa-writer] resampling: {}kHz -> {}kHz", from / 1000, to / 1000);
                         sp.record_resample(from, to);
-                        events.emit("audio-resampled",
+                        event_sink.emit("audio-resampled",
                             serde_json::json!({ "from": from, "to": to })).ok();
                     }
 
@@ -1648,14 +1648,14 @@ fn spawn_alsa_writer(
                             Err(_) => {
                                 *decoded_cell.lock().unwrap() = None;
                                 *output_cell.lock().unwrap() = None;
-                                report_fault(&events, &tearing_down, &stop, serde_json::json!({ "kind": "device_disconnected" }), true);
+                                report_fault(&event_sink, &tearing_down, &stop, serde_json::json!({ "kind": "device_disconnected" }), true);
                                 break 'main;
                             }
                         }
 
                         if emit_finished && !tearing_down.load(Ordering::SeqCst) {
                             log::debug!("[alsa-writer] emitting track-finished");
-                            events.emit("track-finished", ()).ok();
+                            event_sink.emit("track-finished", ()).ok();
                         }
 
                         if got_shutdown { break; }
@@ -1669,7 +1669,7 @@ fn spawn_alsa_writer(
                                 Err(_) => {
                                     *decoded_cell.lock().unwrap() = None;
                                     *output_cell.lock().unwrap() = None;
-                                    report_fault(&events, &tearing_down, &stop, serde_json::json!({ "kind": "device_disconnected" }), true);
+                                    report_fault(&event_sink, &tearing_down, &stop, serde_json::json!({ "kind": "device_disconnected" }), true);
                                     break 'main;
                                 }
                             }
@@ -1694,7 +1694,7 @@ fn spawn_alsa_writer(
                                                         chunk.format.gst_format, chunk.format.channels,
                                                         negotiated.gst_format, negotiated.channels
                                                     );
-                                                    report_fault(&events, &tearing_down, &stop, serde_json::json!({ "kind": "device_changed" }), true);
+                                                    report_fault(&event_sink, &tearing_down, &stop, serde_json::json!({ "kind": "device_changed" }), true);
                                                     return;
                                                 }
                                                 sp.set_output(&negotiated.gst_format, negotiated.sample_rate, negotiated.channels);
@@ -1707,7 +1707,7 @@ fn spawn_alsa_writer(
                                             }
                                             Err(e) => {
                                                 log::error!("[alsa-writer] reopen failed in idle: {e}");
-                                                report_fault(&events, &tearing_down, &stop, serde_json::json!({ "kind": "format_change_failed", "message": e }), false);
+                                                report_fault(&event_sink, &tearing_down, &stop, serde_json::json!({ "kind": "format_change_failed", "message": e }), false);
                                                 return;
                                             }
                                         }
@@ -1723,7 +1723,7 @@ fn spawn_alsa_writer(
                                         Ok(()) => {}
                                         Err(WRITE_STOPPED) => break 'main,
                                         Err(kind) => {
-                                            report_fault(&events, &tearing_down, &stop, serde_json::json!({ "kind": kind }), false);
+                                            report_fault(&event_sink, &tearing_down, &stop, serde_json::json!({ "kind": kind }), false);
                                             break 'main;
                                         }
                                     }
@@ -1752,7 +1752,7 @@ fn spawn_alsa_writer(
                                                         "[alsa-writer] channel mismatch after format-hint reopen (idle): requested={}ch, ALSA={}ch",
                                                         requested.channels, negotiated.channels
                                                     );
-                                                    report_fault(&events, &tearing_down, &stop, serde_json::json!({ "kind": "device_changed" }), true);
+                                                    report_fault(&event_sink, &tearing_down, &stop, serde_json::json!({ "kind": "device_changed" }), true);
                                                     return;
                                                 }
                                                 sp.set_output(&negotiated.gst_format, negotiated.sample_rate, negotiated.channels);
@@ -1765,7 +1765,7 @@ fn spawn_alsa_writer(
                                             }
                                             Err(e) => {
                                                 log::error!("[alsa-writer] reopen for format hint failed (idle): {e}");
-                                                report_fault(&events, &tearing_down, &stop, serde_json::json!({ "kind": "format_change_failed", "message": e }), false);
+                                                report_fault(&event_sink, &tearing_down, &stop, serde_json::json!({ "kind": "format_change_failed", "message": e }), false);
                                                 return;
                                             }
                                         }
@@ -1809,7 +1809,7 @@ fn spawn_alsa_writer(
                             Err(_) => {
                                 *decoded_cell.lock().unwrap() = None;
                                 *output_cell.lock().unwrap() = None;
-                                report_fault(&events, &tearing_down, &stop, serde_json::json!({ "kind": "device_disconnected" }), true);
+                                report_fault(&event_sink, &tearing_down, &stop, serde_json::json!({ "kind": "device_disconnected" }), true);
                                 break 'main;
                             }
                         }
@@ -1962,7 +1962,7 @@ pub struct AudioPlayer {
 
 impl AudioPlayer {
     pub fn new(
-        events: Arc<dyn EventSink>,
+        event_sink: Arc<dyn EventSink>,
         signal_path: Arc<SignalPathTracker>,
         proxy_settings: sone_net::ProxySettings,
     ) -> Self {
@@ -2276,7 +2276,7 @@ impl AudioPlayer {
                                         let (tx, handle, negotiated_fmt, supported_gst_fmts, supported_rates) = spawn_alsa_writer(
                                             dev,
                                             &default_fmt,
-                                            events.clone(),
+                                            event_sink.clone(),
                                             Arc::clone(&tearing_down),
                                             Arc::clone(&frames_written),
                                             Arc::clone(&current_sample_rate),
@@ -2328,7 +2328,7 @@ impl AudioPlayer {
 
                                     // Bus watcher: decode errors + EOS → forward to writer
                                     let eos_flag = Arc::clone(&eos);
-                                    let bus_events = events.clone();
+                                    let event_sink = event_sink.clone();
                                     let writer_tx_bus = wtx;
                                     let bus_gen = Arc::clone(&writer_gen);
                                     let tearing_down_bus = Arc::clone(&tearing_down);
@@ -2361,7 +2361,7 @@ impl AudioPlayer {
                                                         eos_flag.store(true, Ordering::SeqCst);
                                                         if !tearing_down_bus.load(Ordering::SeqCst)
                                                         {
-                                                            bus_events
+                                                            event_sink
                                                                 .emit(
                                                                     "audio-error",
                                                                     serde_json::json!({
@@ -2656,7 +2656,7 @@ impl AudioPlayer {
                                 // Eos / Error / Buffering.
                                 let eos_flag = Arc::clone(&eos);
                                 let tearing_down_flag = Arc::clone(&tearing_down);
-                                let bus_events = events.clone();
+                                let event_sink = event_sink.clone();
                                 // 2b-A3: next-bin error isolation. The bus thread reads
                                 // the shared next_bin to decide whether an Error message
                                 // originated inside the prerolled next branch (parent
@@ -2673,7 +2673,7 @@ impl AudioPlayer {
                                                     log::debug!("[gapless-diag] bus EOS (terminal) → emitting track-finished (concat did NOT switch to a next branch)");
                                                     eos_flag.store(true, Ordering::SeqCst);
                                                     if !tearing_down_flag.load(Ordering::SeqCst) {
-                                                        bus_events.emit("track-finished", ()).ok();
+                                                        event_sink.emit("track-finished", ()).ok();
                                                     }
                                                     break;
                                                 }
@@ -2753,7 +2753,7 @@ impl AudioPlayer {
                                                         } else {
                                                             "playback_error"
                                                         };
-                                                        bus_events.emit("audio-error",
+                                                        event_sink.emit("audio-error",
                                                             serde_json::json!({ "kind": kind, "message": err_msg })
                                                         ).ok();
                                                     }
@@ -3372,11 +3372,11 @@ impl AudioPlayer {
                                 // the user rather than stopping playback in silence.
                                 let (rebuilt_tx, rebuilt_rx) =
                                     mpsc::channel::<Result<(), String>>();
-                                let rebuild_events = events.clone();
+                                let event_sink = event_sink.clone();
                                 std::thread::spawn(move || {
                                     if let Ok(Err(e)) = rebuilt_rx.recv() {
                                         log::warn!("[proxy] rebuild after route change: {e}");
-                                        rebuild_events
+                                        event_sink
                                             .emit(
                                                 "audio-error",
                                                 serde_json::json!({
@@ -3639,7 +3639,7 @@ impl AudioPlayer {
                         // Emit track-advanced (unchanged payload, C4). The lib.rs
                         // listener stores rg/peak + scrobbles; the frontend reconciles
                         // its queue by trackId/qid.
-                        let _ = events.emit(
+                        let _ = event_sink.emit(
                             "track-advanced",
                             serde_json::json!({
                                 "trackId": promoted.track_id,
