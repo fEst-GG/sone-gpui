@@ -1,8 +1,10 @@
+mod history;
 mod library_items;
 mod sidebar;
 
 use gpui_kit::SharedString;
 
+pub use history::NavigationHistory;
 pub use library_items::{
     format_playlist_count, resolve_creator_name, PlaylistFolder, PlaylistSummary,
 };
@@ -54,6 +56,31 @@ pub enum AppView {
         artist_id: u64,
         name: String,
     },
+    Search {
+        query: String,
+    },
+    ViewAll {
+        title: String,
+        api_path: String,
+        artist_id: Option<u64>,
+    },
+    Mix {
+        mix_id: String,
+        info: Option<MixInfo>,
+    },
+    Profile,
+    NotFound,
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct MixInfo {
+    pub title: String,
+    pub image: Option<String>,
+    pub subtitle: Option<String>,
+    pub mix_type: Option<String>,
+    pub artist_id: Option<u64>,
+    pub artist_name: Option<String>,
+    pub artist_picture: Option<String>,
 }
 
 impl AppView {
@@ -68,6 +95,15 @@ impl AppView {
             AppView::LibraryViewAll(filter) => filter.label().into(),
             AppView::Album { title, .. } => title.clone().into(),
             AppView::Artist { name, .. } => name.clone().into(),
+            AppView::Search { query, .. } => format!("Results for \"{query}\"").into(),
+            AppView::ViewAll { title, .. } => title.clone().into(),
+            AppView::Mix { info, .. } => info
+                .as_ref()
+                .map(|info| info.title.clone())
+                .unwrap_or_default()
+                .into(),
+            AppView::Profile => "Profile".into(),
+            AppView::NotFound => "Page not found".into(),
         }
     }
 }

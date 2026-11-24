@@ -1,0 +1,206 @@
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use gpui_kit::base::Root;
+use gpui_kit::{
+    div, px, size, AppContext, Context, Entity, IntoElement, ParentElement, Render, Styled,
+    TestAppContext, VisualTestContext, Window,
+};
+use serde_json::json;
+
+use super::{next_highlight, Row, SearchBar, Step};
+use crate::appearance::{apply_theme, DEFAULT_THEME};
+use crate::backend::AppState;
+use crate::header::suggestions::parse_suggestions;
+use crate::navigation::{AppView, ViewSelected};
+use crate::playback::Player;
+
+struct Harness {
+    search_bar: Entity<SearchBar>,
+}
+
+impl Render for Harness {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .size_full()
+            .flex()
+            .items_start()
+            .justify_end()
+            .child(self.search_bar.clone())
+    }
+}
+
+fn open_search_bar(
+    cx: &mut TestAppContext,
+) -> (
+    Entity<SearchBar>,
+    Rc<RefCell<Vec<AppView>>>,
+    &mut VisualTestContext,
+) {
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        apply_theme(DEFAULT_THEME, cx);
+        cx.set_global(AppState::for_tests());
+    });
+    let (_, events) = tokio::sync::mpsc::unbounded_channel();
+    let player = cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx));
+    let (search_bar, cx) = {
+        let (harness, cx) = cx.add_window_view(|window, cx| {
+            let search_bar = cx.new(|cx| SearchBar::new(player, window, cx));
+            Root::new(cx.new(|_| Harness { search_bar }), window, cx)
+        });
+        let search_bar = harness.update(cx, |root, cx| {
+            root.view()
+                .clone()
+                .downcast::<Harness>()
+                .unwrap()
+                .read(cx)
+                .search_bar
+                .clone()
+        });
+        (search_bar, cx)
+    };
+    let selected = Rc::new(RefCell::new(Vec::new()));
+    let log = selected.clone();
+    let subscription = cx.update(|_, cx| {
+        cx.subscribe(&search_bar, move |_, ViewSelected(view), _| {
+            log.borrow_mut().push(view.clone());
+        })
+    });
+    std::mem::forget(subscription);
+    cx.simulate_resize(size(px(1200.), px(800.)));
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    (search_bar, selected, cx)
+}
+
+fn inject_results(search_bar: &Entity<SearchBar>, cx: &mut VisualTestContext) {
+    let response = json!({
+        "textSuggestions": [{ "query": "daft punk", "source": "suggestion" }],
+        "directHits": [
+            { "hitType": "ARTISTS", "id": 1, "name": "Daft Punk" },
+            { "hitType": "ALBUMS", "id": 2, "title": "Discovery", "artistName": "Daft Punk" }
+        ]
+    });
+    search_bar.update(cx, |bar, cx| {
+        bar.query = "daft".into();
+        bar.is_open = true;
+        bar.suggestions = parse_suggestions(&response);
+        bar.input.update(cx, |_, _| {});
+        cx.notify();
+    });
+    cx.update(|window, cx| {
+        let input = search_bar.read(cx).input.clone();
+        input.update(cx, |input, cx| input.focus(window, cx));
+        window.draw(cx).clear(cx);
+    });
+}
+
+#[test]
+fn the_highlight_walks_the_rows_and_returns_to_the_input_at_the_ends() {
+    assert_eq!(next_highlight(None, 3, Step::Down), Some(0));
+    assert_eq!(next_highlight(Some(0), 3, Step::Down), Some(1));
+    assert_eq!(next_highlight(Some(2), 3, Step::Down), None);
+    assert_eq!(next_highlight(None, 3, Step::Up), Some(2));
+    assert_eq!(next_highlight(Some(0), 3, Step::Up), None);
+    assert_eq!(next_highlight(None, 0, Step::Down), None);
+}
+
+#[gpui_kit::test]
+fn arrow_keys_move_through_the_rows_and_enter_opens_the_highlighted_hit(cx: &mut TestAppContext) {
+    let (search_bar, selected, cx) = open_search_bar(cx);
+    inject_results(&search_bar, cx);
+
+    cx.simulate_keystrokes("down down down");
+    let highlighted = search_bar.read_with(cx, |bar, _| bar.highlighted);
+    assert_eq!(highlighted, Some(2));
+    assert_eq!(
+        search_bar.read_with(cx, |bar, _| bar.rows()[2].clone()),
+        Row::Hit(1)
+    );
+
+    cx.simulate_keystrokes("enter");
+    assert_eq!(
+        *selected.borrow(),
+        vec![AppView::Album {
+            album_id: 2,
+            title: "Discovery".into()
+        }]
+    );
+}
+
+#[gpui_kit::test]
+fn enter_without_a_highlighted_row_searches_for_the_typed_query(cx: &mut TestAppContext) {
+    let (search_bar, selected, cx) = open_search_bar(cx);
+    inject_results(&search_bar, cx);
+
+    cx.simulate_keystrokes("enter");
+
+    assert_eq!(
+        *selected.borrow(),
+        vec![AppView::Search {
+            query: "daft".into()
+        }]
+    );
+    assert!(!search_bar.read_with(cx, |bar, _| bar.is_open));
+}
+
+#[gpui_kit::test]
+fn escape_closes_the_dropdown(cx: &mut TestAppContext) {
+    let (search_bar, _, cx) = open_search_bar(cx);
+    inject_results(&search_bar, cx);
+    assert!(!search_bar.read_with(cx, |bar, _| bar.rows().is_empty()));
+
+    cx.simulate_keystrokes("escape");
+
+    assert!(search_bar.read_with(cx, |bar, _| bar.rows().is_empty()));
+}
+
+#[gpui_kit::test]
+fn up_from_the_input_wraps_to_the_last_row(cx: &mut TestAppContext) {
+    let (search_bar, _, cx) = open_search_bar(cx);
+    inject_results(&search_bar, cx);
+
+    cx.simulate_keystrokes("up");
+
+    assert_eq!(search_bar.read_with(cx, |bar, _| bar.highlighted), Some(3));
+    assert_eq!(
+        search_bar.read_with(cx, |bar, _| bar.rows()[3].clone()),
+        Row::ViewAll
+    );
+}
+
+#[gpui_kit::test]
+fn a_click_on_a_suggestion_row_opens_it_before_the_dropdown_closes(cx: &mut TestAppContext) {
+    let (search_bar, selected, cx) = open_search_bar(cx);
+    inject_results(&search_bar, cx);
+    let row = cx.debug_bounds("search-row-1").unwrap();
+
+    cx.simulate_click(row.center(), gpui_kit::Modifiers::default());
+
+    assert_eq!(
+        *selected.borrow(),
+        vec![AppView::Artist {
+            artist_id: 1,
+            name: "Daft Punk".into()
+        }]
+    );
+}
+
+#[gpui_kit::test]
+fn a_click_outside_the_search_bar_closes_the_dropdown(cx: &mut TestAppContext) {
+    let (search_bar, _, cx) = open_search_bar(cx);
+    inject_results(&search_bar, cx);
+
+    let outside = gpui_kit::point(px(20.), px(700.));
+    cx.simulate_mouse_move(outside, None, gpui_kit::Modifiers::default());
+    cx.simulate_event(gpui_kit::MouseDownEvent {
+        position: outside,
+        button: gpui_kit::MouseButton::Left,
+        modifiers: gpui_kit::Modifiers::default(),
+        click_count: 1,
+        first_mouse: false,
+    });
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+
+    assert!(search_bar.read_with(cx, |bar, _| bar.rows().is_empty()));
+}

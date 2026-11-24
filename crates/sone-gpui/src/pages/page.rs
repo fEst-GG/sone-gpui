@@ -1,0 +1,46 @@
+use std::time::Duration;
+
+use gpui_kit::*;
+
+use crate::appearance::{DerivedTheme, TypeRole};
+
+pub const PAGE_MAX_WIDTH: f32 = 1520.;
+
+pub fn page_root(theme: &DerivedTheme) -> Div {
+    div().w_full().min_h_full().bg(linear_gradient(
+        180.,
+        linear_color_stop(theme.bg_surface, 0.),
+        linear_color_stop(theme.bg_base, 1.),
+    ))
+}
+
+pub fn page_container() -> Div {
+    div().mx_auto().w_full().max_w(px(PAGE_MAX_WIDTH))
+}
+
+pub fn pulse<E: Styled + IntoElement + 'static>(element: E) -> AnyElement {
+    element
+        .with_animation(
+            "pulse",
+            Animation::new(Duration::from_secs(2)).repeat(),
+            |this, delta| {
+                let phase = (delta * std::f32::consts::TAU).cos() * 0.5 + 0.5;
+                this.opacity(0.5 + 0.5 * phase)
+            },
+        )
+        .into_any_element()
+}
+
+pub fn skeleton_bar(width: DefiniteLength, height: f32, color: Rgba) -> AnyElement {
+    pulse(div().w(width).h(px(height)).rounded(px(4.)).bg(color))
+}
+
+pub fn render_empty(theme: &DerivedTheme, message: &str) -> Div {
+    div().py_12().text_center().child(
+        div()
+            .text_size(px(14.))
+            .font_weight(TypeRole::BodyMedium.weight())
+            .text_color(theme.text_muted)
+            .child(message.to_string()),
+    )
+}

@@ -1,0 +1,173 @@
+mod cache;
+
+use std::time::Instant;
+
+use gpui_kit::prelude::FluentBuilder;
+use gpui_kit::*;
+
+use crate::appearance::DerivedTheme;
+
+use cache::Artwork;
+pub use cache::ArtworkCache;
+
+pub fn to_tidal_image_url(id: &str, size: u32) -> Option<SharedString> {
+    if id.is_empty() {
+        return None;
+    }
+    if id.starts_with("http") {
+        return Some(id.to_string().into());
+    }
+    let snapped_size = match size {
+        0..=160 => 160,
+        161..=320 => 320,
+        321..=640 => 640,
+        _ => 1280,
+    };
+    let path = id.replace('-', "/");
+    Some(
+        format!("https://resources.tidal.com/images/{path}/{snapped_size}x{snapped_size}.jpg")
+            .into(),
+    )
+}
+
+pub fn to_tidal_artist_image_url(id: &str, size: u32) -> Option<SharedString> {
+    if id.is_empty() {
+        return None;
+    }
+    if id.starts_with("http") {
+        return Some(id.to_string().into());
+    }
+    let snapped_size = match size {
+        0..=160 => 160,
+        161..=480 => 320,
+        _ => 750,
+    };
+    let path = id.replace('-', "/");
+    Some(
+        format!("https://resources.tidal.com/images/{path}/{snapped_size}x{snapped_size}.jpg")
+            .into(),
+    )
+}
+
+pub fn to_tidal_promo_image_url(id: &str) -> Option<SharedString> {
+    if id.is_empty() {
+        return None;
+    }
+    if id.starts_with("http") {
+        return Some(id.to_string().into());
+    }
+    let path = id.replace('-', "/");
+    Some(format!("https://resources.tidal.com/images/{path}/550x400.jpg").into())
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ImageKind {
+    Album,
+    Playlist,
+    Artist,
+    Folder,
+}
+
+#[derive(IntoElement)]
+pub struct TidalImage {
+    url: Option<SharedString>,
+    kind: ImageKind,
+    radius: Option<Pixels>,
+}
+
+impl TidalImage {
+    pub fn new(url: Option<SharedString>, kind: ImageKind) -> Self {
+        Self {
+            url,
+            kind,
+            radius: None,
+        }
+    }
+
+    pub fn rounded(mut self, radius: Pixels) -> Self {
+        self.radius = Some(radius);
+        self
+    }
+
+    pub fn circle(self) -> Self {
+        self.rounded(px(9999.))
+    }
+}
+
+impl RenderOnce for TidalImage {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = *DerivedTheme::global(cx);
+        let artwork = match &self.url {
+            Some(url) => ArtworkCache::lookup(url, cx),
+            None => Artwork::Unavailable {
+                retry_at: Instant::now(),
+            },
+        };
+        let radius = self.radius;
+        let frame = div()
+            .size_full()
+            .overflow_hidden()
+            .when_some(radius, |this, radius| this.rounded(radius));
+        match artwork {
+            Artwork::Ready(image) => frame.child(
+                img(image)
+                    .size_full()
+                    .object_fit(ObjectFit::Cover)
+                    .when_some(radius, |this, radius| this.rounded(radius)),
+            ),
+            Artwork::Pending => frame.bg(theme.bg_surface_hover),
+            Artwork::Unavailable { .. } => {
+                let icon = match self.kind {
+                    ImageKind::Album => "icons/list-music.svg",
+                    ImageKind::Playlist => "icons/play.svg",
+                    ImageKind::Artist => "icons/user.svg",
+                    ImageKind::Folder => "icons/folder-open.svg",
+                };
+                frame
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .bg(linear_gradient(
+                        135.,
+                        linear_color_stop(theme.bg_button, 0.),
+                        linear_color_stop(theme.bg_surface, 1.),
+                    ))
+                    .child(svg().path(icon).size(px(24.)).text_color(rgb(GRAY_600)))
+            }
+        }
+    }
+}
+
+const GRAY_600: u32 = 0x4a5565;
+
+#[cfg(test)]
+mod tests {
+    use super::to_tidal_image_url;
+
+    #[test]
+    fn cover_ids_become_resource_urls_at_the_nearest_size() {
+        assert_eq!(
+            to_tidal_image_url("ab-cd-ef", 80).unwrap().as_ref(),
+            "https://resources.tidal.com/images/ab/cd/ef/160x160.jpg"
+        );
+        assert_eq!(
+            to_tidal_image_url("ab-cd", 161).unwrap().as_ref(),
+            "https://resources.tidal.com/images/ab/cd/320x320.jpg"
+        );
+        assert_eq!(
+            to_tidal_image_url("ab", 641).unwrap().as_ref(),
+            "https://resources.tidal.com/images/ab/1280x1280.jpg"
+        );
+    }
+
+    #[test]
+    fn full_urls_pass_through_and_empty_ids_have_no_url() {
+        assert_eq!(
+            to_tidal_image_url("https://example.com/a.jpg", 160)
+                .unwrap()
+                .as_ref(),
+            "https://example.com/a.jpg"
+        );
+        assert!(to_tidal_image_url("", 160).is_none());
+    }
+}

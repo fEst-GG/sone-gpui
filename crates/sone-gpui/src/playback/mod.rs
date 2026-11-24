@@ -237,7 +237,7 @@ impl Player {
         self.stop(cx);
     }
 
-    fn stop(&mut self, cx: &mut Context<Self>) {
+    pub fn stop(&mut self, cx: &mut Context<Self>) {
         self.is_starting = false;
         self.is_playing = false;
         self.is_stopped = true;

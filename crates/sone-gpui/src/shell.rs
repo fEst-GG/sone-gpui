@@ -1,56 +1,153 @@
+use std::time::{Duration, Instant};
+
+use gpui_kit::component::scroll::Scrollbar;
 use gpui_kit::*;
 
 use crate::appearance::{DerivedTheme, TypeRole};
-use crate::auth::{self, Login, SessionStatus, SignedIn};
+use crate::header::{render_header, EntryOpened, LogOutRequested, MenuEntry, SearchBar, UserMenu};
 use crate::library::PlaylistView;
-use crate::navigation::{AppView, Sidebar, ViewSelected};
+use crate::navigation::{AppView, NavigationHistory, Sidebar, ViewSelected};
+use crate::pages::{self, CurrentUser, Page, PageScroll};
 use crate::playback::Player;
 use crate::player_bar::PlayerBar;
 
 const PAGE_MAX_WIDTH: f32 = 1520.;
+const SCROLL_RESTORE_TIMEOUT: Duration = Duration::from_secs(15);
+
+mod menu_overlay;
+mod root;
+
+pub use root::RootView;
+
+pub struct LoggedOut;
 
 pub struct Layout {
-    current_view: AppView,
+    history: NavigationHistory,
     sidebar: Entity<Sidebar>,
     player_bar: Entity<PlayerBar>,
     playlist_view: Option<Entity<PlaylistView>>,
+    page: Option<Page>,
+    scroll: PageScroll,
+    pending_restore: Option<(f32, Instant)>,
+    search_bar: Option<Entity<SearchBar>>,
+    user_menu: Entity<UserMenu>,
+    open_entry: Option<MenuEntry>,
     player: Entity<Player>,
+    focus_handle: FocusHandle,
     _sidebar_subscription: Subscription,
+    _header_subscriptions: Vec<Subscription>,
     _playlist_subscription: Option<Subscription>,
 }
 
+impl EventEmitter<LoggedOut> for Layout {}
+
 impl Layout {
     pub fn new(player: Entity<Player>, cx: &mut Context<Self>) -> Self {
-        let current_view = AppView::Home;
+        Self::build(player, true, cx)
+    }
+
+    #[cfg(test)]
+    pub fn without_network(player: Entity<Player>, cx: &mut Context<Self>) -> Self {
+        Self::build(player, false, cx)
+    }
+
+    fn build(player: Entity<Player>, is_networked: bool, cx: &mut Context<Self>) -> Self {
+        let current_view = if is_networked {
+            AppView::Home
+        } else {
+            AppView::NotFound
+        };
         let sidebar = cx.new(|cx| {
             let mut sidebar = Sidebar::new(current_view.clone());
-            sidebar.load_library(cx);
+            if is_networked {
+                sidebar.load_library(cx);
+            }
             sidebar
         });
         let subscription = cx.subscribe(&sidebar, |this, _, ViewSelected(view), cx| {
             this.navigate(view.clone(), cx);
         });
-        Self {
-            current_view,
+        let user_menu = cx.new(|_| UserMenu::new());
+        let header_subscriptions = vec![
+            cx.subscribe(&user_menu, |this, _, ViewSelected(view), cx| {
+                this.navigate(view.clone(), cx);
+            }),
+            cx.subscribe(&user_menu, |this, _, EntryOpened(entry), cx| {
+                this.open_entry = Some(*entry);
+                cx.notify();
+            }),
+            cx.subscribe(&user_menu, |_, _, _: &LogOutRequested, cx| {
+                cx.emit(LoggedOut);
+            }),
+        ];
+        let mut layout = Self {
+            history: NavigationHistory::new(current_view.clone()),
             sidebar,
             player_bar: cx.new(|cx| PlayerBar::new(player.clone(), cx)),
             playlist_view: None,
+            page: None,
+            scroll: PageScroll(ScrollHandle::new()),
+            pending_restore: None,
+            search_bar: None,
+            user_menu,
+            open_entry: None,
             player,
+            focus_handle: cx.focus_handle(),
             _sidebar_subscription: subscription,
+            _header_subscriptions: header_subscriptions,
             _playlist_subscription: None,
-        }
+        };
+        layout.show_current(cx);
+        layout
     }
 
     fn set_user_id(&mut self, user_id: u64, cx: &mut Context<Self>) {
+        cx.set_global(CurrentUser(Some(user_id)));
         self.sidebar
             .update(cx, |sidebar, cx| sidebar.set_user_id(user_id, cx));
+        self.user_menu
+            .update(cx, |menu, cx| menu.load_user(user_id, cx));
     }
 
-    fn navigate(&mut self, view: AppView, cx: &mut Context<Self>) {
-        if view == self.current_view {
+    pub(crate) fn navigate(&mut self, view: AppView, cx: &mut Context<Self>) {
+        if &view == self.history.current() {
             return;
         }
+        self.remember_scroll_offset();
+        self.history.push(view);
+        self.show_current(cx);
+    }
+
+    pub fn go_back(&mut self, cx: &mut Context<Self>) {
+        self.remember_scroll_offset();
+        if self.history.go_back() {
+            self.show_current(cx);
+        }
+    }
+
+    pub fn go_forward(&mut self, cx: &mut Context<Self>) {
+        self.remember_scroll_offset();
+        if self.history.go_forward() {
+            self.show_current(cx);
+        }
+    }
+
+    #[cfg(test)]
+    pub fn current_view(&self) -> &AppView {
+        self.history.current()
+    }
+
+    fn remember_scroll_offset(&mut self) {
+        if self.playlist_view.is_none() && self.pending_restore.is_none() {
+            let offset = -f32::from(self.scroll.0.offset().y);
+            self.history.record_scroll_offset(offset.max(0.));
+        }
+    }
+
+    fn show_current(&mut self, cx: &mut Context<Self>) {
+        let view = self.history.current().clone();
         self._playlist_subscription = None;
+        self.page = None;
         self.playlist_view = match &view {
             AppView::Playlist {
                 playlist,
@@ -74,10 +171,59 @@ impl Layout {
             }
             _ => None,
         };
-        self.current_view = view.clone();
+        if self.playlist_view.is_none() {
+            self.page = pages::build_page(&view, &self.player, &self.scroll, cx);
+            self.scroll.0.set_offset(point(px(0.), px(0.)));
+            let target = self.history.scroll_offset();
+            self.pending_restore = (target > 0.).then(|| (target, Instant::now()));
+        } else {
+            self.pending_restore = None;
+        }
+        if let (AppView::Search { query, .. }, Some(search_bar)) = (&view, &self.search_bar) {
+            search_bar.update(cx, |search_bar, cx| search_bar.set_query(query, cx));
+        }
         self.sidebar
             .update(cx, |sidebar, cx| sidebar.set_current_view(view, cx));
         cx.notify();
+    }
+
+    fn ensure_search_bar(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<SearchBar> {
+        if let Some(search_bar) = &self.search_bar {
+            return search_bar.clone();
+        }
+        let player = self.player.clone();
+        let search_bar = cx.new(|cx| SearchBar::new(player, window, cx));
+        self._header_subscriptions.push(cx.subscribe(
+            &search_bar,
+            |this, _, ViewSelected(view), cx| {
+                this.navigate(view.clone(), cx);
+            },
+        ));
+        if let AppView::Search { query, .. } = self.history.current() {
+            let query = query.clone();
+            search_bar.update(cx, |search_bar, cx| search_bar.set_query(&query, cx));
+        }
+        self.search_bar = Some(search_bar.clone());
+        search_bar
+    }
+
+    fn restore_scroll(&mut self, window: &mut Window) {
+        let Some((target, since)) = self.pending_restore else {
+            return;
+        };
+        let reachable = f32::from(self.scroll.0.max_offset().y) >= target;
+        if reachable {
+            self.scroll.0.set_offset(point(px(0.), px(-target)));
+            self.pending_restore = None;
+        } else if since.elapsed() > SCROLL_RESTORE_TIMEOUT {
+            self.pending_restore = None;
+        } else {
+            window.request_animation_frame();
+        }
     }
 
     fn render_placeholder(&self, theme: &DerivedTheme) -> impl IntoElement {
@@ -93,31 +239,96 @@ impl Layout {
                     .line_height(px(36.))
                     .font_weight(TypeRole::HeadlineLarge.emphasized_weight())
                     .text_color(theme.text_primary)
-                    .child(self.current_view.title()),
+                    .child(self.history.current().title()),
             )
     }
 }
 
 impl Render for Layout {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
-        let content = match &self.playlist_view {
-            Some(playlist_view) => render_page_area(playlist_view.clone()),
-            None => div()
-                .id("main-scroll")
+        let search_bar = self.ensure_search_bar(window, cx);
+        if window.focused(cx).is_none() {
+            window.focus(&self.focus_handle, cx);
+        }
+        let search_shortcut = search_bar.clone();
+        self.restore_scroll(window);
+        let title: SharedString = match self.history.current() {
+            view @ AppView::Search { .. } => view.title(),
+            _ => SharedString::default(),
+        };
+        let header = render_header(
+            title,
+            search_bar,
+            self.user_menu.clone(),
+            Box::new(cx.listener(|this, _, _, cx| this.go_back(cx))),
+            Box::new(cx.listener(|this, _, _, cx| this.go_forward(cx))),
+            &theme,
+        );
+        let page_content = match (&self.playlist_view, &self.page) {
+            (Some(playlist_view), _) => render_page_area(playlist_view.clone()),
+            (None, page) => div()
+                .relative()
                 .flex_1()
-                .overflow_y_scroll()
-                .child(self.render_placeholder(&theme))
+                .min_h_0()
+                .child(
+                    div()
+                        .id("main-scroll")
+                        .size_full()
+                        .overflow_y_scroll()
+                        .track_scroll(&self.scroll.0)
+                        .on_scroll(cx.listener(|this, _, _, _| this.pending_restore = None))
+                        .child(match page {
+                            Some(page) => page.view.clone().into_any_element(),
+                            None => self.render_placeholder(&theme).into_any_element(),
+                        }),
+                )
+                .child(Scrollbar::vertical(&self.scroll.0))
                 .into_any_element(),
         };
-        render_layout(
+        let content = div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(header)
+            .child(page_content)
+            .into_any_element();
+        let mut layout = render_layout(
             &theme,
             self.sidebar.clone(),
             content,
             self.player_bar.clone(),
         )
+        .relative()
+        .track_focus(&self.focus_handle)
+        .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
+            let modifiers = event.keystroke.modifiers;
+            match event.keystroke.key.as_str() {
+                "k" if modifiers.control => {
+                    search_shortcut.update(cx, |search_bar, cx| search_bar.focus_input(window, cx));
+                }
+                "left" if modifiers.alt => this.go_back(cx),
+                "right" if modifiers.alt => this.go_forward(cx),
+                _ => {}
+            }
+        }))
+        .on_mouse_up(
+            MouseButton::Navigate(NavigationDirection::Back),
+            cx.listener(|this, _, _, cx| this.go_back(cx)),
+        )
+        .on_mouse_up(
+            MouseButton::Navigate(NavigationDirection::Forward),
+            cx.listener(|this, _, _, cx| this.go_forward(cx)),
+        );
+        if let Some(entry) = self.open_entry {
+            layout = layout.child(self.render_overlay(entry, &theme, cx));
+        }
+        layout
     }
 }
+
+#[cfg(test)]
+mod tests;
 
 pub fn render_page_area(page: impl IntoElement) -> AnyElement {
     div().flex_1().min_h_0().child(page).into_any_element()
@@ -154,82 +365,4 @@ pub fn render_layout(
                 ),
         )
         .child(player_bar)
-}
-
-enum Screen {
-    Login(Entity<Login>),
-    Library(Entity<Layout>),
-}
-
-pub struct RootView {
-    screen: Screen,
-    player: Entity<Player>,
-    _login_subscription: Option<Subscription>,
-}
-
-impl RootView {
-    pub fn new(is_signed_in: bool, player: Entity<Player>, cx: &mut Context<Self>) -> Self {
-        if !is_signed_in {
-            let (login, subscription) = Self::create_login(cx);
-            return Self {
-                screen: Screen::Login(login),
-                player,
-                _login_subscription: Some(subscription),
-            };
-        }
-        let session = auth::check_session(cx);
-        cx.spawn(async move |this, cx| match session.await {
-            SessionStatus::Invalid => {
-                this.update(cx, |this, cx| this.show_login(cx)).ok();
-            }
-            SessionStatus::Active { user_id } => {
-                this.update(cx, |this, cx| {
-                    if let Screen::Library(layout) = &this.screen {
-                        layout.update(cx, |layout, cx| layout.set_user_id(user_id, cx));
-                    }
-                })
-                .ok();
-            }
-            SessionStatus::Unknown => {}
-        })
-        .detach();
-        Self {
-            screen: Screen::Library(cx.new(|cx| Layout::new(player.clone(), cx))),
-            player,
-            _login_subscription: None,
-        }
-    }
-
-    fn create_login(cx: &mut Context<Self>) -> (Entity<Login>, Subscription) {
-        let login = cx.new(|_| Login::new());
-        let subscription = cx.subscribe(&login, |this, _, _: &SignedIn, cx| {
-            let player = this.player.clone();
-            this.screen = Screen::Library(cx.new(|cx| Layout::new(player, cx)));
-            this._login_subscription = None;
-            cx.notify();
-        });
-        (login, subscription)
-    }
-
-    fn show_login(&mut self, cx: &mut Context<Self>) {
-        let (login, subscription) = Self::create_login(cx);
-        self.screen = Screen::Login(login);
-        self._login_subscription = Some(subscription);
-        cx.notify();
-    }
-}
-
-impl Render for RootView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = DerivedTheme::global(cx);
-        let root = div()
-            .size_full()
-            .bg(theme.bg_overlay)
-            .text_color(theme.text_primary)
-            .line_height(relative(1.5));
-        match &self.screen {
-            Screen::Login(login) => root.child(login.clone()),
-            Screen::Library(layout) => root.child(layout.clone()),
-        }
-    }
 }

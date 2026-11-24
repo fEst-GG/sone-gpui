@@ -1,0 +1,41 @@
+use serde_json::{json, Value};
+
+use super::loading::{to_json, Client, PageError};
+
+const RETAINED_SECTION_FILTER: [&str; 3] = ["PAGE_LINKS_CLOUD", "PAGE_LINKS", "SHORTCUT_LIST"];
+
+pub async fn home_page(client: Client, slug: String) -> Result<Value, PageError> {
+    to_json!(client.lock().await.get_home_page(&slug).await)
+}
+
+pub async fn home_page_more(
+    client: Client,
+    slug: String,
+    cursor: String,
+) -> Result<Value, PageError> {
+    let (_, mut sections, next_cursor) = client
+        .lock()
+        .await
+        .fetch_v2_home_feed(&slug, Some(&cursor))
+        .await
+        .map_err(PageError::from)?;
+    sections.retain(|section| {
+        !section.title.trim().is_empty()
+            && !RETAINED_SECTION_FILTER.contains(&section.section_type.as_str())
+    });
+    let sections = serde_json::to_value(sections).map_err(PageError::from)?;
+    Ok(json!({ "tabs": [], "sections": sections, "cursor": next_cursor }))
+}
+
+pub async fn suggestions(client: Client, query: String, limit: u32) -> Result<Value, PageError> {
+    let response = client.lock().await.get_suggestions(&query, limit).await;
+    serde_json::to_value(response).map_err(PageError::from)
+}
+
+pub async fn profile(client: Client, user_id: u64) -> Result<Value, PageError> {
+    to_json!(client.lock().await.get_profile(user_id).await)
+}
+
+pub async fn user_name(client: Client, user_id: u64) -> Result<Value, PageError> {
+    to_json!(client.lock().await.get_user_profile(user_id).await)
+}

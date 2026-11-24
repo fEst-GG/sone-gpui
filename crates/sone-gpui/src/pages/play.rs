@@ -1,0 +1,98 @@
+use gpui_kit::*;
+use serde_json::Value;
+use tidal_client::tidal_api::TidalTrack;
+
+use super::loading::Client;
+use crate::backend::AppState;
+use crate::playback::{is_video, PlaybackSource, Player};
+
+const PAGE_SIZE: u32 = 100;
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum MediaTarget {
+    Album(u64),
+    Playlist(String),
+    Mix(String),
+    Artist(u64),
+}
+
+pub fn parse_tracks(items: &[Value]) -> Vec<TidalTrack> {
+    items
+        .iter()
+        .filter_map(|item| serde_json::from_value::<TidalTrack>(item.clone()).ok())
+        .collect()
+}
+
+pub fn play_single(player: &Entity<Player>, track: TidalTrack, cx: &mut App) {
+    let source = PlaybackSource {
+        id: format!("single:{}", track.id),
+        name: track.title.clone().into(),
+    };
+    player.update(cx, |player, cx| {
+        player.play_queue(vec![track], 0, source, cx)
+    });
+}
+
+pub fn play_tracks(
+    player: &Entity<Player>,
+    tracks: Vec<TidalTrack>,
+    start_id: Option<u64>,
+    source: PlaybackSource,
+    cx: &mut App,
+) {
+    let start = match start_id {
+        Some(id) => tracks.iter().position(|track| track.id == id),
+        None => tracks.iter().position(|track| !is_video(track)),
+    };
+    let Some(start) = start.filter(|index| !is_video(&tracks[*index])) else {
+        return;
+    };
+    player.update(cx, |player, cx| {
+        player.play_queue(tracks, start, source, cx)
+    });
+}
+
+async fn fetch_first_tracks(
+    client: Client,
+    target: MediaTarget,
+) -> Result<Vec<TidalTrack>, String> {
+    let mut client = client.lock().await;
+    match target {
+        MediaTarget::Album(id) => client
+            .get_album_tracks(id, 0, PAGE_SIZE)
+            .await
+            .map(|page| page.items),
+        MediaTarget::Playlist(uuid) => client
+            .get_playlist_tracks_page(&uuid, 0, PAGE_SIZE, None, None)
+            .await
+            .map(|page| page.items),
+        MediaTarget::Mix(id) => client.get_mix_items(&id).await.map(|mix| mix.tracks),
+        MediaTarget::Artist(id) => client.get_artist_top_tracks(id, PAGE_SIZE).await,
+    }
+    .map_err(|e| e.to_string())
+}
+
+pub fn play_media(target: MediaTarget, name: String, player: Entity<Player>, cx: &mut App) {
+    let source_id = match &target {
+        MediaTarget::Album(id) => format!("album:{id}"),
+        MediaTarget::Playlist(uuid) => uuid.clone(),
+        MediaTarget::Mix(id) => format!("mix:{id}"),
+        MediaTarget::Artist(id) => format!("artist:{id}"),
+    };
+    let state = AppState::global(cx);
+    let client = state.tidal_client.clone();
+    let tracks = state.spawn(fetch_first_tracks(client, target));
+    cx.spawn(
+        async move |cx| match tracks.await.and_then(|result| result) {
+            Ok(tracks) => cx.update(|cx| {
+                let source = PlaybackSource {
+                    id: source_id,
+                    name: name.into(),
+                };
+                play_tracks(&player, tracks, None, source, cx);
+            }),
+            Err(message) => log::warn!("[play] {source_id} could not start: {message}"),
+        },
+    )
+    .detach();
+}

@@ -50,6 +50,34 @@ pub(super) fn store_login_tokens(
     })
 }
 
+async fn clear_session(
+    client: &tokio::sync::Mutex<TidalClient>,
+    path: &Path,
+    crypto: &Crypto,
+) -> Result<(), String> {
+    {
+        let mut client = client.lock().await;
+        client.tokens = None;
+        client.country_code = "US".to_string();
+    }
+    let _ = std::fs::remove_file(crate::header::history_path(path));
+    update_settings(path, crypto, |stored_settings| {
+        stored_settings.auth_tokens = None;
+        stored_settings.last_track_id = None;
+        stored_settings.scrobble = Default::default();
+    })
+    .map(|_| ())
+}
+
+pub fn sign_out(cx: &mut App) -> impl Future<Output = Result<(), String>> {
+    let state = AppState::global(cx);
+    let client = state.tidal_client.clone();
+    let settings_path = state.settings_path.clone();
+    let crypto = Arc::clone(&state.crypto);
+    let cleared = state.spawn(async move { clear_session(&client, &settings_path, &crypto).await });
+    async move { cleared.await.and_then(|result| result) }
+}
+
 fn store_refreshed_tokens(path: &Path, crypto: &Crypto, tokens: &AuthTokens) {
     if let Err(message) = update_settings(path, crypto, |stored_settings| {
         stored_settings.auth_tokens = Some(tokens.clone());
@@ -118,7 +146,7 @@ fn is_auth_rejection(error: &SoneError) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{store_login_tokens, store_refreshed_tokens};
+    use super::{clear_session, store_login_tokens, store_refreshed_tokens};
     use sone_core::crypto::Crypto;
     use std::fs;
     use tidal_client::settings::{self, AuthMethod, Settings};
@@ -206,5 +234,31 @@ mod tests {
         store_refreshed_tokens(&path, &Crypto::for_tests(), &make_tokens());
 
         assert_eq!(fs::read(&path).unwrap(), foreign_bytes);
+    }
+
+    #[tokio::test]
+    async fn signing_out_drops_the_tokens_but_keeps_the_other_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let crypto = Crypto::for_tests();
+        let existing = Settings {
+            volume: 0.25,
+            auth_tokens: Some(make_tokens()),
+            last_track_id: Some(7),
+            ..Settings::default()
+        };
+        settings::save(&path, &crypto, &existing).unwrap();
+        let client = tokio::sync::Mutex::new(tidal_client::tidal_api::TidalClient::new(
+            sone_net::proxy_http::ProxiedHttp::blocked("tests send no requests"),
+        ));
+        client.lock().await.tokens = Some(make_tokens());
+
+        clear_session(&client, &path, &crypto).await.unwrap();
+
+        assert!(client.lock().await.tokens.is_none());
+        let stored_settings = settings::load(&path, &crypto).unwrap();
+        assert!(stored_settings.auth_tokens.is_none());
+        assert_eq!(stored_settings.last_track_id, None);
+        assert_eq!(stored_settings.volume, 0.25);
     }
 }
