@@ -18,7 +18,7 @@ fn sign_in_as(fixture: &Fixture, user_id: u64) {
     }));
 }
 
-fn account(fixture: &Fixture) -> Account {
+fn make_account(fixture: &Fixture) -> Account {
     Account {
         user_id: 1,
         country_code: fixture.collection.client.country_code(),
@@ -42,7 +42,7 @@ async fn signing_out_empties_the_library_and_the_session_but_keeps_the_account()
     assert!(stored_ids(&fixture).is_empty());
     assert_eq!(
         fixture.collection.store().account().unwrap(),
-        Some(account(&fixture))
+        Some(make_account(&fixture))
     );
     assert!(fixture.collection.client.tokens().is_none());
     assert!(fixture
@@ -80,7 +80,7 @@ async fn a_sync_running_during_sign_out_writes_nothing() {
     assert!(stored_ids(&fixture).is_empty());
     assert_eq!(
         fixture.collection.store().account().unwrap(),
-        Some(account(&fixture))
+        Some(make_account(&fixture))
     );
 }
 
