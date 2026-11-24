@@ -3,8 +3,7 @@ use gpui_kit::*;
 pub fn render_tracked_text(text: &str, size: f32, tracking_em: f32) -> Div {
     let gap = px(size * tracking_em);
     let mut container = div().flex().flex_wrap().text_size(px(size));
-    let words = text.split_inclusive(' ');
-    for word in words {
+    for word in text.split_inclusive(' ') {
         let glyphs: Vec<Div> = word
             .chars()
             .map(|glyph| div().mr(gap).child(glyph.to_string()))
@@ -12,6 +11,21 @@ pub fn render_tracked_text(text: &str, size: f32, tracking_em: f32) -> Div {
         container = container.child(div().flex().flex_shrink_0().children(glyphs));
     }
     container
+}
+
+pub fn render_tracked_line(text: &str, size: f32, tracking_em: f32) -> Div {
+    let gap = px(size * tracking_em);
+    let glyphs: Vec<Div> = text
+        .chars()
+        .map(|glyph| div().flex_shrink_0().mr(gap).child(glyph.to_string()))
+        .collect();
+    div()
+        .flex()
+        .min_w_0()
+        .overflow_hidden()
+        .whitespace_nowrap()
+        .text_size(px(size))
+        .children(glyphs)
 }
 
 #[cfg(test)]

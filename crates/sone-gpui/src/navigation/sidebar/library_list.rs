@@ -2,16 +2,12 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::Sidebar;
-use crate::appearance::{DerivedTheme, TypeRole};
+use crate::appearance::{render_loved_icon, DerivedTheme, TypeRole};
 use crate::artwork::{to_tidal_image_url, ImageKind, TidalImage};
 use crate::navigation::library_items::{
     format_folder_subtitle, format_playlist_subtitle, is_own_playlist, LibraryItem,
 };
 use crate::navigation::{AppView, LibraryFilter};
-
-const LOVED_TRACKS_GRADIENT_START: u32 = 0x450af5;
-const LOVED_TRACKS_GRADIENT_MIDDLE: u32 = 0x8e2de2;
-const LOVED_TRACKS_GRADIENT_END: u32 = 0x00d2ff;
 
 impl Sidebar {
     fn render_row(
@@ -59,8 +55,8 @@ impl Sidebar {
                         .min_w_0()
                         .child(
                             div()
-                                .text_size(px(14.))
-                                .line_height(px(19.25))
+                                .text_size(px(13.))
+                                .line_height(px(16.25))
                                 .font_weight(TypeRole::TitleSmall.weight())
                                 .text_color(theme.text_primary)
                                 .truncate()
@@ -69,8 +65,10 @@ impl Sidebar {
                         .child(
                             div()
                                 .mt(px(2.))
-                                .text_size(px(12.))
-                                .line_height(px(16.5))
+                                .relative()
+                                .top(px(2.))
+                                .text_size(px(11.))
+                                .line_height(px(13.75))
                                 .font_weight(TypeRole::BodySmall.weight())
                                 .text_color(theme.text_faint)
                                 .truncate()
@@ -106,29 +104,7 @@ impl Sidebar {
         let loved_tracks = self
             .render_row(
                 "loved-tracks".into(),
-                div()
-                    .relative()
-                    .size_full()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .bg(linear_gradient(
-                        135.,
-                        linear_color_stop(rgb(LOVED_TRACKS_GRADIENT_MIDDLE), 0.5),
-                        linear_color_stop(rgb(LOVED_TRACKS_GRADIENT_END), 1.),
-                    ))
-                    .child(div().absolute().inset_0().bg(linear_gradient(
-                        135.,
-                        linear_color_stop(rgb(LOVED_TRACKS_GRADIENT_START), 0.),
-                        linear_color_stop(rgb(LOVED_TRACKS_GRADIENT_MIDDLE).alpha(0.), 0.5),
-                    )))
-                    .child(
-                        svg()
-                            .path("icons/heart-filled.svg")
-                            .size(px(15.))
-                            .text_color(white()),
-                    )
-                    .into_any_element(),
+                render_loved_icon(15.).into_any_element(),
                 "Loved Tracks".into(),
                 "Collection".into(),
                 self.current_view == AppView::Favorites,

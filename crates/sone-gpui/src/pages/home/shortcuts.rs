@@ -3,7 +3,7 @@ use gpui_kit::*;
 use serde_json::Value;
 
 use super::Home;
-use crate::appearance::{DerivedTheme, TypeRole};
+use crate::appearance::{render_loved_icon, DerivedTheme, TypeRole};
 use crate::artwork::{ImageKind, TidalImage};
 use crate::library::track_list::render_ai_badge;
 use crate::navigation::{AppView, ViewSelected};
@@ -28,6 +28,7 @@ fn render_tile(
         .group(group.clone())
         .flex()
         .items_center()
+        .min_w_0()
         .h(px(TILE_HEIGHT))
         .rounded(px(4.))
         .overflow_hidden()
@@ -71,7 +72,6 @@ fn render_tile(
                     div()
                         .min_w_0()
                         .text_size(px(13.))
-                        .line_height(px(20.))
                         .font_weight(TypeRole::TitleSmall.emphasized_weight())
                         .text_color(theme.text_primary)
                         .truncate()
@@ -84,23 +84,7 @@ fn render_tile(
 pub fn render_shortcuts(items: &[Value], theme: &DerivedTheme, cx: &mut Context<Home>) -> Div {
     let loved = render_tile(
         "shortcut-loved".into(),
-        div()
-            .size_full()
-            .flex()
-            .items_center()
-            .justify_center()
-            .bg(linear_gradient(
-                135.,
-                linear_color_stop(rgb(0x450af5), 0.),
-                linear_color_stop(rgb(0x00d2ff), 1.),
-            ))
-            .child(
-                svg()
-                    .path("icons/heart-filled.svg")
-                    .size(px(22.))
-                    .text_color(rgb(0xffffff)),
-            )
-            .into_any_element(),
+        render_loved_icon(22.).into_any_element(),
         "Loved Tracks".to_string(),
         false,
         theme,
@@ -125,21 +109,10 @@ pub fn render_shortcuts(items: &[Value], theme: &DerivedTheme, cx: &mut Context<
             .into_any_element(),
         );
     }
-    let rows: Vec<AnyElement> = tiles
-        .chunks_mut(GRID_COLUMNS)
-        .map(|chunk| {
-            div()
-                .flex()
-                .gap_3()
-                .children(chunk.iter_mut().map(|tile| {
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .child(std::mem::replace(tile, div().into_any_element()))
-                        .into_any_element()
-                }))
-                .into_any_element()
-        })
-        .collect();
-    div().mb_10().flex().flex_col().gap_3().children(rows)
+    div()
+        .mb_10()
+        .grid()
+        .grid_cols(GRID_COLUMNS as u16)
+        .gap_3()
+        .children(tiles)
 }

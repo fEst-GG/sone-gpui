@@ -48,11 +48,7 @@ impl Sidebar {
                     div()
                         .text_size(px(14.))
                         .line_height(px(20.))
-                        .font_weight(if is_active {
-                            TypeRole::LabelLarge.emphasized_weight()
-                        } else {
-                            TypeRole::LabelLarge.weight()
-                        })
+                        .font_weight(TypeRole::LabelLarge.weight())
                         .child(label),
                 )
             })
@@ -73,11 +69,7 @@ impl Sidebar {
             .rounded_full()
             .text_size(px(12.))
             .line_height(px(16.))
-            .font_weight(if is_active {
-                TypeRole::LabelMedium.emphasized_weight()
-            } else {
-                TypeRole::LabelMedium.weight()
-            })
+            .font_weight(TypeRole::LabelMedium.weight())
             .whitespace_nowrap()
             .cursor_pointer()
             .map(|this| {

@@ -1,5 +1,5 @@
 use super::CardRow;
-use crate::appearance::{DerivedTheme, TypeRole};
+use crate::appearance::{render_tracked_line, DerivedTheme, TypeRole};
 use crate::artwork::TidalImage;
 use crate::navigation::ViewSelected;
 use crate::pages::item::{self, ItemAction, ItemKind};
@@ -50,7 +50,6 @@ impl CardRow {
             div()
                 .min_w_0()
                 .text_size(px(22.))
-                .line_height(px(28.))
                 .font_weight(TypeRole::TitleLarge.emphasized_weight())
                 .text_color(theme.text_primary)
                 .truncate()
@@ -103,7 +102,6 @@ impl CardRow {
                     .child(
                         div()
                             .text_size(px(13.))
-                            .line_height(px(20.))
                             .font_weight(TypeRole::BodyMedium.weight())
                             .text_color(theme.text_muted)
                             .truncate()
@@ -137,7 +135,9 @@ impl CardRow {
         Some(if self.spec.is_inset {
             label.px_3().py(px(6.)).child("View all").into_any_element()
         } else {
-            label.child("VIEW ALL").into_any_element()
+            label
+                .child(render_tracked_line("VIEW ALL", 13., 0.05))
+                .into_any_element()
         })
     }
 }

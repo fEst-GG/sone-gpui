@@ -1,9 +1,9 @@
 use std::time::{Duration, Instant};
 
-use gpui_kit::component::scroll::Scrollbar;
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
-use crate::appearance::{DerivedTheme, TypeRole};
+use crate::appearance::{has_overflow, render_scrollbar, DerivedTheme, TypeRole, SCROLLBAR_WIDTH};
 use crate::header::{render_header, EntryOpened, LogOutRequested, MenuEntry, SearchBar, UserMenu};
 use crate::library::PlaylistView;
 use crate::navigation::{AppView, NavigationHistory, Sidebar, ViewSelected};
@@ -29,6 +29,7 @@ pub struct Layout {
     page: Option<Page>,
     scroll: PageScroll,
     pending_restore: Option<(f32, Instant)>,
+    has_scrollbar_gutter: bool,
     search_bar: Option<Entity<SearchBar>>,
     user_menu: Entity<UserMenu>,
     open_entry: Option<MenuEntry>,
@@ -88,6 +89,7 @@ impl Layout {
             page: None,
             scroll: PageScroll(ScrollHandle::new()),
             pending_restore: None,
+            has_scrollbar_gutter: false,
             search_bar: None,
             user_menu,
             open_entry: None,
@@ -262,6 +264,11 @@ impl Render for Layout {
         }
         let search_shortcut = search_bar.clone();
         self.restore_scroll(window);
+        let has_overflow = has_overflow(&self.scroll.0);
+        if has_overflow != self.has_scrollbar_gutter {
+            self.has_scrollbar_gutter = has_overflow;
+            cx.notify();
+        }
         let title: SharedString = match self.history.current() {
             view @ AppView::Search { .. } => view.title(),
             _ => SharedString::default(),
@@ -284,6 +291,9 @@ impl Render for Layout {
                     div()
                         .id("main-scroll")
                         .size_full()
+                        .when(self.has_scrollbar_gutter, |this| {
+                            this.pr(px(SCROLLBAR_WIDTH))
+                        })
                         .overflow_y_scroll()
                         .track_scroll(&self.scroll.0)
                         .on_scroll(cx.listener(|this, _, _, _| this.pending_restore = None))
@@ -292,7 +302,7 @@ impl Render for Layout {
                             None => self.render_placeholder(&theme).into_any_element(),
                         }),
                 )
-                .child(Scrollbar::vertical(&self.scroll.0))
+                .child(render_scrollbar(&self.scroll.0, &theme))
                 .into_any_element(),
         };
         let content = div()

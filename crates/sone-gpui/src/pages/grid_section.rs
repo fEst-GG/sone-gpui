@@ -10,7 +10,7 @@ use super::json::JsonExt;
 use super::links::{artist_refs, render_artist_links};
 use super::measure::MeasuredWidth;
 use super::play::{self, parse_tracks, play_media};
-use crate::appearance::{DerivedTheme, TypeRole};
+use crate::appearance::{render_loved_icon, DerivedTheme, TypeRole};
 use crate::artwork::{ImageKind, TidalImage};
 use crate::library::track_list::{render_ai_badge, render_explicit_badge};
 use crate::navigation::{AppView, ViewSelected};
@@ -168,23 +168,7 @@ impl GridSection {
                     .overflow_hidden()
                     .bg(theme.bg_surface_hover)
                     .child(if is_my_tracks {
-                        div()
-                            .size_full()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .bg(linear_gradient(
-                                135.,
-                                linear_color_stop(rgb(0x450af5), 0.),
-                                linear_color_stop(rgb(0x00d2ff), 1.),
-                            ))
-                            .child(
-                                svg()
-                                    .path("icons/heart-filled.svg")
-                                    .size(px(16.))
-                                    .text_color(rgb(0xffffff)),
-                            )
-                            .into_any_element()
+                        render_loved_icon(16.).into_any_element()
                     } else {
                         TidalImage::new(item::image(item, 160), ImageKind::Album)
                             .rounded(px(4.))

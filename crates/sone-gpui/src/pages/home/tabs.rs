@@ -21,7 +21,6 @@ pub fn render_tabs(
             .rounded_full()
             .cursor_pointer()
             .text_size(px(14.))
-            .line_height(px(20.))
             .font_weight(TypeRole::LabelLarge.emphasized_weight())
             .child(tab.name.clone())
             .on_click(cx.listener(move |this, _, _, cx| this.select_tab(&slug, cx)));

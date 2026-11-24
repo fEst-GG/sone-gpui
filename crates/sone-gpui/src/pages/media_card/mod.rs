@@ -3,13 +3,12 @@ use std::rc::Rc;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
-use crate::appearance::{DerivedTheme, TypeRole};
+use crate::appearance::{render_loved_icon, DerivedTheme, TypeRole};
 use crate::artwork::{ImageKind, TidalImage};
 use crate::library::track_list::{render_ai_badge, render_explicit_badge};
 
 mod content;
 
-use self::content::LOVED_GRADIENT;
 pub use self::content::{CardContent, CardShape};
 
 type Handler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
@@ -94,23 +93,7 @@ impl RenderOnce for MediaCard {
         };
         let image_group = group.clone();
         let image: AnyElement = if content.is_loved_tracks {
-            div()
-                .size_full()
-                .flex()
-                .items_center()
-                .justify_center()
-                .bg(linear_gradient(
-                    135.,
-                    linear_color_stop(rgb(LOVED_GRADIENT[0]), 0.),
-                    linear_color_stop(rgb(LOVED_GRADIENT[1]), 0.5),
-                ))
-                .child(
-                    svg()
-                        .path("icons/heart-filled.svg")
-                        .size(px(40.))
-                        .text_color(rgb(0xffffff)),
-                )
-                .into_any_element()
+            render_loved_icon(40.).into_any_element()
         } else {
             div()
                 .w_full()

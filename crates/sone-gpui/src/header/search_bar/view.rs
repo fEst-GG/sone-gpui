@@ -73,11 +73,16 @@ impl Render for SearchBar {
                             .text_color(icon_color),
                     )
                     .child(
-                        div().flex_1().min_w_0().text_size(px(14.)).child(
+                        div().flex_1().min_w_0().child(
                             Input::new(&self.input)
                                 .appearance(false)
                                 .bordered(false)
-                                .focus_bordered(false),
+                                .focus_bordered(false)
+                                .px_0()
+                                .py_0()
+                                .h_5()
+                                .text_size(px(14.))
+                                .line_height(px(20.)),
                         ),
                     )
                     .when(has_query, |this| {

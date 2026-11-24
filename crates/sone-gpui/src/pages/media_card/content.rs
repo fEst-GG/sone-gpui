@@ -1,7 +1,5 @@
 use gpui_kit::*;
 
-pub(super) const LOVED_GRADIENT: [u32; 3] = [0x450af5, 0x8e2de2, 0x00d2ff];
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CardShape {
     Square,
