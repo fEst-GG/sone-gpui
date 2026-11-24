@@ -2,7 +2,6 @@ mod banner;
 mod blobs;
 mod columns;
 mod header;
-mod sorting;
 #[cfg(test)]
 mod tests;
 mod videos;
@@ -18,11 +17,11 @@ use tidal_client::tidal_api::{FavoriteKind, TidalTrack};
 
 use crate::collection::Library;
 use crate::library::filter_input::{is_match, FilterChanged, FilterInput};
+use crate::library::track_sort::{SortColumn, TrackSort};
 use crate::navigation::ViewSelected;
 use crate::playback::{is_video, PlaybackSource, Player};
 use crate::smooth_scroll::SmoothScroll;
 use banner::Banner;
-use sorting::{SortColumn, TrackSort};
 
 const SORT_PREFERENCE: &str = "track-sort-favorites";
 pub(super) const TRACKS_SOURCE_ID: &str = "favorites";

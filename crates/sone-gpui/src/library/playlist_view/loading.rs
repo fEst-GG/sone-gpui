@@ -96,16 +96,16 @@ impl PlaylistView {
         is_first_load: bool,
         cx: &mut Context<Self>,
     ) {
-        if is_first_load {
-            let source_id = self.playlist.uuid.clone();
-            self.player.update(cx, |player, _| {
-                player.extend_source(&source_id, &list.tracks)
-            });
-        }
         self.tracks = list.tracks.clone();
         self.server_indices = list.server_indices.clone();
         self.etag = list.etag.clone();
-        self.refresh_matches();
+        self.arrange();
+        if is_first_load {
+            let source_id = self.playlist.uuid.clone();
+            let tracks = self.tracks.clone();
+            self.player
+                .update(cx, |player, _| player.extend_source(&source_id, &tracks));
+        }
         self.error = None;
         if is_done {
             self.is_loading = false;
@@ -150,8 +150,10 @@ impl PlaylistView {
         };
         self.tracks.remove(position);
         self.server_indices.remove(position);
-        for index in &mut self.server_indices[position..] {
-            *index -= 1;
+        for index in &mut self.server_indices {
+            if *index > removal.index {
+                *index -= 1;
+            }
         }
         self.etag = None;
         self.refresh_matches();

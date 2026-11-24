@@ -3,18 +3,33 @@ use gpui_kit::*;
 
 use super::PlaylistView;
 use crate::appearance::{render_tracked_line, DerivedTheme, TypeRole};
+use crate::library::sort_label::render_sort_label;
 use crate::library::track_list::{
     render_cell, render_page_column, render_skeleton_row, render_track_grid, Column,
 };
 use crate::library::track_rows::{render_track_row, RowContent, RowPlayback, TrackColumns};
+use crate::library::track_sort::SortColumn;
 
 impl PlaylistView {
-    pub(super) fn render_column_header(&self, theme: &DerivedTheme) -> AnyElement {
-        let render_label = |text: &'static str| {
-            div()
-                .whitespace_nowrap()
-                .child(render_tracked_line(text, 12., 0.1))
+    pub(super) fn render_column_header(
+        &self,
+        theme: &DerivedTheme,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let mut render_sort = |column, label| {
+            render_sort_label(
+                column,
+                label,
+                self.sort,
+                theme,
+                cx,
+                |this: &mut Self, column, cx| this.sort_by(column, cx),
+            )
         };
+        let title = render_sort(SortColumn::Name, "TITLE");
+        let artist = render_sort(SortColumn::Artist, "ARTIST");
+        let album = render_sort(SortColumn::Album, "ALBUM");
+        let duration = render_sort(SortColumn::Length, "TIME");
         render_page_column()
             .px_8()
             .child(
@@ -27,14 +42,23 @@ impl PlaylistView {
                     .text_size(px(12.))
                     .font_weight(TypeRole::LabelMedium.weight())
                     .text_color(theme.text_muted)
-                    .child(render_cell(Column::Number).child(render_label("#")))
-                    .child(render_cell(Column::Title).child(render_label("TITLE")))
-                    .child(render_cell(Column::Artist).child(render_label("ARTIST")))
-                    .child(render_cell(Column::Album).child(render_label("ALBUM")))
+                    .child(
+                        render_cell(Column::Number).child(
+                            div()
+                                .whitespace_nowrap()
+                                .child(render_tracked_line("#", 12., 0.1)),
+                        ),
+                    )
+                    .child(render_cell(Column::Title).child(title))
+                    .child(render_cell(Column::Artist).child(artist))
+                    .child(render_cell(Column::Album).child(album))
                     .when(self.is_user_playlist, |this| {
-                        this.child(render_cell(Column::DateAdded).child(render_label("DATE ADDED")))
+                        this.child(
+                            render_cell(Column::DateAdded)
+                                .child(render_sort(SortColumn::Date, "DATE ADDED")),
+                        )
                     })
-                    .child(render_cell(Column::Duration).child(render_label("TIME")))
+                    .child(render_cell(Column::Duration).child(duration))
                     .child(render_cell(Column::Actions)),
             )
             .into_any_element()

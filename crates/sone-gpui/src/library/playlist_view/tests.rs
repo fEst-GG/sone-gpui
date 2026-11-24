@@ -23,8 +23,8 @@ use crate::toast::{ToastKind, Toaster};
 
 const TRACK_COUNT: usize = 200;
 
-struct Harness {
-    playlist_view: Entity<PlaylistView>,
+pub(super) struct Harness {
+    pub(super) playlist_view: Entity<PlaylistView>,
 }
 
 impl Render for Harness {
@@ -39,7 +39,7 @@ impl Render for Harness {
     }
 }
 
-fn make_tracks() -> Vec<TidalTrack> {
+pub(super) fn make_tracks() -> Vec<TidalTrack> {
     (0..TRACK_COUNT)
         .map(|id| {
             serde_json::from_value(serde_json::json!({
@@ -157,7 +157,7 @@ fn the_filter_keeps_the_original_numbers_and_targets_of_the_matching_rows(cx: &m
     });
 }
 
-fn open_server_playlist<'a>(
+pub(super) fn open_server_playlist<'a>(
     cx: &'a mut TestAppContext,
     server: &FakeTidal,
     is_user_playlist: bool,
@@ -187,11 +187,11 @@ fn open_server_playlist<'a>(
     (playlist_view, cx)
 }
 
-fn redraw(cx: &mut VisualTestContext) {
+pub(super) fn redraw(cx: &mut VisualTestContext) {
     cx.update(|window, cx| window.draw(cx).clear(cx));
 }
 
-fn list_track_ids(view: &Entity<PlaylistView>, cx: &mut VisualTestContext) -> Vec<u64> {
+pub(super) fn list_track_ids(view: &Entity<PlaylistView>, cx: &mut VisualTestContext) -> Vec<u64> {
     view.read_with(cx, |view, _| view.tracks.iter().map(|t| t.id).collect())
 }
 

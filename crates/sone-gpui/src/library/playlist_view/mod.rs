@@ -2,6 +2,7 @@ mod header;
 mod header_actions;
 mod loading;
 mod rows;
+mod sort;
 
 use std::rc::Rc;
 
@@ -15,6 +16,7 @@ use super::track_list::{COLUMN_HEADER_HEIGHT, HEADER_HEIGHT, ROW_HEIGHT};
 use crate::appearance::{render_scrollbar, DerivedTheme, TypeRole, SCROLLBAR_WIDTH};
 use crate::collection::Library;
 use crate::library::filter_input::{is_match, FilterChanged, FilterInput, FILTER_HEIGHT};
+use crate::library::track_sort::TrackSort;
 use crate::menu::{PlaylistContext, TrackTarget};
 use crate::navigation::{PlaylistSummary, ViewSelected};
 use crate::playback::{is_video, PlaybackSource, Player};
@@ -31,6 +33,7 @@ pub struct PlaylistView {
     filter: Entity<FilterInput>,
     query: String,
     matches: Vec<usize>,
+    sort: Option<TrackSort>,
     server_indices: Vec<u32>,
     etag: Option<String>,
     is_loading: bool,
@@ -40,6 +43,7 @@ pub struct PlaylistView {
     smooth_scroll: SmoothScroll,
     _load_task: Option<Task<()>>,
     _summary_task: Option<Task<()>>,
+    _sort_task: Option<Task<()>>,
     _player_observation: Subscription,
     _library_observation: Subscription,
     _library_subscriptions: [Subscription; 2],
@@ -73,13 +77,14 @@ impl PlaylistView {
             this.refresh_matches();
             cx.notify();
         });
-        Self {
+        let mut view = Self {
             playlist,
             is_user_playlist,
             tracks: Vec::new(),
             filter,
             query: String::new(),
             matches: Vec::new(),
+            sort: None,
             server_indices: Vec::new(),
             etag: None,
             is_loading: true,
@@ -89,11 +94,14 @@ impl PlaylistView {
             scroll_handle,
             _load_task: None,
             _summary_task: None,
+            _sort_task: None,
             _player_observation: player_observation,
             _library_observation: library_observation,
             _library_subscriptions: library_subscriptions,
             _filter_subscription: filter_subscription,
-        }
+        };
+        view.restore_sort(cx);
+        view
     }
 
     fn menu_target(&self, index: usize, track: &TidalTrack) -> TrackTarget {
@@ -211,7 +219,7 @@ impl Render for PlaylistView {
                                     .map(|item| match item {
                                         0 => this.render_header(&theme, cx),
                                         1 => this.render_filter(),
-                                        2 => this.render_column_header(&theme),
+                                        2 => this.render_column_header(&theme, cx),
                                         row => {
                                             this.render_row(row - LEADING_ITEM_COUNT, &theme, cx)
                                         }
@@ -250,5 +258,7 @@ impl Render for PlaylistView {
     }
 }
 
+#[cfg(test)]
+mod sort_tests;
 #[cfg(test)]
 mod tests;

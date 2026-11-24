@@ -73,20 +73,24 @@ impl TrackSort {
     }
 
     pub fn apply(self, tracks: &mut [TidalTrack]) {
+        self.apply_by(tracks, |track| track);
+    }
+
+    pub fn apply_by<T>(self, items: &mut [T], track: impl Fn(&T) -> &TidalTrack) {
         match self.column {
-            SortColumn::Name => tracks.sort_by_cached_key(|track| track.title.to_lowercase()),
+            SortColumn::Name => items.sort_by_cached_key(|item| track(item).title.to_lowercase()),
             SortColumn::Artist => {
-                tracks.sort_by_cached_key(|track| format_artist_names(track).to_lowercase())
+                items.sort_by_cached_key(|item| format_artist_names(track(item)).to_lowercase())
             }
-            SortColumn::Album => tracks.sort_by_cached_key(|track| {
-                let album = track.album.as_ref();
+            SortColumn::Album => items.sort_by_cached_key(|item| {
+                let album = track(item).album.as_ref();
                 album.map(|album| album.title.to_lowercase())
             }),
-            SortColumn::Date => tracks.sort_by_cached_key(|track| track.date_added.clone()),
-            SortColumn::Length => tracks.sort_by_key(|track| track.duration),
+            SortColumn::Date => items.sort_by_cached_key(|item| track(item).date_added.clone()),
+            SortColumn::Length => items.sort_by_key(|item| track(item).duration),
         }
         if !self.is_ascending {
-            tracks.reverse();
+            items.reverse();
         }
     }
 }
