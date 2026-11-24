@@ -7425,6 +7425,7 @@ dependencies = [
  "sone-audio",
  "sone-core",
  "sone-net",
+ "sone-offline",
  "sone-store",
  "sone-sync",
  "tempfile",
@@ -7440,6 +7441,21 @@ dependencies = [
  "reqwest",
  "serde",
  "sone-core",
+]
+
+[[package]]
+name = "sone-offline"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "log",
+ "reqwest",
+ "sone-core",
+ "sone-net",
+ "sone-store",
+ "sone-sync",
+ "tidal-client",
+ "tokio",
 ]
 
 [[package]]

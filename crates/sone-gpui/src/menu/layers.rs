@@ -115,7 +115,7 @@ impl MenuHost {
             .is_some_and(|dialog| dialog.is_confirmation);
         match &self.picker {
             Some(layer) => window.focus(&layer.picker.focus_handle(cx), cx),
-            None if is_confirmation => window.focus(&self.focus_handle, cx),
+            None if is_confirmation && self.menu.is_some() => window.focus(&self.focus_handle, cx),
             None => self.close(window, cx),
         }
         cx.notify();

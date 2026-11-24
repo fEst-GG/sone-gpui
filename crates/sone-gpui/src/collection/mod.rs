@@ -144,6 +144,13 @@ impl Library {
         }
     }
 
+    pub fn is_unreachable(&self) -> bool {
+        matches!(
+            self.sync_error,
+            Some(ErrorKind::Network | ErrorKind::Interrupted)
+        )
+    }
+
     pub fn is_favorite(&self, kind: FavoriteKind, id: &str) -> bool {
         self.favorite_ids
             .get(&kind)

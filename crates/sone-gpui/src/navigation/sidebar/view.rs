@@ -5,6 +5,7 @@ use gpui_kit::*;
 use super::Sidebar;
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::navigation::{AppView, LibraryFilter};
+use crate::offline::render_sidebar_status;
 
 impl Sidebar {
     fn render_nav_button(
@@ -263,5 +264,6 @@ impl Render for Sidebar {
                             .child(Scrollbar::vertical(&self.scroll_handle)),
                     ),
             )
+            .children(render_sidebar_status(self.is_collapsed, &theme, cx))
     }
 }

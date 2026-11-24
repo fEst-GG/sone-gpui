@@ -1,5 +1,8 @@
 mod audio_engine;
+mod events;
+mod offline_play;
 mod queue;
+mod source;
 #[cfg(test)]
 mod tests;
 
@@ -7,7 +10,6 @@ use std::time::Duration;
 
 use gpui_kit::*;
 use sone_audio::audio::AudioPlayer;
-use tidal_client::stream_selection::{compute_norm_gain, resolve_stream_info};
 use tidal_client::tidal_api::{StreamInfo, TidalTrack};
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::sync::oneshot;
@@ -16,6 +18,8 @@ pub use audio_engine::{start_audio_engine, AudioCommandQueue, AudioEvent};
 pub use queue::is_video;
 
 use crate::backend::AppState;
+use offline_play::LocalPlay;
+use source::resolve_stream;
 
 const POSITION_POLL_INTERVAL: Duration = Duration::from_millis(500);
 const RESTART_THRESHOLD_SECS: f32 = 3.;
@@ -41,6 +45,10 @@ pub struct Player {
     stream_info: Option<StreamInfo>,
     pending_stream_info: Option<StreamInfo>,
     start_error: Option<String>,
+    local_play: Option<LocalPlay>,
+    is_local_start: bool,
+    refused_local_id: Option<u64>,
+    resume_position_secs: Option<f32>,
     quality_ceiling: String,
     is_normalization_enabled: bool,
     _play_task: Option<Task<()>>,
@@ -105,6 +113,10 @@ impl Player {
             stream_info: None,
             pending_stream_info: None,
             start_error: None,
+            local_play: None,
+            is_local_start: false,
+            refused_local_id: None,
+            resume_position_secs: None,
             quality_ceiling,
             is_normalization_enabled,
             _play_task: None,
@@ -142,6 +154,7 @@ impl Player {
             return;
         };
         let track_id = track.id;
+        self.end_local_play(self.position_secs, cx);
         self.current_index = Some(index);
         self.play_generation += 1;
         self.position_generation += 1;
@@ -149,6 +162,9 @@ impl Player {
         self.stream_info = None;
         self.pending_stream_info = None;
         self.start_error = None;
+        self.is_local_start = false;
+        self.refused_local_id = self.refused_local_id.filter(|id| *id == track_id);
+        self.resume_position_secs = None;
         self.is_playing = true;
         self.is_starting = true;
         self.is_stopped = false;
@@ -156,70 +172,45 @@ impl Player {
 
         let generation = self.play_generation;
         let state = AppState::global(cx);
-        let client = state.tidal_client.clone();
-        let quality_ceiling = self.quality_ceiling.clone();
         let is_normalization_enabled = self.is_normalization_enabled;
-        let stream_request = state
-            .spawn(async move { resolve_stream_info(&client, track_id, &quality_ceiling).await });
+        let offline = (self.refused_local_id != Some(track_id)).then(|| state.offline.clone());
+        let stream_request = state.spawn(resolve_stream(
+            state.tidal_client.clone(),
+            offline,
+            track_id,
+            self.quality_ceiling.clone(),
+        ));
         self._play_task = Some(cx.spawn(async move |this, cx| {
-            let stream_info = match stream_request
+            let stream = match stream_request
                 .await
                 .and_then(|result| result.map_err(|e| e.to_string()))
             {
-                Ok(stream_info) => stream_info,
+                Ok(stream) => stream,
                 Err(message) => {
                     this.update(cx, |this, cx| this.fail_start(track_id, message, cx))
                         .ok();
                     return;
                 }
             };
-            let uri = audio_engine::build_play_uri(&stream_info);
-            let norm_gain = if is_normalization_enabled {
-                compute_norm_gain(
-                    stream_info
-                        .track_replay_gain
-                        .or(stream_info.album_replay_gain),
-                    stream_info
-                        .track_peak_amplitude
-                        .or(stream_info.album_peak_amplitude),
-                )
-            } else {
-                1.
+            let norm_gain = match is_normalization_enabled {
+                true => stream.norm_gain(),
+                false => 1.,
             };
             this.update(cx, |this, cx| {
                 if this.play_generation == generation {
-                    this.pending_stream_info = Some(stream_info);
+                    this.is_local_start = stream.is_local;
+                    this.pending_stream_info = Some(stream.stream_info);
                     AppState::global(cx)
                         .audio_commands
-                        .play(generation, uri, norm_gain);
+                        .play(generation, stream.uri, norm_gain);
                 }
             })
             .ok();
         }));
     }
 
-    fn finish_start(&mut self, cx: &mut Context<Self>) {
-        if let Some(message) = self.start_error.take() {
-            log::error!("[playback] audio error while starting: {message}");
-            self.stop(cx);
-            return;
-        }
-        self.is_starting = false;
-        self.stream_info = self.pending_stream_info.take();
-        if self.is_playing {
-            self.send_audio_command(cx, |audio_player| audio_player.resume());
-        } else {
-            self.send_audio_command(cx, |audio_player| audio_player.pause());
-        }
-        cx.notify();
-    }
-
-    fn fail_start(&mut self, track_id: u64, message: String, cx: &mut Context<Self>) {
-        log::error!("[playback] track {track_id} did not start: {message}");
-        self.stop(cx);
-    }
-
     fn stop(&mut self, cx: &mut Context<Self>) {
+        self.end_local_play(self.position_secs, cx);
         self.is_starting = false;
         self.is_playing = false;
         self.is_stopped = true;
@@ -252,24 +243,26 @@ impl Player {
     }
 
     pub fn play_next(&mut self, cx: &mut Context<Self>) {
-        if let Some(next) = self.next_playable_index() {
+        if let Some(next) = self.next_playable_index(cx) {
             self.play_index(next, cx);
         }
     }
 
-    fn next_playable_index(&self) -> Option<usize> {
-        queue::next_playable_index(&self.queue, self.current_index?)
+    fn next_playable_index(&self, cx: &App) -> Option<usize> {
+        let is_playable = |track: &TidalTrack| queue::is_playable(track, cx);
+        queue::next_playable_index(&self.queue, self.current_index?, is_playable)
     }
 
-    fn previous_playable_index(&self) -> Option<usize> {
-        queue::previous_playable_index(&self.queue, self.current_index?)
+    fn previous_playable_index(&self, cx: &App) -> Option<usize> {
+        let is_playable = |track: &TidalTrack| queue::is_playable(track, cx);
+        queue::previous_playable_index(&self.queue, self.current_index?, is_playable)
     }
 
     pub fn play_previous(&mut self, cx: &mut Context<Self>) {
         if self.current_index.is_none() {
             return;
         }
-        match self.previous_playable_index() {
+        match self.previous_playable_index(cx) {
             Some(previous) if self.position_secs <= RESTART_THRESHOLD_SECS => {
                 self.play_index(previous, cx)
             }
@@ -299,38 +292,5 @@ impl Player {
         command: impl FnOnce(&AudioPlayer) -> Result<(), String> + Send + 'static,
     ) {
         AppState::global(cx).audio_commands.send(command);
-    }
-
-    fn handle_audio_event(&mut self, event: AudioEvent, cx: &mut Context<Self>) {
-        let (name, payload) = match event {
-            AudioEvent::PlayStarted { generation, result } => {
-                if generation == self.play_generation && self.is_starting {
-                    let track_id = self.current_track().map_or(0, |track| track.id);
-                    match result {
-                        Ok(()) => self.finish_start(cx),
-                        Err(message) => self.fail_start(track_id, message, cx),
-                    }
-                }
-                return;
-            }
-            AudioEvent::Pipeline { name, payload } => (name, payload),
-        };
-        if self.is_starting {
-            if name == "audio-error" && self.pending_stream_info.is_some() {
-                self.start_error = Some(payload);
-            }
-            return;
-        }
-        match name.as_str() {
-            "track-finished" => match self.next_playable_index() {
-                Some(next) => self.play_index(next, cx),
-                None => self.stop(cx),
-            },
-            "audio-error" => {
-                log::error!("[playback] audio error: {payload}");
-                self.stop(cx);
-            }
-            _ => {}
-        }
     }
 }

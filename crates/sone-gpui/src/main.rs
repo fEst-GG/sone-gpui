@@ -8,6 +8,7 @@ mod format;
 mod library;
 mod menu;
 mod navigation;
+mod offline;
 mod playback;
 mod player_bar;
 mod share;
@@ -28,6 +29,7 @@ use assets::AppAssets;
 use backend::AppState;
 use collection::Library;
 use menu::MenuHost;
+use offline::{Downloads, OfflineOpener};
 use playback::Player;
 use shell::RootView;
 use toast::Toaster;
@@ -88,9 +90,14 @@ fn main() {
                 auth::configure_client(&state.tidal_client, &settings, settings_path, crypto);
             }
             restore_country(&state);
+            state.offline.set_quality_ceiling(&settings.max_quality);
             cx.set_global(state);
             Toaster::init(cx);
             Library::init(cx);
+            Downloads::init(cx);
+            audio_player.set_media_opener(Arc::new(OfflineOpener::new(
+                AppState::global(cx).offline.clone(),
+            )));
             cx.set_global(ArtworkCache::default());
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::centered(None, size(px(1200.), px(800.)), cx)),

@@ -23,6 +23,7 @@ use tokio::sync::oneshot;
 
 use crate::collection::Library;
 use crate::navigation::ViewSelected;
+use crate::offline::Downloads;
 use crate::playback::{is_video, PlaybackSource, Player};
 use banner::Banner;
 use sorting::{is_match, TrackSort};
@@ -85,7 +86,7 @@ pub struct FavoritesView {
     _filter_task: Option<Task<()>>,
     _sort_task: Option<Task<()>>,
     last_sort_save: Option<oneshot::Receiver<()>>,
-    _subscriptions: [Subscription; 3],
+    _subscriptions: [Subscription; 4],
 }
 
 impl EventEmitter<ViewSelected> for FavoritesView {}
@@ -118,6 +119,7 @@ impl FavoritesView {
                 this.update_matches(cx);
             }),
             cx.observe(&player, |_, _, cx| cx.notify()),
+            cx.observe(&Downloads::global(cx), |_, _, cx| cx.notify()),
             cx.subscribe(&filter, |this, _, event, cx| {
                 if matches!(event, InputEvent::Change) {
                     this.schedule_filter(cx);
@@ -239,11 +241,13 @@ impl FavoritesView {
     }
 
     fn play_all(&mut self, cx: &mut Context<Self>) {
+        let downloads = Downloads::global(cx).read(cx);
         let first_id = self
             .tracks
             .loved_positions
-            .first()
-            .map(|position| self.tracks.tracks[*position].id);
+            .iter()
+            .map(|position| self.tracks.tracks[*position].id)
+            .find(|track_id| downloads.is_playable(*track_id, cx));
         if let Some(track_id) = first_id {
             self.play_track(track_id, cx);
         }
@@ -256,9 +260,10 @@ impl FavoritesView {
             .iter()
             .map(|position| self.tracks.tracks[*position].clone())
             .collect();
+        let is_playable = Downloads::global(cx).read(cx).is_playable(track_id, cx);
         let index = queue
             .iter()
-            .position(|track| track.id == track_id && !is_video(track));
+            .position(|track| track.id == track_id && !is_video(track) && is_playable);
         let Some(index) = index else {
             return;
         };

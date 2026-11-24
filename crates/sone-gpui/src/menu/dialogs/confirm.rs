@@ -1,23 +1,109 @@
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
+use sone_core::ErrorKind;
+use sone_store::OfflineCollection;
 
 use super::frame::render_dimmed_backdrop;
 use super::DialogEvent;
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::collection::{show_failure, Library};
 use crate::menu::target::truncate_label;
+use crate::offline::Downloads;
 use crate::toast::{ToastKind, Toaster};
 
 pub enum DeletionTarget {
-    Playlist { uuid: String, title: String },
-    Folder { id: String, name: String },
+    Playlist {
+        uuid: String,
+        title: String,
+    },
+    Folder {
+        id: String,
+        name: String,
+    },
+    Download {
+        collection: OfflineCollection,
+        title: SharedString,
+    },
+    AllDownloads,
 }
 
 impl DeletionTarget {
-    fn label(&self) -> &str {
+    fn question(&self) -> &'static str {
         match self {
-            Self::Playlist { title, .. } => title,
-            Self::Folder { name, .. } => name,
+            Self::Playlist { .. } => "Delete playlist?",
+            Self::Folder { .. } => "Delete folder?",
+            Self::Download { .. } => "Remove download?",
+            Self::AllDownloads => "Remove all downloads?",
+        }
+    }
+
+    fn consequence(&self) -> String {
+        match self {
+            Self::Playlist { title: label, .. } | Self::Folder { name: label, .. } => {
+                format!("Are you sure you want to delete \"{label}\"? This can't be undone.")
+            }
+            Self::Download { title, .. } => format!(
+                "The files of \"{title}\" are deleted from this device, and new tracks in it \
+                 are no longer downloaded."
+            ),
+            Self::AllDownloads => "Every downloaded file is deleted from this device, and \
+                downloading is turned off everywhere."
+                .into(),
+        }
+    }
+
+    fn button_labels(&self) -> (&'static str, &'static str) {
+        match self {
+            Self::Playlist { .. } | Self::Folder { .. } => ("Delete", "Deleting…"),
+            Self::Download { .. } | Self::AllDownloads => ("Remove", "Removing…"),
+        }
+    }
+
+    fn success_message(&self) -> String {
+        match self {
+            Self::Playlist { title: label, .. } | Self::Folder { name: label, .. } => {
+                format!("Deleted \"{}\"", truncate_label(label))
+            }
+            Self::Download { title, .. } => {
+                format!("Removed the download of \"{}\"", truncate_label(title))
+            }
+            Self::AllDownloads => "Removed all downloads".into(),
+        }
+    }
+
+    fn failure_message(&self) -> &'static str {
+        match self {
+            Self::Playlist { .. } => "Failed to delete playlist",
+            Self::Folder { .. } => "Failed to delete folder",
+            Self::Download { .. } | Self::AllDownloads => "Failed to remove the downloads",
+        }
+    }
+
+    fn delete(&self, cx: &mut App) -> Task<Result<(), ErrorKind>> {
+        let library = Library::global(cx);
+        let downloads = Downloads::global(cx);
+        match self {
+            Self::Playlist { uuid, .. } => {
+                let uuid = uuid.clone();
+                library.read(cx).run_edit(
+                    move |collection| async move { collection.delete_playlist(&uuid).await },
+                    cx,
+                )
+            }
+            Self::Folder { id, .. } => {
+                let id = id.clone();
+                library.read(cx).run_edit(
+                    move |collection| async move { collection.delete_folder(&id).await },
+                    cx,
+                )
+            }
+            Self::Download { collection, .. } => {
+                let collection = collection.clone();
+                downloads.update(cx, |downloads, cx| {
+                    downloads.set_enabled(collection, false, cx)
+                })
+            }
+            Self::AllDownloads => downloads.update(cx, |downloads, cx| downloads.remove_all(cx)),
         }
     }
 }
@@ -44,31 +130,14 @@ impl ConfirmDialog {
     fn delete(&mut self, cx: &mut Context<Self>) {
         self.is_deleting = true;
         cx.notify();
-        let library = Library::global(cx);
-        let (edit, failure) = match &self.target {
-            DeletionTarget::Playlist { uuid, .. } => {
-                let uuid = uuid.clone();
-                let edit = library.read(cx).run_edit(
-                    move |collection| async move { collection.delete_playlist(&uuid).await },
-                    cx,
-                );
-                (edit, "Failed to delete playlist")
-            }
-            DeletionTarget::Folder { id, .. } => {
-                let id = id.clone();
-                let edit = library.read(cx).run_edit(
-                    move |collection| async move { collection.delete_folder(&id).await },
-                    cx,
-                );
-                (edit, "Failed to delete folder")
-            }
-        };
-        let label = truncate_label(self.target.label());
+        let edit = self.target.delete(cx);
+        let success_message = self.target.success_message();
+        let failure_message = self.target.failure_message();
         cx.spawn(async move |this, cx| {
             let result = edit.await;
             cx.update(|cx| match result {
-                Ok(()) => Toaster::show(format!("Deleted \"{label}\""), ToastKind::Success, cx),
-                Err(kind) => show_failure(kind, failure, cx),
+                Ok(()) => Toaster::show(success_message, ToastKind::Success, cx),
+                Err(kind) => show_failure(kind, failure_message, cx),
             });
             this.update(cx, |_, cx| cx.emit(DialogEvent::Completed))
                 .ok();
@@ -80,10 +149,7 @@ impl ConfirmDialog {
 impl Render for ConfirmDialog {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
-        let title = match self.target {
-            DeletionTarget::Playlist { .. } => "Delete playlist?",
-            DeletionTarget::Folder { .. } => "Delete folder?",
-        };
+        let (label, busy_label) = self.target.button_labels();
         let (hover_text, hover_bg) = (theme.text_primary, theme.hl_med);
         let is_deleting = self.is_deleting;
         let render_button = |id: &'static str| {
@@ -115,7 +181,7 @@ impl Render for ConfirmDialog {
                     .text_size(px(18.))
                     .font_weight(TypeRole::TitleLarge.emphasized_weight())
                     .text_color(theme.text_primary)
-                    .child(title),
+                    .child(self.target.question()),
             )
             .child(
                 div()
@@ -123,10 +189,7 @@ impl Render for ConfirmDialog {
                     .text_size(px(14.))
                     .font_weight(TypeRole::BodyMedium.weight())
                     .text_color(theme.text_secondary)
-                    .child(format!(
-                        "Are you sure you want to delete \"{}\"? This can't be undone.",
-                        self.target.label()
-                    )),
+                    .child(self.target.consequence()),
             )
             .child(
                 div()
@@ -146,7 +209,7 @@ impl Render for ConfirmDialog {
                             .text_color(white())
                             .hover(|style| style.opacity(0.9))
                             .when(is_deleting, |this| this.opacity(0.5))
-                            .child(if is_deleting { "Deleting…" } else { "Delete" })
+                            .child(if is_deleting { busy_label } else { label })
                             .when(!is_deleting, |this| {
                                 this.on_click(cx.listener(|this, _, _, cx| this.delete(cx)))
                             }),

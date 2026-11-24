@@ -5,8 +5,10 @@ use std::sync::{Arc, Mutex};
 use gpui_kit::{App, Global};
 use sone_core::crypto::Crypto;
 use sone_net::proxy_http::ProxiedHttp;
+use sone_offline::{OfflineEvent, OfflineLibrary, OfflineOptions};
 use sone_store::LibraryStore;
 use sone_sync::{Collection, CollectionEvent, SyncScheduler};
+use tidal_client::settings::Settings;
 use tidal_client::tidal_api::TidalClient;
 use tokio::runtime::Runtime;
 use tokio::sync::{mpsc, oneshot};
@@ -20,9 +22,13 @@ pub struct AppState {
     pub tidal_client: TidalClient,
     pub collection: Collection,
     collection_events: Mutex<Option<mpsc::UnboundedReceiver<CollectionEvent>>>,
+    pub offline: OfflineLibrary,
+    offline_events: Mutex<Option<mpsc::UnboundedReceiver<OfflineEvent>>>,
     pub settings_path: PathBuf,
     pub crypto: Arc<Crypto>,
     pub audio_commands: AudioCommandQueue,
+    #[cfg(test)]
+    _test_dir: Option<tempfile::TempDir>,
 }
 
 impl Global for AppState {}
@@ -60,42 +66,64 @@ impl AppState {
         let (requester, scheduler) = SyncScheduler::new();
         let (collection, events) = Collection::new(tidal_client.clone(), store, requester);
         runtime.spawn(scheduler.run(collection.clone()));
+        let options = OfflineOptions::new(
+            settings_path.with_file_name("offline"),
+            Settings::default().max_quality,
+        );
+        let (offline, download_queue, offline_events) =
+            OfflineLibrary::new(collection.clone(), http.clone(), crypto.clone(), options);
+        runtime.spawn(download_queue.run());
         Self {
             runtime,
             http,
             tidal_client,
             collection,
             collection_events: Mutex::new(Some(events)),
+            offline,
+            offline_events: Mutex::new(Some(offline_events)),
             settings_path,
             crypto,
             audio_commands,
+            #[cfg(test)]
+            _test_dir: None,
         }
     }
 
     #[cfg(test)]
     pub fn for_tests() -> Self {
         let http = ProxiedHttp::blocked("tests send no requests");
-        Self::new(
+        let test_dir = tempfile::tempdir().expect("no temporary directory");
+        let state = Self::new(
             Runtime::new().expect("tokio runtime failed to start"),
             http,
-            std::env::temp_dir().join("sone-gpui-tests-settings.json"),
+            test_dir.path().join("settings.json"),
             Arc::new(Crypto::for_tests()),
             AudioCommandQueue::for_tests(),
             LibraryStore::open_in_memory().expect("in-memory library database failed"),
-        )
+        );
+        Self {
+            _test_dir: Some(test_dir),
+            ..state
+        }
     }
 
     #[cfg(test)]
-    pub fn with_tidal_client(self, tidal_client: TidalClient) -> Self {
-        Self::with_client(
+    pub fn with_tidal_client(self, tidal_client: TidalClient, http: ProxiedHttp) -> Self {
+        let state = Self::with_client(
             tidal_client,
             self.runtime,
-            self.http,
-            self.settings_path,
+            http,
+            self.settings_path
+                .with_file_name("connected")
+                .join("settings.json"),
             self.crypto,
             self.audio_commands,
             LibraryStore::open_in_memory().expect("in-memory library database failed"),
-        )
+        );
+        Self {
+            _test_dir: self._test_dir,
+            ..state
+        }
     }
 
     #[cfg(test)]
@@ -109,6 +137,13 @@ impl AppState {
 
     pub fn take_collection_events(&self) -> Option<mpsc::UnboundedReceiver<CollectionEvent>> {
         self.collection_events
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take()
+    }
+
+    pub fn take_offline_events(&self) -> Option<mpsc::UnboundedReceiver<OfflineEvent>> {
+        self.offline_events
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .take()

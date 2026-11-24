@@ -1,24 +1,27 @@
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
+use sone_store::OfflineCollection;
 use tidal_client::tidal_api::FavoriteKind;
 
 use super::PlaylistView;
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::collection::{show_failure, toggle_favorite, Library};
 use crate::menu::{MediaTarget, MenuAnchor, MenuHost, MenuTarget, PlaylistDraft};
+use crate::offline::DownloadToggle;
+use crate::playback::is_video;
 use crate::share::{copy_share_link, ShareTarget};
 use crate::toast::{ToastKind, Toaster};
 
-struct HeaderAction {
-    icon: &'static str,
-    label: &'static str,
-    tooltip: &'static str,
-    is_active: bool,
+pub(crate) struct HeaderAction {
+    pub(crate) icon: &'static str,
+    pub(crate) label: &'static str,
+    pub(crate) tooltip: SharedString,
+    pub(crate) is_active: bool,
 }
 
 impl HeaderAction {
-    fn render(self, theme: &DerivedTheme) -> Stateful<Div> {
+    pub(crate) fn render(self, theme: &DerivedTheme) -> Stateful<Div> {
         let hover_text = theme.text_primary;
         let color = if self.is_active {
             theme.accent
@@ -36,7 +39,7 @@ impl HeaderAction {
             .gap(px(6.))
             .cursor_pointer()
             .text_color(color)
-            .tooltip(move |window, cx| Tooltip::new(tooltip).build(window, cx))
+            .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
             .when(!self.is_active, |this| {
                 this.hover(move |style| style.text_color(hover_text))
             })
@@ -67,7 +70,7 @@ impl PlaylistView {
                     HeaderAction {
                         icon: "icons/pencil.svg",
                         label: "Edit",
-                        tooltip: "Edit playlist",
+                        tooltip: "Edit playlist".into(),
                         is_active: false,
                     }
                     .render(theme)
@@ -81,11 +84,12 @@ impl PlaylistView {
             actions.child(self.render_favorite(theme, cx))
         };
         actions
+            .child(self.render_download())
             .child(
                 HeaderAction {
                     icon: "icons/share.svg",
                     label: "Share",
-                    tooltip: "Copy share link",
+                    tooltip: "Copy share link".into(),
                     is_active: false,
                 }
                 .render(theme)
@@ -97,7 +101,7 @@ impl PlaylistView {
                 HeaderAction {
                     icon: "icons/ellipsis.svg",
                     label: "More",
-                    tooltip: "More options",
+                    tooltip: "More options".into(),
                     is_active: false,
                 }
                 .render(theme)
@@ -111,6 +115,15 @@ impl PlaylistView {
             )
     }
 
+    fn render_download(&self) -> DownloadToggle {
+        let tracks = self.tracks.iter().filter(|track| !is_video(track));
+        DownloadToggle::for_header(
+            OfflineCollection::Playlist(self.playlist.uuid.clone()),
+            self.playlist.title.clone(),
+            tracks.map(|track| track.id).collect(),
+        )
+    }
+
     fn render_favorite(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> Stateful<Div> {
         let is_favorite = Library::global(cx)
             .read(cx)
@@ -119,14 +132,14 @@ impl PlaylistView {
             HeaderAction {
                 icon: "icons/heart-filled.svg",
                 label: "Added",
-                tooltip: "Remove from favorites",
+                tooltip: "Remove from favorites".into(),
                 is_active: true,
             }
         } else {
             HeaderAction {
                 icon: "icons/heart.svg",
                 label: "Add",
-                tooltip: "Add to favorites",
+                tooltip: "Add to favorites".into(),
                 is_active: false,
             }
         };
@@ -146,14 +159,14 @@ impl PlaylistView {
             HeaderAction {
                 icon: "icons/lock-open.svg",
                 label: "Public",
-                tooltip: "Make private",
+                tooltip: "Make private".into(),
                 is_active: true,
             }
         } else {
             HeaderAction {
                 icon: "icons/lock.svg",
                 label: "Private",
-                tooltip: "Make public",
+                tooltip: "Make public".into(),
                 is_active: false,
             }
         };

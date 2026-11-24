@@ -7,6 +7,7 @@ use sone_sync::{CollectionChanged, CollectionKind, SyncTrigger};
 
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::auth::{self, Login, SessionStatus, SignedIn};
+use crate::backend::AppState;
 use crate::collection::{Library, SessionRejected};
 use crate::library::{FavoritesView, PlaylistView};
 use crate::menu::MenuHost;
@@ -258,6 +259,9 @@ impl RootView {
             }
             SessionStatus::Active { user_id } => {
                 this.update(cx, |this, cx| {
+                    AppState::global(cx)
+                        .collection
+                        .record_verified_session(user_id);
                     if let Screen::Library(layout) = &this.screen {
                         layout.update(cx, |layout, cx| layout.set_user_id(user_id, cx));
                     }

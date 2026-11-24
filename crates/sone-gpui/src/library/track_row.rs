@@ -12,7 +12,10 @@ use crate::artwork::{to_tidal_image_url, ImageKind, TidalImage};
 use crate::format::{format_date_added, format_duration};
 use crate::menu::{MenuAnchor, MenuHost, MenuTarget, TrackTarget};
 use crate::navigation::ViewSelected;
+use crate::offline::{render_row_badge, Downloads};
 use crate::playback::Player;
+
+const UNPLAYABLE_OPACITY: f32 = 0.4;
 
 pub(super) struct TrackRow {
     pub(super) index: usize,
@@ -44,6 +47,10 @@ impl TrackRow {
     ) -> Stateful<Div> {
         let index = self.index;
         let is_active = self.is_active;
+        let is_playable = Downloads::global(cx)
+            .read(cx)
+            .is_playable(self.target.track.id, cx);
+        let badge = render_row_badge(self.target.track.id, theme, cx);
         let track = &self.target.track;
         let hover_bg = theme.hl_faint;
         let group = SharedString::from(format!("track-row-{index}"));
@@ -54,10 +61,14 @@ impl TrackRow {
             .group(group.clone())
             .h(px(ROW_HEIGHT))
             .rounded_md()
-            .cursor_pointer()
             .when(is_active, |this| this.bg(hover_bg))
-            .hover(move |style| style.bg(hover_bg))
-            .on_click(cx.listener(move |this, _, _, cx| on_play(this, index, cx)))
+            .map(|this| match is_playable {
+                true => this
+                    .cursor_pointer()
+                    .hover(move |style| style.bg(hover_bg))
+                    .on_click(cx.listener(move |this, _, _, cx| on_play(this, index, cx))),
+                false => this.cursor_default().opacity(UNPLAYABLE_OPACITY),
+            })
             .on_mouse_down(
                 MouseButton::Right,
                 move |event: &MouseDownEvent, window, cx| {
@@ -73,7 +84,7 @@ impl TrackRow {
                 group.clone(),
                 theme,
             )))
-            .child(render_title_cell(track, is_active, theme))
+            .child(render_title_cell(track, is_active, theme).children(badge))
             .child(render_cell(Column::Artist).child(render_artist_links(track, theme, cx)))
             .child(render_cell(Column::Album).child(render_album_link(track, theme, cx)))
             .when(self.has_date_column, |this| {

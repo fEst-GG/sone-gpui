@@ -12,6 +12,7 @@ use super::Library;
 use crate::appearance::{apply_theme, DEFAULT_THEME};
 use crate::backend::AppState;
 use crate::menu::MenuHost;
+use crate::offline::Downloads;
 use crate::playback::Player;
 use crate::toast::Toaster;
 
@@ -29,6 +30,7 @@ fn install(state: AppState, cx: &mut App, fill: impl FnOnce(&LibraryStore)) {
     cx.set_global(state);
     Toaster::init(cx);
     Library::init(cx);
+    Downloads::init(cx);
     let (_, events) = tokio::sync::mpsc::unbounded_channel();
     let player = cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx));
     MenuHost::init(player, cx);
@@ -45,8 +47,9 @@ pub fn connect_library(cx: &mut TestAppContext, fill: impl FnOnce(&LibraryStore)
     let server = state.block_on(FakeTidal::start());
     let caps = HostCaps::assume_all_present();
     let direct_plan = plan(&ProxySettings::default(), &caps).unwrap();
+    let http = ProxiedHttp::from_plan(&direct_plan, &caps);
     let client = TidalClient::with_base_urls(
-        ProxiedHttp::from_plan(&direct_plan, &caps),
+        http.clone(),
         BaseUrls {
             auth: server.url("/auth"),
             api_v1: server.url("/v1"),
@@ -64,7 +67,7 @@ pub fn connect_library(cx: &mut TestAppContext, fill: impl FnOnce(&LibraryStore)
         issued_at_secs: None,
     }));
     cx.executor().allow_parking();
-    cx.update(|cx| install(state.with_tidal_client(client), cx, fill));
+    cx.update(|cx| install(state.with_tidal_client(client, http), cx, fill));
     cx.run_until_parked();
     server
 }

@@ -1,10 +1,12 @@
 use gpui_kit::component::input::Input;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
+use sone_store::OfflineCollection;
 
 use super::{FavoritesTab, FavoritesView, TRACKS_SOURCE_ID, VIDEOS_SOURCE_ID};
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::library::track_list::render_page_column;
+use crate::offline::DownloadToggle;
 
 pub(super) const HEADER_HEIGHT: f32 = 433.;
 pub(super) const TABS_HEIGHT: f32 = 48.;
@@ -157,6 +159,20 @@ impl FavoritesView {
                     .hover(move |style| style.bg(button_hover))
                     .child("Shuffle"),
             )
+            .children(self.render_download())
+    }
+
+    fn render_download(&self) -> Option<DownloadToggle> {
+        let tracks = self.tracks.loved_positions.iter();
+        (self.tab == FavoritesTab::Tracks).then(|| {
+            DownloadToggle::for_pill(
+                OfflineCollection::LovedTracks,
+                "Loved Tracks",
+                tracks
+                    .map(|position| self.tracks.tracks[*position].id)
+                    .collect(),
+            )
+        })
     }
 
     fn render_filter(&self, theme: &DerivedTheme, window: &Window, cx: &App) -> Div {

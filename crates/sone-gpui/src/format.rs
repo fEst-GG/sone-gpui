@@ -23,6 +23,20 @@ pub fn format_total_duration(seconds: u32) -> String {
     }
 }
 
+pub fn format_bytes(bytes: u64) -> String {
+    const UNITS: [&str; 4] = ["KB", "MB", "GB", "TB"];
+    let mut value = bytes as f64 / 1024.;
+    let mut unit = 0;
+    while value >= 1024. && unit + 1 < UNITS.len() {
+        value /= 1024.;
+        unit += 1;
+    }
+    match unit {
+        0 | 1 => format!("{value:.0} {}", UNITS[unit]),
+        _ => format!("{value:.1} {}", UNITS[unit]),
+    }
+}
+
 pub fn format_date_added(date: &str) -> String {
     let now_secs = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -78,10 +92,20 @@ fn to_epoch_days(year: i64, month: u32, day: u32) -> i64 {
 #[cfg(test)]
 mod tests {
     use super::{
-        format_date_added_at, format_duration, format_time, format_total_duration, to_epoch_days,
+        format_bytes, format_date_added_at, format_duration, format_time, format_total_duration,
+        to_epoch_days,
     };
 
     const NOV_24_2026: i64 = 1_795_478_400;
+
+    #[test]
+    fn sizes_use_the_unit_they_fit() {
+        assert_eq!(format_bytes(0), "0 KB");
+        assert_eq!(format_bytes(850 * 1024), "850 KB");
+        assert_eq!(format_bytes(42 * 1024 * 1024), "42 MB");
+        assert_eq!(format_bytes(1536 * 1024 * 1024), "1.5 GB");
+        assert_eq!(format_bytes(3000 * 1024 * 1024 * 1024), "2.9 TB");
+    }
 
     #[test]
     fn times_and_durations_are_minutes_and_padded_seconds() {

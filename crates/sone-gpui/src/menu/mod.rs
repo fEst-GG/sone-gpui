@@ -26,7 +26,7 @@ use picker::{Picker, PickerPurpose};
 pub use anchor_button::AnchorButton;
 use dialogs::{FolderDialog, FolderDraft, PlaylistDialog};
 
-pub use dialogs::PlaylistDraft;
+pub use dialogs::{DeletionTarget, PlaylistDraft};
 pub use target::{MediaTarget, MenuTarget, PlaylistContext, TrackTarget};
 
 pub type AnchorBounds = Rc<Cell<Bounds<Pixels>>>;
@@ -146,6 +146,13 @@ impl MenuHost {
         Self::global(cx).update(cx, |this, cx| {
             this.take_focus(window, cx);
             this.show_playlist_dialog(draft, window, cx);
+        });
+    }
+
+    pub fn open_confirmation(target: DeletionTarget, window: &mut Window, cx: &mut App) {
+        Self::global(cx).update(cx, |this, cx| {
+            this.take_focus(window, cx);
+            this.show_confirmation(target, window, cx);
         });
     }
 

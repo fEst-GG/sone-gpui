@@ -1,7 +1,12 @@
 use fake_tidal::Fault;
-use gpui_kit::TestAppContext;
+use gpui_kit::{TestAppContext, VisualTestContext};
+use sone_net::proxy::HostCaps;
+use sone_net::ProxySettings;
+use sone_store::OfflineCollection;
+use sone_sync::{SyncMode, SyncScope};
 
-use super::{list_track_ids, open_server_playlist};
+use super::{list_track_ids, open_server_playlist, sync_account};
+use crate::backend::AppState;
 use crate::collection::test_support::{connect_library, wait_until};
 use crate::collection::{Library, PlaylistItemRemoved};
 
@@ -110,4 +115,48 @@ fn a_track_removed_while_loading_does_not_come_back(cx: &mut TestAppContext) {
     let track_ids = list_track_ids(&view, cx);
     assert_eq!(track_ids.len(), 149);
     assert!(!track_ids.contains(&5));
+}
+
+fn set_connected(is_connected: bool, cx: &mut VisualTestContext) {
+    cx.update(|_, cx| {
+        let state = AppState::global(cx);
+        match is_connected {
+            true => state
+                .http
+                .apply(&ProxySettings::default(), &HostCaps::assume_all_present())
+                .unwrap(),
+            false => state.http.block("no route"),
+        }
+        let collection = state.collection.clone();
+        let sync = async move { collection.sync(SyncMode::Delta, SyncScope::All).await };
+        state.block_on(sync).ok();
+    });
+    cx.run_until_parked();
+}
+
+#[gpui_kit::test]
+fn a_stored_list_is_read_again_once_the_connection_is_back(cx: &mut TestAppContext) {
+    let server = connect_library(cx, |_| {});
+    server.state().add_playlist("p", "Road", &[1, 2]);
+    let (view, cx) = open_server_playlist(cx, &server, true);
+    cx.update(|_, cx| {
+        let collection = AppState::global(cx).collection.clone();
+        let playlist = OfflineCollection::Playlist("p".into());
+        collection.enable_offline(&playlist).unwrap();
+    });
+    sync_account(cx);
+    set_connected(false, cx);
+    view.update(cx, |view, cx| {
+        view.tracks.clear();
+        view.load_tracks(cx);
+    });
+    wait_until(cx, |cx| view.read_with(cx, |view, _| view.is_from_store));
+    assert_eq!(list_track_ids(&view, cx), [1, 2]);
+    assert!(view.read_with(cx, |view, _| view.error.is_none()));
+
+    set_connected(true, cx);
+
+    wait_until(cx, |cx| {
+        view.read_with(cx, |view, _| !view.is_from_store && view.etag.is_some())
+    });
 }

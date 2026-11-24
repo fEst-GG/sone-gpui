@@ -9,6 +9,7 @@ publish = false
 sone-core = { path = "../sone-core" }
 sone-net = { path = "../sone-net" }
 sone-audio = { path = "../sone-audio" }
+sone-offline = { path = "../sone-offline" }
 sone-store = { path = "../sone-store" }
 sone-sync = { path = "../sone-sync" }
 tidal-client = { path = "../tidal-client" }

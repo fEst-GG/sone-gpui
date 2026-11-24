@@ -1,4 +1,5 @@
 use gpui_kit::*;
+use sone_store::{OfflineCollection, TrackList};
 use sone_sync::{CollectionChanged, CollectionKind};
 use tidal_client::tidal_api::{PlaylistItemsPage, TidalTrack};
 
@@ -106,6 +107,7 @@ impl PlaylistView {
         self.server_indices = list.server_indices.clone();
         self.etag = list.etag.clone();
         self.error = None;
+        self.is_from_store = false;
         if is_done {
             self.is_loading = false;
             let store = Library::global(cx).read(cx).collection().clone();
@@ -122,11 +124,49 @@ impl PlaylistView {
     }
 
     fn fail_loading(&mut self, message: String, is_first_load: bool, cx: &mut Context<Self>) {
-        self.is_loading = false;
-        if is_first_load {
-            self.error = Some(message.into());
+        if !is_first_load {
+            self.is_loading = false;
+            cx.notify();
+            return;
         }
-        cx.notify();
+        let collection = Library::global(cx).read(cx).collection().clone();
+        let offline_collection = OfflineCollection::Playlist(self.playlist.uuid.clone());
+        let read_task = cx
+            .background_executor()
+            .spawn(async move { collection.store().track_list(&offline_collection) });
+        self._load_task = Some(cx.spawn(async move |this, cx| {
+            let list = read_task.await.unwrap_or_else(|e| {
+                log::warn!("[playlist] {e}");
+                None
+            });
+            this.update(cx, |this, cx| {
+                this.is_loading = false;
+                match list {
+                    Some(list) => this.show_stored_list(&list),
+                    None => this.error = Some(message.into()),
+                }
+                cx.notify();
+            })
+            .ok();
+        }));
+    }
+
+    fn show_stored_list(&mut self, list: &TrackList) {
+        let stored_tracks = list.tracks.iter().filter_map(|listed| {
+            let track: TidalTrack = serde_json::from_value(listed.item.clone()).ok()?;
+            Some((track, listed.position))
+        });
+        (self.tracks, self.server_indices) = stored_tracks.unzip();
+        self.etag = None;
+        self.error = None;
+        self.is_from_store = true;
+    }
+
+    pub(super) fn follow_connection(&mut self, is_unreachable: bool, cx: &mut Context<Self>) {
+        let was_unreachable = std::mem::replace(&mut self.is_unreachable, is_unreachable);
+        if self.is_from_store && was_unreachable && !is_unreachable {
+            self.load_tracks(cx);
+        }
     }
 
     pub(super) fn handle_change(&mut self, change: &CollectionChanged, cx: &mut Context<Self>) {

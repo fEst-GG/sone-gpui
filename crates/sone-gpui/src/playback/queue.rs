@@ -1,22 +1,35 @@
 use std::collections::HashMap;
 
-use gpui_kit::Context;
+use gpui_kit::{App, Context};
 use tidal_client::tidal_api::TidalTrack;
 
 use super::{PlaybackSource, Player};
+use crate::offline::Downloads;
 
 pub fn is_video(track: &TidalTrack) -> bool {
     track.item_type.as_deref() == Some("video")
 }
 
-pub fn next_playable_index(queue: &[TidalTrack], current: usize) -> Option<usize> {
-    (current + 1..queue.len()).find(|&index| !is_video(&queue[index]))
+pub(super) fn is_playable(track: &TidalTrack, cx: &App) -> bool {
+    !is_video(track) && Downloads::global(cx).read(cx).is_playable(track.id, cx)
 }
 
-pub fn previous_playable_index(queue: &[TidalTrack], current: usize) -> Option<usize> {
+pub(super) fn next_playable_index(
+    queue: &[TidalTrack],
+    current: usize,
+    is_playable: impl Fn(&TidalTrack) -> bool,
+) -> Option<usize> {
+    (current + 1..queue.len()).find(|&index| is_playable(&queue[index]))
+}
+
+pub(super) fn previous_playable_index(
+    queue: &[TidalTrack],
+    current: usize,
+    is_playable: impl Fn(&TidalTrack) -> bool,
+) -> Option<usize> {
     (0..current.min(queue.len()))
         .rev()
-        .find(|&index| !is_video(&queue[index]))
+        .find(|&index| is_playable(&queue[index]))
 }
 
 impl Player {
@@ -108,7 +121,7 @@ impl Player {
 
 #[cfg(test)]
 mod tests {
-    use super::{next_playable_index, previous_playable_index};
+    use super::{is_video, next_playable_index, previous_playable_index};
     use tidal_client::tidal_api::TidalTrack;
 
     fn make_queue(item_types: &[&str]) -> Vec<TidalTrack> {
@@ -127,17 +140,21 @@ mod tests {
             .collect()
     }
 
+    fn is_track(track: &TidalTrack) -> bool {
+        !is_video(track)
+    }
+
     #[test]
     fn videos_are_skipped_in_both_directions() {
         let queue = make_queue(&["track", "video", "video", "track"]);
-        assert_eq!(next_playable_index(&queue, 0), Some(3));
-        assert_eq!(previous_playable_index(&queue, 3), Some(0));
+        assert_eq!(next_playable_index(&queue, 0, is_track), Some(3));
+        assert_eq!(previous_playable_index(&queue, 3, is_track), Some(0));
     }
 
     #[test]
     fn the_ends_of_the_queue_have_nothing_further() {
         let queue = make_queue(&["track", "video"]);
-        assert_eq!(next_playable_index(&queue, 0), None);
-        assert_eq!(previous_playable_index(&queue, 0), None);
+        assert_eq!(next_playable_index(&queue, 0, is_track), None);
+        assert_eq!(previous_playable_index(&queue, 0, is_track), None);
     }
 }

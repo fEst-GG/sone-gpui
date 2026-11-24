@@ -1,0 +1,96 @@
+use gpui_kit::Context;
+
+use super::{AudioEvent, Player};
+
+impl Player {
+    #[cfg(test)]
+    pub fn play_generation(&self) -> u64 {
+        self.play_generation
+    }
+
+    #[cfg(test)]
+    pub fn is_stream_resolved(&self) -> bool {
+        self.pending_stream_info.is_some()
+    }
+
+    fn finish_start(&mut self, cx: &mut Context<Self>) {
+        if let Some(message) = self.start_error.take() {
+            log::error!("[playback] audio error while starting: {message}");
+            if !self.replay_from_network(0., cx) {
+                self.stop(cx);
+            }
+            return;
+        }
+        self.is_starting = false;
+        self.stream_info = self.pending_stream_info.take();
+        if self.is_local_start {
+            self.begin_local_play();
+        }
+        if let Some(position_secs) = self.resume_position_secs.take() {
+            self.seek(position_secs, cx);
+        }
+        if self.is_playing {
+            self.send_audio_command(cx, |audio_player| audio_player.resume());
+        } else {
+            self.send_audio_command(cx, |audio_player| audio_player.pause());
+        }
+        cx.notify();
+    }
+
+    pub(super) fn fail_start(&mut self, track_id: u64, message: String, cx: &mut Context<Self>) {
+        log::error!("[playback] track {track_id} did not start: {message}");
+        if !self.replay_from_network(0., cx) {
+            self.stop(cx);
+        }
+    }
+
+    fn replay_from_network(&mut self, position_secs: f32, cx: &mut Context<Self>) -> bool {
+        let is_local = std::mem::take(&mut self.is_local_start);
+        let (true, Some(index)) = (is_local, self.current_index) else {
+            return false;
+        };
+        self.refused_local_id = self.current_track().map(|track| track.id);
+        self.play_index(index, cx);
+        self.resume_position_secs = (position_secs > 0.).then_some(position_secs);
+        true
+    }
+
+    pub(super) fn handle_audio_event(&mut self, event: AudioEvent, cx: &mut Context<Self>) {
+        let (name, payload) = match event {
+            AudioEvent::PlayStarted { generation, result } => {
+                if generation == self.play_generation && self.is_starting {
+                    let track_id = self.current_track().map_or(0, |track| track.id);
+                    match result {
+                        Ok(()) => self.finish_start(cx),
+                        Err(message) => self.fail_start(track_id, message, cx),
+                    }
+                }
+                return;
+            }
+            AudioEvent::Pipeline { name, payload } => (name, payload),
+        };
+        if self.is_starting {
+            if name == "audio-error" && self.pending_stream_info.is_some() {
+                self.start_error = Some(payload);
+            }
+            return;
+        }
+        match name.as_str() {
+            "track-finished" => {
+                let duration = self.current_track().map_or(0, |track| track.duration);
+                self.end_local_play(duration as f32, cx);
+                match self.next_playable_index(cx) {
+                    Some(next) => self.play_index(next, cx),
+                    None => self.stop(cx),
+                }
+            }
+            "audio-error" => {
+                log::error!("[playback] audio error: {payload}");
+                if !self.replay_from_network(self.position_secs, cx) {
+                    self.stop(cx);
+                }
+            }
+            _ => {}
+        }
+    }
+}

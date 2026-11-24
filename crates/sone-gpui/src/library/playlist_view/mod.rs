@@ -3,6 +3,8 @@ mod header_actions;
 mod loading;
 mod rows;
 
+pub(crate) use header_actions::HeaderAction;
+
 use std::rc::Rc;
 
 use gpui_kit::component::scroll::Scrollbar;
@@ -17,6 +19,7 @@ use crate::appearance::{DerivedTheme, TypeRole};
 use crate::collection::Library;
 use crate::menu::{PlaylistContext, TrackTarget};
 use crate::navigation::{PlaylistSummary, ViewSelected};
+use crate::offline::Downloads;
 use crate::playback::{is_video, PlaybackSource, Player};
 
 const SKELETON_ROW_COUNT: usize = 10;
@@ -29,6 +32,8 @@ pub struct PlaylistView {
     server_indices: Vec<u32>,
     etag: Option<String>,
     is_loading: bool,
+    is_from_store: bool,
+    is_unreachable: bool,
     error: Option<SharedString>,
     player: Entity<Player>,
     scroll_handle: VirtualListScrollHandle,
@@ -36,6 +41,7 @@ pub struct PlaylistView {
     _summary_task: Option<Task<()>>,
     _player_observation: Subscription,
     _library_observation: Subscription,
+    _downloads_observation: Subscription,
     _library_subscriptions: [Subscription; 2],
 }
 
@@ -50,7 +56,11 @@ impl PlaylistView {
     ) -> Self {
         let player_observation = cx.observe(&player, |_, _, cx| cx.notify());
         let library = Library::global(cx);
-        let library_observation = cx.observe(&library, |_, _, cx| cx.notify());
+        let library_observation = cx.observe(&library, |this: &mut Self, library, cx| {
+            let is_unreachable = library.read(cx).is_unreachable();
+            this.follow_connection(is_unreachable, cx);
+            cx.notify();
+        });
         let library_subscriptions = [
             cx.subscribe(&library, |this, _, change, cx| {
                 this.handle_change(change, cx);
@@ -66,6 +76,8 @@ impl PlaylistView {
             server_indices: Vec::new(),
             etag: None,
             is_loading: true,
+            is_from_store: false,
+            is_unreachable: library.read(cx).is_unreachable(),
             error: None,
             player,
             scroll_handle: VirtualListScrollHandle::new(),
@@ -73,6 +85,7 @@ impl PlaylistView {
             _summary_task: None,
             _player_observation: player_observation,
             _library_observation: library_observation,
+            _downloads_observation: cx.observe(&Downloads::global(cx), |_, _, cx| cx.notify()),
             _library_subscriptions: library_subscriptions,
         }
     }
@@ -115,13 +128,22 @@ impl PlaylistView {
     }
 
     fn play_first(&mut self, cx: &mut Context<Self>) {
-        if let Some(index) = self.tracks.iter().position(|track| !is_video(track)) {
+        let downloads = Downloads::global(cx).read(cx);
+        let first = self
+            .tracks
+            .iter()
+            .position(|track| !is_video(track) && downloads.is_playable(track.id, cx));
+        if let Some(index) = first {
             self.play_from(index, cx);
         }
     }
 
     fn play_from(&mut self, index: usize, cx: &mut Context<Self>) {
-        if self.tracks.get(index).is_some_and(is_video) {
+        let is_unplayable = self.tracks.get(index).is_none_or(|track| {
+            let downloads = Downloads::global(cx).read(cx);
+            is_video(track) || !downloads.is_playable(track.id, cx)
+        });
+        if is_unplayable {
             return;
         }
         let queue = self.tracks.clone();
