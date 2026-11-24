@@ -4,6 +4,7 @@ mod event;
 mod favorite_edits;
 mod folder_edits;
 mod library_edits;
+mod offline;
 mod pass;
 mod payload;
 mod pending_edits;

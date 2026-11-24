@@ -6,6 +6,7 @@ use tidal_client::tidal_api::FavoriteKind;
 pub enum CollectionKind {
     Favorites(FavoriteKind),
     Library,
+    TrackLists,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

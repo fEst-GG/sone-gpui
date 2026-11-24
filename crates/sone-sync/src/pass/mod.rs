@@ -1,5 +1,6 @@
 mod favorites;
 mod library;
+mod track_lists;
 
 use sone_core::ErrorKind;
 
@@ -17,6 +18,7 @@ pub enum SyncScope {
     All,
     Favorites,
     Library,
+    TrackLists,
 }
 
 impl SyncScope {
@@ -49,17 +51,26 @@ impl Collection {
         let user_id = self.user_id()?;
         self.ensure_account(user_id)?;
         let favorites = match scope {
-            SyncScope::Library => Ok(()),
+            SyncScope::Library | SyncScope::TrackLists => Ok(()),
             _ => self.sync_favorites(user_id, mode).await,
         };
         if favorites.as_ref().is_err_and(is_connection_lost) {
             return favorites;
         }
         let library = match scope {
-            SyncScope::Favorites => Ok(()),
+            SyncScope::Favorites | SyncScope::TrackLists => Ok(()),
             _ => self.sync_library(user_id, mode).await,
         };
-        favorites.and(library)
+        if library.as_ref().is_err_and(is_connection_lost) {
+            return library;
+        }
+        let track_lists = match scope {
+            SyncScope::Favorites => Ok(()),
+            _ => self.sync_track_lists(user_id, mode).await,
+        };
+        favorites.and(library).and(track_lists)?;
+        self.record_verified_session(user_id);
+        Ok(())
     }
 }
 

@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use sone_core::SoneError;
 use sone_store::{Account, ItemChanges, LibraryStore};
@@ -18,7 +18,7 @@ pub struct Collection {
     pub(crate) sync_lock: Arc<tokio::sync::Mutex<()>>,
     pub(crate) library_lock: Arc<tokio::sync::Mutex<()>>,
     pub(crate) requester: SyncRequester,
-    events: mpsc::UnboundedSender<CollectionEvent>,
+    event_senders: Arc<Mutex<Vec<mpsc::UnboundedSender<CollectionEvent>>>>,
 }
 
 impl Collection {
@@ -27,7 +27,6 @@ impl Collection {
         store: LibraryStore,
         requester: SyncRequester,
     ) -> (Self, mpsc::UnboundedReceiver<CollectionEvent>) {
-        let (events, receiver) = mpsc::unbounded_channel();
         let collection = Self {
             client,
             store: Arc::new(store),
@@ -35,13 +34,25 @@ impl Collection {
             sync_lock: Arc::default(),
             library_lock: Arc::default(),
             requester,
-            events,
+            event_senders: Arc::default(),
         };
-        (collection, receiver)
+        let events = collection.subscribe();
+        (collection, events)
     }
 
-    pub fn store(&self) -> &LibraryStore {
+    pub fn subscribe(&self) -> mpsc::UnboundedReceiver<CollectionEvent> {
+        let (sender, events) = mpsc::unbounded_channel();
+        let mut senders = self.event_senders.lock().unwrap_or_else(|e| e.into_inner());
+        senders.push(sender);
+        events
+    }
+
+    pub fn store(&self) -> &Arc<LibraryStore> {
         &self.store
+    }
+
+    pub fn client(&self) -> &TidalClient {
+        &self.client
     }
 
     pub fn requester(&self) -> &SyncRequester {
@@ -78,7 +89,8 @@ impl Collection {
     }
 
     pub(crate) fn emit(&self, event: CollectionEvent) {
-        let _ = self.events.send(event);
+        let mut senders = self.event_senders.lock().unwrap_or_else(|e| e.into_inner());
+        senders.retain(|sender| sender.send(event.clone()).is_ok());
     }
 
     pub(crate) fn emit_changes(&self, kind: CollectionKind, changes: ItemChanges) {

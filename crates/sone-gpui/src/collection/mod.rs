@@ -217,7 +217,9 @@ impl Library {
     fn handle_event(&mut self, event: CollectionEvent, cx: &mut Context<Self>) {
         match event {
             CollectionEvent::Changed(change) => {
-                self.reload(change.kind, cx);
+                if change.kind != CollectionKind::TrackLists {
+                    self.reload(change.kind, cx);
+                }
                 cx.emit(change);
             }
             CollectionEvent::AccountChanged => {
@@ -262,6 +264,7 @@ fn read_rows(collection: &Collection, kind: CollectionKind) -> Result<LibraryRow
                 rows.folders.insert(folder_id, entries);
             }
         }
+        CollectionKind::TrackLists => {}
     }
     Ok(rows)
 }
