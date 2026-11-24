@@ -150,8 +150,9 @@ impl MenuHost {
                     return;
                 };
                 let source = PlaybackSource {
+                    kind: target.source_kind().into(),
                     id: target.source_id(),
-                    name: target.title().to_string().into(),
+                    name: target.title().to_string(),
                 };
                 self.player.update(cx, |player, cx| {
                     player.play_queue(tracks, index, source, cx)

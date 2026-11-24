@@ -1,0 +1,174 @@
+use fake_tidal::FakeTidal;
+use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext};
+use sone_store::OfflineCollection;
+use tidal_client::tidal_api::TidalTrack;
+use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
+
+use super::{enable, love, make_player, open_favorites, wait_until_ready};
+use crate::backend::AppState;
+use crate::collection::test_support::{connect_library, wait_until};
+use crate::playback::{AudioCall, AudioEvent, PlaybackSource, Player};
+
+fn make_tracks(ids: &[u64]) -> Vec<TidalTrack> {
+    ids.iter()
+        .map(|id| {
+            serde_json::from_value(
+                serde_json::json!({ "id": id, "title": "Song", "duration": 180 }),
+            )
+            .unwrap()
+        })
+        .collect()
+}
+
+fn calls(cx: &mut VisualTestContext) -> Vec<AudioCall> {
+    cx.update(|_, cx| AppState::global(cx).audio_commands.calls())
+}
+
+fn has_armed(cx: &mut VisualTestContext, id: u64) -> bool {
+    calls(cx)
+        .iter()
+        .any(|call| matches!(call, AudioCall::SetNext { track_id, .. } if *track_id == id))
+}
+
+fn start<'a>(
+    server: &FakeTidal,
+    ids: &[u64],
+    cx: &'a mut TestAppContext,
+) -> (
+    Entity<Player>,
+    UnboundedSender<AudioEvent>,
+    &'a mut VisualTestContext,
+) {
+    let (sender, events) = unbounded_channel();
+    let player = cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx));
+    let page_player = make_player(cx);
+    let (_, cx) = open_favorites(cx, page_player);
+    love(cx, server, ids);
+    enable(cx, OfflineCollection::LovedTracks);
+    wait_until_ready(cx, ids);
+    let source = PlaybackSource {
+        kind: "favorites".into(),
+        id: "favorites".into(),
+        name: "Loved Tracks".into(),
+    };
+    player.update(cx, |player, cx| {
+        player.play_queue(make_tracks(ids), 0, source, cx)
+    });
+    wait_until(cx, |cx| {
+        player.read_with(cx, |player, _| player.is_stream_resolved())
+    });
+    let generation = player.read_with(cx, |player, _| player.play_generation());
+    let result = Ok(());
+    sender
+        .send(AudioEvent::PlayStarted { generation, result })
+        .unwrap();
+    cx.run_until_parked();
+    (player, sender, cx)
+}
+
+fn current_id(player: &Entity<Player>, cx: &mut VisualTestContext) -> Option<u64> {
+    player.read_with(cx, |player, _| player.current_track().map(|t| t.id))
+}
+
+#[gpui_kit::test]
+fn the_next_downloaded_track_is_armed_and_adopted_when_the_pipeline_advances(
+    cx: &mut TestAppContext,
+) {
+    let server = connect_library(cx, |_| {});
+    let (player, events, cx) = start(&server, &[1, 2, 3], cx);
+    wait_until(cx, |cx| has_armed(cx, 2));
+    assert!(calls(cx).contains(&AudioCall::SetNext {
+        track_id: 2,
+        qid: player.read_with(cx, |p, _| p.model().context()[0].qid.to_string()),
+        uri: "appsrc://2".into(),
+    }));
+
+    let qid = player.read_with(cx, |player, _| player.model().context()[0].qid);
+    let payload = format!(r#"{{"trackId":2,"qid":"{qid}"}}"#);
+    events
+        .send(AudioEvent::Pipeline {
+            name: "track-advanced".into(),
+            payload,
+        })
+        .unwrap();
+
+    wait_until(cx, |cx| has_armed(cx, 3));
+    assert_eq!(current_id(&player, cx), Some(2));
+    player.read_with(cx, |player, _| {
+        assert_eq!(player.model().history().len(), 1);
+        assert_eq!(player.model().context().len(), 1);
+        assert!(player.stream_info().is_some());
+    });
+    let plays = cx.update(|_, cx| AppState::global(cx).collection.store().offline_plays());
+    assert_eq!(plays.unwrap().len(), 1);
+}
+
+#[gpui_kit::test]
+fn a_queue_change_re_arms_or_clears_the_next_track(cx: &mut TestAppContext) {
+    let server = connect_library(cx, |_| {});
+    let (player, _events, cx) = start(&server, &[1, 2, 3], cx);
+    wait_until(cx, |cx| has_armed(cx, 2));
+
+    player.update(cx, |player, cx| player.insert_next(make_tracks(&[3]), cx));
+    wait_until(cx, |cx| has_armed(cx, 3));
+
+    player.update(cx, |player, cx| player.remove_from_queue(0, cx));
+    player.update(cx, |player, cx| player.clear_queue(cx));
+    wait_until(cx, |cx| calls(cx).contains(&AudioCall::ClearNext));
+    assert_eq!(player.read_with(cx, |p, _| p.armed_track_id()), None);
+}
+
+#[gpui_kit::test]
+fn repeat_one_and_a_stopped_player_arm_nothing(cx: &mut TestAppContext) {
+    let server = connect_library(cx, |_| {});
+    let (player, _events, cx) = start(&server, &[1, 2], cx);
+    wait_until(cx, |cx| has_armed(cx, 2));
+
+    player.update(cx, |player, cx| {
+        player.cycle_repeat(cx);
+        player.cycle_repeat(cx);
+    });
+
+    wait_until(cx, |cx| calls(cx).contains(&AudioCall::ClearNext));
+    assert_eq!(player.read_with(cx, |p, _| p.armed_track_id()), None);
+}
+
+#[gpui_kit::test]
+fn a_track_still_starting_does_not_start_after_the_player_stops(cx: &mut TestAppContext) {
+    let server = connect_library(cx, |_| {});
+    let (_sender, events) = unbounded_channel();
+    let player = cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx));
+    let page_player = make_player(cx);
+    let (_, cx) = open_favorites(cx, page_player);
+    let held_reply = server.hold_next("GET", "playbackinfo");
+    crate::collection::test_support::serve_next_stream(&server);
+    player.update(cx, |player, cx| {
+        let source = PlaybackSource {
+            kind: "playlist".into(),
+            id: "p".into(),
+            name: "P".into(),
+        };
+        player.play_queue(make_tracks(&[1]), 0, source, cx)
+    });
+    wait_until(cx, |_| {
+        !server.requests_to("GET", "playbackinfo").is_empty()
+    });
+
+    player.update(cx, |player, cx| player.stop(cx));
+    held_reply.release();
+    wait_until(cx, |_| {
+        !server.requests_to("GET", "playbackinfo").is_empty()
+    });
+    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(400);
+    while std::time::Instant::now() < deadline
+        && !player.read_with(cx, |p, _| p.is_stream_resolved())
+    {
+        cx.run_until_parked();
+        std::thread::yield_now();
+    }
+
+    assert!(!player.read_with(cx, |p, _| p.is_stream_resolved()));
+    assert!(!calls(cx)
+        .iter()
+        .any(|call| matches!(call, AudioCall::Play { .. })));
+}

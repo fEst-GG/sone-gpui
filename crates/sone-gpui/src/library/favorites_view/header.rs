@@ -157,7 +157,12 @@ impl FavoritesView {
                 render_button("favorites-shuffle", "icons/shuffle.svg", theme.text_primary)
                     .bg(theme.bg_button.alpha(0.4))
                     .hover(move |style| style.bg(button_hover))
-                    .child("Shuffle"),
+                    .child("Shuffle")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        if this.tab == FavoritesTab::Tracks {
+                            this.play_shuffled(cx);
+                        }
+                    })),
             )
             .children(self.render_download())
     }

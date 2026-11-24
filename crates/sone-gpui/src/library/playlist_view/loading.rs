@@ -99,8 +99,8 @@ impl PlaylistView {
     ) {
         if is_first_load {
             let source_id = self.playlist.uuid.clone();
-            self.player.update(cx, |player, _| {
-                player.extend_source(&source_id, &list.tracks)
+            self.player.update(cx, |player, cx| {
+                player.extend_source(&source_id, &list.tracks, cx)
             });
         }
         self.tracks = list.tracks.clone();

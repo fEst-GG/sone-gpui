@@ -253,6 +253,22 @@ impl FavoritesView {
         }
     }
 
+    fn play_shuffled(&mut self, cx: &mut Context<Self>) {
+        let queue: Vec<TidalTrack> = self
+            .tracks
+            .loved_positions
+            .iter()
+            .map(|position| self.tracks.tracks[*position].clone())
+            .collect();
+        let source = PlaybackSource {
+            kind: "favorites".into(),
+            id: TRACKS_SOURCE_ID.into(),
+            name: "Loved Tracks".into(),
+        };
+        self.player
+            .update(cx, |player, cx| player.play_all(queue, source, true, cx));
+    }
+
     fn play_track(&mut self, track_id: u64, cx: &mut Context<Self>) {
         let queue: Vec<TidalTrack> = self
             .tracks
@@ -268,6 +284,7 @@ impl FavoritesView {
             return;
         };
         let source = PlaybackSource {
+            kind: "favorites".into(),
             id: TRACKS_SOURCE_ID.into(),
             name: "Loved Tracks".into(),
         };

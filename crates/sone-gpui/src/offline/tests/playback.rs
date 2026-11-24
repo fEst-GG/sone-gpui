@@ -33,6 +33,7 @@ fn make_connected_player(cx: &mut TestAppContext) -> (Entity<Player>, UnboundedS
 
 fn play(player: &Entity<Player>, ids: &[u64], cx: &mut VisualTestContext) {
     let source = PlaybackSource {
+        kind: "favorites".into(),
         id: "favorites".into(),
         name: "Loved Tracks".into(),
     };

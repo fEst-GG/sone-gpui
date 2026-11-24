@@ -208,7 +208,8 @@ impl PlaylistView {
                                     .size(px(18.))
                                     .text_color(theme.text_primary),
                             )
-                            .child("Shuffle"),
+                            .child("Shuffle")
+                            .on_click(cx.listener(|this, _, _, cx| this.play_shuffled(cx))),
                     ),
             )
             .child(self.render_actions(theme, cx))

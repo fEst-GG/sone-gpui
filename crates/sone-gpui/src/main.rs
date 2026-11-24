@@ -117,6 +117,13 @@ fn main() {
                     cx,
                 )
             });
+            player.update(cx, |player, cx| {
+                player.set_gapless_enabled(
+                    settings.gapless && !settings.exclusive_mode && !settings.bit_perfect,
+                    cx,
+                );
+                player.restore(cx);
+            });
             MenuHost::init(player.clone(), cx);
             gpui_kit::open_window(options, cx, |window, cx| {
                 cx.new(|cx| {

@@ -293,6 +293,7 @@ impl RootView {
     }
 
     fn show_login(&mut self, cx: &mut Context<Self>) {
+        self.player.update(cx, |player, cx| player.sign_out(cx));
         let (login, subscription) = Self::create_login(cx);
         self.screen = Screen::Login(login);
         self._login_subscription = Some(subscription);

@@ -17,7 +17,9 @@ impl PlayerBar {
                 .child("No track playing")
                 .into_any_element();
         };
-        let source_name = player.source().map(|source| source.name.clone());
+        let source_name = player
+            .source()
+            .map(|source| SharedString::from(source.name.clone()));
         div()
             .flex()
             .items_center()

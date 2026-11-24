@@ -1,3 +1,4 @@
+mod gapless;
 mod pages;
 mod playback;
 

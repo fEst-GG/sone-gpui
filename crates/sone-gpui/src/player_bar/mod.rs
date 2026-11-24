@@ -177,6 +177,62 @@ fn render_round_button(
         )
 }
 
+fn render_mode_button(
+    id: &'static str,
+    icon: &'static str,
+    is_active: bool,
+    badge: Option<&'static str>,
+    theme: &DerivedTheme,
+) -> Stateful<Div> {
+    let hover_bg = theme.border_subtle;
+    let color = if is_active {
+        theme.accent
+    } else {
+        theme.text_secondary
+    };
+    div()
+        .id(id)
+        .relative()
+        .size(px(32.))
+        .rounded_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .cursor_pointer()
+        .text_color(color)
+        .hover(move |style| style.bg(hover_bg))
+        .child(svg().path(icon).size(px(15.)).text_color(color))
+        .when_some(badge, |this, badge| {
+            this.child(
+                div()
+                    .absolute()
+                    .top(px(-2.))
+                    .right(px(-2.))
+                    .size(px(12.))
+                    .rounded_full()
+                    .bg(theme.accent)
+                    .text_color(theme.on_accent)
+                    .text_size(px(7.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(badge),
+            )
+        })
+        .when(is_active, |this| {
+            this.child(
+                div()
+                    .absolute()
+                    .bottom(px(-2.))
+                    .left(relative(0.5))
+                    .ml(px(-2.))
+                    .size(px(4.))
+                    .rounded_full()
+                    .bg(theme.accent),
+            )
+        })
+}
+
 fn render_icon_button(id: &'static str, icon: &'static str, theme: &DerivedTheme) -> Stateful<Div> {
     div()
         .id(id)

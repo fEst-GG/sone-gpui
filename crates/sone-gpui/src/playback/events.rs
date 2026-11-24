@@ -1,5 +1,7 @@
 use gpui_kit::Context;
+use sone_core::SoneError;
 
+use super::model::AdvanceOptions;
 use super::{AudioEvent, Player};
 
 impl Player {
@@ -34,23 +36,22 @@ impl Player {
         } else {
             self.send_audio_command(cx, |audio_player| audio_player.pause());
         }
+        self.refresh_gapless(cx);
         cx.notify();
     }
 
-    pub(super) fn fail_start(&mut self, track_id: u64, message: String, cx: &mut Context<Self>) {
-        log::error!("[playback] track {track_id} did not start: {message}");
-        if !self.replay_from_network(0., cx) {
-            self.stop(cx);
-        }
-    }
-
-    fn replay_from_network(&mut self, position_secs: f32, cx: &mut Context<Self>) -> bool {
+    pub(super) fn replay_from_network(
+        &mut self,
+        position_secs: f32,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let is_local = std::mem::take(&mut self.is_local_start);
-        let (true, false, Some(index)) = (is_local, self.is_stopped, self.current_index) else {
+        let (true, false, true) = (is_local, self.is_stopped, self.current_track().is_some())
+        else {
             return false;
         };
         let is_playing = self.is_playing;
-        self.start_track(index, false, cx);
+        self.start_current(false, cx);
         self.is_playing = is_playing;
         self.resume_position_secs = (position_secs > 0.).then_some(position_secs);
         true
@@ -63,7 +64,7 @@ impl Player {
                     let track_id = self.current_track().map_or(0, |track| track.id);
                     match result {
                         Ok(()) => self.finish_start(cx),
-                        Err(message) => self.fail_start(track_id, message, cx),
+                        Err(message) => self.fail_start(track_id, &SoneError::Audio(message), cx),
                     }
                 }
                 return;
@@ -80,10 +81,7 @@ impl Player {
             "track-finished" => {
                 let duration = self.current_track().map_or(0, |track| track.duration);
                 self.end_local_play(duration as f32, cx).detach();
-                match self.next_playable_index(cx) {
-                    Some(next) => self.play_index(next, cx),
-                    None => self.stop(cx),
-                }
+                self.advance(AdvanceOptions::default(), cx);
             }
             "audio-error" => {
                 log::error!("[playback] audio error: {payload}");
@@ -92,6 +90,7 @@ impl Player {
                     self.stop(cx);
                 }
             }
+            "track-advanced" => self.handle_gapless_advance(&payload, cx),
             _ => {}
         }
     }

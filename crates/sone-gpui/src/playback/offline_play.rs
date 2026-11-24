@@ -19,7 +19,7 @@ impl Player {
         };
         self.local_play = Some(LocalPlay {
             track_id: track.id,
-            source_id: self.source.as_ref().map(|source| source.id.clone()),
+            source_id: self.model.source().map(|list| list.source.id.clone()),
             quality: self
                 .stream_info
                 .as_ref()

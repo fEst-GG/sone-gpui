@@ -139,6 +139,15 @@ impl MediaTarget {
         }
     }
 
+    pub fn source_kind(&self) -> &'static str {
+        match self {
+            Self::Playlist { .. } => "playlist",
+            Self::Artist { .. } => "artist",
+            Self::Mix { .. } => "mix",
+            Self::Video(_) => "video",
+        }
+    }
+
     pub fn source_id(&self) -> String {
         match self {
             Self::Playlist { playlist, .. } => playlist.uuid.clone(),

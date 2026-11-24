@@ -2,9 +2,10 @@ use gpui_kit::base::{Slider, SliderIndicator, SliderTrack};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
-use super::{render_round_button, PlayerBar};
+use super::{render_mode_button, render_round_button, PlayerBar};
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::format::format_time;
+use crate::playback::Repeat;
 
 impl PlayerBar {
     pub(super) fn render_transport(
@@ -15,6 +16,7 @@ impl PlayerBar {
         let player = self.player.read(cx);
         let is_playing = player.is_playing();
         let has_track = player.current_track().is_some();
+        let (is_shuffled, repeat) = (player.is_shuffled(), player.repeat());
         let duration = player
             .current_track()
             .map_or(0., |track| track.duration as f32);
@@ -51,12 +53,19 @@ impl PlayerBar {
                     .flex()
                     .items_center()
                     .gap_4()
-                    .child(render_round_button(
-                        "shuffle",
-                        "icons/shuffle.svg",
-                        15.,
-                        theme,
-                    ))
+                    .child(
+                        render_mode_button(
+                            "shuffle",
+                            "icons/shuffle.svg",
+                            is_shuffled,
+                            None,
+                            theme,
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.player
+                                .update(cx, |player, cx| player.toggle_shuffle(cx));
+                        })),
+                    )
                     .child(
                         render_round_button("previous", "icons/skip-back-filled.svg", 18., theme)
                             .on_click(cx.listener(|this, _, _, cx| {
@@ -95,12 +104,18 @@ impl PlayerBar {
                                 this.player.update(cx, |player, cx| player.play_next(cx));
                             })),
                     )
-                    .child(render_round_button(
-                        "repeat",
-                        "icons/repeat.svg",
-                        15.,
-                        theme,
-                    )),
+                    .child(
+                        render_mode_button(
+                            "repeat",
+                            "icons/repeat.svg",
+                            repeat != Repeat::Off,
+                            (repeat == Repeat::One).then_some("1"),
+                            theme,
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.player.update(cx, |player, cx| player.cycle_repeat(cx));
+                        })),
+                    ),
             )
             .child(
                 div()

@@ -1,7 +1,9 @@
 use gpui_kit::{AppContext, Entity, TestAppContext};
 use tidal_client::tidal_api::TidalTrack;
 
+use super::audio_engine::AudioCall;
 use super::{PlaybackSource, Player};
+use crate::backend::AppState;
 use crate::collection::test_support::open_library;
 
 fn make_tracks(ids: &[u64]) -> Vec<TidalTrack> {
@@ -19,52 +21,45 @@ fn open_player(cx: &mut TestAppContext) -> Entity<Player> {
     cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx))
 }
 
-fn play(player: &Entity<Player>, ids: &[u64], index: usize, cx: &mut TestAppContext) {
-    let source = PlaybackSource {
+fn make_source() -> PlaybackSource {
+    PlaybackSource {
+        kind: "playlist".into(),
         id: "source".into(),
         name: "Source".into(),
-    };
+    }
+}
+
+fn play(player: &Entity<Player>, ids: &[u64], cx: &mut TestAppContext) {
     player.update(cx, |player, cx| {
-        player.play_queue(make_tracks(ids), index, source, cx)
+        player.play_queue(make_tracks(ids), 0, make_source(), cx)
     });
 }
 
-fn list_ids(player: &Entity<Player>, cx: &mut TestAppContext) -> Vec<u64> {
-    player.read_with(cx, |player, _| player.queue.iter().map(|t| t.id).collect())
+fn list_ids(player: &Entity<Player>, cx: &mut TestAppContext) -> (Vec<u64>, Vec<u64>) {
+    player.read_with(cx, |player, _| {
+        let ids = |entries: &[super::model::Entry]| entries.iter().map(|e| e.track.id).collect();
+        (ids(player.model.manual()), ids(player.model.context()))
+    })
+}
+
+fn current_id(player: &Entity<Player>, cx: &mut TestAppContext) -> Option<u64> {
+    player.read_with(cx, |player, _| player.current_track().map(|track| track.id))
 }
 
 #[gpui_kit::test]
 fn queued_tracks_stay_behind_the_pages_that_are_still_loading(cx: &mut TestAppContext) {
     let player = open_player(cx);
-    play(&player, &[1, 2], 0, cx);
+    play(&player, &[1, 2], cx);
 
     player.update(cx, |player, cx| {
         player.add_to_queue(make_tracks(&[90]), cx);
         player.insert_next(make_tracks(&[80]), cx);
-        player.extend_source("source", &make_tracks(&[1, 2, 3, 4]));
-        player.extend_source("source", &make_tracks(&[1, 2, 3]));
-        player.extend_source("other", &make_tracks(&[1, 2, 3, 4, 6]));
+        player.extend_source("source", &make_tracks(&[1, 2, 3, 4]), cx);
+        player.extend_source("source", &make_tracks(&[1, 2, 3]), cx);
+        player.extend_source("other", &make_tracks(&[1, 2, 3, 4, 6]), cx);
     });
 
-    assert_eq!(list_ids(&player, cx), [1, 80, 2, 3, 4, 90]);
-}
-
-#[gpui_kit::test]
-fn a_track_inserted_behind_the_last_queued_one_stays_last(cx: &mut TestAppContext) {
-    let player = open_player(cx);
-    play(&player, &[1], 0, cx);
-
-    player.update(cx, |player, cx| {
-        player.add_to_queue(make_tracks(&[90]), cx);
-        player.play_index(1, cx);
-        player.insert_next(make_tracks(&[80]), cx);
-        player.extend_source("source", &make_tracks(&[1, 2]));
-    });
-
-    assert_eq!(list_ids(&player, cx), [1, 2, 90, 80]);
-    player.read_with(cx, |player, _| {
-        assert_eq!(player.current_track().map(|track| track.id), Some(90));
-    });
+    assert_eq!(list_ids(&player, cx), (vec![80, 90], vec![2, 3, 4]));
 }
 
 #[gpui_kit::test]
@@ -73,31 +68,148 @@ fn a_track_queued_into_silence_starts_playing(cx: &mut TestAppContext) {
 
     player.update(cx, |player, cx| player.add_to_queue(make_tracks(&[7]), cx));
 
-    player.read_with(cx, |player, _| {
-        assert_eq!(player.current_track().map(|track| track.id), Some(7));
-    });
+    assert_eq!(current_id(&player, cx), Some(7));
 }
 
 #[gpui_kit::test]
 fn a_source_changed_while_loading_neither_repeats_nor_skips_tracks(cx: &mut TestAppContext) {
     let player = open_player(cx);
-    play(&player, &[1, 2, 3], 0, cx);
+    play(&player, &[1, 2, 3], cx);
 
-    player.update(cx, |player, _| {
-        player.extend_source("source", &make_tracks(&[9, 1, 3, 4, 5]));
+    player.update(cx, |player, cx| {
+        player.extend_source("source", &make_tracks(&[9, 1, 3, 4, 5]), cx);
     });
 
-    assert_eq!(list_ids(&player, cx), [1, 2, 3, 9, 4, 5]);
+    assert_eq!(list_ids(&player, cx).1, [2, 3, 9, 4, 5]);
 }
 
 #[gpui_kit::test]
 fn a_repeated_track_survives_a_source_changed_while_loading(cx: &mut TestAppContext) {
     let player = open_player(cx);
-    play(&player, &[1, 2], 0, cx);
+    play(&player, &[1, 2], cx);
 
-    player.update(cx, |player, _| {
-        player.extend_source("source", &make_tracks(&[9, 1, 2, 1, 3]));
+    player.update(cx, |player, cx| {
+        player.extend_source("source", &make_tracks(&[9, 1, 2, 1, 3]), cx);
     });
 
-    assert_eq!(list_ids(&player, cx), [1, 2, 9, 1, 3]);
+    assert_eq!(list_ids(&player, cx).1, [2, 9, 1, 3]);
+}
+
+#[gpui_kit::test]
+fn the_player_bar_modes_change_the_queue_and_come_back_after_a_restart(cx: &mut TestAppContext) {
+    let player = open_player(cx);
+    play(&player, &[1, 2, 3, 4], cx);
+
+    player.update(cx, |player, cx| {
+        player.toggle_shuffle(cx);
+        player.cycle_repeat(cx);
+    });
+    wait_for_preference("playback_modes", |value| value["repeat"] == 1, cx);
+    let (_, events) = tokio::sync::mpsc::unbounded_channel();
+    let new_player = cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx));
+    new_player.update(cx, |player, cx| player.restore(cx));
+
+    new_player.read_with(cx, |player, _| {
+        assert!(player.is_shuffled());
+        assert_eq!(player.repeat(), super::Repeat::All);
+    });
+}
+
+#[gpui_kit::test]
+fn a_queue_comes_back_paused_at_its_saved_position_after_a_restart(cx: &mut TestAppContext) {
+    let player = open_player(cx);
+    play(&player, &[1, 2, 3], cx);
+    player.update(cx, |player, cx| {
+        player.position_secs = 41.;
+        player.add_to_queue(make_tracks(&[90]), cx);
+        player.save_now(cx).detach();
+    });
+    cx.run_until_parked();
+    wait_for_save(cx);
+
+    let (_, events) = tokio::sync::mpsc::unbounded_channel();
+    let new_player = cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx));
+    new_player.update(cx, |player, cx| player.restore(cx));
+
+    assert_eq!(current_id(&new_player, cx), Some(1));
+    new_player.read_with(cx, |player, _| {
+        assert!(!player.is_playing());
+        assert_eq!(player.position_secs(), 41.);
+        assert_eq!(player.queue_len(), 4);
+    });
+}
+
+fn wait_for_save(cx: &mut TestAppContext) {
+    wait_for_preference("playback_queue", |value| !value.is_null(), cx);
+}
+
+fn wait_for_preference(
+    key: &str,
+    is_ready: impl Fn(&serde_json::Value) -> bool,
+    cx: &mut TestAppContext,
+) {
+    let started_at = std::time::Instant::now();
+    loop {
+        let value = cx.update(|cx| AppState::global(cx).collection.store().preference(key));
+        if value.unwrap().is_some_and(|value| is_ready(&value)) {
+            return;
+        }
+        assert!(started_at.elapsed().as_secs() < 10, "{key} was never saved");
+        cx.run_until_parked();
+        std::thread::yield_now();
+    }
+}
+
+#[gpui_kit::test]
+fn a_queue_saved_for_another_account_is_not_restored(cx: &mut TestAppContext) {
+    let player = open_player(cx);
+    play(&player, &[1, 2], cx);
+    player.update(cx, |player, cx| player.save_now(cx).detach());
+    wait_for_save(cx);
+    cx.update(|cx| {
+        let store = AppState::global(cx).collection.store();
+        let account = sone_store::Account {
+            user_id: 2,
+            country_code: "DE".into(),
+        };
+        store.set_account(&account).unwrap();
+    });
+
+    let (_, events) = tokio::sync::mpsc::unbounded_channel();
+    let new_player = cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx));
+    new_player.update(cx, |player, cx| player.restore(cx));
+
+    assert_eq!(current_id(&new_player, cx), None);
+}
+
+#[gpui_kit::test]
+fn signing_out_clears_the_queue_and_the_saved_copy(cx: &mut TestAppContext) {
+    let player = open_player(cx);
+    play(&player, &[1, 2], cx);
+    player.update(cx, |player, cx| player.save_now(cx).detach());
+    wait_for_save(cx);
+
+    player.update(cx, |player, cx| player.sign_out(cx));
+
+    assert_eq!(current_id(&player, cx), None);
+    assert_eq!(list_ids(&player, cx), (vec![], vec![]));
+    let (_, events) = tokio::sync::mpsc::unbounded_channel();
+    let new_player = cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx));
+    new_player.update(cx, |player, cx| player.restore(cx));
+    assert_eq!(current_id(&new_player, cx), None);
+}
+
+#[test]
+fn a_superseded_play_is_never_sent_to_the_audio_thread() {
+    let queue = super::AudioCommandQueue::for_tests();
+    queue.supersede(2);
+    queue.play(1, "old".into(), 1.);
+    queue.play(2, "new".into(), 1.);
+    assert_eq!(
+        queue.calls(),
+        [AudioCall::Play {
+            generation: 2,
+            uri: "new".into()
+        }]
+    );
 }

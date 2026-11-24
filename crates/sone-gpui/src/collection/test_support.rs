@@ -72,6 +72,15 @@ pub fn connect_library(cx: &mut TestAppContext, fill: impl FnOnce(&LibraryStore)
     server
 }
 
+pub fn serve_next_stream(server: &FakeTidal) {
+    use base64::Engine;
+    let manifest =
+        base64::engine::general_purpose::STANDARD.encode(r#"{"urls":["http://localhost/a"]}"#);
+    let body =
+        format!(r#"{{"manifestMimeType":"application/vnd.tidal.bts","manifest":"{manifest}"}}"#);
+    server.fail_next("GET", "playbackinfo", fake_tidal::Fault::Status(200, body));
+}
+
 pub fn sync_library(cx: &mut VisualTestContext, change: impl FnOnce(&LibraryStore)) {
     cx.update(|_, cx| {
         let library = Library::global(cx);

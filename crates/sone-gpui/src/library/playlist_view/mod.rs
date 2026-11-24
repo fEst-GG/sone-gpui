@@ -138,6 +138,17 @@ impl PlaylistView {
         }
     }
 
+    fn play_shuffled(&mut self, cx: &mut Context<Self>) {
+        let queue = self.tracks.clone();
+        let source = PlaybackSource {
+            kind: "playlist".into(),
+            id: self.playlist.uuid.clone(),
+            name: self.playlist.title.clone(),
+        };
+        self.player
+            .update(cx, |player, cx| player.play_all(queue, source, true, cx));
+    }
+
     fn play_from(&mut self, index: usize, cx: &mut Context<Self>) {
         let is_unplayable = self.tracks.get(index).is_none_or(|track| {
             let downloads = Downloads::global(cx).read(cx);
@@ -148,8 +159,9 @@ impl PlaylistView {
         }
         let queue = self.tracks.clone();
         let source = PlaybackSource {
+            kind: "playlist".into(),
             id: self.playlist.uuid.clone(),
-            name: self.playlist.title.clone().into(),
+            name: self.playlist.title.clone(),
         };
         self.player
             .update(cx, |player, cx| player.play_queue(queue, index, source, cx));

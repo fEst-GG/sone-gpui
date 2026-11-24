@@ -14,6 +14,7 @@ sone-store = { path = "../sone-store" }
 sone-sync = { path = "../sone-sync" }
 tidal-client = { path = "../tidal-client" }
 gpui-kit = "0.11"
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 base64 = "0.21"
 tokio = { version = "1", features = ["full"] }

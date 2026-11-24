@@ -7421,6 +7421,7 @@ dependencies = [
  "flexi_logger",
  "gpui-kit",
  "log",
+ "serde",
  "serde_json",
  "sone-audio",
  "sone-core",

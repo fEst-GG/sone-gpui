@@ -1,5 +1,5 @@
-use std::sync::mpsc;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{mpsc, Arc, Mutex};
 
 use sone_audio::audio::AudioPlayer;
 use sone_audio::signal_path::SignalPathTracker;
@@ -42,10 +42,37 @@ impl EventSink for ChannelEventSink {
     }
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub enum AudioCall {
+    Play {
+        generation: u64,
+        uri: String,
+    },
+    Stop,
+    SetNext {
+        track_id: u64,
+        qid: String,
+        uri: String,
+    },
+    ClearNext,
+}
+
+pub struct NextTrack {
+    pub uri: String,
+    pub norm_gain: f64,
+    pub track_id: u64,
+    pub qid: String,
+    pub replay_gain: f64,
+    pub peak_amplitude: f64,
+    pub is_dash: bool,
+}
+
 #[derive(Clone)]
 pub struct AudioCommandQueue {
     sender: mpsc::Sender<AudioCommand>,
     events: UnboundedSender<AudioEvent>,
+    latest_generation: Arc<AtomicU64>,
+    recorded: Option<Arc<Mutex<Vec<AudioCall>>>>,
 }
 
 impl AudioCommandQueue {
@@ -53,7 +80,66 @@ impl AudioCommandQueue {
     pub fn for_tests() -> Self {
         let (sender, _) = mpsc::channel();
         let (events, _) = unbounded_channel();
-        Self { sender, events }
+        Self {
+            sender,
+            events,
+            latest_generation: Arc::default(),
+            recorded: Some(Arc::default()),
+        }
+    }
+
+    #[cfg(test)]
+    pub fn calls(&self) -> Vec<AudioCall> {
+        self.recorded
+            .as_ref()
+            .map(|calls| calls.lock().unwrap().clone())
+            .unwrap_or_default()
+    }
+
+    fn record(&self, call: AudioCall) -> bool {
+        let Some(calls) = &self.recorded else {
+            return false;
+        };
+        calls.lock().unwrap_or_else(|e| e.into_inner()).push(call);
+        true
+    }
+
+    pub fn supersede(&self, generation: u64) {
+        self.latest_generation.store(generation, Ordering::SeqCst);
+    }
+
+    pub fn stop(&self) {
+        if !self.record(AudioCall::Stop) {
+            self.send(|audio_player| audio_player.stop());
+        }
+    }
+
+    pub fn clear_next(&self) {
+        if !self.record(AudioCall::ClearNext) {
+            self.send(|audio_player| audio_player.clear_next_track());
+        }
+    }
+
+    pub fn set_next(&self, next: NextTrack) {
+        let call = AudioCall::SetNext {
+            track_id: next.track_id,
+            qid: next.qid.clone(),
+            uri: next.uri.clone(),
+        };
+        if self.record(call) {
+            return;
+        }
+        self.send(move |audio_player| {
+            audio_player.set_next_track(
+                next.uri,
+                next.norm_gain,
+                next.track_id,
+                next.qid,
+                next.replay_gain,
+                next.peak_amplitude,
+                next.is_dash,
+            )
+        });
     }
 
     pub fn start(audio_player: Arc<AudioPlayer>, events: UnboundedSender<AudioEvent>) -> Self {
@@ -70,12 +156,30 @@ impl AudioCommandQueue {
         if let Err(e) = spawn_result {
             log::error!("[playback] the audio command thread did not start: {e}");
         }
-        Self { sender, events }
+        Self {
+            sender,
+            events,
+            latest_generation: Arc::default(),
+            recorded: None,
+        }
     }
 
     pub fn play(&self, generation: u64, uri: String, norm_gain: f64) {
+        if self.recorded.is_some() && self.latest_generation.load(Ordering::SeqCst) != generation {
+            return;
+        }
+        if self.record(AudioCall::Play {
+            generation,
+            uri: uri.clone(),
+        }) {
+            return;
+        }
         let events = self.events.clone();
+        let latest = Arc::clone(&self.latest_generation);
         self.send(move |audio_player| {
+            if latest.load(Ordering::SeqCst) != generation {
+                return Ok(());
+            }
             let result = audio_player
                 .set_normalization_gain(norm_gain)
                 .and_then(|()| audio_player.play_url(&uri, None));
