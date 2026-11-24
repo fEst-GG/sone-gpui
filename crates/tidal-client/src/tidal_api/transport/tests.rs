@@ -1,9 +1,9 @@
 use std::sync::{Arc, Mutex};
 
 use fake_tidal::{FakeTidal, Fault};
-use sone_core::{now_secs, ErrorKind};
+use sone_core::{now_secs, ErrorKind, SoneError};
 
-use super::super::test_support::{connect, make_tokens, USER_ID};
+use super::super::test_support::{connect, connect_to, make_tokens, USER_ID};
 use super::AuthTokens;
 
 const CONCURRENT_REQUESTS: usize = 8;
@@ -213,4 +213,19 @@ async fn a_lost_answer_is_told_apart_from_a_request_that_was_never_sent() {
 
     assert_eq!(error.kind(), ErrorKind::Interrupted);
     assert!(server.state().is_liked("tracks", 7));
+}
+
+#[tokio::test]
+async fn a_network_failure_does_not_name_the_user_in_its_message() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let origin = format!("http://{}", listener.local_addr().unwrap());
+    drop(listener);
+    let client = connect_to(&origin, "token-0");
+
+    let error = client.add_favorite_track(4242, 7).await.unwrap_err();
+
+    let message = format!("{error} {error:?}");
+    assert!(matches!(error, SoneError::Network(_)));
+    assert!(!message.contains("4242"), "{message}");
+    assert!(!message.contains("127.0.0.1"), "{message}");
 }

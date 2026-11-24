@@ -143,6 +143,7 @@ impl From<serde_json::Error> for SoneError {
 
 impl From<reqwest::Error> for SoneError {
     fn from(e: reqwest::Error) -> Self {
+        let e = e.without_url();
         if e.is_connect() || e.is_builder() {
             SoneError::Network(e.to_string())
         } else {

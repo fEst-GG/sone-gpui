@@ -20,15 +20,19 @@ pub(super) fn make_tokens(access_token: &str) -> AuthTokens {
 }
 
 pub(super) fn connect(server: &FakeTidal, access_token: &str) -> TidalClient {
+    connect_to(&server.url(""), access_token)
+}
+
+pub(super) fn connect_to(origin: &str, access_token: &str) -> TidalClient {
     let caps = HostCaps::assume_all_present();
     let direct_plan = plan(&ProxySettings::default(), &caps).unwrap();
     let client = TidalClient::with_base_urls(
         ProxiedHttp::from_plan(&direct_plan, &caps),
         BaseUrls {
-            auth: server.url("/auth"),
-            api_v1: server.url("/v1"),
-            api_v2: server.url("/v2"),
-            openapi: server.url("/openapi"),
+            auth: format!("{origin}/auth"),
+            api_v1: format!("{origin}/v1"),
+            api_v2: format!("{origin}/v2"),
+            openapi: format!("{origin}/openapi"),
         },
     );
     client.set_credentials("client", "secret");
