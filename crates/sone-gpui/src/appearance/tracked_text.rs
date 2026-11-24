@@ -66,8 +66,8 @@ mod tests {
     #[gpui_kit::test]
     fn each_glyph_adds_the_tracking_gap(cx: &mut TestAppContext) {
         let plain = measure_width(cx, 0.);
-        let tracked = measure_width(cx, 0.1);
+        let tracked_width = measure_width(cx, 0.1);
         let glyph_count = "TITLE ARTIST".chars().count() as f32;
-        assert!((tracked - plain - glyph_count * 2.).abs() < 0.5);
+        assert!((tracked_width - plain - glyph_count * 2.).abs() < 0.5);
     }
 }

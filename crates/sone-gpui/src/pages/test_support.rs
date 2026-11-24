@@ -68,18 +68,18 @@ pub(super) fn collect_views<T: gpui_kit::EventEmitter<ViewSelected> + 'static>(
     entity: &Entity<T>,
     cx: &mut VisualTestContext,
 ) -> Rc<RefCell<Vec<AppView>>> {
-    let selected = Rc::new(RefCell::new(Vec::new()));
-    let log = selected.clone();
+    let selected_views = Rc::new(RefCell::new(Vec::new()));
+    let log = selected_views.clone();
     let subscription = cx.update(|_, cx| {
         cx.subscribe(entity, move |_, ViewSelected(view), _| {
             log.borrow_mut().push(view.clone())
         })
     });
     std::mem::forget(subscription);
-    selected
+    selected_views
 }
 
-pub(super) fn bounds(cx: &mut VisualTestContext, selector: &str) -> gpui_kit::Bounds<Pixels> {
+pub(super) fn read_bounds(cx: &mut VisualTestContext, selector: &str) -> gpui_kit::Bounds<Pixels> {
     let selector: &'static str = Box::leak(selector.to_string().into_boxed_str());
     cx.update(|window, cx| window.draw(cx).clear(cx));
     cx.debug_bounds(selector)

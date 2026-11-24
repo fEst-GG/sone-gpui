@@ -15,7 +15,7 @@ use crate::pages::controls::{copy_share_link, render_source_buttons};
 use crate::pages::detail::render_load_failure;
 use crate::pages::loading::LoadState;
 use crate::pages::not_found::render_not_found_content;
-use crate::pages::page::{page_container, page_root, render_titled_empty};
+use crate::pages::page::{render_page_container, render_page_root, render_titled_empty};
 use crate::pages::skeleton::render_artist_skeleton;
 
 const TRACK_PREVIEW_COUNT: usize = 10;
@@ -166,7 +166,7 @@ impl ArtistView {
                 theme,
             ))
             .child(
-                page_container().relative().w_full().child(
+                render_page_container().relative().w_full().child(
                     div()
                         .px_8()
                         .pb_6()
@@ -247,10 +247,10 @@ impl ArtistView {
             .source()
             .is_some_and(|source| source.id == format!("artist:{}", self.artist_id));
         let columns = TrackColumns {
-            cover: true,
-            artist: false,
-            album: true,
-            date_added: false,
+            has_cover: true,
+            has_artist: false,
+            has_album: true,
+            has_date_added: false,
             is_album_numbered: false,
             row_height: Some(60.),
         };
@@ -324,7 +324,7 @@ impl Render for ArtistView {
         match &self.state {
             LoadState::Loading => return render_artist_skeleton(&theme).into_any_element(),
             LoadState::Failed(error) if error.is_not_found() => {
-                return page_root(&theme)
+                return render_page_root(&theme)
                     .h_full()
                     .child(render_not_found_content(
                         &theme,
@@ -366,20 +366,24 @@ impl Render for ArtistView {
         let is_empty = content.sections.is_empty() && content.top_tracks.is_empty();
         let modal = (self.is_bio_open && !content.bio.is_empty())
             .then(|| self.render_bio_modal(content, window, &theme, cx));
-        page_root(&theme)
+        render_page_root(&theme)
             .child(hero)
-            .child(page_container().children(sections).when(is_empty, |this| {
-                this.child(
-                    render_titled_empty(
-                        Some("icons/user.svg"),
-                        "No content available",
-                        "This artist doesn't have any tracks or albums yet.",
-                        &theme,
-                    )
-                    .debug_selector(|| "artist-empty".into())
-                    .px_8(),
-                )
-            }))
+            .child(
+                render_page_container()
+                    .children(sections)
+                    .when(is_empty, |this| {
+                        this.child(
+                            render_titled_empty(
+                                Some("icons/user.svg"),
+                                "No content available",
+                                "This artist doesn't have any tracks or albums yet.",
+                                &theme,
+                            )
+                            .debug_selector(|| "artist-empty".into())
+                            .px_8(),
+                        )
+                    }),
+            )
             .children(modal)
             .into_any_element()
     }

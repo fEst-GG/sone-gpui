@@ -1,6 +1,6 @@
 use gpui_kit::*;
 
-use super::page::page_root;
+use super::page::render_page_root;
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::navigation::{AppView, ViewSelected};
 
@@ -67,9 +67,11 @@ impl EventEmitter<ViewSelected> for NotFound {}
 impl Render for NotFound {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
-        page_root(&theme).h_full().child(render_not_found_content(
-            &theme,
-            cx.listener(|_, _, _, cx| cx.emit(ViewSelected(AppView::Home))),
-        ))
+        render_page_root(&theme)
+            .h_full()
+            .child(render_not_found_content(
+                &theme,
+                cx.listener(|_, _, _, cx| cx.emit(ViewSelected(AppView::Home))),
+            ))
     }
 }

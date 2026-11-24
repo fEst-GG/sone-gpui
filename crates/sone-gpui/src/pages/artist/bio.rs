@@ -47,12 +47,12 @@ fn parse_paragraph(paragraph: &str) -> BioParagraph {
     while let Some(start) = rest.find(LINK_OPEN) {
         result.text.push_str(&strip_markup(&rest[..start]));
         let after_open = &rest[start + LINK_OPEN.len()..];
-        let parsed = after_open.split_once("\"]").and_then(|(id, tail)| {
+        let parsed_link = after_open.split_once("\"]").and_then(|(id, tail)| {
             let artist_id = id.parse::<u64>().ok()?;
             let (name, remainder) = tail.split_once("[/wimpLink]")?;
             Some((artist_id, name, remainder))
         });
-        let Some((artist_id, name, remainder)) = parsed else {
+        let Some((artist_id, name, remainder)) = parsed_link else {
             rest = after_open;
             continue;
         };
@@ -70,11 +70,11 @@ fn parse_paragraph(paragraph: &str) -> BioParagraph {
 }
 
 pub fn parse_bio(raw: &str) -> Vec<BioParagraph> {
-    let normalized = raw
+    let normalized_text = raw
         .replace("<br />", "\n")
         .replace("<br/>", "\n")
         .replace("<br>", "\n");
-    normalized
+    normalized_text
         .split('\n')
         .map(str::trim)
         .filter(|paragraph| !paragraph.is_empty())

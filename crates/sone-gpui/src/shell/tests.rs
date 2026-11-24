@@ -35,7 +35,7 @@ fn first_view() -> AppView {
     }
 }
 
-fn second_view() -> AppView {
+fn make_second_view() -> AppView {
     AppView::ProfilePlaylists {
         playlists: Vec::new(),
         profile_name: "Second".into(),
@@ -62,8 +62,8 @@ fn click(cx: &mut VisualTestContext, selector: &'static str) {
 #[gpui_kit::test]
 fn the_header_buttons_walk_back_and_forward_through_visited_views(cx: &mut TestAppContext) {
     let (layout, cx) = open_layout(cx);
-    visit(&layout, cx, &[first_view(), second_view()]);
-    assert_eq!(current_view(&layout, cx), second_view());
+    visit(&layout, cx, &[first_view(), make_second_view()]);
+    assert_eq!(current_view(&layout, cx), make_second_view());
 
     click(cx, "header-back");
     assert_eq!(current_view(&layout, cx), first_view());
@@ -96,11 +96,11 @@ fn navigating_after_going_back_drops_the_forward_views(cx: &mut TestAppContext) 
     let (layout, cx) = open_layout(cx);
     visit(&layout, cx, &[first_view()]);
     click(cx, "header-back");
-    visit(&layout, cx, &[second_view()]);
+    visit(&layout, cx, &[make_second_view()]);
 
     click(cx, "header-forward");
 
-    assert_eq!(current_view(&layout, cx), second_view());
+    assert_eq!(current_view(&layout, cx), make_second_view());
 }
 
 fn tall_view() -> AppView {
@@ -136,18 +136,21 @@ fn going_back_restores_the_scroll_position_of_the_page(cx: &mut TestAppContext) 
         ..Default::default()
     });
     draw_frames(cx);
-    let scrolled = layout.read_with(cx, |layout, _| layout.scroll_offset());
-    assert!(scrolled > 300., "the page did not scroll: {scrolled}");
+    let scrolled_offset = layout.read_with(cx, |layout, _| layout.scroll_offset());
+    assert!(
+        scrolled_offset > 300.,
+        "the page did not scroll: {scrolled_offset}"
+    );
 
-    visit(&layout, cx, &[second_view()]);
+    visit(&layout, cx, &[make_second_view()]);
     draw_frames(cx);
     assert_eq!(layout.read_with(cx, |layout, _| layout.scroll_offset()), 0.);
     click(cx, "header-back");
     draw_frames(cx);
 
-    let restored = layout.read_with(cx, |layout, _| layout.scroll_offset());
+    let restored_offset = layout.read_with(cx, |layout, _| layout.scroll_offset());
     assert!(
-        (restored - scrolled).abs() < 1.,
-        "restored {restored}, left at {scrolled}"
+        (restored_offset - scrolled_offset).abs() < 1.,
+        "restored {restored_offset}, left at {scrolled_offset}"
     );
 }

@@ -18,7 +18,7 @@ pub struct FeedGroup {
     pub entries: Vec<FeedEntry>,
 }
 
-fn month_index(date: &str) -> Option<i32> {
+fn parse_month_index(date: &str) -> Option<i32> {
     let year = date.get(0..4)?.parse::<i32>().ok()?;
     let month = date.get(5..7)?.parse::<i32>().ok()?;
     (1..=12).contains(&month).then_some(year * 12 + month - 1)
@@ -29,9 +29,9 @@ pub fn current_month_index() -> i32 {
         .duration_since(UNIX_EPOCH)
         .map(|elapsed| (elapsed.as_secs() / 86_400) as i64)
         .unwrap_or(0);
-    let shifted = days + 719_468;
-    let era = shifted.div_euclid(146_097);
-    let day_of_era = shifted - era * 146_097;
+    let shifted_days = days + 719_468;
+    let era = shifted_days.div_euclid(146_097);
+    let day_of_era = shifted_days - era * 146_097;
     let year_of_era =
         (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
     let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
@@ -48,7 +48,7 @@ pub fn current_month_index() -> i32 {
 pub fn group_by_period(entries: Vec<FeedEntry>, now_month: i32) -> Vec<FeedGroup> {
     let mut buckets: [Vec<FeedEntry>; 3] = Default::default();
     for entry in entries {
-        let Some(month) = month_index(&entry.occurred_at) else {
+        let Some(month) = parse_month_index(&entry.occurred_at) else {
             buckets[2].push(entry);
             continue;
         };

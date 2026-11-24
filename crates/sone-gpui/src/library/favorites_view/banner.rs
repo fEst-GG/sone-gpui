@@ -53,7 +53,7 @@ const PROFILE: [(f32, f32); 6] = [
     (1., 0.),
 ];
 
-fn profile_alpha(radius: f32) -> f32 {
+fn compute_profile_alpha(radius: f32) -> f32 {
     let next = PROFILE
         .iter()
         .position(|(stop, _)| *stop >= radius)
@@ -71,7 +71,7 @@ fn bake_texture(color: u32) -> Arc<Image> {
         for column in 0..TEXTURE_SIZE {
             let x = (column as f32 + 0.5) / TEXTURE_SIZE as f32 * 2. - 1.;
             let y = (row as f32 + 0.5) / TEXTURE_SIZE as f32 * 2. - 1.;
-            let alpha = profile_alpha((x * x + y * y).sqrt());
+            let alpha = compute_profile_alpha((x * x + y * y).sqrt());
             rgba.extend([red, green, blue, (alpha * 255.).round() as u8]);
         }
     }

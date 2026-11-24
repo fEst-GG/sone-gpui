@@ -40,7 +40,7 @@ pub struct Picker {
     is_showing_all: bool,
     search: Entity<InputState>,
     query: String,
-    highlighted: Option<usize>,
+    highlighted_index: Option<usize>,
     busy_id: Option<String>,
     chosen_ids: HashSet<String>,
     error: Option<&'static str>,
@@ -67,7 +67,7 @@ impl Picker {
         let search_subscription = cx.subscribe(&search, |this, search, event, cx| {
             if matches!(event, InputEvent::Change) {
                 this.query = search.read(cx).value().to_string();
-                this.highlighted = None;
+                this.highlighted_index = None;
                 cx.notify();
             }
         });
@@ -77,7 +77,7 @@ impl Picker {
             is_showing_all: false,
             search,
             query: String::new(),
-            highlighted: None,
+            highlighted_index: None,
             busy_id: None,
             chosen_ids: HashSet::new(),
             error: None,
@@ -164,7 +164,7 @@ impl Picker {
 
     fn show_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.is_showing_all = true;
-        self.highlighted = None;
+        self.highlighted_index = None;
         self.search
             .update(cx, |search, cx| search.focus(window, cx));
         cx.notify();
@@ -172,7 +172,7 @@ impl Picker {
 
     fn show_default(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.is_showing_all = false;
-        self.highlighted = None;
+        self.highlighted_index = None;
         self.search
             .update(cx, |search, cx| search.set_value("", window, cx));
         window.focus(&self.focus_handle, cx);

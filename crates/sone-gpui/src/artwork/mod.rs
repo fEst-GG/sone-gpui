@@ -70,7 +70,7 @@ pub enum ImageStatus {
     Failed,
 }
 
-pub fn image_status(url: &SharedString, cx: &mut App) -> ImageStatus {
+pub fn read_image_status(url: &SharedString, cx: &mut App) -> ImageStatus {
     match ArtworkCache::lookup(url, cx) {
         Artwork::Pending => ImageStatus::Pending,
         Artwork::Ready(image) => ImageStatus::Ready(image),

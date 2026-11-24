@@ -6,7 +6,7 @@ use crate::navigation::{AppView, ViewSelected};
 use crate::pages::detail::render_load_failure;
 use crate::pages::loading::PageError;
 use crate::pages::not_found::render_not_found_content;
-use crate::pages::page::page_root;
+use crate::pages::page::render_page_root;
 
 impl PlaylistView {
     pub(super) fn render_failure(
@@ -16,7 +16,7 @@ impl PlaylistView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         if error.is_not_found() {
-            return page_root(theme)
+            return render_page_root(theme)
                 .h_full()
                 .child(render_not_found_content(
                     theme,

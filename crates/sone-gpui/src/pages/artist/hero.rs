@@ -3,7 +3,9 @@ use std::sync::Arc;
 use gpui_kit::*;
 
 use crate::appearance::DerivedTheme;
-use crate::artwork::{image_status, to_tidal_artist_image_url, to_tidal_image_url, ImageStatus};
+use crate::artwork::{
+    read_image_status, to_tidal_artist_image_url, to_tidal_image_url, ImageStatus,
+};
 use crate::pages::measure::MeasuredWidth;
 
 pub const HERO_HEIGHT: f32 = 480.;
@@ -62,8 +64,8 @@ pub struct HeroImage {
 }
 
 pub fn resolve_hero_image(source: &HeroSource, cx: &mut App) -> HeroImage {
-    let low = source.url(false).map(|url| image_status(&url, cx));
-    let high = source.url(true).map(|url| image_status(&url, cx));
+    let low = source.url(false).map(|url| read_image_status(&url, cx));
+    let high = source.url(true).map(|url| read_image_status(&url, cx));
     let ready = |status: Option<ImageStatus>| match status {
         Some(ImageStatus::Ready(image)) => Some(image),
         _ => None,

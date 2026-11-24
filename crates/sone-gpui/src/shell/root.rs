@@ -117,9 +117,9 @@ impl RootView {
         }
         self.is_signing_out = true;
         self.player.update(cx, |player, cx| player.clear(cx));
-        let cleared = auth::sign_out(cx);
+        let clear_task = auth::sign_out(cx);
         cx.spawn(async move |this, cx| {
-            let result = cleared.await;
+            let result = clear_task.await;
             this.update(cx, |this, cx| {
                 this.is_signing_out = false;
                 match result {
@@ -137,10 +137,10 @@ impl RootView {
             return;
         }
         self.is_signing_out = true;
-        let cleared = auth::clear_library(cx);
+        let clear_task = auth::clear_library(cx);
         cx.spawn(async move |this, cx| {
-            if let Err(message) = cleared.await {
-                log::error!("[auth] the library was not cleared: {message}");
+            if let Err(message) = clear_task.await {
+                log::error!("[auth] the library was not clear_task: {message}");
             }
             this.update(cx, |this, cx| {
                 this.is_signing_out = false;
@@ -193,11 +193,11 @@ impl Render for RootView {
             .bg(theme.bg_overlay)
             .text_color(theme.text_primary)
             .line_height(relative(1.5));
-        if self.title_bar_mode.shows_title_bar() {
+        if self.title_bar_mode.has_title_bar() {
             root = root.child(render_title_bar(window, &theme));
         }
         root = root.child(div().flex_1().min_h_0().overflow_hidden().child(content));
-        if self.title_bar_mode.shows_resize_edges() {
+        if self.title_bar_mode.has_resize_edges() {
             root = root.children(render_resize_edges(window));
         }
         root.child(render_pointer_exit_listener())

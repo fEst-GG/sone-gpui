@@ -9,8 +9,8 @@ use crate::library::track_list::{
     format_artist_names, format_display_title, render_ai_badge, render_explicit_badge,
 };
 use crate::menu::{open_on_right_click, render_hover_more_button};
-use crate::pages::item::artist_image;
-use crate::pages::menu_target::hit_menu_target;
+use crate::pages::item::resolve_artist_image;
+use crate::pages::menu_target::build_hit_menu_target;
 
 const ROW_IMAGE_SIZE: f32 = 48.;
 
@@ -66,7 +66,7 @@ impl SearchBar {
             .on_click(cx.listener(move |this, _, _, cx| this.activate(activate.clone(), cx)));
         match row {
             Row::History(query) => {
-                let removed = query.clone();
+                let removed_query = query.clone();
                 frame
                     .child(
                         svg()
@@ -89,13 +89,13 @@ impl SearchBar {
                             )
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 cx.stop_propagation();
-                                this.forget(&removed, cx);
+                                this.forget(&removed_query, cx);
                             })),
                     )
                     .into_any_element()
             }
             Row::Text(suggestion) => {
-                let removed = suggestion.query.clone();
+                let removed_query = suggestion.query.clone();
                 frame
                     .py(px(10.))
                     .child(
@@ -125,7 +125,7 @@ impl SearchBar {
                                 )
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     cx.stop_propagation();
-                                    this.forget(&removed, cx);
+                                    this.forget(&removed_query, cx);
                                 })),
                         )
                     })
@@ -166,14 +166,14 @@ impl SearchBar {
         theme: &DerivedTheme,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let thumbnail = |image, kind, round: bool| {
+        let thumbnail = |image, kind, is_round: bool| {
             div()
                 .size(px(ROW_IMAGE_SIZE))
                 .flex_shrink_0()
                 .overflow_hidden()
                 .bg(theme.bg_surface_hover)
                 .map(|this| {
-                    if round {
+                    if is_round {
                         this.rounded_full()
                     } else {
                         this.rounded(px(4.))
@@ -181,14 +181,14 @@ impl SearchBar {
                 })
                 .child({
                     let image = TidalImage::new(image, kind);
-                    if round {
+                    if is_round {
                         image.circle()
                     } else {
                         image.rounded(px(4.))
                     }
                 })
         };
-        let target = hit_menu_target(hit, cx);
+        let target = build_hit_menu_target(hit, cx);
         let more_button = render_hover_more_button(
             ElementId::NamedInteger("search-more".into(), hit_index as u64),
             group.clone(),
@@ -199,7 +199,7 @@ impl SearchBar {
         match hit {
             DirectHit::Artist { name, picture, .. } => frame
                 .child(thumbnail(
-                    artist_image(picture, 160),
+                    resolve_artist_image(picture, 160),
                     ImageKind::Artist,
                     true,
                 ))

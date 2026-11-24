@@ -67,7 +67,7 @@ impl UserMenu {
     pub fn load_user(&mut self, user_id: u64, cx: &mut Context<Self>) {
         let name = request(
             cx,
-            move |client| api::user_name(client, user_id),
+            move |client| api::fetch_user_name(client, user_id),
             |this, result, cx| {
                 let name = result.ok().and_then(|pair| {
                     pair.get(0)
@@ -83,7 +83,7 @@ impl UserMenu {
         );
         let avatar = request(
             cx,
-            move |client| api::profile(client, user_id),
+            move |client| api::fetch_profile(client, user_id),
             |this, result, cx| {
                 if let Ok(profile) = result {
                     this.avatar =

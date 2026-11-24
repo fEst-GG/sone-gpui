@@ -5,7 +5,7 @@ use super::item_grid::{render_grid_skeleton, ItemGrid, SKELETON_COUNT};
 use super::json::JsonExt;
 use super::loading::{request, LoadState, PageError};
 use super::measure::MeasuredWidth;
-use super::page::{page_container, page_root, render_empty, render_error};
+use super::page::{render_empty, render_error, render_page_container, render_page_root};
 use super::{api, PageScroll};
 use crate::appearance::{render_tracked_text, DerivedTheme, TypeRole};
 use crate::navigation::ViewSelected;
@@ -35,11 +35,11 @@ fn unwrap_data(item: &Value) -> Value {
     item.get("data").cloned().unwrap_or_else(|| item.clone())
 }
 
-pub fn artist_page_items(raw: &Value) -> Vec<Value> {
+pub fn parse_artist_page_items(raw: &Value) -> Vec<Value> {
     raw.list("items").iter().map(unwrap_data).collect()
 }
 
-pub fn section_items(page: &Value) -> Vec<Value> {
+pub fn collect_section_items(page: &Value) -> Vec<Value> {
     page.list("sections")
         .iter()
         .flat_map(|section| match section.get("items") {
@@ -88,7 +88,9 @@ impl ViewAllView {
         match self.artist_id {
             Some(artist_id) => request(
                 cx,
-                move |client| api::artist_view_all(client, artist_id, api_path, offset, PAGE_SIZE),
+                move |client| {
+                    api::fetch_artist_view_all(client, artist_id, api_path, offset, PAGE_SIZE)
+                },
                 move |this, result, cx| this.apply_page(offset, result, cx),
             ),
             None => request(
@@ -116,9 +118,9 @@ impl ViewAllView {
         match result {
             Ok(raw) => {
                 let items = if self.artist_id.is_some() {
-                    artist_page_items(&raw)
+                    parse_artist_page_items(&raw)
                 } else {
-                    section_items(&raw)
+                    collect_section_items(&raw)
                 };
                 self.next_offset += items.len() as u32;
                 self.has_more = self.artist_id.is_some() && items.len() as u32 >= PAGE_SIZE;
@@ -174,8 +176,8 @@ impl Render for ViewAllView {
             }
             LoadState::Ready(()) => self.grid.clone().into_any_element(),
         };
-        page_root(&theme).child(
-            page_container().px_6().py_8().child(
+        render_page_root(&theme).child(
+            render_page_container().px_6().py_8().child(
                 div()
                     .child(
                         div()
@@ -200,13 +202,13 @@ impl Render for ViewAllView {
 mod tests {
     use serde_json::json;
 
-    use super::{artist_page_items, section_items};
+    use super::{collect_section_items, parse_artist_page_items};
 
     #[test]
     fn artist_pages_unwrap_the_data_of_each_row() {
         let raw = json!({ "items": [{ "data": { "id": 1 } }, { "id": 2 }] });
         assert_eq!(
-            artist_page_items(&raw),
+            parse_artist_page_items(&raw),
             vec![json!({ "id": 1 }), json!({ "id": 2 })]
         );
     }
@@ -218,6 +220,6 @@ mod tests {
             { "items": "not a list" },
             { "items": [{ "id": 2 }, { "id": 3 }] }
         ]});
-        assert_eq!(section_items(&page).len(), 3);
+        assert_eq!(collect_section_items(&page).len(), 3);
     }
 }

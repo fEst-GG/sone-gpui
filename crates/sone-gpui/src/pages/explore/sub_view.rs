@@ -1,16 +1,16 @@
 use gpui_kit::*;
 use serde_json::Value;
 
-use super::{is_nav_link_section, nav_links, NavLink};
+use super::{is_nav_link_section, parse_nav_links, NavLink};
 use crate::appearance::{render_tracked_text, DerivedTheme, TypeRole};
 use crate::navigation::{AppView, ViewSelected};
 use crate::pages::api;
 use crate::pages::item_grid::render_grid_skeleton;
 use crate::pages::json::JsonExt;
 use crate::pages::loading::{request, LoadState, PageError};
-use crate::pages::page::{page_container, page_root, render_empty, render_error};
+use crate::pages::page::{render_empty, render_error, render_page_container, render_page_root};
 use crate::pages::sections::{build_sections, SectionView};
-use crate::pages::view_all::section_items;
+use crate::pages::view_all::collect_section_items;
 use crate::playback::Player;
 
 const SUB_PAGE_SKELETON_COUNT: usize = 12;
@@ -57,7 +57,7 @@ impl ExploreSubView {
                 let sections = page.list("sections");
                 let is_all_nav = !sections.is_empty() && sections.iter().all(is_nav_link_section);
                 if is_all_nav {
-                    self.nav_items = nav_links(&section_items(&page));
+                    self.nav_items = parse_nav_links(&collect_section_items(&page));
                 } else {
                     let player = self.player.clone();
                     let (views, subscriptions) =
@@ -113,8 +113,8 @@ impl Render for ExploreSubView {
                 .children(self.sections.iter().map(SectionView::element))
                 .into_any_element(),
         };
-        page_root(&theme).child(
-            page_container().px_6().py_8().child(
+        render_page_root(&theme).child(
+            render_page_container().px_6().py_8().child(
                 div()
                     .child(
                         div()

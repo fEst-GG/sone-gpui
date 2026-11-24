@@ -70,7 +70,7 @@ impl Picker {
             "down" => self.move_highlight(choices.len(), 1, cx),
             "up" => self.move_highlight(choices.len(), choices.len().saturating_sub(1), cx),
             "enter" => {
-                if let Some(choice) = self.highlighted.and_then(|index| choices.get(index)) {
+                if let Some(choice) = self.highlighted_index.and_then(|index| choices.get(index)) {
                     self.run_choice(choice.clone(), window, cx);
                 }
             }
@@ -84,7 +84,7 @@ impl Picker {
         if count == 0 {
             return;
         }
-        self.highlighted = Some(match self.highlighted {
+        self.highlighted_index = Some(match self.highlighted_index {
             Some(index) => (index + step) % count,
             None if step == 1 => 0,
             None => count - 1,

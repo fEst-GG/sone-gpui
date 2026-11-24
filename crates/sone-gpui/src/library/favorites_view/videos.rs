@@ -32,13 +32,13 @@ impl FavoritesView {
         count_columns(self.grid_width())
     }
 
-    fn card_width(&self) -> f32 {
+    fn measure_card_width(&self) -> f32 {
         let count = self.video_column_count() as f32;
         ((self.grid_width() - CARD_GAP * (count - 1.)) / count).max(0.)
     }
 
     fn image_height(&self) -> f32 {
-        (self.card_width() - 2. * CARD_PADDING).max(0.) * 9. / 16.
+        (self.measure_card_width() - 2. * CARD_PADDING).max(0.) * 9. / 16.
     }
 
     pub(super) fn video_row_height(&self) -> f32 {
@@ -82,7 +82,7 @@ impl FavoritesView {
             .id(group.clone())
             .debug_selector(|| format!("video-card-{}", video.id))
             .group(group.clone())
-            .w(px(self.card_width()))
+            .w(px(self.measure_card_width()))
             .p(px(CARD_PADDING))
             .rounded_lg()
             .bg(theme.bg_elevated)

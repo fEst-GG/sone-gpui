@@ -5,9 +5,12 @@ use tidal_client::tidal_api::TidalTrack;
 use super::api;
 use super::controls::{render_source_buttons, shuffle_tracks};
 use super::loading::{request, LoadState, PageError};
-use super::page::{page_container, page_root, pulse, render_titled_empty, skeleton_bar};
+use super::page::{
+    animate_pulse, render_page_container, render_page_root, render_skeleton_bar,
+    render_titled_empty,
+};
 use super::play::{parse_tracks, play_tracks};
-use super::view_all::artist_page_items;
+use super::view_all::parse_artist_page_items;
 use super::PageScroll;
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::library::track_rows::{
@@ -36,7 +39,7 @@ pub struct ArtistTracksView {
 impl EventEmitter<ViewSelected> for ArtistTracksView {}
 
 pub fn parse_page_tracks(raw: &Value) -> Vec<TidalTrack> {
-    parse_tracks(&artist_page_items(raw))
+    parse_tracks(&parse_artist_page_items(raw))
         .into_iter()
         .map(|mut track| {
             track.backfill_artist();
@@ -73,7 +76,7 @@ impl ArtistTracksView {
         let artist_id = self.artist_id;
         let task = request(
             cx,
-            move |client| api::artist_top_tracks(client, artist_id, offset, PAGE_SIZE),
+            move |client| api::fetch_artist_top_tracks(client, artist_id, offset, PAGE_SIZE),
             move |this, result, cx| this.apply(offset, result, cx),
         );
         self._tasks.push(task);
@@ -84,7 +87,7 @@ impl ArtistTracksView {
         match result {
             Ok(raw) => {
                 let page = parse_page_tracks(&raw);
-                let item_count = artist_page_items(&raw).len() as u32;
+                let item_count = parse_artist_page_items(&raw).len() as u32;
                 self.next_offset += item_count;
                 self.has_more = item_count >= PAGE_SIZE;
                 self.tracks.extend(page);
@@ -127,13 +130,17 @@ impl ArtistTracksView {
     }
 
     fn render_skeleton(&self, theme: &DerivedTheme) -> Div {
-        page_container()
+        render_page_container()
             .child(
                 div().px_8().pt_6().pb_4().child(
                     div()
                         .debug_selector(|| "skeleton-tracks-title".into())
                         .mb_6()
-                        .child(skeleton_bar(px(192.).into(), 32., theme.bg_surface_hover)),
+                        .child(render_skeleton_bar(
+                            px(192.).into(),
+                            32.,
+                            theme.bg_surface_hover,
+                        )),
                 ),
             )
             .child(
@@ -145,7 +152,7 @@ impl ArtistTracksView {
                     .children((0..SKELETON_ROWS).map(|index| {
                         div()
                             .debug_selector(move || format!("skeleton-tracks-row-{index}"))
-                            .child(pulse(
+                            .child(animate_pulse(
                                 div()
                                     .h(px(56.))
                                     .rounded(px(4.))
@@ -162,7 +169,7 @@ impl Render for ArtistTracksView {
         if self.has_more && self.scroll.is_near_bottom(LOAD_MORE_DISTANCE) {
             cx.defer_in(window, |this, _, cx| this.load_more(cx));
         }
-        let root = page_root(&theme);
+        let root = render_page_root(&theme);
         match &self.state {
             LoadState::Loading => {
                 return root.child(self.render_skeleton(&theme)).into_any_element()
@@ -240,7 +247,7 @@ impl Render for ArtistTracksView {
             }
         }
         root.child(
-            page_container()
+            render_page_container()
                 .child(
                     div()
                         .px_8()

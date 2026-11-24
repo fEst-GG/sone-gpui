@@ -64,9 +64,9 @@ impl CardRow {
         };
         let is_artist = item::kind(&context, None) == ItemKind::Artist;
         let view = if item::kind(&context, None) == ItemKind::Track {
-            context.get("album").and_then(item::album_view)
+            context.get("album").and_then(item::build_album_view)
         } else {
-            match item::action(&context, None) {
+            match item::resolve_action(&context, None) {
                 ItemAction::Open(view) => Some(view),
                 _ => None,
             }

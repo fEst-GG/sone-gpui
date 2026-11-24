@@ -179,7 +179,13 @@ impl SearchBar {
                         .into_any_element(),
                 );
             }
-            children.push(self.render_row(index, row, self.highlighted == Some(index), theme, cx));
+            children.push(self.render_row(
+                index,
+                row,
+                self.highlighted_index == Some(index),
+                theme,
+                cx,
+            ));
         }
         if self.is_searching && hit_count == 0 {
             children.push(

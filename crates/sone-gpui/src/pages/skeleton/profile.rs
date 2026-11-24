@@ -2,7 +2,7 @@ use gpui_kit::*;
 
 use super::{render_actions, render_bar, render_card_row, render_hero, render_section_title};
 use crate::appearance::DerivedTheme;
-use crate::pages::page::{page_container, page_root};
+use crate::pages::page::{render_page_container, render_page_root};
 
 const CARD_COUNT: usize = 8;
 const SOCIAL_COUNT: usize = 2;
@@ -46,10 +46,10 @@ fn render_socials(theme: &DerivedTheme) -> Div {
 }
 
 pub fn render_profile_skeleton(theme: &DerivedTheme) -> Div {
-    page_root(theme)
+    render_page_root(theme)
         .child(render_hero(theme, render_hero_content(theme)))
         .child(
-            page_container()
+            render_page_container()
                 .child(
                     div()
                         .px_8()

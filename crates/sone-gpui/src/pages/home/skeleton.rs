@@ -3,7 +3,7 @@ use gpui_kit::*;
 
 use super::{Home, HomeTab};
 use crate::appearance::DerivedTheme;
-use crate::pages::page::{pulse, skeleton_bar};
+use crate::pages::page::{animate_pulse, render_skeleton_bar};
 
 const SKELETON_PILL_WIDTHS: [f32; 3] = [64., 88., 76.];
 
@@ -11,7 +11,7 @@ fn render_card_skeleton(theme: &DerivedTheme) -> AnyElement {
     div()
         .w(px(160.))
         .flex_shrink_0()
-        .child(pulse(
+        .child(animate_pulse(
             div()
                 .w_full()
                 .h(px(160.))
@@ -19,9 +19,17 @@ fn render_card_skeleton(theme: &DerivedTheme) -> AnyElement {
                 .mb_2()
                 .bg(theme.bg_surface_hover),
         ))
-        .child(skeleton_bar(relative(0.75), 16., theme.bg_surface_hover))
+        .child(render_skeleton_bar(
+            relative(0.75),
+            16.,
+            theme.bg_surface_hover,
+        ))
         .child(div().h(px(4.)))
-        .child(skeleton_bar(relative(0.5), 12., theme.bg_surface_hover))
+        .child(render_skeleton_bar(
+            relative(0.5),
+            12.,
+            theme.bg_surface_hover,
+        ))
         .into_any_element()
 }
 
@@ -29,11 +37,11 @@ pub fn render_section_skeletons(theme: &DerivedTheme, count: usize) -> Div {
     div().children((0..count).map(|_| {
         div()
             .mb_8()
-            .child(
-                div()
-                    .mb_4()
-                    .child(skeleton_bar(px(192.).into(), 28., theme.bg_surface_hover)),
-            )
+            .child(div().mb_4().child(render_skeleton_bar(
+                px(192.).into(),
+                28.,
+                theme.bg_surface_hover,
+            )))
             .child(
                 div()
                     .flex()
@@ -56,7 +64,7 @@ pub fn render_loading(
             .gap_2()
             .mb_10()
             .children(SKELETON_PILL_WIDTHS.map(|width| {
-                pulse(
+                animate_pulse(
                     div()
                         .w(px(width))
                         .h(px(36.))
@@ -77,7 +85,7 @@ pub fn render_loading(
                     .grid_cols(3)
                     .gap_3()
                     .children((0..8).map(|_| {
-                        pulse(
+                        animate_pulse(
                             div()
                                 .h(px(56.))
                                 .rounded(px(4.))

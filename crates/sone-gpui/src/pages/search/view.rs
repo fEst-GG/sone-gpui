@@ -8,7 +8,7 @@ use crate::library::track_rows::{
 use crate::navigation::SearchTab;
 use crate::pages::detail::render_go_back;
 use crate::pages::loading::LoadState;
-use crate::pages::page::{page_container, page_root};
+use crate::pages::page::{render_page_container, render_page_root};
 use crate::pages::skeleton::render_search_skeleton;
 
 fn render_empty_state(title: &str, hint: &str, theme: &DerivedTheme) -> Div {
@@ -231,7 +231,7 @@ impl SearchView {
 impl Render for SearchView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
-        let root = page_root(&theme);
+        let root = render_page_root(&theme);
         match &self.state {
             LoadState::Loading => return render_search_skeleton(&theme).into_any_element(),
             LoadState::Failed(error) => {
@@ -287,7 +287,7 @@ impl Render for SearchView {
                 .into_any_element()
         };
         root.child(
-            page_container()
+            render_page_container()
                 .px_6()
                 .py_6()
                 .child(div().child(self.render_tabs(&theme, cx)).child(body)),

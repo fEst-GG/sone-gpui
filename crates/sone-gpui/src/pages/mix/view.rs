@@ -7,7 +7,7 @@ use crate::library::track_rows::{
 };
 use crate::menu::MenuTarget;
 use crate::navigation::{AppView, ViewSelected};
-use crate::pages::banner::{low_resolution_url, render_cover_banner, BannerVariant};
+use crate::pages::banner::{render_cover_banner, to_low_resolution_url, BannerVariant};
 use crate::pages::controls::{render_action_buttons, render_source_buttons, ActionButton};
 use crate::pages::detail::{
     render_cover_box, render_detail_row, render_detail_title, render_go_back, render_load_failure,
@@ -15,7 +15,7 @@ use crate::pages::detail::{
 use crate::pages::links::render_artist_links;
 use crate::pages::loading::LoadState;
 use crate::pages::not_found::render_not_found_content;
-use crate::pages::page::{page_container, page_root};
+use crate::pages::page::{render_page_container, render_page_root};
 use crate::pages::skeleton::{render_detail_skeleton, DetailKind};
 use crate::pages::text::format_track_count;
 use gpui_kit::prelude::FluentBuilder;
@@ -92,7 +92,7 @@ impl MixView {
             .and_then(|artist| artist.picture.as_deref())
             .or(self.info.artist_picture.as_deref())
             .and_then(|id| to_tidal_artist_image_url(id, 160));
-        page_container().relative().child(render_detail_row(
+        render_page_container().relative().child(render_detail_row(
             render_cover_box(self.render_cover(theme), theme),
             render_detail_title(
                 if is_radio { "Track Radio" } else { "Mix" },
@@ -152,7 +152,7 @@ impl MixView {
     fn render_controls(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> Div {
         let share = format!("https://tidal.com/mix/{}", self.mix_id);
         let source_id = self.source_id();
-        page_container().child(
+        render_page_container().child(
             div()
                 .px_8()
                 .py_5()
@@ -172,7 +172,7 @@ impl MixView {
                     vec![
                         ActionButton::add_to_library(self.heart_target(), cx),
                         ActionButton::share(share),
-                        ActionButton::more(MenuTarget::Media(self.media_target())),
+                        ActionButton::more(MenuTarget::Media(self.resolve_media_target())),
                     ],
                     theme,
                 )),
@@ -189,7 +189,7 @@ impl MixView {
             .is_some_and(|source| source.id == self.source_id());
         let mut list = div().px_8().pb_8();
         if data.tracks.is_empty() {
-            return page_container().child(
+            return render_page_container().child(
                 list.py_16().text_center().child(
                     div()
                         .flex()
@@ -245,7 +245,7 @@ impl MixView {
                 move |this: &mut Self, _, _, cx| this.play(Some(track_id), false, cx),
             ));
         }
-        page_container().child(list)
+        render_page_container().child(list)
     }
 }
 
@@ -256,7 +256,7 @@ impl Render for MixView {
             LoadState::Loading => {
                 render_detail_skeleton(DetailKind::Mix, &theme).into_any_element()
             }
-            LoadState::Failed(error) if error.is_not_found() => page_root(&theme)
+            LoadState::Failed(error) if error.is_not_found() => render_page_root(&theme)
                 .h_full()
                 .child(render_not_found_content(
                     &theme,
@@ -272,12 +272,12 @@ impl Render for MixView {
                 };
                 render_load_failure(icon, title, &message, &theme, cx).into_any_element()
             }
-            LoadState::Ready(data) => page_root(&theme)
+            LoadState::Ready(data) => render_page_root(&theme)
                 .child(
                     div()
                         .relative()
                         .child(render_cover_banner(
-                            self.image().map(|url| low_resolution_url(&url).into()),
+                            self.image().map(|url| to_low_resolution_url(&url).into()),
                             BannerVariant::Blur,
                             &theme,
                             cx,

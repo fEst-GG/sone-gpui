@@ -25,7 +25,7 @@ fn make_account(fixture: &Fixture) -> Account {
     }
 }
 
-fn stored_ids(fixture: &Fixture) -> Vec<String> {
+fn read_stored_ids(fixture: &Fixture) -> Vec<String> {
     let rows = fixture.collection.store().favorites(KIND).unwrap();
     rows.into_iter().map(|row| row.id).collect()
 }
@@ -35,11 +35,11 @@ async fn signing_out_empties_the_library_and_the_session_but_keeps_the_account()
     let mut fixture = Fixture::start().await;
     fixture.server.state().like("tracks", 7);
     fixture.sync().await;
-    assert_eq!(stored_ids(&fixture), ["7"]);
+    assert_eq!(read_stored_ids(&fixture), ["7"]);
 
     fixture.collection.sign_out().await.unwrap();
 
-    assert!(stored_ids(&fixture).is_empty());
+    assert!(read_stored_ids(&fixture).is_empty());
     assert_eq!(
         fixture.collection.store().account().unwrap(),
         Some(make_account(&fixture))
@@ -55,7 +55,7 @@ async fn a_sync_running_during_sign_out_writes_nothing() {
     let fixture = Fixture::start().await;
     fixture.server.state().like("tracks", 7);
     let held_reply = fixture.server.hold_next("GET", "favorites/tracks");
-    let sync = tokio::spawn({
+    let sync_task = tokio::spawn({
         let collection = fixture.collection.clone();
         async move { collection.sync(SyncMode::Delta, SyncScope::All).await }
     });
@@ -63,7 +63,7 @@ async fn a_sync_running_during_sign_out_writes_nothing() {
         .server
         .wait_for_request("GET", "favorites/tracks")
         .await;
-    let sign_out = tokio::spawn({
+    let sign_out_task = tokio::spawn({
         let collection = fixture.collection.clone();
         async move { collection.sign_out().await }
     });
@@ -71,13 +71,13 @@ async fn a_sync_running_during_sign_out_writes_nothing() {
         tokio::task::yield_now().await;
     }
     tokio::task::yield_now().await;
-    assert!(!sign_out.is_finished());
+    assert!(!sign_out_task.is_finished());
     held_reply.release();
 
-    assert!(sync.await.unwrap().is_err());
-    sign_out.await.unwrap().unwrap();
+    assert!(sync_task.await.unwrap().is_err());
+    sign_out_task.await.unwrap().unwrap();
 
-    assert!(stored_ids(&fixture).is_empty());
+    assert!(read_stored_ids(&fixture).is_empty());
     assert_eq!(
         fixture.collection.store().account().unwrap(),
         Some(make_account(&fixture))
@@ -108,7 +108,7 @@ async fn a_rejected_unlike_in_flight_during_sign_out_does_not_restore_the_row() 
     held_reply.release();
     assert!(edit.await.unwrap().is_err());
 
-    assert!(stored_ids(&fixture).is_empty());
+    assert!(read_stored_ids(&fixture).is_empty());
 }
 
 #[tokio::test]
@@ -122,7 +122,7 @@ async fn signing_in_as_the_same_user_syncs_the_library_again() {
     fixture.drain_events();
     fixture.sync().await;
 
-    assert_eq!(stored_ids(&fixture), ["7"]);
+    assert_eq!(read_stored_ids(&fixture), ["7"]);
     assert_eq!(
         fixture.collection.store().account().unwrap(),
         Some(Account {
@@ -145,7 +145,7 @@ async fn signing_in_as_another_user_shows_only_that_users_library() {
     fixture.server.state().like("tracks", 8);
     fixture.sync().await;
 
-    assert_eq!(stored_ids(&fixture), ["8"]);
+    assert_eq!(read_stored_ids(&fixture), ["8"]);
 }
 
 #[tokio::test]
@@ -158,7 +158,7 @@ async fn a_favorite_planned_before_sign_out_is_dropped_after_signing_in_again() 
 
     fixture.collection.apply_favorite(change).await.unwrap();
 
-    assert!(stored_ids(&fixture).is_empty());
+    assert!(read_stored_ids(&fixture).is_empty());
     assert!(fixture.drain_events().is_empty());
     assert!(!fixture.server.state().is_liked("tracks", 7));
 }
@@ -176,6 +176,6 @@ async fn an_edit_that_began_before_sign_out_cannot_write_after_it() {
             .begin_favorite_edit(1, &(KIND, "7".to_string()), ticket, None, true);
 
     assert!(result.is_err());
-    assert!(stored_ids(&fixture).is_empty());
+    assert!(read_stored_ids(&fixture).is_empty());
     assert!(fixture.drain_events().is_empty());
 }

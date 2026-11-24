@@ -10,7 +10,7 @@ pub use detail::{render_detail_skeleton, DetailKind};
 pub use profile::render_profile_skeleton;
 pub use search::render_search_skeleton;
 
-use super::page::pulse;
+use super::page::animate_pulse;
 use crate::appearance::DerivedTheme;
 
 const CARD_WIDTH: f32 = 160.;
@@ -22,7 +22,7 @@ fn render_bar(
     height: f32,
     radius: Pixels,
 ) -> AnyElement {
-    pulse(
+    animate_pulse(
         div()
             .w(width)
             .h(px(height))
@@ -57,9 +57,9 @@ fn render_hero(theme: &DerivedTheme, content: Div) -> Div {
         .flex()
         .items_end()
         .mb_8()
-        .child(pulse(div().absolute().inset_0().bg(theme.hl_faint)))
+        .child(animate_pulse(div().absolute().inset_0().bg(theme.hl_faint)))
         .child(
-            super::page::page_container()
+            super::page::render_page_container()
                 .relative()
                 .child(div().px_8().pb_6().child(content)),
         )
@@ -71,7 +71,7 @@ fn render_card(theme: &DerivedTheme, selector: String) -> Div {
         .w(px(CARD_WIDTH))
         .flex_shrink_0()
         .p_3()
-        .child(pulse(
+        .child(animate_pulse(
             div()
                 .w_full()
                 .h(px(CARD_WIDTH - 24.))

@@ -165,10 +165,11 @@ pub fn build_page(
             let (query, tab) = (query.clone(), *tab);
             let entity = cx.new(|cx| search::SearchView::new(query, tab, player, scroll, cx));
             let mut page = mount(entity.clone(), cx);
-            let replaced = cx.subscribe(&entity, |layout, _, ViewReplaced(view), cx| {
-                layout.replace_current_view(view.clone(), cx);
-            });
-            page._subscription = Subscription::join(page._subscription, replaced);
+            let replace_subscription =
+                cx.subscribe(&entity, |layout, _, ViewReplaced(view), cx| {
+                    layout.replace_current_view(view.clone(), cx);
+                });
+            page._subscription = Subscription::join(page._subscription, replace_subscription);
             Some(page)
         }
         AppView::LibraryViewAll(filter) => {

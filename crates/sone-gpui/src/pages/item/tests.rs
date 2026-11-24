@@ -1,6 +1,8 @@
 use serde_json::json;
 
-use super::{action, artist_album_subtitle, image, kind, subtitle, ItemAction, ItemKind};
+use super::{
+    format_artist_album_subtitle, image, kind, resolve_action, subtitle, ItemAction, ItemKind,
+};
 use crate::navigation::AppView;
 use serde_json::Value;
 
@@ -60,7 +62,7 @@ fn images_prefer_mix_images_then_covers_then_artist_pictures() {
 
 #[test]
 fn clicking_an_item_opens_the_view_that_matches_its_kind() {
-    let open = |item: Value, section: Option<&str>| match action(&item, section) {
+    let open = |item: Value, section: Option<&str>| match resolve_action(&item, section) {
         ItemAction::Open(view) => Some(view),
         _ => None,
     };
@@ -91,7 +93,7 @@ fn clicking_an_item_opens_the_view_that_matches_its_kind() {
         Some(AppView::Favorites)
     );
     assert!(matches!(
-        action(
+        resolve_action(
             &json!({ "id": 3, "duration": 1, "artist": {}, "album": {} }),
             None
         ),
@@ -103,14 +105,17 @@ fn clicking_an_item_opens_the_view_that_matches_its_kind() {
 fn promo_cards_route_by_artifact_type() {
     let promo = json!({ "artifactId": "12", "type": "ALBUM", "shortHeader": "Feat" });
     assert!(matches!(
-        action(&promo, None),
+        resolve_action(&promo, None),
         ItemAction::Open(AppView::Album { album_id: 12, .. })
     ));
     let link = json!({ "artifactId": "https://example.com", "type": "EXTURL" });
-    assert!(matches!(action(&link, None), ItemAction::OpenUrl(_)));
-    let wrapped = json!({ "type": "MAGAZINE", "data": { "artifactId": "u", "type": "PLAYLIST", "shortHeader": "H" } });
     assert!(matches!(
-        action(&wrapped, None),
+        resolve_action(&link, None),
+        ItemAction::OpenUrl(_)
+    ));
+    let wrapped_item = json!({ "type": "MAGAZINE", "data": { "artifactId": "u", "type": "PLAYLIST", "shortHeader": "H" } });
+    assert!(matches!(
+        resolve_action(&wrapped_item, None),
         ItemAction::Open(AppView::Playlist { .. })
     ));
 }
@@ -119,7 +124,13 @@ fn promo_cards_route_by_artifact_type() {
 fn album_subtitles_on_an_artist_page_show_year_and_release_type() {
     let album =
         json!({ "releaseDate": "2024-05-01", "type": "EP", "artists": [{ "id": 1, "name": "A" }] });
-    assert_eq!(artist_album_subtitle(&album, 1).unwrap(), "2024 \u{b7} EP");
-    assert_eq!(artist_album_subtitle(&album, 2).unwrap(), "A \u{b7} 2024");
-    assert!(artist_album_subtitle(&json!({}), 1).is_none());
+    assert_eq!(
+        format_artist_album_subtitle(&album, 1).unwrap(),
+        "2024 \u{b7} EP"
+    );
+    assert_eq!(
+        format_artist_album_subtitle(&album, 2).unwrap(),
+        "A \u{b7} 2024"
+    );
+    assert!(format_artist_album_subtitle(&json!({}), 1).is_none());
 }

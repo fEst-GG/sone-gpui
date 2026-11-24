@@ -7,7 +7,9 @@ use super::horizontal_scroll::HorizontalScroll;
 use super::item;
 use super::json::JsonExt;
 use super::loading::{request, LoadState, PageError};
-use super::page::{page_container, page_root, pulse, render_empty, render_error};
+use super::page::{
+    animate_pulse, render_empty, render_error, render_page_container, render_page_root,
+};
 use crate::appearance::{render_tracked_text, DerivedTheme, TypeRole};
 use crate::navigation::{AppView, ViewSelected};
 
@@ -25,7 +27,7 @@ pub struct NavLink {
     pub icon: Option<String>,
 }
 
-fn nav_links(items: &[Value]) -> Vec<NavLink> {
+fn parse_nav_links(items: &[Value]) -> Vec<NavLink> {
     items
         .iter()
         .filter_map(|link| {
@@ -48,7 +50,7 @@ pub fn is_nav_link_section(section: &Value) -> bool {
     })
 }
 
-fn icon_for(title: &str) -> &'static str {
+fn pick_icon(title: &str) -> &'static str {
     match title {
         "New" => "icons/calendar.svg",
         "Top" => "icons/trophy.svg",
@@ -104,7 +106,7 @@ impl ExploreView {
                     if !has_items(section) {
                         continue;
                     }
-                    let links = nav_links(section.list("items"));
+                    let links = parse_nav_links(section.list("items"));
                     let is_icon = section
                         .list("items")
                         .iter()
@@ -139,7 +141,7 @@ impl ExploreView {
 fn render_skeleton(theme: &DerivedTheme) -> Div {
     div().flex().flex_col().gap_10().children((0..3).map(|_| {
         div()
-            .child(pulse(
+            .child(animate_pulse(
                 div()
                     .w(px(128.))
                     .h(px(28.))
@@ -148,7 +150,7 @@ fn render_skeleton(theme: &DerivedTheme) -> Div {
                     .bg(theme.bg_surface_hover),
             ))
             .child(div().flex().gap_3().children((0..8).map(|_| {
-                pulse(
+                animate_pulse(
                     div()
                         .w(px(128.))
                         .h(px(44.))
@@ -189,8 +191,8 @@ impl Render for ExploreView {
                     .into_any_element()
             }
         };
-        page_root(&theme).child(
-            page_container().px_8().py_10().child(
+        render_page_root(&theme).child(
+            render_page_container().px_8().py_10().child(
                 div()
                     .child(
                         div()
@@ -209,7 +211,7 @@ impl Render for ExploreView {
 mod tests {
     use serde_json::json;
 
-    use super::{is_nav_link_section, nav_links};
+    use super::{is_nav_link_section, parse_nav_links};
 
     #[test]
     fn navigation_sections_are_told_apart_from_media_sections() {
@@ -229,7 +231,7 @@ mod tests {
 
     #[test]
     fn nav_links_need_an_api_path() {
-        let links = nav_links(&[
+        let links = parse_nav_links(&[
             json!({ "title": "Pop", "apiPath": "pages/pop", "icon": "i" }),
             json!({ "title": "Dead" }),
         ]);

@@ -122,15 +122,15 @@ fn saturate(rgba: &mut [u8]) {
     }
 }
 
-fn box_blur_pass(data: &mut [u8], width: usize, height: usize, radius: usize, horizontal: bool) {
+fn box_blur_pass(data: &mut [u8], width: usize, height: usize, radius: usize, is_horizontal: bool) {
     let divisor = (radius * 2 + 1) as f32;
-    let (length, count) = if horizontal {
+    let (length, count) = if is_horizontal {
         (width, height)
     } else {
         (height, width)
     };
-    let stride = if horizontal { 4 } else { width * 4 };
-    let line_step = if horizontal { width * 4 } else { 4 };
+    let stride = if is_horizontal { 4 } else { width * 4 };
+    let line_step = if is_horizontal { width * 4 } else { 4 };
     let clamp = |index: isize| index.clamp(0, length as isize - 1) as usize;
     let mut line = vec![0f32; length * 4];
     for l in 0..count {
@@ -147,9 +147,9 @@ fn box_blur_pass(data: &mut [u8], width: usize, height: usize, radius: usize, ho
                 line[x * 4 + c] = sum[c] / divisor;
             }
             let out = base + clamp(x as isize - radius as isize) * stride;
-            let incoming = base + clamp(x as isize + radius as isize + 1) * stride;
+            let entering_index = base + clamp(x as isize + radius as isize + 1) * stride;
             for c in 0..4 {
-                sum[c] += data[incoming + c] as f32 - data[out + c] as f32;
+                sum[c] += data[entering_index + c] as f32 - data[out + c] as f32;
             }
         }
         for x in 0..length {
@@ -168,24 +168,39 @@ fn bake_blurred(bgra: &[u8], width: usize, height: usize) -> Option<(Vec<u8>, us
     saturate(&mut thumbnail);
     let pad = 3 * BLUR_RADIUS;
     let (padded_width, padded_height) = (BAKE_WIDTH + 2 * pad, thumbnail_height + 2 * pad);
-    let mut padded = vec![0u8; padded_width * padded_height * 4];
+    let mut padded_pixels = vec![0u8; padded_width * padded_height * 4];
     for y in 0..thumbnail_height {
         let from = y * BAKE_WIDTH * 4;
         let to = ((y + pad) * padded_width + pad) * 4;
-        padded[to..to + BAKE_WIDTH * 4].copy_from_slice(&thumbnail[from..from + BAKE_WIDTH * 4]);
+        padded_pixels[to..to + BAKE_WIDTH * 4]
+            .copy_from_slice(&thumbnail[from..from + BAKE_WIDTH * 4]);
     }
     for _ in 0..3 {
-        box_blur_pass(&mut padded, padded_width, padded_height, BLUR_RADIUS, true);
-        box_blur_pass(&mut padded, padded_width, padded_height, BLUR_RADIUS, false);
+        box_blur_pass(
+            &mut padded_pixels,
+            padded_width,
+            padded_height,
+            BLUR_RADIUS,
+            true,
+        );
+        box_blur_pass(
+            &mut padded_pixels,
+            padded_width,
+            padded_height,
+            BLUR_RADIUS,
+            false,
+        );
     }
     for y in 0..thumbnail_height {
         for x in 0..BAKE_WIDTH {
             let i = ((y + pad) * padded_width + x + pad) * 4;
             let o = (y * BAKE_WIDTH + x) * 4;
-            let alpha = padded[i + 3];
+            let alpha = padded_pixels[i + 3];
             let scale = if alpha > 0 { 255. / alpha as f32 } else { 0. };
             for c in 0..3 {
-                thumbnail[o + c] = (padded[i + c] as f32 * scale).clamp(0., 255.).round() as u8;
+                thumbnail[o + c] = (padded_pixels[i + c] as f32 * scale)
+                    .clamp(0., 255.)
+                    .round() as u8;
             }
             thumbnail[o + 3] = alpha;
         }
@@ -197,7 +212,7 @@ fn bake_blurred(bgra: &[u8], width: usize, height: usize) -> Option<(Vec<u8>, us
 mod tests {
     use super::bake_blurred;
 
-    fn flat_cover(width: usize, height: usize, bgra: [u8; 4]) -> Vec<u8> {
+    fn build_flat_cover(width: usize, height: usize, bgra: [u8; 4]) -> Vec<u8> {
         bgra.iter()
             .copied()
             .cycle()
@@ -208,7 +223,7 @@ mod tests {
     #[test]
     fn a_flat_cover_stays_flat_inside_and_fades_out_at_the_edges() {
         let (rgba, width, height) =
-            bake_blurred(&flat_cover(256, 256, [40, 80, 120, 255]), 256, 256).expect("bakes");
+            bake_blurred(&build_flat_cover(256, 256, [40, 80, 120, 255]), 256, 256).expect("bakes");
         assert_eq!((width, height), (128, 128));
         let at = |x: usize, y: usize| &rgba[(y * width + x) * 4..(y * width + x) * 4 + 4];
         assert_eq!(&at(64, 64)[3], &255);
@@ -221,7 +236,7 @@ mod tests {
     #[test]
     fn the_baked_height_follows_the_cover_aspect() {
         let (_, width, height) =
-            bake_blurred(&flat_cover(400, 200, [0, 0, 0, 255]), 400, 200).unwrap();
+            bake_blurred(&build_flat_cover(400, 200, [0, 0, 0, 255]), 400, 200).unwrap();
         assert_eq!((width, height), (128, 64));
     }
 

@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 const MAX_HISTORY: usize = 10;
 const FILE_NAME: &str = "search-history.json";
 
-pub fn history_path(settings_path: &Path) -> PathBuf {
+pub fn resolve_history_path(settings_path: &Path) -> PathBuf {
     settings_path.with_file_name(FILE_NAME)
 }
 
@@ -22,8 +22,8 @@ pub fn load(path: &Path) -> Vec<String> {
 }
 
 pub fn save(path: &Path, history: &[String]) {
-    let limited = &history[..history.len().min(MAX_HISTORY)];
-    let Ok(text) = serde_json::to_string(limited) else {
+    let recent_history = &history[..history.len().min(MAX_HISTORY)];
+    let Ok(text) = serde_json::to_string(recent_history) else {
         return;
     };
     if let Err(e) = std::fs::write(path, text) {
@@ -32,22 +32,22 @@ pub fn save(path: &Path, history: &[String]) {
 }
 
 pub fn with_query(history: &[String], query: &str) -> Vec<String> {
-    let trimmed = query.trim();
-    if trimmed.is_empty() {
+    let trimmed_query = query.trim();
+    if trimmed_query.is_empty() {
         return history.to_vec();
     }
-    std::iter::once(trimmed.to_string())
+    std::iter::once(trimmed_query.to_string())
         .chain(
             history
                 .iter()
-                .filter(|entry| !entry.eq_ignore_ascii_case(trimmed))
+                .filter(|entry| !entry.eq_ignore_ascii_case(trimmed_query))
                 .cloned(),
         )
         .take(MAX_HISTORY)
         .collect()
 }
 
-pub fn without_query(history: &[String], query: &str) -> Vec<String> {
+pub fn filter_out_query(history: &[String], query: &str) -> Vec<String> {
     history
         .iter()
         .filter(|entry| entry.as_str() != query)
@@ -55,7 +55,7 @@ pub fn without_query(history: &[String], query: &str) -> Vec<String> {
         .collect()
 }
 
-pub fn matching(history: &[String], query: &str) -> Vec<String> {
+pub fn filter_matching(history: &[String], query: &str) -> Vec<String> {
     let needle = query.trim().to_lowercase();
     if needle.is_empty() {
         return history.to_vec();
@@ -63,8 +63,8 @@ pub fn matching(history: &[String], query: &str) -> Vec<String> {
     history
         .iter()
         .filter(|entry| {
-            let lowered = entry.to_lowercase();
-            lowered.contains(&needle) && lowered != needle
+            let lowercase_entry = entry.to_lowercase();
+            lowercase_entry.contains(&needle) && lowercase_entry != needle
         })
         .cloned()
         .collect()
@@ -101,17 +101,17 @@ mod tests {
     #[test]
     fn typing_filters_history_to_entries_that_extend_the_query() {
         let history = entries(&["daft punk", "punk", "radiohead"]);
-        assert_eq!(matching(&history, "punk"), entries(&["daft punk"]));
-        assert_eq!(matching(&history, ""), history);
+        assert_eq!(filter_matching(&history, "punk"), entries(&["daft punk"]));
+        assert_eq!(filter_matching(&history, ""), history);
     }
 
     #[test]
     fn history_survives_a_round_trip_through_the_file() {
         let dir = tempfile::tempdir().unwrap();
-        let path = history_path(&dir.path().join("settings.json"));
+        let path = resolve_history_path(&dir.path().join("settings.json"));
         assert!(load(&path).is_empty());
         save(&path, &entries(&["a", "b"]));
         assert_eq!(load(&path), entries(&["a", "b"]));
-        assert_eq!(without_query(&load(&path), "a"), entries(&["b"]));
+        assert_eq!(filter_out_query(&load(&path), "a"), entries(&["b"]));
     }
 }

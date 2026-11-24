@@ -1,9 +1,9 @@
-use super::{meta_line, ProfileData, ProfileView, HERO_HEIGHT};
+use super::{format_meta_line, ProfileData, ProfileView, HERO_HEIGHT};
 use crate::appearance::{DerivedTheme, TypeRole};
-use crate::artwork::{image_status, ImageStatus};
+use crate::artwork::{read_image_status, ImageStatus};
 use crate::navigation::{AppView, ViewSelected};
 use crate::pages::artist::bio::render_bio;
-use crate::pages::page::page_container;
+use crate::pages::page::render_page_container;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
@@ -18,16 +18,16 @@ impl ProfileView {
         let tiles = data
             .hero
             .as_ref()
-            .and_then(|(url, aspect)| match image_status(url, cx) {
+            .and_then(|(url, aspect)| match read_image_status(url, cx) {
                 ImageStatus::Ready(image) => Some((image, *aspect)),
                 _ => None,
             });
-        let meta = meta_line(data.handle.as_deref(), data.fan_count);
+        let meta = format_meta_line(data.handle.as_deref(), data.fan_count);
         let has_artist = data.artist_id.is_some();
         let share = data
             .artist_id
             .map(|id| format!("https://tidal.com/artist/{id}/u"));
-        let action = |id: &'static str, icon: &'static str, label: &'static str| {
+        let render_action = |id: &'static str, icon: &'static str, label: &'static str| {
             let hover_text = theme.text_primary;
             div()
                 .id(id)
@@ -106,7 +106,7 @@ impl ProfileView {
                 linear_color_stop(base.alpha(0.), 1.),
             )))
             .child(
-                page_container().relative().w_full().child(
+                render_page_container().relative().w_full().child(
                     div()
                         .px_8()
                         .pb_6()
@@ -143,7 +143,7 @@ impl ProfileView {
                                 .items_center()
                                 .gap(px(28.))
                                 .when(has_artist, |this| {
-                                    this.child(action(
+                                    this.child(render_action(
                                         "profile-edit",
                                         "icons/pencil.svg",
                                         "Edit profile",
@@ -151,7 +151,7 @@ impl ProfileView {
                                 })
                                 .when_some(share, |this, url| {
                                     this.child(
-                                        action("profile-share", "icons/share.svg", "Share")
+                                        render_action("profile-share", "icons/share.svg", "Share")
                                             .on_click(cx.listener(move |_, _, _, cx| {
                                                 crate::pages::controls::copy_share_link(
                                                     url.clone(),

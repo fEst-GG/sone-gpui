@@ -36,7 +36,9 @@ impl Picker {
             .items_center()
             .cursor_pointer()
             .hover(move |style| style.bg(hover_bg).text_color(hover_text))
-            .when(self.highlighted == Some(index), |this| this.bg(hover_bg))
+            .when(self.highlighted_index == Some(index), |this| {
+                this.bg(hover_bg)
+            })
             .on_click(cx.listener(move |this, _, window, cx| {
                 cx.stop_propagation();
                 this.run_choice(choice.clone(), window, cx);

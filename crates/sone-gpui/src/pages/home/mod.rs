@@ -11,7 +11,7 @@ use serde_json::Value;
 use super::item;
 use super::json::JsonExt;
 use super::loading::{request, LoadState, PageError};
-use super::page::{page_container, page_root, render_empty};
+use super::page::{render_empty, render_page_container, render_page_root};
 use super::sections::{build_sections, SectionView};
 use super::{api, PageScroll};
 use crate::appearance::DerivedTheme;
@@ -119,7 +119,7 @@ impl Home {
         let request_slug = slug.clone();
         let task = request(
             cx,
-            move |client| api::home_page(client, request_slug),
+            move |client| api::fetch_home_page(client, request_slug),
             move |this, result, cx| this.apply_tab(slug, result, cx),
         );
         self._tasks.push(task);
@@ -135,7 +135,7 @@ impl Home {
         match result {
             Ok(page) => {
                 let tabs = parse_tabs(&page);
-                let first_load = cx.global::<HomeFeedCache>().tabs.is_empty();
+                let is_first_load = cx.global::<HomeFeedCache>().tabs.is_empty();
                 let cache = cx.global_mut::<HomeFeedCache>();
                 if !tabs.is_empty() {
                     cache.tabs = tabs;
@@ -149,7 +149,7 @@ impl Home {
                     self.state = LoadState::Ready(());
                     self.rebuild_sections(cx);
                 }
-                if first_load {
+                if is_first_load {
                     self.prefetch_other_tabs(cx);
                 }
             }
@@ -164,7 +164,7 @@ impl Home {
     }
 
     fn prefetch_other_tabs(&mut self, cx: &mut Context<Self>) {
-        let pending: Vec<String> = cx
+        let unloaded_slugs: Vec<String> = cx
             .global::<HomeFeedCache>()
             .tabs
             .iter()
@@ -172,7 +172,7 @@ impl Home {
             .filter(|slug| *slug != self.active_slug)
             .filter(|slug| !cx.global::<HomeFeedCache>().feeds.contains_key(slug))
             .collect();
-        for slug in pending {
+        for slug in unloaded_slugs {
             self.load_tab(&slug, cx);
         }
     }
@@ -220,7 +220,7 @@ impl Home {
         let request_cursor = cursor.clone();
         let task = request(
             cx,
-            move |client| api::home_page_more(client, request_slug, request_cursor),
+            move |client| api::fetch_more_home_sections(client, request_slug, request_cursor),
             move |this, result, cx| {
                 this.is_loading_more = false;
                 match result {
@@ -285,7 +285,7 @@ impl Render for Home {
         let theme = *DerivedTheme::global(cx);
         let tabs: Vec<HomeTab> = self.tabs(cx).to_vec();
         let has_content = !self.sections.is_empty() || self.has_shortcuts;
-        let root = page_root(&theme);
+        let root = render_page_root(&theme);
         let body = match &self.state {
             LoadState::Loading => skeleton::render_loading(&theme, &tabs, &self.active_slug, cx),
             LoadState::Failed(error) if !has_content => {
@@ -299,7 +299,7 @@ impl Render for Home {
                 self.render_content(&tabs, &theme, cx)
             }
         };
-        root.child(page_container().px_6().py_8().child(body))
+        root.child(render_page_container().px_6().py_8().child(body))
     }
 }
 

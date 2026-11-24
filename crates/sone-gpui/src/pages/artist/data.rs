@@ -24,7 +24,7 @@ pub struct ArtistData {
     pub sections: Vec<ArtistSection>,
 }
 
-fn section_type_for(item_type: &str) -> String {
+fn resolve_section_type(item_type: &str) -> String {
     match item_type {
         "TRACK" => "TRACK_LIST",
         "ALBUM" => "ALBUM_LIST",
@@ -71,7 +71,7 @@ fn parse_v2(page: &Value) -> ArtistData {
         if first_type == "TRACK_CREDITS" {
             continue;
         }
-        let section_type = section_type_for(first_type);
+        let section_type = resolve_section_type(first_type);
         let items: Vec<Value> = raw_items
             .iter()
             .map(|item| {
@@ -158,11 +158,11 @@ pub fn parse_artist_page(page: &Value) -> ArtistData {
 
 pub fn format_fans(followers: u64) -> String {
     let compact = |value: f64, suffix: &str| {
-        let rounded = (value * 10.).round() / 10.;
-        if rounded.fract() == 0. {
-            format!("{}{suffix}", rounded as u64)
+        let rounded_value = (value * 10.).round() / 10.;
+        if rounded_value.fract() == 0. {
+            format!("{}{suffix}", rounded_value as u64)
         } else {
-            format!("{rounded}{suffix}")
+            format!("{rounded_value}{suffix}")
         }
     };
     let text = match followers {

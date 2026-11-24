@@ -66,8 +66,8 @@ fn open_search_bar(
         });
         (search_bar, cx)
     };
-    let selected = Rc::new(RefCell::new(Vec::new()));
-    let log = selected.clone();
+    let selected_queries = Rc::new(RefCell::new(Vec::new()));
+    let log = selected_queries.clone();
     let subscription = cx.update(|_, cx| {
         cx.subscribe(&search_bar, move |_, ViewSelected(view), _| {
             log.borrow_mut().push(view.clone());
@@ -76,7 +76,7 @@ fn open_search_bar(
     std::mem::forget(subscription);
     cx.simulate_resize(size(px(1200.), px(800.)));
     cx.update(|window, cx| window.draw(cx).clear(cx));
-    (search_bar, selected, cx)
+    (search_bar, selected_queries, cx)
 }
 
 fn inject_results(search_bar: &Entity<SearchBar>, cx: &mut VisualTestContext) {
@@ -113,12 +113,12 @@ fn the_highlight_walks_the_rows_and_returns_to_the_input_at_the_ends() {
 
 #[gpui_kit::test]
 fn arrow_keys_move_through_the_rows_and_enter_opens_the_highlighted_hit(cx: &mut TestAppContext) {
-    let (search_bar, selected, cx) = open_search_bar(cx);
+    let (search_bar, selected_queries, cx) = open_search_bar(cx);
     inject_results(&search_bar, cx);
 
     cx.simulate_keystrokes("down down down");
-    let highlighted = search_bar.read_with(cx, |bar, _| bar.highlighted);
-    assert_eq!(highlighted, Some(2));
+    let highlighted_index = search_bar.read_with(cx, |bar, _| bar.highlighted_index);
+    assert_eq!(highlighted_index, Some(2));
     assert_eq!(
         search_bar.read_with(cx, |bar, _| bar.rows()[2].clone()),
         Row::Hit(1)
@@ -126,7 +126,7 @@ fn arrow_keys_move_through_the_rows_and_enter_opens_the_highlighted_hit(cx: &mut
 
     cx.simulate_keystrokes("enter");
     assert_eq!(
-        *selected.borrow(),
+        *selected_queries.borrow(),
         vec![AppView::Album {
             album_id: 2,
             title: "Discovery".into()
@@ -136,13 +136,13 @@ fn arrow_keys_move_through_the_rows_and_enter_opens_the_highlighted_hit(cx: &mut
 
 #[gpui_kit::test]
 fn enter_without_a_highlighted_row_searches_for_the_typed_query(cx: &mut TestAppContext) {
-    let (search_bar, selected, cx) = open_search_bar(cx);
+    let (search_bar, selected_queries, cx) = open_search_bar(cx);
     inject_results(&search_bar, cx);
 
     cx.simulate_keystrokes("enter");
 
     assert_eq!(
-        *selected.borrow(),
+        *selected_queries.borrow(),
         vec![AppView::Search {
             query: "daft".into(),
             tab: None
@@ -169,7 +169,10 @@ fn up_from_the_input_wraps_to_the_last_row(cx: &mut TestAppContext) {
 
     cx.simulate_keystrokes("up");
 
-    assert_eq!(search_bar.read_with(cx, |bar, _| bar.highlighted), Some(3));
+    assert_eq!(
+        search_bar.read_with(cx, |bar, _| bar.highlighted_index),
+        Some(3)
+    );
     assert_eq!(
         search_bar.read_with(cx, |bar, _| bar.rows()[3].clone()),
         Row::ViewAll
@@ -178,14 +181,14 @@ fn up_from_the_input_wraps_to_the_last_row(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn a_click_on_a_suggestion_row_opens_it_before_the_dropdown_closes(cx: &mut TestAppContext) {
-    let (search_bar, selected, cx) = open_search_bar(cx);
+    let (search_bar, selected_queries, cx) = open_search_bar(cx);
     inject_results(&search_bar, cx);
     let row = cx.debug_bounds("search-row-1").unwrap();
 
     cx.simulate_click(row.center(), gpui_kit::Modifiers::default());
 
     assert_eq!(
-        *selected.borrow(),
+        *selected_queries.borrow(),
         vec![AppView::Artist {
             artist_id: 1,
             name: "Daft Punk".into()
@@ -235,7 +238,7 @@ fn a_right_click_on_a_hit_row_opens_its_context_menu(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn the_more_button_on_a_hit_row_opens_its_context_menu(cx: &mut TestAppContext) {
-    let (search_bar, selected, cx) = open_search_bar(cx);
+    let (search_bar, selected_queries, cx) = open_search_bar(cx);
     inject_results(&search_bar, cx);
     let row = cx.debug_bounds("search-row-2").unwrap();
     cx.simulate_mouse_move(row.center(), None, gpui_kit::Modifiers::default());
@@ -244,7 +247,7 @@ fn the_more_button_on_a_hit_row_opens_its_context_menu(cx: &mut TestAppContext) 
     cx.simulate_click(more.center(), gpui_kit::Modifiers::default());
 
     assert!(cx.debug_bounds("context-menu").is_some());
-    assert!(selected.borrow().is_empty());
+    assert!(selected_queries.borrow().is_empty());
 }
 
 #[gpui_kit::test]

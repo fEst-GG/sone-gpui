@@ -6,7 +6,7 @@ use super::feed::FeedView;
 use super::item_grid::ItemGrid;
 use super::loading::CurrentUser;
 use super::test_support::{
-    bounds, click, collect_views, hover, is_shown, open_page, open_player, right_click,
+    click, collect_views, hover, is_shown, open_page, open_player, read_bounds, right_click,
 };
 use crate::artwork::ArtworkCache;
 use crate::collection::test_support::{connect_library, wait_until};
@@ -18,7 +18,7 @@ fn open_grid_page(cx: &mut TestAppContext, grid: ItemGrid) -> &mut VisualTestCon
     open_page(cx, grid.into())
 }
 
-fn sample_items() -> Vec<Value> {
+fn build_sample_items() -> Vec<Value> {
     vec![
         json!({ "id": 5, "title": "Discovery", "artist": { "id": 1, "name": "Daft Punk" } }),
         json!({ "id": 9, "name": "Daft Punk", "picture": null }),
@@ -43,15 +43,15 @@ fn build_row_spec(items: Vec<Value>, view_all: Option<AppView>) -> RowSpec {
 #[gpui_kit::test]
 fn clicking_a_card_opens_the_view_that_matches_its_kind(cx: &mut TestAppContext) {
     let player = open_player(cx);
-    let row = cx.new(|_| CardRow::new("row", build_row_spec(sample_items(), None), player));
+    let row = cx.new(|_| CardRow::new("row", build_row_spec(build_sample_items(), None), player));
     let cx = open_page(cx, row.clone().into());
-    let selected = collect_views(&row, cx);
+    let selected_views = collect_views(&row, cx);
 
     for index in 0..4 {
         click(cx, &format!("row-{index}"));
     }
 
-    let views = selected.borrow();
+    let views = selected_views.borrow();
     assert_eq!(
         views[0],
         AppView::Album {
@@ -78,14 +78,14 @@ fn the_view_all_button_opens_the_section_page(cx: &mut TestAppContext) {
         api_path: "pages/sample".into(),
         artist_id: None,
     };
-    let spec = build_row_spec(sample_items(), Some(target.clone()));
+    let spec = build_row_spec(build_sample_items(), Some(target.clone()));
     let row = cx.new(|_| CardRow::new("row", spec, player));
     let cx = open_page(cx, row.clone().into());
-    let selected = collect_views(&row, cx);
+    let selected_views = collect_views(&row, cx);
 
     click(cx, "row-view-all");
 
-    assert_eq!(*selected.borrow(), vec![target]);
+    assert_eq!(*selected_views.borrow(), vec![target]);
 }
 
 #[gpui_kit::test]
@@ -103,14 +103,14 @@ fn the_scroll_arrows_follow_whether_cards_overflow_the_row(cx: &mut TestAppConte
 #[gpui_kit::test]
 fn a_card_in_the_grid_opens_its_view(cx: &mut TestAppContext) {
     let player = open_player(cx);
-    let grid = cx.new(|_| ItemGrid::new("grid", "Sample", sample_items(), None, player));
+    let grid = cx.new(|_| ItemGrid::new("grid", "Sample", build_sample_items(), None, player));
     let cx = open_page(cx, grid.clone().into());
-    let selected = collect_views(&grid, cx);
+    let selected_views = collect_views(&grid, cx);
 
     click(cx, "grid-1");
 
     assert_eq!(
-        *selected.borrow(),
+        *selected_views.borrow(),
         vec![AppView::Artist {
             artist_id: 9,
             name: "Daft Punk".into()
@@ -139,10 +139,10 @@ fn the_right_arrow_pages_the_row_forward(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_right_click_on_a_card_opens_its_context_menu(cx: &mut TestAppContext) {
     let player = open_player(cx);
-    let grid = ItemGrid::new("grid", "Sample", sample_items(), None, player);
+    let grid = ItemGrid::new("grid", "Sample", build_sample_items(), None, player);
     let cx = open_grid_page(cx, grid);
 
-    let card_center = bounds(cx, "grid-0").center();
+    let card_center = read_bounds(cx, "grid-0").center();
     right_click(cx, card_center);
 
     assert!(is_shown(cx, "context-menu"));
@@ -151,10 +151,10 @@ fn a_right_click_on_a_card_opens_its_context_menu(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_more_button_on_a_card_opens_the_same_menu(cx: &mut TestAppContext) {
     let player = open_player(cx);
-    let grid = ItemGrid::new("grid", "Sample", sample_items(), None, player);
+    let grid = ItemGrid::new("grid", "Sample", build_sample_items(), None, player);
     let cx = open_grid_page(cx, grid.with_more_buttons());
 
-    let card_center = bounds(cx, "grid-0").center();
+    let card_center = read_bounds(cx, "grid-0").center();
     hover(cx, card_center);
     click(cx, "card-more");
 
@@ -164,10 +164,10 @@ fn the_more_button_on_a_card_opens_the_same_menu(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_right_click_on_a_row_card_opens_its_context_menu(cx: &mut TestAppContext) {
     let player = open_player(cx);
-    let row = cx.new(|_| CardRow::new("row", build_row_spec(sample_items(), None), player));
+    let row = cx.new(|_| CardRow::new("row", build_row_spec(build_sample_items(), None), player));
     let cx = open_page(cx, row.into());
 
-    let card_center = bounds(cx, "row-2").center();
+    let card_center = read_bounds(cx, "row-2").center();
     right_click(cx, card_center);
 
     assert!(is_shown(cx, "context-menu"));
@@ -176,7 +176,7 @@ fn a_right_click_on_a_row_card_opens_its_context_menu(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_grid_without_more_buttons_draws_none(cx: &mut TestAppContext) {
     let player = open_player(cx);
-    let grid = ItemGrid::new("grid", "Sample", sample_items(), None, player);
+    let grid = ItemGrid::new("grid", "Sample", build_sample_items(), None, player);
     let cx = open_grid_page(cx, grid);
 
     assert!(!is_shown(cx, "card-more"));
@@ -191,7 +191,7 @@ fn the_heart_on_a_card_adds_the_album_to_the_library(cx: &mut TestAppContext) {
     let items = vec![json!({ "id": 5, "title": "Discovery" })];
     let cx = open_grid_page(cx, ItemGrid::new("grid", "Sample", items, None, player));
 
-    let card_center = bounds(cx, "grid-0").center();
+    let card_center = read_bounds(cx, "grid-0").center();
     hover(cx, card_center);
     click(cx, "heart-5-false");
 

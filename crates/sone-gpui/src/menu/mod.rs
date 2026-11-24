@@ -42,7 +42,7 @@ pub enum MenuAnchor {
 struct OpenMenu {
     target: MenuTarget,
     anchor: MenuAnchor,
-    highlighted: Option<usize>,
+    highlighted_index: Option<usize>,
     busy_action: Option<MenuAction>,
     bounds: AnchorBounds,
     _load_task: Option<Task<()>>,
@@ -105,7 +105,7 @@ impl MenuHost {
             this.menu = Some(OpenMenu {
                 target,
                 anchor,
-                highlighted: None,
+                highlighted_index: None,
                 busy_action: None,
                 bounds: AnchorBounds::default(),
                 _load_task: None,

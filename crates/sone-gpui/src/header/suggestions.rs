@@ -66,18 +66,18 @@ fn read_track(hit: &Value) -> Option<TidalTrack> {
 }
 
 pub fn read_hit(hit: &Value) -> Option<DirectHit> {
-    let owned = |key: &str| hit.text(key).map(str::to_string);
+    let read_owned = |key: &str| hit.text(key).map(str::to_string);
     match hit.text("hitType")? {
         "ARTISTS" => Some(DirectHit::Artist {
             id: hit.count("id")?,
-            name: owned("name").unwrap_or_default(),
+            name: read_owned("name").unwrap_or_default(),
             picture: hit.clone(),
         }),
         "ALBUMS" => Some(DirectHit::Album {
             id: hit.count("id")?,
-            title: owned("title").unwrap_or_default(),
-            cover: owned("cover"),
-            artist_name: owned("artistName"),
+            title: read_owned("title").unwrap_or_default(),
+            cover: read_owned("cover"),
+            artist_name: read_owned("artistName"),
             is_ai: hit.flag("ai") == Some(true),
         }),
         "TRACKS" => {
@@ -86,16 +86,16 @@ pub fn read_hit(hit: &Value) -> Option<DirectHit> {
                 album_id: hit
                     .count("albumId")
                     .or_else(|| track.album.as_ref().map(|a| a.id)),
-                album_title: owned("albumTitle")
+                album_title: read_owned("albumTitle")
                     .or_else(|| track.album.as_ref().map(|a| a.title.clone()))
                     .unwrap_or_default(),
                 track: Box::new(track),
             })
         }
         "PLAYLISTS" => Some(DirectHit::Playlist {
-            uuid: owned("uuid")?,
-            title: owned("title").unwrap_or_default(),
-            image: owned("image"),
+            uuid: read_owned("uuid")?,
+            title: read_owned("title").unwrap_or_default(),
+            image: read_owned("image"),
             number_of_tracks: hit.count("numberOfTracks"),
         }),
         _ => None,
@@ -144,14 +144,20 @@ mod tests {
                 { "hitType": "VIDEOS", "id": 9 }
             ]
         });
-        let parsed = parse_suggestions(&response);
-        assert_eq!(parsed.text.len(), 2);
-        assert!(parsed.text[0].is_history);
-        assert!(!parsed.text[1].is_history);
-        assert_eq!(parsed.hits.len(), 4);
-        assert!(matches!(&parsed.hits[0], DirectHit::Artist { id: 1, .. }));
-        assert!(matches!(&parsed.hits[1], DirectHit::Album { id: 2, .. }));
-        match &parsed.hits[2] {
+        let parsed_suggestions = parse_suggestions(&response);
+        assert_eq!(parsed_suggestions.text.len(), 2);
+        assert!(parsed_suggestions.text[0].is_history);
+        assert!(!parsed_suggestions.text[1].is_history);
+        assert_eq!(parsed_suggestions.hits.len(), 4);
+        assert!(matches!(
+            &parsed_suggestions.hits[0],
+            DirectHit::Artist { id: 1, .. }
+        ));
+        assert!(matches!(
+            &parsed_suggestions.hits[1],
+            DirectHit::Album { id: 2, .. }
+        ));
+        match &parsed_suggestions.hits[2] {
             DirectHit::Track {
                 track,
                 album_id,
@@ -164,7 +170,7 @@ mod tests {
             other => panic!("expected a track hit, got {other:?}"),
         }
         assert!(matches!(
-            &parsed.hits[3],
+            &parsed_suggestions.hits[3],
             DirectHit::Playlist {
                 number_of_tracks: Some(5),
                 ..
@@ -174,7 +180,7 @@ mod tests {
 
     #[test]
     fn an_empty_response_has_no_rows() {
-        let parsed = parse_suggestions(&json!({}));
-        assert!(parsed.text.is_empty() && parsed.hits.is_empty());
+        let parsed_suggestions = parse_suggestions(&json!({}));
+        assert!(parsed_suggestions.text.is_empty() && parsed_suggestions.hits.is_empty());
     }
 }

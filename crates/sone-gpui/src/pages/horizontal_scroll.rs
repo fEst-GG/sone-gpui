@@ -54,8 +54,8 @@ impl HorizontalScroll {
         self.task = Some(cx.spawn(async move |this, cx| loop {
             let progress =
                 (started_at.elapsed().as_secs_f32() / SCROLL_DURATION.as_secs_f32()).min(1.);
-            let eased = 1. - (1. - progress).powi(3);
-            handle.set_offset(point(px(start + (target - start) * eased), px(0.)));
+            let eased_progress = 1. - (1. - progress).powi(3);
+            handle.set_offset(point(px(start + (target - start) * eased_progress), px(0.)));
             if this.update(cx, |_, cx| cx.notify()).is_err() || progress >= 1. {
                 break;
             }

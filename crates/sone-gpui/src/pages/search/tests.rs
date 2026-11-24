@@ -5,7 +5,7 @@ use super::{has_any_results, SearchView};
 use crate::navigation::SearchTab;
 use crate::pages::loading::LoadState;
 use crate::pages::test_support::{
-    bounds, click, hover, is_shown, open_page, open_player, right_click,
+    click, hover, is_shown, open_page, open_player, read_bounds, right_click,
 };
 use crate::pages::PageScroll;
 
@@ -50,7 +50,7 @@ fn open_top_hits(cx: &mut gpui_kit::TestAppContext) -> &mut gpui_kit::VisualTest
 #[gpui_kit::test]
 fn a_right_click_on_a_top_hit_opens_its_context_menu(cx: &mut gpui_kit::TestAppContext) {
     let cx = open_top_hits(cx);
-    let hit = bounds(cx, "top-hit-1");
+    let hit = read_bounds(cx, "top-hit-1");
 
     right_click(cx, hit.center());
 
@@ -60,7 +60,7 @@ fn a_right_click_on_a_top_hit_opens_its_context_menu(cx: &mut gpui_kit::TestAppC
 #[gpui_kit::test]
 fn the_more_button_on_a_top_hit_opens_its_context_menu(cx: &mut gpui_kit::TestAppContext) {
     let cx = open_top_hits(cx);
-    let hit = bounds(cx, "top-hit-1");
+    let hit = read_bounds(cx, "top-hit-1");
     hover(cx, hit.center());
 
     click(cx, "anchor-top-hit-more-1");

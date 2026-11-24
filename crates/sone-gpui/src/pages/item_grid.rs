@@ -2,12 +2,12 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use serde_json::Value;
 
-use super::cards::{card_content, media_target, CardOptions};
+use super::cards::{card_content, resolve_media_target, CardOptions};
 use super::item::{self, ItemAction, ItemKind};
 use super::loading::CurrentUser;
 use super::measure::MeasuredWidth;
 use super::media_card::MediaCard;
-use super::page::pulse;
+use super::page::animate_pulse;
 use super::play::{self, parse_tracks, play_media};
 use crate::appearance::DerivedTheme;
 use crate::navigation::ViewSelected;
@@ -18,15 +18,15 @@ const COLUMN_BREAKPOINTS: [(f32, usize); 5] =
     [(1280., 6), (1024., 5), (768., 4), (512., 3), (384., 2)];
 pub const SKELETON_COUNT: usize = 18;
 
-pub fn grid_columns(width: f32) -> usize {
+pub fn count_grid_columns(width: f32) -> usize {
     COLUMN_BREAKPOINTS
         .iter()
         .find(|(min_width, _)| width >= *min_width)
         .map_or(1, |(_, columns)| *columns)
 }
 
-pub fn grid_card_width(width: f32) -> f32 {
-    let columns = grid_columns(width) as f32;
+pub fn measure_grid_card_width(width: f32) -> f32 {
+    let columns = count_grid_columns(width) as f32;
     ((width - (columns - 1.) * GRID_GAP) / columns).max(0.)
 }
 
@@ -36,7 +36,7 @@ pub enum GridColumns {
     Viewport { max_columns: usize },
 }
 
-fn viewport_columns(viewport_width: f32) -> usize {
+fn count_viewport_columns(viewport_width: f32) -> usize {
     match viewport_width {
         w if w >= 1280. => 6,
         w if w >= 1024. => 5,
@@ -120,7 +120,7 @@ impl ItemGrid {
     }
 
     fn activate(&mut self, item: &Value, cx: &mut Context<Self>) {
-        match item::action(item, None) {
+        match item::resolve_action(item, None) {
             ItemAction::Open(view) => cx.emit(ViewSelected(view)),
             ItemAction::OpenUrl(url) => cx.open_url(&url),
             ItemAction::PlayTrack => {
@@ -147,7 +147,7 @@ impl ItemGrid {
     }
 
     fn play_item(&mut self, item: &Value, cx: &mut Context<Self>) {
-        if let Some((target, name)) = media_target(item, None) {
+        if let Some((target, name)) = resolve_media_target(item, None) {
             play_media(target, name, self.player.clone(), cx);
         }
     }
@@ -158,19 +158,19 @@ impl Render for ItemGrid {
         let theme = *DerivedTheme::global(cx);
         let width = self.width.get().unwrap_or(1000.);
         let card_width = match self.columns {
-            GridColumns::Container => grid_card_width(width),
+            GridColumns::Container => measure_grid_card_width(width),
             GridColumns::Viewport { max_columns } => {
-                let columns =
-                    viewport_columns(f32::from(window.viewport_size().width)).min(max_columns);
+                let columns = count_viewport_columns(f32::from(window.viewport_size().width))
+                    .min(max_columns);
                 ((width - (columns as f32 - 1.) * GRID_GAP) / columns as f32).max(0.)
             }
         };
-        let all_artists = !self.items.is_empty()
+        let has_only_artists = !self.items.is_empty()
             && self
                 .items
                 .iter()
                 .all(|item| item::kind(item, None) == ItemKind::Artist);
-        let all_mixes = !self.items.is_empty()
+        let has_only_mixes = !self.items.is_empty()
             && self
                 .items
                 .iter()
@@ -186,20 +186,23 @@ impl Render for ItemGrid {
                     subtitle: self
                         .artist_id
                         .filter(|_| item::kind(item, None) == ItemKind::Album)
-                        .and_then(|artist_id| item::artist_album_subtitle(item, artist_id)),
+                        .and_then(|artist_id| item::format_artist_album_subtitle(item, artist_id)),
                     is_explicit_shown: self.artist_id.is_some(),
                 };
                 let mut content = card_content(item, None, &options);
-                content.is_artist = content.is_artist || all_artists;
-                content.has_play_button =
-                    content.has_play_button && self.has_play_buttons && !all_artists && !all_mixes;
+                content.is_artist = content.is_artist || has_only_artists;
+                content.has_play_button = content.has_play_button
+                    && self.has_play_buttons
+                    && !has_only_artists
+                    && !has_only_mixes;
                 if content.is_loved_tracks {
                     content.subtitle = "Collection".into();
                 }
-                let menu = super::menu_target::menu_target(item, None, cx);
+                let menu = super::menu_target::build_menu_target(item, None, cx);
                 let activate_item = item.clone();
                 let play_target = item.clone();
-                let can_play = content.has_play_button && media_target(item, None).is_some();
+                let can_play =
+                    content.has_play_button && resolve_media_target(item, None).is_some();
                 let mut card = MediaCard::new(
                     ElementId::NamedInteger(self.id.clone(), index as u64),
                     content,
@@ -238,7 +241,7 @@ pub fn render_card_skeleton(width: f32, theme: &DerivedTheme) -> AnyElement {
     div()
         .w(px(width))
         .p_3()
-        .child(pulse(
+        .child(animate_pulse(
             div()
                 .w_full()
                 .h(px((width - 24.).max(0.)))
@@ -246,7 +249,7 @@ pub fn render_card_skeleton(width: f32, theme: &DerivedTheme) -> AnyElement {
                 .mb_2()
                 .bg(theme.bg_surface_hover),
         ))
-        .child(pulse(
+        .child(animate_pulse(
             div()
                 .w(relative(0.75))
                 .h(px(16.))
@@ -254,7 +257,7 @@ pub fn render_card_skeleton(width: f32, theme: &DerivedTheme) -> AnyElement {
                 .mb_1()
                 .bg(theme.bg_surface_hover),
         ))
-        .child(pulse(
+        .child(animate_pulse(
             div()
                 .w(relative(0.5))
                 .h(px(12.))
@@ -265,7 +268,7 @@ pub fn render_card_skeleton(width: f32, theme: &DerivedTheme) -> AnyElement {
 }
 
 pub fn render_grid_skeleton(width: f32, count: usize, theme: &DerivedTheme) -> Div {
-    let card_width = grid_card_width(width);
+    let card_width = measure_grid_card_width(width);
     div()
         .flex()
         .flex_wrap()
@@ -279,16 +282,16 @@ pub fn render_grid_skeleton(width: f32, count: usize, theme: &DerivedTheme) -> D
 
 #[cfg(test)]
 mod tests {
-    use super::{grid_card_width, grid_columns};
+    use super::{count_grid_columns, measure_grid_card_width};
 
     #[test]
     fn the_grid_adds_columns_at_the_container_breakpoints() {
-        assert_eq!(grid_columns(300.), 1);
-        assert_eq!(grid_columns(384.), 2);
-        assert_eq!(grid_columns(600.), 3);
-        assert_eq!(grid_columns(900.), 4);
-        assert_eq!(grid_columns(1100.), 5);
-        assert_eq!(grid_columns(1400.), 6);
-        assert_eq!(grid_card_width(1100.), (1100. - 4. * 20.) / 5.);
+        assert_eq!(count_grid_columns(300.), 1);
+        assert_eq!(count_grid_columns(384.), 2);
+        assert_eq!(count_grid_columns(600.), 3);
+        assert_eq!(count_grid_columns(900.), 4);
+        assert_eq!(count_grid_columns(1100.), 5);
+        assert_eq!(count_grid_columns(1400.), 6);
+        assert_eq!(measure_grid_card_width(1100.), (1100. - 4. * 20.) / 5.);
     }
 }

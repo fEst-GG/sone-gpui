@@ -4,7 +4,7 @@ use crate::navigation::{AppView, MixInfo};
 use crate::pages::item;
 use crate::pages::json::JsonExt;
 
-pub fn entry_view(entry: &FeedEntry) -> Option<AppView> {
+pub fn resolve_entry_view(entry: &FeedEntry) -> Option<AppView> {
     let title = item::title(&entry.item);
     match entry.kind.as_str() {
         "mix" => Some(AppView::Mix {
@@ -25,8 +25,8 @@ pub fn entry_view(entry: &FeedEntry) -> Option<AppView> {
     }
 }
 
-pub fn entry_menu_target(entry: &FeedEntry) -> Option<MenuTarget> {
-    match entry_view(entry)? {
+pub fn build_entry_menu_target(entry: &FeedEntry) -> Option<MenuTarget> {
+    match resolve_entry_view(entry)? {
         AppView::Mix {
             mix_id,
             info: Some(info),

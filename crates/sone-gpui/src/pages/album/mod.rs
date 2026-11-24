@@ -43,7 +43,7 @@ impl AlbumView {
     ) -> Self {
         let task = request(
             cx,
-            move |client| api::album_page(client, album_id),
+            move |client| api::fetch_album_page(client, album_id),
             |this, result, cx| this.apply(result, cx),
         );
         Self {

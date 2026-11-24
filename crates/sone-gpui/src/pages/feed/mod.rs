@@ -6,7 +6,7 @@ use super::api;
 use super::item;
 use super::json::JsonExt;
 use super::loading::{request, Client, CurrentUser, LoadState, PageError};
-use super::page::{page_container, page_root, render_empty, render_error};
+use super::page::{render_empty, render_error, render_page_container, render_page_root};
 use super::play::{play_media, MediaTarget};
 use crate::appearance::{render_tracked_text, DerivedTheme, TypeRole};
 use crate::artwork::{ImageKind, TidalImage};
@@ -23,12 +23,12 @@ use self::model::{
     current_month_index, feed_subtitle, group_by_period, parse_feed, FeedEntry, FeedGroup,
 };
 use self::more_button::{open_row_menu, render_row_more_button};
-use self::targets::{entry_menu_target, entry_view};
+use self::targets::{build_entry_menu_target, resolve_entry_view};
 
 async fn resolve_user_id(client: &Client, user_id: Option<u64>) -> Result<u64, PageError> {
     match user_id {
         Some(user_id) => Ok(user_id),
-        None => api::session_user_id(client.clone())
+        None => api::fetch_session_user_id(client.clone())
             .await
             .ok_or_else(|| PageError::from("Not signed in".to_string())),
     }
@@ -51,7 +51,7 @@ impl FeedView {
         let feed_task = request(
             cx,
             move |client| async move {
-                api::feed(client.clone(), resolve_user_id(&client, user_id).await?).await
+                api::fetch_feed(client.clone(), resolve_user_id(&client, user_id).await?).await
             },
             |this, result, cx| this.apply(result, cx),
         );
@@ -99,7 +99,7 @@ impl FeedView {
     }
 
     fn open(&mut self, entry: &FeedEntry, cx: &mut Context<Self>) {
-        if let Some(view) = entry_view(entry) {
+        if let Some(view) = resolve_entry_view(entry) {
             cx.emit(ViewSelected(view));
         }
     }
@@ -130,7 +130,7 @@ impl FeedView {
         let open_entry = entry.clone();
         let play_entry = entry.clone();
         let subtitle = feed_subtitle(entry);
-        let menu = entry_menu_target(entry);
+        let menu = build_entry_menu_target(entry);
         let is_menu_open = self.menu_row == Some(key) && MenuHost::global(cx).read(cx).is_open();
         div()
             .id(("feed-row", key))
@@ -289,8 +289,8 @@ impl Render for FeedView {
                 .children(sections)
                 .into_any_element(),
         };
-        page_root(&theme).child(
-            page_container().px_8().py_10().child(
+        render_page_root(&theme).child(
+            render_page_container().px_8().py_10().child(
                 div()
                     .child(
                         div()

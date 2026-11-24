@@ -4,21 +4,23 @@ use serde_json::Value;
 use super::{is_deep_link, is_magazine, magazine_data};
 use crate::artwork::{to_tidal_artist_image_url, to_tidal_image_url};
 use crate::navigation::format_playlist_count;
-use crate::pages::json::{non_empty, JsonExt};
+use crate::pages::json::{filter_non_empty, JsonExt};
 
-pub fn artist_image(item: &Value, size: u32) -> Option<SharedString> {
-    let artist_uuid = non_empty(item.text("picture")).or_else(|| non_empty(item.text("artworkId")));
+pub fn resolve_artist_image(item: &Value, size: u32) -> Option<SharedString> {
+    let artist_uuid =
+        filter_non_empty(item.text("picture")).or_else(|| filter_non_empty(item.text("artworkId")));
     if let Some(uuid) = artist_uuid {
         return to_tidal_artist_image_url(uuid, size);
     }
-    let fallback = non_empty(item.text("selectedAlbumCoverFallback"))
-        .or_else(|| non_empty(item.text("albumCoverFallback")))?;
+    let fallback = filter_non_empty(item.text("selectedAlbumCoverFallback"))
+        .or_else(|| filter_non_empty(item.text("albumCoverFallback")))?;
     to_tidal_image_url(fallback, size)
 }
 
 pub fn image(item: &Value, size: u32) -> Option<SharedString> {
     if is_magazine(item) {
-        return non_empty(magazine_data(item).text("imageURL")).map(|url| url.to_string().into());
+        return filter_non_empty(magazine_data(item).text("imageURL"))
+            .map(|url| url.to_string().into());
     }
     if is_deep_link(item) {
         return None;
@@ -29,7 +31,7 @@ pub fn image(item: &Value, size: u32) -> Option<SharedString> {
             .or_else(|| if size <= 640 { url("MEDIUM") } else { None })
             .or_else(|| url("LARGE"))
             .or_else(|| url("SMALL"));
-        if let Some(image_url) = non_empty(image_url) {
+        if let Some(image_url) = filter_non_empty(image_url) {
             return Some(image_url.to_string().into());
         }
     }
@@ -45,7 +47,9 @@ pub fn image(item: &Value, size: u32) -> Option<SharedString> {
     }
     if let Some(details) = item.object("detailImages") {
         let url = |key: &str| details.get(key).and_then(|v| v.text("url"));
-        if let Some(image_url) = non_empty(url("MEDIUM")).or_else(|| non_empty(url("SMALL"))) {
+        if let Some(image_url) =
+            filter_non_empty(url("MEDIUM")).or_else(|| filter_non_empty(url("SMALL")))
+        {
             return Some(image_url.to_string().into());
         }
     }
@@ -54,26 +58,26 @@ pub fn image(item: &Value, size: u32) -> Option<SharedString> {
             .filter(|u: &SharedString| !u.is_empty());
     }
     for key in ["cover", "squareImage", "image"] {
-        if let Some(id) = non_empty(item.text(key)) {
+        if let Some(id) = filter_non_empty(item.text(key)) {
             return to_tidal_image_url(id, size);
         }
     }
-    if let Some(artist) = artist_image(item, size.min(320)) {
+    if let Some(artist) = resolve_artist_image(item, size.min(320)) {
         return Some(artist);
     }
     if let Some(cover) = item
         .object("album")
-        .and_then(|album| non_empty(album.text("cover")))
+        .and_then(|album| filter_non_empty(album.text("cover")))
     {
         return to_tidal_image_url(cover, size);
     }
-    if let Some(url) = non_empty(item.text("imageUrl")) {
+    if let Some(url) = filter_non_empty(item.text("imageUrl")) {
         return Some(url.to_string().into());
     }
-    if let Some(id) = non_empty(item.text("imageId")) {
+    if let Some(id) = filter_non_empty(item.text("imageId")) {
         return to_tidal_image_url(id, size);
     }
-    let path = non_empty(item.text("imagePath"))?;
+    let path = filter_non_empty(item.text("imagePath"))?;
     Some(
         format!(
             "https://resources.tidal.com/images/{}/{size}x{size}.jpg",
@@ -83,8 +87,8 @@ pub fn image(item: &Value, size: u32) -> Option<SharedString> {
     )
 }
 
-fn text_info<'a>(item: &'a Value, key: &str) -> Option<&'a str> {
-    non_empty(item.object(key).and_then(|info| info.text("text")))
+fn read_text_info<'a>(item: &'a Value, key: &str) -> Option<&'a str> {
+    filter_non_empty(item.object(key).and_then(|info| info.text("text")))
 }
 
 pub fn title(item: &Value) -> String {
@@ -101,9 +105,9 @@ pub fn title(item: &Value) -> String {
             .unwrap_or_default()
             .to_string();
     }
-    non_empty(item.text("title"))
-        .or_else(|| non_empty(item.text("name")))
-        .or_else(|| text_info(item, "titleTextInfo"))
+    filter_non_empty(item.text("title"))
+        .or_else(|| filter_non_empty(item.text("name")))
+        .or_else(|| read_text_info(item, "titleTextInfo"))
         .unwrap_or_default()
         .to_string()
 }
@@ -127,11 +131,11 @@ pub fn subtitle(item: &Value, user_id: Option<u64>) -> String {
             .unwrap_or_default()
             .to_string();
     }
-    let direct = non_empty(item.text("subTitle"))
-        .or_else(|| non_empty(item.text("shortSubtitle")))
-        .or_else(|| text_info(item, "subtitleTextInfo"))
-        .or_else(|| text_info(item, "subTitleTextInfo"))
-        .or_else(|| text_info(item, "shortSubtitleTextInfo"));
+    let direct = filter_non_empty(item.text("subTitle"))
+        .or_else(|| filter_non_empty(item.text("shortSubtitle")))
+        .or_else(|| read_text_info(item, "subtitleTextInfo"))
+        .or_else(|| read_text_info(item, "subTitleTextInfo"))
+        .or_else(|| read_text_info(item, "shortSubtitleTextInfo"));
     if let Some(direct) = direct {
         return direct.to_string();
     }
@@ -141,7 +145,7 @@ pub fn subtitle(item: &Value, user_id: Option<u64>) -> String {
     }
     if let Some(name) = item
         .object("artist")
-        .and_then(|artist| non_empty(artist.text("name")))
+        .and_then(|artist| filter_non_empty(artist.text("name")))
     {
         return name.to_string();
     }
@@ -149,7 +153,7 @@ pub fn subtitle(item: &Value, user_id: Option<u64>) -> String {
         let creator_id = creator.count("id");
         let label = if user_id.is_some() && creator_id == user_id {
             Some("By You".to_string())
-        } else if let Some(name) = non_empty(creator.text("name")) {
+        } else if let Some(name) = filter_non_empty(creator.text("name")) {
             Some(format!("By {name}"))
         } else if creator_id == Some(0) {
             Some("By TIDAL".to_string())
@@ -169,7 +173,7 @@ pub fn subtitle(item: &Value, user_id: Option<u64>) -> String {
             return parts.join(" \u{b7} ");
         }
     }
-    non_empty(item.text("description"))
+    filter_non_empty(item.text("description"))
         .unwrap_or_default()
         .to_string()
 }

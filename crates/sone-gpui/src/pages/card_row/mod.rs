@@ -2,13 +2,16 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use serde_json::Value;
 
-use super::cards::{card_content, card_shape, card_width, media_target, CardOptions, CARD_GAP};
+use super::cards::{
+    card_content, measure_card_width, resolve_card_shape, resolve_media_target, CardOptions,
+    CARD_GAP,
+};
 use super::horizontal_scroll::HorizontalScroll;
 use super::item::{self, ItemAction, ItemKind};
 use super::loading::CurrentUser;
 use super::measure::MeasuredWidth;
 use super::media_card::MediaCard;
-use super::menu_target::menu_target;
+use super::menu_target::build_menu_target;
 use super::play::{self, parse_tracks, play_media};
 use crate::appearance::DerivedTheme;
 use crate::navigation::{AppView, ViewSelected};
@@ -75,7 +78,7 @@ impl CardRow {
 
     fn activate(&mut self, item: &Value, cx: &mut Context<Self>) {
         let hint = self.section_type_hint.as_deref();
-        match item::action(item, hint) {
+        match item::resolve_action(item, hint) {
             ItemAction::Open(view) => cx.emit(ViewSelected(view)),
             ItemAction::OpenUrl(url) => cx.open_url(&url),
             ItemAction::PlayTrack => self.play_track(item, cx),
@@ -112,7 +115,7 @@ impl CardRow {
             self.play_track(item, cx);
             return;
         }
-        if let Some((target, name)) = media_target(item, hint) {
+        if let Some((target, name)) = resolve_media_target(item, hint) {
             play_media(target, name, self.player.clone(), cx);
         }
     }
@@ -129,30 +132,30 @@ impl CardRow {
             .iter()
             .enumerate()
             .map(|(index, item)| {
-                let shape = card_shape(item, hint);
+                let shape = resolve_card_shape(item, hint);
                 let mut content = card_content(item, hint, &options);
                 content.has_play_button = content.has_play_button && self.spec.has_play_buttons;
                 if let Some(artist_id) = self.spec.artist_id.filter(|_| hint == Some("ALBUM_LIST"))
                 {
-                    if let Some(subtitle) = item::artist_album_subtitle(item, artist_id) {
+                    if let Some(subtitle) = item::format_artist_album_subtitle(item, artist_id) {
                         content.subtitle = subtitle.into();
                     }
                 }
-                let menu = menu_target(item, hint, cx);
+                let menu = build_menu_target(item, hint, cx);
                 let item = item.clone();
                 let play_item = item.clone();
                 let mut card = MediaCard::new(
                     ElementId::NamedInteger(self.id.clone(), index as u64),
                     content,
                 )
-                .width(card_width(shape, container_width))
+                .width(measure_card_width(shape, container_width))
                 .selector(format!("{}-{index}", self.id))
                 .on_click(cx.listener(move |this, _, _, cx| this.activate(&item, cx)));
                 if let Some(target) = menu {
                     card = card.menu(target);
                 }
                 if self.spec.has_play_buttons
-                    && (media_target(&play_item, hint).is_some()
+                    && (resolve_media_target(&play_item, hint).is_some()
                         || item::kind(&play_item, hint) == ItemKind::Track)
                 {
                     card = card

@@ -5,11 +5,11 @@ use crate::navigation::LibrarySort;
 
 const RETAINED_SECTION_FILTER: [&str; 3] = ["PAGE_LINKS_CLOUD", "PAGE_LINKS", "SHORTCUT_LIST"];
 
-pub async fn home_page(client: Client, slug: String) -> Result<Value, PageError> {
+pub async fn fetch_home_page(client: Client, slug: String) -> Result<Value, PageError> {
     to_json!(client.get_home_page(&slug).await)
 }
 
-pub async fn home_page_more(
+pub async fn fetch_more_home_sections(
     client: Client,
     slug: String,
     cursor: String,
@@ -30,22 +30,22 @@ pub async fn fetch_page(client: Client, api_path: String) -> Result<Value, PageE
     to_json!(client.get_page(&api_path).await)
 }
 
-pub async fn album_page(client: Client, album_id: u64) -> Result<Value, PageError> {
+pub async fn fetch_album_page(client: Client, album_id: u64) -> Result<Value, PageError> {
     to_json!(client.get_album_page(album_id).await)
 }
 
-pub async fn mix_items(client: Client, mix_id: String) -> Result<Value, PageError> {
+pub async fn fetch_mix_items(client: Client, mix_id: String) -> Result<Value, PageError> {
     to_json!(client.get_mix_items(&mix_id).await)
 }
 
-pub async fn artist_page(client: Client, artist_id: u64) -> Result<Value, PageError> {
+pub async fn fetch_artist_page(client: Client, artist_id: u64) -> Result<Value, PageError> {
     client
         .get_artist_page(artist_id)
         .await
         .map_err(PageError::from)
 }
 
-pub async fn artist_top_tracks(
+pub async fn fetch_artist_top_tracks(
     client: Client,
     artist_id: u64,
     offset: u32,
@@ -57,7 +57,7 @@ pub async fn artist_top_tracks(
         .map_err(PageError::from)
 }
 
-pub async fn artist_view_all(
+pub async fn fetch_artist_view_all(
     client: Client,
     artist_id: u64,
     path: String,
@@ -70,16 +70,24 @@ pub async fn artist_view_all(
         .map_err(PageError::from)
 }
 
-pub async fn search(client: Client, query: String, limit: u32) -> Result<Value, PageError> {
+pub async fn fetch_search_results(
+    client: Client,
+    query: String,
+    limit: u32,
+) -> Result<Value, PageError> {
     to_json!(client.search(&query, limit).await)
 }
 
-pub async fn suggestions(client: Client, query: String, limit: u32) -> Result<Value, PageError> {
+pub async fn fetch_suggestions(
+    client: Client,
+    query: String,
+    limit: u32,
+) -> Result<Value, PageError> {
     let response = client.get_suggestions(&query, limit).await;
     serde_json::to_value(response).map_err(PageError::from)
 }
 
-pub async fn feed(client: Client, user_id: u64) -> Result<Value, PageError> {
+pub async fn fetch_feed(client: Client, user_id: u64) -> Result<Value, PageError> {
     to_json!(client.fetch_feed(user_id).await)
 }
 
@@ -91,15 +99,15 @@ pub async fn mark_feed_seen(client: Client, user_id: u64) -> Result<Value, PageE
         .map_err(PageError::from)
 }
 
-pub async fn profile(client: Client, user_id: u64) -> Result<Value, PageError> {
+pub async fn fetch_profile(client: Client, user_id: u64) -> Result<Value, PageError> {
     to_json!(client.get_profile(user_id).await)
 }
 
-pub async fn user_name(client: Client, user_id: u64) -> Result<Value, PageError> {
+pub async fn fetch_user_name(client: Client, user_id: u64) -> Result<Value, PageError> {
     to_json!(client.get_user_profile(user_id).await)
 }
 
-pub async fn session_user_id(client: Client) -> Option<u64> {
+pub async fn fetch_session_user_id(client: Client) -> Option<u64> {
     client.user_id()
 }
 

@@ -11,7 +11,7 @@ pub enum BannerVariant {
     Dark,
 }
 
-pub fn low_resolution_url(url: &str) -> String {
+pub fn to_low_resolution_url(url: &str) -> String {
     let Some((prefix, file)) = url.rsplit_once('/') else {
         return url.to_string();
     };
@@ -107,16 +107,16 @@ pub fn render_cover_banner(
 
 #[cfg(test)]
 mod tests {
-    use super::low_resolution_url;
+    use super::to_low_resolution_url;
 
     #[test]
     fn sized_cover_urls_drop_to_the_smallest_size() {
         assert_eq!(
-            low_resolution_url("https://resources.tidal.com/images/a/b/640x640.jpg"),
+            to_low_resolution_url("https://resources.tidal.com/images/a/b/640x640.jpg"),
             "https://resources.tidal.com/images/a/b/160x160.jpg"
         );
         assert_eq!(
-            low_resolution_url("https://x.com/cover.png"),
+            to_low_resolution_url("https://x.com/cover.png"),
             "https://x.com/cover.png"
         );
     }

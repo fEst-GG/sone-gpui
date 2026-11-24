@@ -2,7 +2,7 @@ use gpui_kit::*;
 
 use super::render_bar;
 use crate::appearance::DerivedTheme;
-use crate::pages::page::{page_container, page_root, pulse};
+use crate::pages::page::{animate_pulse, render_page_container, render_page_root};
 
 const TRACK_ROW_COUNT: usize = 8;
 
@@ -58,7 +58,7 @@ fn render_header(kind: DetailKind, theme: &DerivedTheme) -> Div {
         .flex()
         .items_end()
         .gap(px(28.))
-        .child(pulse(
+        .child(animate_pulse(
             div()
                 .size(px(232.))
                 .flex_shrink_0()
@@ -147,8 +147,8 @@ pub fn render_detail_skeleton(kind: DetailKind, theme: &DerivedTheme) -> Div {
             .pb_4()
             .child(render_bar(theme, relative(1.), 36., px(6.)))
     });
-    page_root(theme).child(
-        page_container()
+    render_page_root(theme).child(
+        render_page_container()
             .child(render_header(kind, theme))
             .child(render_controls(theme))
             .children(filter)

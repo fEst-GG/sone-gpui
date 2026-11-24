@@ -21,7 +21,8 @@ impl Sidebar {
         let is_active = std::mem::discriminant(&self.current_view) == std::mem::discriminant(&view);
         let hover_bg = theme.border_subtle;
         let hover_text = theme.text_primary;
-        let show_unseen_dot = view == AppView::Feed && self.feed_unseen.read(cx).has_unseen();
+        let should_show_unseen_dot =
+            view == AppView::Feed && self.feed_unseen.read(cx).has_unseen();
         div()
             .id(id)
             .tooltip(move |window, cx| Tooltip::new(label).build(window, cx))
@@ -50,7 +51,7 @@ impl Sidebar {
                     } else {
                         theme.text_secondary
                     }))
-                    .when(show_unseen_dot, |this| {
+                    .when(should_show_unseen_dot, |this| {
                         this.child(
                             div()
                                 .debug_selector(|| "feed-unseen-dot".into())

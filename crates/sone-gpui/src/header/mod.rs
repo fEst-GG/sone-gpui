@@ -1,7 +1,7 @@
 mod search_bar;
 mod search_history;
 
-pub use search_history::history_path;
+pub use search_history::resolve_history_path;
 pub(crate) mod suggestions;
 mod user_menu;
 

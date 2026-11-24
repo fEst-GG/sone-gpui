@@ -6,7 +6,7 @@ use super::ArtistView;
 use crate::collection::test_support::{connect_library, wait_until};
 use crate::collection::Library;
 use crate::pages::loading::LoadState;
-use crate::pages::test_support::{bounds, click, is_shown, open_page, open_player};
+use crate::pages::test_support::{click, is_shown, open_page, open_player, read_bounds};
 use crate::pages::PageScroll;
 
 #[gpui_kit::test]
@@ -106,5 +106,8 @@ fn an_artist_without_content_gets_an_icon_and_a_hint(cx: &mut TestAppContext) {
     let page = json!({ "artist": { "id": 9, "name": "Daft Punk" }, "rows": [] });
     view.update(cx, |view, cx| view.apply(Ok(page), cx));
 
-    assert_eq!(bounds(cx, "artist-empty").size.height, gpui_kit::px(248.));
+    assert_eq!(
+        read_bounds(cx, "artist-empty").size.height,
+        gpui_kit::px(248.)
+    );
 }

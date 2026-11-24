@@ -155,7 +155,7 @@ fn the_pills_list_the_favorites_of_their_kind(cx: &mut TestAppContext) {
     assert_eq!(*views.borrow(), ["Album", "Artist", "Mix"]);
 }
 
-fn sidebar_width(cx: &mut VisualTestContext) -> f32 {
+fn measure_sidebar_width(cx: &mut VisualTestContext) -> f32 {
     cx.update(|window, cx| window.draw(cx).clear(cx));
     cx.debug_bounds("sidebar")
         .map(|bounds| f32::from(bounds.size.width))
@@ -165,25 +165,25 @@ fn sidebar_width(cx: &mut VisualTestContext) -> f32 {
 #[gpui_kit::test]
 fn the_library_button_collapses_the_sidebar_over_300_ms_and_remembers_it(cx: &mut TestAppContext) {
     let (sidebar, cx) = open_sidebar(cx, |_| {});
-    assert_eq!(sidebar_width(cx), 280.);
+    assert_eq!(measure_sidebar_width(cx), 280.);
 
     let toggle = cx.debug_bounds("library-toggle").expect("library toggle");
     cx.simulate_click(toggle.center(), Modifiers::default());
     cx.executor().advance_clock(Duration::from_millis(150));
-    let halfway = sidebar_width(cx);
+    let halfway = measure_sidebar_width(cx);
     assert!(halfway < 280. && halfway > 60., "halfway width {halfway}");
     cx.executor().advance_clock(Duration::from_millis(200));
     cx.run_until_parked();
-    assert_eq!(sidebar_width(cx), 60.);
+    assert_eq!(measure_sidebar_width(cx), 60.);
 
     cx.update(|_, cx| {
         let collection = Library::global(cx).read(cx).collection().clone();
-        let stored = collection.store().preference("sidebar-collapsed").unwrap();
-        assert_eq!(stored, Some(json!(true)));
+        let stored_value = collection.store().preference("sidebar-collapsed").unwrap();
+        assert_eq!(stored_value, Some(json!(true)));
     });
-    let restored = cx.new(|cx| Sidebar::new(AppView::Home, cx));
+    let restored_sidebar = cx.new(|cx| Sidebar::new(AppView::Home, cx));
     cx.run_until_parked();
-    assert!(restored.read_with(cx, |sidebar, _| sidebar.is_collapsed));
+    assert!(restored_sidebar.read_with(cx, |sidebar, _| sidebar.is_collapsed));
     drop(sidebar);
 }
 
@@ -226,11 +226,14 @@ fn the_sort_dropdown_reorders_the_playlists_and_remembers_the_order(cx: &mut Tes
     assert!(top(cx, "sidebar-playlist-p0") < top(cx, "sidebar-playlist-p2"));
     cx.update(|_, cx| {
         let collection = Library::global(cx).read(cx).collection().clone();
-        let stored = collection
+        let stored_value = collection
             .store()
             .preference("library-sort-playlists")
             .unwrap();
-        assert_eq!(stored, Some(json!({ "order": "NAME", "direction": "ASC" })));
+        assert_eq!(
+            stored_value,
+            Some(json!({ "order": "NAME", "direction": "ASC" }))
+        );
     });
 }
 

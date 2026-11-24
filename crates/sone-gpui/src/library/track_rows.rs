@@ -16,36 +16,36 @@ use crate::playback::is_video;
 
 #[derive(Clone, Copy)]
 pub struct TrackColumns {
-    pub cover: bool,
-    pub artist: bool,
-    pub album: bool,
-    pub date_added: bool,
+    pub has_cover: bool,
+    pub has_artist: bool,
+    pub has_album: bool,
+    pub has_date_added: bool,
     pub is_album_numbered: bool,
     pub row_height: Option<f32>,
 }
 
 impl TrackColumns {
     pub const PLAYLIST: Self = Self {
-        cover: true,
-        artist: true,
-        album: true,
-        date_added: false,
+        has_cover: true,
+        has_artist: true,
+        has_album: true,
+        has_date_added: false,
         is_album_numbered: false,
         row_height: Some(60.),
     };
     pub const FAVORITES: Self = Self {
-        cover: true,
-        artist: true,
-        album: true,
-        date_added: true,
+        has_cover: true,
+        has_artist: true,
+        has_album: true,
+        has_date_added: true,
         is_album_numbered: false,
         row_height: Some(60.),
     };
     pub const ALBUM: Self = Self {
-        cover: false,
-        artist: true,
-        album: false,
-        date_added: false,
+        has_cover: false,
+        has_artist: true,
+        has_album: false,
+        has_date_added: false,
         is_album_numbered: true,
         row_height: None,
     };
@@ -57,7 +57,7 @@ pub struct RowPlayback {
     pub is_playing_here: bool,
 }
 
-pub fn track_artist_refs(track: &TidalTrack) -> Vec<ArtistRef> {
+pub fn collect_track_artist_refs(track: &TidalTrack) -> Vec<ArtistRef> {
     super::track_list::list_track_artists(track)
         .into_iter()
         .map(|artist| ArtistRef {
@@ -83,13 +83,13 @@ pub fn render_track_header(columns: TrackColumns, theme: &DerivedTheme) -> Div {
         .text_color(theme.text_muted)
         .child(render_cell(Column::Number).child(render_label("#")))
         .child(render_cell(Column::Title).child(render_label("TITLE")))
-        .when(columns.artist, |this| {
+        .when(columns.has_artist, |this| {
             this.child(render_cell(Column::Artist).child(render_label("ARTIST")))
         })
-        .when(columns.album, |this| {
+        .when(columns.has_album, |this| {
             this.child(render_cell(Column::Album).child(render_label("ALBUM")))
         })
-        .when(columns.date_added, |this| {
+        .when(columns.has_date_added, |this| {
             this.child(render_cell(Column::DateAdded).child(render_label("DATE ADDED")))
         })
         .child(render_cell(Column::Duration).child(render_label("TIME")))
@@ -178,7 +178,7 @@ pub fn render_track_row<V: EventEmitter<ViewSelected> + 'static>(
     } else {
         index
     };
-    let artists = track_artist_refs(track);
+    let artists = collect_track_artist_refs(track);
     let cover_id = if is_video {
         track.image_id.as_deref()
     } else {
@@ -216,7 +216,7 @@ pub fn render_track_row<V: EventEmitter<ViewSelected> + 'static>(
         .child(
             render_cell(Column::Title)
                 .gap_3()
-                .when(columns.cover, |this| {
+                .when(columns.has_cover, |this| {
                     this.child(
                         div()
                             .relative()
@@ -287,7 +287,7 @@ pub fn render_track_row<V: EventEmitter<ViewSelected> + 'static>(
                                     this.child(render_ai_badge(theme))
                                 }),
                         )
-                        .when(!columns.artist, |this| {
+                        .when(!columns.has_artist, |this| {
                             this.child(
                                 render_artist_links(
                                     ElementId::NamedInteger("track-sub".into(), index as u64),
@@ -303,7 +303,7 @@ pub fn render_track_row<V: EventEmitter<ViewSelected> + 'static>(
                         }),
                 ),
         )
-        .when(columns.artist, |this| {
+        .when(columns.has_artist, |this| {
             this.child(
                 render_cell(Column::Artist).child(
                     render_artist_links(
@@ -319,10 +319,10 @@ pub fn render_track_row<V: EventEmitter<ViewSelected> + 'static>(
                 ),
             )
         })
-        .when(columns.album, |this| {
+        .when(columns.has_album, |this| {
             this.child(render_cell(Column::Album).child(render_album_link(index, track, theme, cx)))
         })
-        .when(columns.date_added, |this| {
+        .when(columns.has_date_added, |this| {
             this.child(
                 render_cell(Column::DateAdded).child(
                     div()

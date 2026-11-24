@@ -54,8 +54,8 @@ fn a_failed_playlist_load_offers_a_way_back(cx: &mut TestAppContext) {
     let server = connect_library(cx, |_| {});
     server.fail_next("GET", "/playlists/p/items", Fault::Status(500, "{}".into()));
     let (view, cx) = open_unloaded(cx, &server, true);
-    let selected = Rc::new(RefCell::new(Vec::new()));
-    let log = selected.clone();
+    let selected_views = Rc::new(RefCell::new(Vec::new()));
+    let log = selected_views.clone();
     let _subscription = cx.update(|_, cx| {
         cx.subscribe(&view, move |_, ViewSelected(view), _| {
             log.borrow_mut().push(view.clone())
@@ -67,7 +67,7 @@ fn a_failed_playlist_load_offers_a_way_back(cx: &mut TestAppContext) {
     let go_back = cx.debug_bounds("go-back").expect("no way back is shown");
     cx.simulate_click(go_back.center(), Modifiers::default());
 
-    assert_eq!(*selected.borrow(), [AppView::Home]);
+    assert_eq!(*selected_views.borrow(), [AppView::Home]);
 }
 
 #[gpui_kit::test]

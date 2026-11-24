@@ -5,7 +5,7 @@ use super::api;
 use super::item_grid::ItemGrid;
 use super::json::JsonExt;
 use super::loading::{request, CurrentUser, LoadState, PageError};
-use super::page::{page_container, page_root, render_empty, render_error};
+use super::page::{render_empty, render_error, render_page_container, render_page_root};
 use crate::appearance::{render_tracked_text, DerivedTheme, TypeRole};
 use crate::library::filter_input::{FilterChanged, FilterInput};
 use crate::navigation::{
@@ -146,7 +146,7 @@ impl LibraryAllView {
                 }
                 let user_id = match user_id {
                     Some(user_id) => user_id,
-                    None => api::session_user_id(client.clone())
+                    None => api::fetch_session_user_id(client.clone())
                         .await
                         .ok_or_else(|| PageError::from("Not signed in".to_string()))?,
                 };
@@ -177,14 +177,14 @@ impl LibraryAllView {
                     (body.list("items").to_vec(), None)
                 };
                 let total = body.count("totalNumberOfItems").unwrap_or(0) as usize;
-                let fetched = page.len();
+                let page_item_count = page.len();
                 self.items.extend(page);
                 self.state = LoadState::Ready(());
                 self.refresh_grid(cx);
                 let has_more = match (self.filter, &next_cursor) {
-                    (LibraryFilter::Playlists, Some(_)) => fetched > 0,
+                    (LibraryFilter::Playlists, Some(_)) => page_item_count > 0,
                     (LibraryFilter::Playlists, None) => false,
-                    _ => fetched > 0 && self.items.len() < total,
+                    _ => page_item_count > 0 && self.items.len() < total,
                 };
                 if has_more {
                     let offset = self.items.len() as u32;
@@ -198,7 +198,7 @@ impl LibraryAllView {
     }
 
     fn refresh_grid(&mut self, cx: &mut Context<Self>) {
-        let filtered: Vec<Value> = self
+        let visible_items: Vec<Value> = self
             .items
             .iter()
             .filter(|item| matches_filter(self.filter, item, &self.query))
@@ -207,7 +207,8 @@ impl LibraryAllView {
         let player = self.player.clone();
         let title = resolve_view_labels(self.filter).0;
         self.grid.update(cx, |grid, cx| {
-            *grid = ItemGrid::new("library-all", title, filtered, None, player).with_more_buttons();
+            *grid = ItemGrid::new("library-all", title, visible_items, None, player)
+                .with_more_buttons();
             cx.notify();
         });
     }
@@ -243,9 +244,9 @@ impl Render for LibraryAllView {
             .into_any_element(),
             LoadState::Ready(()) => self.grid.clone().into_any_element(),
         };
-        page_root(&theme)
+        render_page_root(&theme)
             .child(
-                page_container()
+                render_page_container()
                     .child(
                         div()
                             .px_8()

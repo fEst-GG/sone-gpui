@@ -33,6 +33,6 @@ impl JsonExt for Value {
     }
 }
 
-pub fn non_empty(text: Option<&str>) -> Option<&str> {
+pub fn filter_non_empty(text: Option<&str>) -> Option<&str> {
     text.filter(|text| !text.is_empty())
 }

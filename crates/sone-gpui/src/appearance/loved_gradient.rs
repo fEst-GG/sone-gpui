@@ -52,7 +52,7 @@ fn from_oklab([lightness, a, b]: [f32; 3]) -> [u8; 3] {
     .map(|linear| (to_srgb(linear) * DARKEN * 255.).round() as u8)
 }
 
-fn color_at(position: f32) -> [u8; 3] {
+fn sample_color(position: f32) -> [u8; 3] {
     let upper = STOPS
         .iter()
         .position(|(stop, _)| *stop >= position)
@@ -82,7 +82,7 @@ fn encode_bmp() -> Vec<u8> {
     for row in 0..SIDE {
         for column in 0..SIDE {
             let position = (row + column) as f32 / (2 * (SIDE - 1)) as f32;
-            let [red, green, blue] = color_at(position);
+            let [red, green, blue] = sample_color(position);
             bytes.extend_from_slice(&[blue, green, red]);
         }
     }
@@ -120,13 +120,13 @@ fn render_loved_gradient() -> Img {
 
 #[cfg(test)]
 mod tests {
-    use super::{color_at, encode_bmp, SIDE};
+    use super::{encode_bmp, sample_color, SIDE};
 
     #[test]
     fn the_gradient_runs_through_its_three_stops_corner_to_corner() {
-        assert_eq!(color_at(0.), [66, 10, 233]);
-        assert_eq!(color_at(0.5), [135, 43, 215]);
-        assert_eq!(color_at(1.), [0, 199, 242]);
+        assert_eq!(sample_color(0.), [66, 10, 233]);
+        assert_eq!(sample_color(0.5), [135, 43, 215]);
+        assert_eq!(sample_color(1.), [0, 199, 242]);
     }
 
     #[test]

@@ -1,6 +1,6 @@
 use gpui_kit::*;
 
-use super::page::page_root;
+use super::page::render_page_root;
 use crate::appearance::{cover_glow, render_tracked_text, DerivedTheme, TypeRole};
 use crate::navigation::{AppView, ViewSelected};
 
@@ -11,7 +11,7 @@ pub fn render_load_failure<V: EventEmitter<ViewSelected> + 'static>(
     theme: &DerivedTheme,
     cx: &mut Context<V>,
 ) -> Div {
-    page_root(theme)
+    render_page_root(theme)
         .h_full()
         .flex()
         .items_center()

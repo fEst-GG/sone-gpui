@@ -57,9 +57,9 @@ mod tests {
         server.state().add_playlist("p", "Road", &items);
         let first_page = server.hold_next("GET", "/playlists/p/items");
         let _second_page = server.hold_next("GET", "/playlists/p/items");
-        let shown = make_view(cx, true);
+        let shown_view = make_view(cx, true);
         let harness = cx.new(|_| Harness {
-            playlist_view: shown,
+            playlist_view: shown_view,
         });
         let (_, cx) = cx.add_window_view(|window, cx| Root::new(harness, window, cx));
         let view = make_view(cx, true);
@@ -86,9 +86,9 @@ mod tests {
         let items: Vec<u64> = (0..150).collect();
         server.state().add_playlist("p", "Road", &items);
         let _held_page = server.hold_next("GET", "/playlists/p/items");
-        let shown = make_view(cx, true);
+        let shown_view = make_view(cx, true);
         let harness = cx.new(|_| Harness {
-            playlist_view: shown,
+            playlist_view: shown_view,
         });
         let (_, cx) = cx.add_window_view(|window, cx| Root::new(harness, window, cx));
         let view = make_view(cx, true);

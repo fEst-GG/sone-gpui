@@ -77,7 +77,7 @@ impl SearchView {
         let trimmed_query = query.trim().to_string();
         let task = request(
             cx,
-            move |client| api::search(client, trimmed_query, RESULT_LIMIT),
+            move |client| api::fetch_search_results(client, trimmed_query, RESULT_LIMIT),
             |this, result, cx| this.apply(result, cx),
         );
         Self {

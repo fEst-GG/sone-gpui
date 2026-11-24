@@ -149,17 +149,20 @@ fn a_wheel_change_during_a_drag_survives_the_release(cx: &mut TestAppContext) {
     cx.simulate_mouse_move(on_bar, None, Modifiers::default());
     cx.simulate_mouse_down(on_bar, MouseButton::Left, Modifiers::default());
     cx.simulate_mouse_move(on_bar, MouseButton::Left, Modifiers::default());
-    let dragged = player.read_with(cx, |player, _| player.volume());
+    let dragged_volume = player.read_with(cx, |player, _| player.volume());
     cx.simulate_event(ScrollEvent {
         position: on_bar,
         delta: ScrollDelta::Pixels(point(px(0.), px(10.))),
         ..Default::default()
     });
     cx.update(|window, cx| window.draw(cx).clear(cx));
-    let scrolled = player.read_with(cx, |player, _| player.volume());
+    let scrolled_volume = player.read_with(cx, |player, _| player.volume());
     cx.simulate_mouse_up(outside, MouseButton::Left, Modifiers::default());
     cx.update(|window, cx| window.draw(cx).clear(cx));
 
-    assert_ne!(scrolled, dragged);
-    assert_eq!(player.read_with(cx, |player, _| player.volume()), scrolled);
+    assert_ne!(scrolled_volume, dragged_volume);
+    assert_eq!(
+        player.read_with(cx, |player, _| player.volume()),
+        scrolled_volume
+    );
 }

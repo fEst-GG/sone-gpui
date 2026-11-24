@@ -17,7 +17,7 @@ use crate::pages::json::JsonExt;
 use crate::pages::links::{parse_artist_refs, render_artist_links};
 use crate::pages::loading::LoadState;
 use crate::pages::not_found::render_not_found_content;
-use crate::pages::page::{page_container, page_root};
+use crate::pages::page::{render_page_container, render_page_root};
 use crate::pages::skeleton::{render_detail_skeleton, DetailKind};
 use crate::pages::text::{
     format_long_release_date, format_track_count, release_year, resolve_quality_tier,
@@ -83,7 +83,7 @@ impl AlbumView {
             .unwrap_or_default();
         let badge = resolve_quality_tier(&tags, album.text("audioQuality"));
         let is_ai = album.flag("ai") == Some(true);
-        page_container().relative().child(
+        render_page_container().relative().child(
             div()
                 .px_8()
                 .pb_8()
@@ -178,7 +178,7 @@ impl AlbumView {
     fn render_controls(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> Div {
         let source_id = format!("album:{}", self.album_id);
         let album_id = self.album_id;
-        page_container().child(
+        render_page_container().child(
             div()
                 .px_8()
                 .py_5()
@@ -255,7 +255,7 @@ impl AlbumView {
                 ));
             }
         }
-        page_container().child(list)
+        render_page_container().child(list)
     }
 
     fn render_footer(&self, data: &AlbumData, theme: &DerivedTheme) -> Div {
@@ -272,7 +272,7 @@ impl AlbumView {
         if total > 0 {
             line.push_str(&format!(" ({})", format_total_duration(total)));
         }
-        page_container().child(
+        render_page_container().child(
             div()
                 .px_8()
                 .pt_4()
@@ -298,7 +298,7 @@ impl Render for AlbumView {
             LoadState::Loading => {
                 render_detail_skeleton(DetailKind::Album, &theme).into_any_element()
             }
-            LoadState::Failed(error) if error.is_not_found() => page_root(&theme)
+            LoadState::Failed(error) if error.is_not_found() => render_page_root(&theme)
                 .h_full()
                 .child(render_not_found_content(
                     &theme,
@@ -321,7 +321,7 @@ impl Render for AlbumView {
                     .album
                     .text("cover")
                     .and_then(|id| to_tidal_image_url(id, 1280));
-                page_root(&theme)
+                render_page_root(&theme)
                     .child(
                         div()
                             .relative()
@@ -333,7 +333,7 @@ impl Render for AlbumView {
                     .when(!data.tracks.is_empty(), |this| {
                         this.child(self.render_footer(data, &theme))
                     })
-                    .child(page_container().children(data.sections.iter().cloned()))
+                    .child(render_page_container().children(data.sections.iter().cloned()))
                     .into_any_element()
             }
         }

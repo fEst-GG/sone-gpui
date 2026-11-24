@@ -27,11 +27,11 @@ impl TitleBarMode {
         }
     }
 
-    pub fn shows_title_bar(self) -> bool {
+    pub fn has_title_bar(self) -> bool {
         self == Self::Custom
     }
 
-    pub fn shows_resize_edges(self) -> bool {
+    pub fn has_resize_edges(self) -> bool {
         self != Self::Native
     }
 }
@@ -128,13 +128,13 @@ mod tests {
 
     #[test]
     fn only_the_custom_mode_draws_a_bar_and_only_native_skips_resize_edges() {
-        let shown: Vec<_> = [
+        let visibility: Vec<_> = [
             TitleBarMode::Custom,
             TitleBarMode::Native,
             TitleBarMode::Hidden,
         ]
-        .map(|mode| (mode.shows_title_bar(), mode.shows_resize_edges()))
+        .map(|mode| (mode.has_title_bar(), mode.has_resize_edges()))
         .to_vec();
-        assert_eq!(shown, [(true, true), (false, false), (false, true)]);
+        assert_eq!(visibility, [(true, true), (false, false), (false, true)]);
     }
 }

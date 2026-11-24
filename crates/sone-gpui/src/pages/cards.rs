@@ -18,7 +18,7 @@ const VIDEO_CARD_COLUMNS: [(f32, usize); 4] = [(1800., 6), (1500., 5), (1200., 4
 const PROMO_CARD_COLUMNS: [(f32, usize); 3] = [(2000., 4), (1400., 3), (800., 2)];
 pub const CARD_GAP: f32 = 16.;
 
-pub fn card_columns(shape: CardShape, width: f32) -> usize {
+pub fn count_card_columns(shape: CardShape, width: f32) -> usize {
     let (steps, fallback): (&[(f32, usize)], usize) = match shape {
         CardShape::Square => (&SQUARE_CARD_COLUMNS, 2),
         CardShape::Video => (&VIDEO_CARD_COLUMNS, 2),
@@ -30,12 +30,12 @@ pub fn card_columns(shape: CardShape, width: f32) -> usize {
         .map_or(fallback, |(_, columns)| *columns)
 }
 
-pub fn card_width(shape: CardShape, container_width: f32) -> f32 {
-    let columns = card_columns(shape, container_width) as f32;
+pub fn measure_card_width(shape: CardShape, container_width: f32) -> f32 {
+    let columns = count_card_columns(shape, container_width) as f32;
     ((container_width - (columns - 1.) * CARD_GAP) / columns).max(0.)
 }
 
-pub fn card_shape(item: &Value, section_type: Option<&str>) -> CardShape {
+pub fn resolve_card_shape(item: &Value, section_type: Option<&str>) -> CardShape {
     if item::is_magazine(item) || section_type == Some("MULTIPLE_TOP_PROMOTIONS") {
         return CardShape::Promo;
     }
@@ -45,7 +45,10 @@ pub fn card_shape(item: &Value, section_type: Option<&str>) -> CardShape {
     CardShape::Square
 }
 
-pub fn media_target(item: &Value, section_type: Option<&str>) -> Option<(MediaTarget, String)> {
+pub fn resolve_media_target(
+    item: &Value,
+    section_type: Option<&str>,
+) -> Option<(MediaTarget, String)> {
     let name = item::title(item);
     match item::kind(item, section_type) {
         ItemKind::Mix => Some((MediaTarget::Mix(item::mix_id(item)?), name)),
@@ -67,7 +70,7 @@ pub fn card_content(
     section_type: Option<&str>,
     options: &CardOptions,
 ) -> CardContent {
-    let shape = card_shape(item, section_type);
+    let shape = resolve_card_shape(item, section_type);
     let is_my_tracks = item::is_my_tracks(item);
     if item::is_magazine(item) || shape == CardShape::Promo {
         let promo = if item::is_magazine(item) {
@@ -131,25 +134,27 @@ pub fn card_content(
 mod tests {
     use serde_json::json;
 
-    use super::{card_columns, card_content, card_shape, card_width, CardOptions};
+    use super::{
+        card_content, count_card_columns, measure_card_width, resolve_card_shape, CardOptions,
+    };
     use crate::pages::media_card::CardShape;
 
     #[test]
     fn the_column_count_follows_the_row_width_like_the_web_breakpoints() {
-        assert_eq!(card_columns(CardShape::Square, 500.), 2);
-        assert_eq!(card_columns(CardShape::Square, 801.), 2);
-        assert_eq!(card_columns(CardShape::Square, 802.), 3);
-        assert_eq!(card_columns(CardShape::Square, 1300.), 5);
-        assert_eq!(card_columns(CardShape::Square, 3000.), 8);
-        assert_eq!(card_columns(CardShape::Video, 1000.), 3);
-        assert_eq!(card_columns(CardShape::Promo, 500.), 1);
-        assert_eq!(card_columns(CardShape::Promo, 1400.), 3);
+        assert_eq!(count_card_columns(CardShape::Square, 500.), 2);
+        assert_eq!(count_card_columns(CardShape::Square, 801.), 2);
+        assert_eq!(count_card_columns(CardShape::Square, 802.), 3);
+        assert_eq!(count_card_columns(CardShape::Square, 1300.), 5);
+        assert_eq!(count_card_columns(CardShape::Square, 3000.), 8);
+        assert_eq!(count_card_columns(CardShape::Video, 1000.), 3);
+        assert_eq!(count_card_columns(CardShape::Promo, 500.), 1);
+        assert_eq!(count_card_columns(CardShape::Promo, 1400.), 3);
     }
 
     #[test]
     fn cards_split_the_row_width_minus_the_gaps() {
         assert_eq!(
-            card_width(CardShape::Square, 1100.),
+            measure_card_width(CardShape::Square, 1100.),
             (1100. - 3. * 16.) / 4.
         );
     }
@@ -157,15 +162,15 @@ mod tests {
     #[test]
     fn video_and_promo_items_get_their_own_card_shapes() {
         assert_eq!(
-            card_shape(&json!({ "type": "VIDEO" }), None),
+            resolve_card_shape(&json!({ "type": "VIDEO" }), None),
             CardShape::Video
         );
         assert_eq!(
-            card_shape(&json!({ "id": 1 }), Some("MULTIPLE_TOP_PROMOTIONS")),
+            resolve_card_shape(&json!({ "id": 1 }), Some("MULTIPLE_TOP_PROMOTIONS")),
             CardShape::Promo
         );
         assert_eq!(
-            card_shape(&json!({ "id": 1, "cover": "a" }), None),
+            resolve_card_shape(&json!({ "id": 1, "cover": "a" }), None),
             CardShape::Square
         );
     }

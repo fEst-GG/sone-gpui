@@ -111,7 +111,7 @@ impl PlaylistView {
         view
     }
 
-    fn menu_target(&self, index: usize, track: &TidalTrack) -> TrackTarget {
+    fn build_menu_target(&self, index: usize, track: &TidalTrack) -> TrackTarget {
         let item = self
             .server_indices
             .get(index)

@@ -44,7 +44,7 @@ pub struct SearchBar {
     is_searching: bool,
     history: Vec<String>,
     history_path: PathBuf,
-    highlighted: Option<usize>,
+    highlighted_index: Option<usize>,
     dropdown_scroll: ScrollHandle,
     field_bounds: MeasuredBounds,
     pending_query: Option<String>,
@@ -91,7 +91,8 @@ impl SearchBar {
                     InputEvent::Blur => {}
                 },
             );
-        let history_path = search_history::history_path(&AppState::global(cx).settings_path);
+        let history_path =
+            search_history::resolve_history_path(&AppState::global(cx).settings_path);
         Self {
             input,
             player,
@@ -100,7 +101,7 @@ impl SearchBar {
             is_searching: false,
             history: search_history::load(&history_path),
             history_path,
-            highlighted: None,
+            highlighted_index: None,
             dropdown_scroll: ScrollHandle::new(),
             field_bounds: MeasuredBounds::default(),
             pending_query: None,
@@ -136,7 +137,7 @@ impl SearchBar {
             return rows;
         }
         if query.is_empty() {
-            let history = search_history::matching(&self.history, query);
+            let history = search_history::filter_matching(&self.history, query);
             rows.extend(history.into_iter().take(HISTORY_ROWS).map(Row::History));
             return rows;
         }
@@ -155,7 +156,7 @@ impl SearchBar {
         self.input_text = text.clone();
         self.query = text;
         self.is_open = true;
-        self.highlighted = None;
+        self.highlighted_index = None;
         self._debounce = None;
         let query = self.query.trim().to_string();
         if query.is_empty() {
@@ -178,7 +179,7 @@ impl SearchBar {
         let trimmed_query = query.clone();
         self._request = Some(request(
             cx,
-            move |client| api::suggestions(client, trimmed_query, SUGGESTION_LIMIT),
+            move |client| api::fetch_suggestions(client, trimmed_query, SUGGESTION_LIMIT),
             move |this, result, cx| {
                 if this.query.trim() != query {
                     return;
@@ -187,7 +188,7 @@ impl SearchBar {
                     .map(|response| parse_suggestions(&response))
                     .unwrap_or_default();
                 this.is_searching = false;
-                this.highlighted = None;
+                this.highlighted_index = None;
                 cx.notify();
             },
         ));
@@ -206,8 +207,8 @@ impl SearchBar {
 
     pub fn move_highlight(&mut self, step: Step, cx: &mut Context<Self>) {
         let count = self.rows().len();
-        self.highlighted = next_highlight(self.highlighted, count, step);
-        if let Some(index) = self.highlighted {
+        self.highlighted_index = next_highlight(self.highlighted_index, count, step);
+        if let Some(index) = self.highlighted_index {
             self.dropdown_scroll.scroll_to_item(self.child_index(index));
         }
         cx.notify();
@@ -219,14 +220,14 @@ impl SearchBar {
     }
 
     fn forget(&mut self, query: &str, cx: &mut Context<Self>) {
-        self.history = search_history::without_query(&self.history, query);
+        self.history = search_history::filter_out_query(&self.history, query);
         search_history::save(&self.history_path, &self.history);
         cx.notify();
     }
 
     pub fn close(&mut self, cx: &mut Context<Self>) {
         self.is_open = false;
-        self.highlighted = None;
+        self.highlighted_index = None;
         cx.notify();
     }
 
@@ -245,7 +246,7 @@ impl SearchBar {
 
     fn submit(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         match self
-            .highlighted
+            .highlighted_index
             .and_then(|index| self.rows().get(index).cloned())
         {
             Some(row) => self.activate(row, cx),

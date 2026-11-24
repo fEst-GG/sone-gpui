@@ -8,7 +8,7 @@ use super::detail::render_go_back;
 use super::json::JsonExt;
 use super::loading::{request, CurrentUser, LoadState, PageError};
 use super::not_found::render_not_found_content;
-use super::page::{page_container, page_root};
+use super::page::{render_page_container, render_page_root};
 use super::profile_art::pick_hero_file;
 use super::skeleton::render_profile_skeleton;
 use crate::appearance::{DerivedTheme, TypeRole};
@@ -50,7 +50,7 @@ pub fn parse_playlists(profile: &Value) -> Vec<ProfilePlaylistSummary> {
         .collect()
 }
 
-pub fn playlist_card_item(playlist: &ProfilePlaylistSummary, owner: &str) -> Value {
+pub fn build_playlist_card_item(playlist: &ProfilePlaylistSummary, owner: &str) -> Value {
     json!({
         "uuid": playlist.id,
         "title": playlist.title,
@@ -67,7 +67,7 @@ pub fn format_fans(count: u64) -> String {
     format!("{} {noun}", label.trim_end_matches(" fans"))
 }
 
-pub fn meta_line(handle: Option<&str>, fan_count: Option<u64>) -> String {
+pub fn format_meta_line(handle: Option<&str>, fan_count: Option<u64>) -> String {
     let mut parts = Vec::new();
     if let Some(handle) = handle.filter(|handle| !handle.is_empty()) {
         parts.push(format!("@{handle}"));
@@ -96,11 +96,11 @@ impl ProfileView {
             move |client| async move {
                 let user_id = match user_id {
                     Some(user_id) => user_id,
-                    None => api::session_user_id(client.clone())
+                    None => api::fetch_session_user_id(client.clone())
                         .await
                         .ok_or_else(|| PageError::from("Not signed in".to_string()))?,
                 };
-                api::profile(client, user_id).await
+                api::fetch_profile(client, user_id).await
             },
             |this, result, cx| this.apply(result, cx),
         );
@@ -145,7 +145,7 @@ impl ProfileView {
                         section_type: None,
                         items: playlists
                             .iter()
-                            .map(|playlist| playlist_card_item(playlist, &name))
+                            .map(|playlist| build_playlist_card_item(playlist, &name))
                             .collect(),
                         view_all: Some(AppView::ProfilePlaylists {
                             playlists: playlists.clone(),
@@ -183,7 +183,7 @@ impl Render for ProfileView {
         let theme = *DerivedTheme::global(cx);
         match &self.state {
             LoadState::Loading => render_profile_skeleton(&theme).into_any_element(),
-            LoadState::Failed(error) if error.is_not_found() => page_root(&theme)
+            LoadState::Failed(error) if error.is_not_found() => render_page_root(&theme)
                 .h_full()
                 .child(render_not_found_content(
                     &theme,
@@ -192,7 +192,7 @@ impl Render for ProfileView {
                 .into_any_element(),
             LoadState::Failed(error) => {
                 let message = error.message.clone();
-                page_root(&theme)
+                render_page_root(&theme)
                     .h_full()
                     .flex()
                     .items_center()
@@ -231,10 +231,10 @@ impl Render for ProfileView {
             }
             LoadState::Ready(data) => {
                 let hero = self.render_hero(data, &theme, cx);
-                page_root(&theme)
+                render_page_root(&theme)
                     .child(hero)
                     .child(
-                        page_container()
+                        render_page_container()
                             .children(self.playlists_row.clone())
                             .children(self.render_socials(data, &theme)),
                     )

@@ -10,7 +10,7 @@ use crate::header::suggestions::DirectHit;
 use crate::menu::{MediaTarget, MenuTarget, TrackTarget};
 use crate::navigation::{AppView, PlaylistSummary};
 
-pub fn menu_target(item: &Value, section_type: Option<&str>, cx: &App) -> Option<MenuTarget> {
+pub fn build_menu_target(item: &Value, section_type: Option<&str>, cx: &App) -> Option<MenuTarget> {
     if item::is_my_tracks(item) {
         return None;
     }
@@ -22,13 +22,13 @@ pub fn menu_target(item: &Value, section_type: Option<&str>, cx: &App) -> Option
         }),
         ItemKind::Playlist => {
             let playlist = item::parse_playlist_summary(item)?;
-            to_media(playlist_media_target(playlist, cx))
+            to_media(build_playlist_media_target(playlist, cx))
         }
         ItemKind::Artist => to_media(MediaTarget::Artist {
             artist_id: item.count("id").filter(|id| *id != 0)?,
             name: item::title(item),
         }),
-        ItemKind::Mix => match item::mix_view(item)? {
+        ItemKind::Mix => match item::build_mix_view(item)? {
             AppView::Mix {
                 mix_id,
                 info: Some(info),
@@ -46,7 +46,7 @@ pub fn menu_target(item: &Value, section_type: Option<&str>, cx: &App) -> Option
                 playlist: None,
             })))
         }
-        ItemKind::Folder => match item::folder_view(item)? {
+        ItemKind::Folder => match item::build_folder_view(item)? {
             AppView::PlaylistFolder(folder) => Some(MenuTarget::Folder(folder)),
             _ => None,
         },
@@ -54,7 +54,7 @@ pub fn menu_target(item: &Value, section_type: Option<&str>, cx: &App) -> Option
     }
 }
 
-pub fn hit_menu_target(hit: &DirectHit, cx: &App) -> MenuTarget {
+pub fn build_hit_menu_target(hit: &DirectHit, cx: &App) -> MenuTarget {
     match hit {
         DirectHit::Artist { id, name, .. } => MenuTarget::Media(MediaTarget::Artist {
             artist_id: *id,
@@ -70,7 +70,7 @@ pub fn hit_menu_target(hit: &DirectHit, cx: &App) -> MenuTarget {
         })),
         DirectHit::Playlist {
             uuid, title, image, ..
-        } => MenuTarget::Media(playlist_media_target(
+        } => MenuTarget::Media(build_playlist_media_target(
             PlaylistSummary {
                 uuid: uuid.clone(),
                 title: title.clone(),
@@ -82,7 +82,7 @@ pub fn hit_menu_target(hit: &DirectHit, cx: &App) -> MenuTarget {
     }
 }
 
-fn playlist_media_target(playlist: PlaylistSummary, cx: &App) -> MediaTarget {
+fn build_playlist_media_target(playlist: PlaylistSummary, cx: &App) -> MediaTarget {
     let user_id = cx.try_global::<CurrentUser>().and_then(|user| user.0);
     let is_user_playlist = Library::global(cx)
         .read(cx)
@@ -100,7 +100,7 @@ mod tests {
     use gpui_kit::TestAppContext;
     use serde_json::json;
 
-    use super::menu_target;
+    use super::build_menu_target;
     use crate::collection::test_support::open_library;
     use crate::menu::{MediaTarget, MenuTarget};
 
@@ -109,19 +109,19 @@ mod tests {
         open_library(cx, |_| {});
         let targets = cx.update(|cx| {
             vec![
-                menu_target(&json!({ "id": 5, "title": "Discovery" }), None, cx),
-                menu_target(&json!({ "uuid": "pl-1", "title": "Essentials" }), None, cx),
-                menu_target(
+                build_menu_target(&json!({ "id": 5, "title": "Discovery" }), None, cx),
+                build_menu_target(&json!({ "uuid": "pl-1", "title": "Essentials" }), None, cx),
+                build_menu_target(
                     &json!({ "id": 9, "name": "Daft Punk", "picture": null }),
                     None,
                     cx,
                 ),
-                menu_target(
+                build_menu_target(
                     &json!({ "mixId": "mix-1", "title": "Daily Mix", "mixType": "DAILY_MIX" }),
                     None,
                     cx,
                 ),
-                menu_target(
+                build_menu_target(
                     &json!({ "type": "DEEP_LINK", "data": { "url": "tidal://x" } }),
                     None,
                     cx,

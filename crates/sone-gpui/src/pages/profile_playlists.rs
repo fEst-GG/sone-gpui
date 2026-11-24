@@ -1,8 +1,8 @@
 use gpui_kit::*;
 
 use super::item_grid::ItemGrid;
-use super::page::{page_container, page_root, render_empty};
-use super::profile::playlist_card_item;
+use super::page::{render_empty, render_page_container, render_page_root};
+use super::profile::build_playlist_card_item;
 use crate::appearance::{render_tracked_text, DerivedTheme, TypeRole};
 use crate::navigation::{ProfilePlaylistSummary, ViewSelected};
 use crate::playback::Player;
@@ -24,7 +24,7 @@ impl ProfilePlaylistsView {
     ) -> Self {
         let items = playlists
             .iter()
-            .map(|playlist| playlist_card_item(playlist, &profile_name))
+            .map(|playlist| build_playlist_card_item(playlist, &profile_name))
             .collect();
         let grid = cx.new(|_| {
             ItemGrid::new("profile-playlists", "Public playlists", items, None, player)
@@ -49,8 +49,8 @@ impl Render for ProfilePlaylistsView {
         } else {
             "playlists"
         };
-        page_root(&theme).child(
-            page_container()
+        render_page_root(&theme).child(
+            render_page_container()
                 .child(
                     div()
                         .px_8()

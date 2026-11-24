@@ -9,7 +9,7 @@ use super::links::ArtistRef;
 use super::loading::{request, LoadState, PageError};
 use super::play::{parse_tracks, play_tracks};
 use crate::collection::HeartTarget;
-use crate::library::track_rows::track_artist_refs;
+use crate::library::track_rows::collect_track_artist_refs;
 use crate::menu::MediaTarget;
 use crate::navigation::{MixInfo, ViewSelected};
 use crate::playback::{PlaybackSource, Player};
@@ -41,10 +41,10 @@ impl MixView {
         player: Entity<Player>,
         cx: &mut Context<Self>,
     ) -> Self {
-        let requested = mix_id.clone();
+        let requested_id = mix_id.clone();
         let task = request(
             cx,
-            move |client| api::mix_items(client, requested),
+            move |client| api::fetch_mix_items(client, requested_id),
             |this, result, cx| this.apply(result, cx),
         );
         Self {
@@ -95,7 +95,7 @@ impl MixView {
         }
     }
 
-    fn media_target(&self) -> MediaTarget {
+    fn resolve_media_target(&self) -> MediaTarget {
         MediaTarget::Mix {
             mix_id: self.mix_id.clone(),
             info: MixInfo {
@@ -109,7 +109,7 @@ impl MixView {
     }
 
     fn heart_target(&self) -> HeartTarget {
-        let target = self.media_target();
+        let target = self.resolve_media_target();
         HeartTarget {
             kind: FavoriteKind::Mix,
             id: self.mix_id.clone(),
@@ -175,7 +175,9 @@ impl MixView {
                 name: self.info.artist_name.clone().unwrap_or_default(),
             });
         }
-        track_artist_refs(tracks.first()?).into_iter().next()
+        collect_track_artist_refs(tracks.first()?)
+            .into_iter()
+            .next()
     }
 }
 

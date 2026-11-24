@@ -1,4 +1,4 @@
-use super::{icon_for, ExploreView};
+use super::{pick_icon, ExploreView};
 use crate::appearance::{render_tracked_text, DerivedTheme, TypeRole};
 use crate::navigation::{AppView, ViewSelected};
 use gpui_kit::prelude::FluentBuilder;
@@ -17,7 +17,7 @@ impl ExploreView {
         let hover = theme.bg_inset_hover;
         let arrow = |id: &'static str,
                      icon: &'static str,
-                     enabled: bool,
+                     is_enabled: bool,
                      direction: f32,
                      cx: &mut Context<Self>| {
             div()
@@ -27,7 +27,7 @@ impl ExploreView {
                 .flex()
                 .items_center()
                 .justify_center()
-                .when(enabled, |this| {
+                .when(is_enabled, |this| {
                     this.cursor_pointer()
                         .bg(theme.bg_inset)
                         .hover(move |style| style.bg(hover))
@@ -35,7 +35,7 @@ impl ExploreView {
                             this.pills[index].scroll.scroll_by(direction, 0.8, 0., cx)
                         }))
                 })
-                .when(!enabled, |this| this.opacity(0.))
+                .when(!is_enabled, |this| this.opacity(0.))
                 .child(
                     svg()
                         .path(icon)
@@ -159,7 +159,7 @@ impl ExploreView {
                     .cursor_pointer()
                     .child(
                         svg()
-                            .path(icon_for(&link.title))
+                            .path(pick_icon(&link.title))
                             .size(px(24.))
                             .text_color(theme.text_muted)
                             .group_hover(group.clone(), move |style| style.text_color(hover_text)),

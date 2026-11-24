@@ -2,8 +2,8 @@ use gpui_kit::*;
 
 use super::render_bar;
 use crate::appearance::DerivedTheme;
-use crate::pages::item_grid::grid_card_width;
-use crate::pages::page::{page_container, page_root, pulse};
+use crate::pages::item_grid::measure_grid_card_width;
+use crate::pages::page::{animate_pulse, render_page_container, render_page_root};
 
 const TAB_COUNT: usize = 6;
 const TRACK_ROW_COUNT: usize = 5;
@@ -64,7 +64,7 @@ fn render_grid(
     title_width: f32,
     is_round: bool,
 ) -> Div {
-    let width = grid_card_width(GRID_WIDTH);
+    let width = measure_grid_card_width(GRID_WIDTH);
     let image_size = (width - 24.).max(0.);
     let radius = if is_round { px(image_size) } else { px(6.) };
     let (title, subtitle) = if is_round { (0.6, 0.3) } else { (0.7, 0.5) };
@@ -84,7 +84,7 @@ fn render_grid(
                         .debug_selector(move || format!("{prefix}-{index}"))
                         .w(px(width))
                         .p_3()
-                        .child(pulse(
+                        .child(animate_pulse(
                             div()
                                 .size(px(image_size))
                                 .rounded(radius)
@@ -107,8 +107,8 @@ fn render_grid(
 }
 
 pub fn render_search_skeleton(theme: &DerivedTheme) -> Div {
-    page_root(theme).child(
-        page_container()
+    render_page_root(theme).child(
+        render_page_container()
             .px_6()
             .py_6()
             .child(render_tabs(theme))

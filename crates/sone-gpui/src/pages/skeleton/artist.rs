@@ -2,7 +2,7 @@ use gpui_kit::*;
 
 use super::{render_actions, render_bar, render_card_row, render_hero, render_section_title};
 use crate::appearance::DerivedTheme;
-use crate::pages::page::{page_container, page_root};
+use crate::pages::page::{render_page_container, render_page_root};
 
 const TRACK_ROW_COUNT: usize = 5;
 const CARD_COUNT: usize = 10;
@@ -105,15 +105,17 @@ fn render_track_rows(theme: &DerivedTheme) -> Div {
 }
 
 pub fn render_artist_skeleton(theme: &DerivedTheme) -> Div {
-    page_root(theme)
+    render_page_root(theme)
         .child(render_hero(theme, render_hero_content(theme)))
         .child(
-            page_container().child(render_track_rows(theme)).child(
-                div()
-                    .px_8()
-                    .pb_8()
-                    .child(render_section_title(theme, 144., 24., px(8.)))
-                    .child(render_card_row(theme, "skeleton-artist-card", CARD_COUNT)),
-            ),
+            render_page_container()
+                .child(render_track_rows(theme))
+                .child(
+                    div()
+                        .px_8()
+                        .pb_8()
+                        .child(render_section_title(theme, 144., 24., px(8.)))
+                        .child(render_card_row(theme, "skeleton-artist-card", CARD_COUNT)),
+                ),
         )
 }

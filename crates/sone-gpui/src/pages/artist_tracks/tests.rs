@@ -3,7 +3,7 @@ use serde_json::json;
 
 use super::{parse_page_tracks, ArtistTracksView};
 use crate::pages::loading::LoadState;
-use crate::pages::test_support::{bounds, open_page, open_player};
+use crate::pages::test_support::{open_page, open_player, read_bounds};
 use crate::pages::PageScroll;
 
 fn open_tracks(
@@ -34,8 +34,8 @@ fn the_skeleton_keeps_the_gap_the_title_leaves_before_the_rows(cx: &mut TestAppC
         cx.notify();
     });
 
-    let title = bounds(cx, "skeleton-tracks-title");
-    let first_row = bounds(cx, "skeleton-tracks-row-0");
+    let title = read_bounds(cx, "skeleton-tracks-title");
+    let first_row = read_bounds(cx, "skeleton-tracks-row-0");
 
     assert_eq!(first_row.origin.y - title.origin.y, px(72.));
 }
@@ -45,7 +45,7 @@ fn an_artist_without_tracks_gets_a_titled_empty_state(cx: &mut TestAppContext) {
     let (view, cx) = open_tracks(cx);
     view.update(cx, |view, cx| view.apply(0, Ok(json!({ "items": [] })), cx));
 
-    assert_eq!(bounds(cx, "artist-tracks-empty").size.height, px(184.));
+    assert_eq!(read_bounds(cx, "artist-tracks-empty").size.height, px(184.));
 }
 
 #[test]

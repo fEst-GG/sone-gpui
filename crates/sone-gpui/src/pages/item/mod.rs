@@ -1,6 +1,6 @@
 use serde_json::Value;
 
-use super::json::{non_empty, JsonExt};
+use super::json::{filter_non_empty, JsonExt};
 use crate::navigation::{AppView, MixInfo, PlaylistFolder, PlaylistSummary};
 
 const MY_TRACKS_URI: &str = "tidal://my-collection/tracks";
@@ -144,27 +144,27 @@ pub fn id_text(item: &Value) -> String {
 }
 
 pub fn mix_id(item: &Value) -> Option<String> {
-    non_empty(item.text("mixId"))
+    filter_non_empty(item.text("mixId"))
         .map(str::to_string)
         .or_else(|| item.count("id").map(|id| id.to_string()))
-        .or_else(|| non_empty(item.text("id")).map(str::to_string))
+        .or_else(|| filter_non_empty(item.text("id")).map(str::to_string))
 }
 
 pub fn creator_name(item: &Value) -> Option<String> {
     let creator = item.object("creator")?;
-    non_empty(creator.text("name"))
+    filter_non_empty(creator.text("name"))
         .map(str::to_string)
         .or_else(|| (creator.count("id") == Some(0)).then(|| "TIDAL".to_string()))
 }
 
 pub fn parse_playlist_summary(item: &Value) -> Option<PlaylistSummary> {
-    let uuid = non_empty(item.text("uuid"))?.to_string();
+    let uuid = filter_non_empty(item.text("uuid"))?.to_string();
     Some(PlaylistSummary {
         uuid,
         title: item.text("title").unwrap_or_default().to_string(),
-        description: non_empty(item.text("description")).map(str::to_string),
-        image: non_empty(item.text("squareImage"))
-            .or_else(|| non_empty(item.text("image")))
+        description: filter_non_empty(item.text("description")).map(str::to_string),
+        image: filter_non_empty(item.text("squareImage"))
+            .or_else(|| filter_non_empty(item.text("image")))
             .map(str::to_string),
         duration: item.count("duration").map(|d| d as u32),
         is_public: item.flag("publicPlaylist").unwrap_or(false),
@@ -175,7 +175,7 @@ pub fn parse_playlist_summary(item: &Value) -> Option<PlaylistSummary> {
     })
 }
 
-pub fn mix_view(item: &Value) -> Option<AppView> {
+pub fn build_mix_view(item: &Value) -> Option<AppView> {
     let mix_id = mix_id(item)?;
     Some(AppView::Mix {
         mix_id,
@@ -192,23 +192,23 @@ pub fn mix_view(item: &Value) -> Option<AppView> {
     })
 }
 
-pub fn album_view(album: &Value) -> Option<AppView> {
+pub fn build_album_view(album: &Value) -> Option<AppView> {
     Some(AppView::Album {
         album_id: album.count("id")?,
         title: album.text("title").unwrap_or_default().to_string(),
     })
 }
 
-pub fn artist_view(artist: &Value) -> Option<AppView> {
+pub fn build_artist_view(artist: &Value) -> Option<AppView> {
     Some(AppView::Artist {
         artist_id: artist.count("id").filter(|id| *id != 0)?,
-        name: non_empty(artist.text("name"))
+        name: filter_non_empty(artist.text("name"))
             .map(str::to_string)
             .unwrap_or_else(|| title(artist)),
     })
 }
 
-pub fn folder_view(item: &Value) -> Option<AppView> {
+pub fn build_folder_view(item: &Value) -> Option<AppView> {
     Some(AppView::PlaylistFolder(PlaylistFolder {
         id: item.text("id")?.to_string(),
         name: item.text("name").unwrap_or_default().to_string(),
@@ -216,7 +216,7 @@ pub fn folder_view(item: &Value) -> Option<AppView> {
     }))
 }
 
-pub fn playlist_view(item: &Value) -> Option<AppView> {
+pub fn build_playlist_view(item: &Value) -> Option<AppView> {
     Some(AppView::Playlist {
         playlist: parse_playlist_summary(item)?,
         is_user_playlist: false,
@@ -231,18 +231,18 @@ pub enum ItemAction {
     None,
 }
 
-pub fn action(item: &Value, section_type: Option<&str>) -> ItemAction {
+pub fn resolve_action(item: &Value, section_type: Option<&str>) -> ItemAction {
     if is_my_tracks(item) {
         return ItemAction::Open(AppView::Favorites);
     }
     let magazine = is_magazine(item);
     let promo = if magazine { magazine_data(item) } else { item };
     if let (Some(artifact_id), Some(promo_type)) = (
-        non_empty(promo.text("artifactId")),
-        non_empty(promo.text("type")),
+        filter_non_empty(promo.text("artifactId")),
+        filter_non_empty(promo.text("type")),
     ) {
-        let title = non_empty(promo.text("shortHeader"))
-            .or_else(|| non_empty(promo.text("header")))
+        let title = filter_non_empty(promo.text("shortHeader"))
+            .or_else(|| filter_non_empty(promo.text("header")))
             .unwrap_or_default()
             .to_string();
         let numeric = artifact_id.parse::<u64>().ok();
@@ -252,8 +252,8 @@ pub fn action(item: &Value, section_type: Option<&str>) -> ItemAction {
                     playlist: PlaylistSummary {
                         uuid: artifact_id.to_string(),
                         title,
-                        image: non_empty(promo.text("imageURL"))
-                            .or_else(|| non_empty(promo.text("imageId")))
+                        image: filter_non_empty(promo.text("imageURL"))
+                            .or_else(|| filter_non_empty(promo.text("imageId")))
                             .map(str::to_string),
                         ..Default::default()
                     },
@@ -284,16 +284,16 @@ pub fn action(item: &Value, section_type: Option<&str>) -> ItemAction {
     match kind(item, section_type) {
         ItemKind::Video => ItemAction::PlayVideo,
         ItemKind::Track => ItemAction::PlayTrack,
-        ItemKind::Mix => mix_view(item).map_or(ItemAction::None, ItemAction::Open),
-        ItemKind::Artist => artist_view(item).map_or(ItemAction::None, ItemAction::Open),
-        ItemKind::Playlist => playlist_view(item).map_or(ItemAction::None, ItemAction::Open),
-        ItemKind::Album => album_view(item).map_or(ItemAction::None, ItemAction::Open),
-        ItemKind::Folder => folder_view(item).map_or(ItemAction::None, ItemAction::Open),
+        ItemKind::Mix => build_mix_view(item).map_or(ItemAction::None, ItemAction::Open),
+        ItemKind::Artist => build_artist_view(item).map_or(ItemAction::None, ItemAction::Open),
+        ItemKind::Playlist => build_playlist_view(item).map_or(ItemAction::None, ItemAction::Open),
+        ItemKind::Album => build_album_view(item).map_or(ItemAction::None, ItemAction::Open),
+        ItemKind::Folder => build_folder_view(item).map_or(ItemAction::None, ItemAction::Open),
         _ => ItemAction::None,
     }
 }
 
-pub fn artist_album_subtitle(item: &Value, artist_id: u64) -> Option<String> {
+pub fn format_artist_album_subtitle(item: &Value, artist_id: u64) -> Option<String> {
     let year = item
         .text("releaseDate")
         .filter(|date| date.len() >= 4 && date.chars().take(4).all(|c| c.is_ascii_digit()))?;
@@ -325,7 +325,7 @@ pub fn artist_album_subtitle(item: &Value, artist_id: u64) -> Option<String> {
 
 mod display;
 
-pub use display::{artist_image, image, subtitle, title};
+pub use display::{image, resolve_artist_image, subtitle, title};
 
 #[cfg(test)]
 mod tests;

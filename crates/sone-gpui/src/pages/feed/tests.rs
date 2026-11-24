@@ -7,7 +7,7 @@ use crate::collection::test_support::wait_until;
 use crate::menu::MenuHost;
 use crate::pages::loading::CurrentUser;
 use crate::pages::test_support::{
-    bounds, click, collect_views, hover, is_shown, open_page, open_player, right_click,
+    click, collect_views, hover, is_shown, open_page, open_player, read_bounds, right_click,
 };
 
 #[gpui_kit::test]
@@ -26,7 +26,7 @@ fn a_right_click_on_a_feed_row_opens_its_context_menu(cx: &mut TestAppContext) {
     }] });
     feed.update(cx, |feed, cx| feed.apply(Ok(items), cx));
 
-    let row = bounds(cx, "feed-row-1");
+    let row = read_bounds(cx, "feed-row-1");
     right_click(cx, row.center());
 
     assert!(is_shown(cx, "context-menu"));
@@ -48,14 +48,14 @@ fn the_more_button_of_a_feed_row_opens_the_menu_without_opening_the_row(cx: &mut
           "item": { "id": 6, "title": "Unknown" } }
     ] });
     feed.update(cx, |feed, cx| feed.apply(Ok(items), cx));
-    let opened = collect_views(&feed, cx);
-    let row = bounds(cx, "feed-row-1");
+    let opened_views = collect_views(&feed, cx);
+    let row = read_bounds(cx, "feed-row-1");
     hover(cx, row.center());
 
     click(cx, "feed-more-1");
 
     assert!(is_shown(cx, "context-menu"));
-    assert!(opened.borrow().is_empty());
+    assert!(opened_views.borrow().is_empty());
     assert!(!is_shown(cx, "feed-more-2"));
 }
 
@@ -74,7 +74,7 @@ fn a_feed_row_is_no_longer_marked_open_after_its_menu_closes(cx: &mut TestAppCon
         "item": { "id": 5, "title": "Discovery" }
     }] });
     feed.update(cx, |feed, cx| feed.apply(Ok(items), cx));
-    let row = bounds(cx, "feed-row-1");
+    let row = read_bounds(cx, "feed-row-1");
     hover(cx, row.center());
     click(cx, "feed-more-1");
     assert_eq!(feed.read_with(cx, |feed, _| feed.menu_row), Some(1));

@@ -75,7 +75,7 @@ impl ArtistView {
     ) -> Self {
         let task = request(
             cx,
-            move |client| api::artist_page(client, artist_id),
+            move |client| api::fetch_artist_page(client, artist_id),
             |this, result, cx| this.apply(result, cx),
         );
         Self {
@@ -264,12 +264,12 @@ impl ArtistView {
             return None;
         };
         let source = self.current_hero_source(content)?;
-        let resolved = resolve_hero_image(&source, cx);
-        if resolved.has_failed && self.hero_index + 1 < content.hero_sources.len() {
+        let hero_image = resolve_hero_image(&source, cx);
+        if hero_image.has_failed && self.hero_index + 1 < content.hero_sources.len() {
             self.hero_index += 1;
             window.request_animation_frame();
         }
-        Some(resolved)
+        Some(hero_image)
     }
 }
 

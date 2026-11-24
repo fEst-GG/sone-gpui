@@ -53,7 +53,7 @@ pub(super) fn store_login_tokens(
 async fn clear_session(client: &TidalClient, path: &Path, crypto: &Crypto) -> Result<(), String> {
     client.set_tokens(None);
     client.set_country_code("US");
-    let _ = std::fs::remove_file(crate::header::history_path(path));
+    let _ = std::fs::remove_file(crate::header::resolve_history_path(path));
     update_settings(path, crypto, |stored_settings| {
         stored_settings.auth_tokens = None;
         stored_settings.last_track_id = None;
@@ -176,7 +176,7 @@ mod tests {
             port: 3128,
             ..Default::default()
         };
-        let existing = Settings {
+        let existing_settings = Settings {
             volume: 0.25,
             max_quality: "LOSSLESS".into(),
             proxy,
@@ -184,7 +184,7 @@ mod tests {
             client_id: "custom".into(),
             ..Settings::default()
         };
-        settings::save(&path, &crypto, &existing).unwrap();
+        settings::save(&path, &crypto, &existing_settings).unwrap();
 
         store_login_tokens(&path, &crypto, make_tokens()).unwrap();
 
@@ -244,13 +244,13 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("settings.json");
         let crypto = Crypto::for_tests();
-        let existing = Settings {
+        let existing_settings = Settings {
             volume: 0.25,
             auth_tokens: Some(make_tokens()),
             last_track_id: Some(7),
             ..Settings::default()
         };
-        settings::save(&path, &crypto, &existing).unwrap();
+        settings::save(&path, &crypto, &existing_settings).unwrap();
         let client = tidal_client::tidal_api::TidalClient::new(
             sone_net::proxy_http::ProxiedHttp::blocked("tests send no requests"),
         );

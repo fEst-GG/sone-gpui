@@ -1,11 +1,11 @@
-fn bezier(parameter: f32, first: f32, second: f32) -> f32 {
+fn evaluate_bezier(parameter: f32, first: f32, second: f32) -> f32 {
     let inverse = 1. - parameter;
     3. * inverse * inverse * parameter * first
         + 3. * inverse * parameter * parameter * second
         + parameter * parameter * parameter
 }
 
-fn bezier_slope(parameter: f32, first: f32, second: f32) -> f32 {
+fn evaluate_bezier_slope(parameter: f32, first: f32, second: f32) -> f32 {
     let inverse = 1. - parameter;
     3. * inverse * inverse * first
         + 6. * inverse * parameter * (second - first)
@@ -18,9 +18,10 @@ pub fn ease_in_out(progress: f32) -> f32 {
     let x = progress.clamp(0., 1.);
     let mut parameter = x;
     for _ in 0..8 {
-        parameter -= (bezier(parameter, X1, X2) - x) / bezier_slope(parameter, X1, X2);
+        parameter -=
+            (evaluate_bezier(parameter, X1, X2) - x) / evaluate_bezier_slope(parameter, X1, X2);
     }
-    bezier(parameter.clamp(0., 1.), 0., 1.)
+    evaluate_bezier(parameter.clamp(0., 1.), 0., 1.)
 }
 
 #[cfg(test)]

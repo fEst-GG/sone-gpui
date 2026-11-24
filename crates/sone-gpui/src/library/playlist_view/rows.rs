@@ -92,11 +92,11 @@ impl PlaylistView {
             is_playing_here: is_active && player.is_playing(),
         };
         let columns = TrackColumns {
-            date_added: self.is_user_playlist,
+            has_date_added: self.is_user_playlist,
             ..TrackColumns::PLAYLIST
         };
         let content = RowContent {
-            target: self.menu_target(index, track),
+            target: self.build_menu_target(index, track),
             ..RowContent::new(index, track)
         };
         render_page_column()

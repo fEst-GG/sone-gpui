@@ -4,7 +4,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use serde_json::Value;
 
-use super::cards::media_target;
+use super::cards::resolve_media_target;
 use super::item::{self, ItemAction, ItemKind};
 use super::json::JsonExt;
 use super::links::{parse_artist_refs, render_artist_links};
@@ -97,12 +97,12 @@ impl GridSection {
             return;
         }
         if is_track {
-            if let Some(view) = item.get("album").and_then(item::album_view) {
+            if let Some(view) = item.get("album").and_then(item::build_album_view) {
                 cx.emit(ViewSelected(view));
             }
             return;
         }
-        if let ItemAction::Open(view) = item::action(item, self.hint()) {
+        if let ItemAction::Open(view) = item::resolve_action(item, self.hint()) {
             cx.emit(ViewSelected(view));
         }
     }
@@ -110,7 +110,7 @@ impl GridSection {
     fn play_item(&mut self, item: &Value, cx: &mut Context<Self>) {
         if item::kind(item, self.hint()) == ItemKind::Track {
             self.play_track(item, cx);
-        } else if let Some((target, name)) = media_target(item, self.hint()) {
+        } else if let Some((target, name)) = resolve_media_target(item, self.hint()) {
             play_media(target, name, self.player.clone(), cx);
         }
     }
@@ -125,7 +125,7 @@ impl GridSection {
         let hint = self.hint();
         let is_my_tracks = item::is_my_tracks(item);
         let is_track = item::kind(item, hint) == ItemKind::Track;
-        let can_play = !is_my_tracks && (is_track || media_target(item, hint).is_some());
+        let can_play = !is_my_tracks && (is_track || resolve_media_target(item, hint).is_some());
         let group = SharedString::from(format!("{}-item-{index}", self.id));
         let hover_bg = theme.bg_inset;
         let title = if is_my_tracks {
@@ -247,8 +247,8 @@ impl Render for GridSection {
         let theme = *DerivedTheme::global(cx);
         let _ = IDLE_ROW_DELAY;
         let width = self.width.get().unwrap_or(0.);
-        let needed = self.spec.items.len().div_ceil(GRID_ROWS).max(1);
-        let columns = compute_column_count(width).min(needed);
+        let needed_columns = self.spec.items.len().div_ceil(GRID_ROWS).max(1);
+        let columns = compute_column_count(width).min(needed_columns);
         let visible = self
             .spec
             .items

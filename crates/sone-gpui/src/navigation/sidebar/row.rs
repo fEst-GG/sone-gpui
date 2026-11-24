@@ -4,7 +4,7 @@ use gpui_kit::*;
 
 use super::Sidebar;
 use crate::appearance::{DerivedTheme, TypeRole};
-use crate::pages::page::pulse;
+use crate::pages::page::animate_pulse;
 
 impl Sidebar {
     pub(super) fn render_row(
@@ -80,7 +80,7 @@ impl Sidebar {
 
 pub(super) fn render_skeleton_row(index: usize, theme: &DerivedTheme) -> impl IntoElement {
     let bar = |width: DefiniteLength, height: f32| {
-        pulse(
+        animate_pulse(
             div()
                 .h(px(height))
                 .w(width)
@@ -95,7 +95,7 @@ pub(super) fn render_skeleton_row(index: usize, theme: &DerivedTheme) -> impl In
         .gap(px(10.))
         .px(px(6.))
         .py_2()
-        .child(pulse(
+        .child(animate_pulse(
             div()
                 .size(px(40.))
                 .flex_shrink_0()

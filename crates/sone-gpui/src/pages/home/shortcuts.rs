@@ -82,7 +82,7 @@ fn render_tile(
 }
 
 pub fn render_shortcuts(items: &[Value], theme: &DerivedTheme, cx: &mut Context<Home>) -> Div {
-    let loved = render_tile(
+    let loved_tile = render_tile(
         "shortcut-loved".into(),
         render_loved_icon(22.).into_any_element(),
         "Loved Tracks".to_string(),
@@ -90,7 +90,7 @@ pub fn render_shortcuts(items: &[Value], theme: &DerivedTheme, cx: &mut Context<
         theme,
     )
     .on_click(cx.listener(|_, _, _, cx| cx.emit(ViewSelected(AppView::Favorites))));
-    let mut tiles = vec![loved.into_any_element()];
+    let mut tiles = vec![loved_tile.into_any_element()];
     for (index, shortcut) in items.iter().take(SHORTCUT_LIMIT).enumerate() {
         let target = shortcut.clone();
         tiles.push(
@@ -102,7 +102,8 @@ pub fn render_shortcuts(items: &[Value], theme: &DerivedTheme, cx: &mut Context<
                 theme,
             )
             .on_click(cx.listener(move |_, _, _, cx| {
-                if let ItemAction::Open(view) = item::action(&target, Some("SHORTCUT_LIST")) {
+                if let ItemAction::Open(view) = item::resolve_action(&target, Some("SHORTCUT_LIST"))
+                {
                     cx.emit(ViewSelected(view));
                 }
             }))

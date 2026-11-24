@@ -6,7 +6,7 @@ use crate::appearance::{DerivedTheme, TypeRole};
 
 pub const PAGE_MAX_WIDTH: f32 = 1520.;
 
-pub fn page_root(theme: &DerivedTheme) -> Div {
+pub fn render_page_root(theme: &DerivedTheme) -> Div {
     div().w_full().min_h_full().bg(linear_gradient(
         180.,
         linear_color_stop(theme.bg_surface, 0.),
@@ -14,11 +14,11 @@ pub fn page_root(theme: &DerivedTheme) -> Div {
     ))
 }
 
-pub fn page_container() -> Div {
+pub fn render_page_container() -> Div {
     div().mx_auto().w_full().max_w(px(PAGE_MAX_WIDTH))
 }
 
-pub fn pulse<E: Styled + IntoElement + 'static>(element: E) -> AnyElement {
+pub fn animate_pulse<E: Styled + IntoElement + 'static>(element: E) -> AnyElement {
     element
         .with_animation(
             "pulse",
@@ -31,8 +31,8 @@ pub fn pulse<E: Styled + IntoElement + 'static>(element: E) -> AnyElement {
         .into_any_element()
 }
 
-pub fn skeleton_bar(width: DefiniteLength, height: f32, color: Rgba) -> AnyElement {
-    pulse(div().w(width).h(px(height)).rounded(px(4.)).bg(color))
+pub fn render_skeleton_bar(width: DefiniteLength, height: f32, color: Rgba) -> AnyElement {
+    animate_pulse(div().w(width).h(px(height)).rounded(px(4.)).bg(color))
 }
 
 pub fn render_error(theme: &DerivedTheme, title: &str, message: &str) -> Div {
