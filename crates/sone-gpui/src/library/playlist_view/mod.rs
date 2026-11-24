@@ -177,11 +177,6 @@ impl Render for PlaylistView {
         div()
             .relative()
             .size_full()
-            .bg(linear_gradient(
-                180.,
-                linear_color_stop(theme.bg_surface, 0.),
-                linear_color_stop(theme.bg_base, 1.),
-            ))
             .child(
                 div()
                     .absolute()
@@ -189,6 +184,19 @@ impl Render for PlaylistView {
                     .left_0()
                     .bottom_0()
                     .right(px(SCROLLBAR_WIDTH))
+                    .bg(linear_gradient(
+                        180.,
+                        linear_color_stop(theme.bg_surface, 0.),
+                        linear_color_stop(theme.bg_base, 1.),
+                    )),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .bottom_0()
+                    .right_0()
                     .child(
                         v_virtual_list(
                             view,
@@ -203,6 +211,12 @@ impl Render for PlaylistView {
                                         row => {
                                             this.render_row(row - LEADING_ITEM_COUNT, &theme, cx)
                                         }
+                                    })
+                                    .map(|element| {
+                                        div()
+                                            .pr(px(SCROLLBAR_WIDTH))
+                                            .child(element)
+                                            .into_any_element()
                                     })
                                     .collect()
                             },

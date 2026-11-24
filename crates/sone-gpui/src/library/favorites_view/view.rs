@@ -205,6 +205,10 @@ impl FavoritesView {
     }
 }
 
+fn pad_for_scrollbar(item: AnyElement) -> AnyElement {
+    div().pr(px(SCROLLBAR_WIDTH)).child(item).into_any_element()
+}
+
 fn render_footer(count: usize, theme: &DerivedTheme) -> AnyElement {
     let plural = if count == 1 { "" } else { "S" };
     div()
@@ -229,11 +233,6 @@ impl Render for FavoritesView {
         div()
             .relative()
             .size_full()
-            .bg(linear_gradient(
-                180.,
-                linear_color_stop(theme.bg_surface, 0.),
-                linear_color_stop(theme.bg_base, 1.),
-            ))
             .on_prepaint(move |bounds, window, _| {
                 if content_width.replace(bounds.size.width) != bounds.size.width {
                     window.refresh();
@@ -246,6 +245,19 @@ impl Render for FavoritesView {
                     .left_0()
                     .bottom_0()
                     .right(px(SCROLLBAR_WIDTH))
+                    .bg(linear_gradient(
+                        180.,
+                        linear_color_stop(theme.bg_surface, 0.),
+                        linear_color_stop(theme.bg_base, 1.),
+                    )),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .bottom_0()
+                    .right_0()
                     .child(
                         v_virtual_list(
                             view,
@@ -255,7 +267,9 @@ impl Render for FavoritesView {
                                 range
                                     .filter_map(|index| {
                                         let item = items.get(index)?;
-                                        Some(this.render_item(index, item, &theme, cx))
+                                        Some(pad_for_scrollbar(
+                                            this.render_item(index, item, &theme, cx),
+                                        ))
                                     })
                                     .collect()
                             },
