@@ -51,6 +51,10 @@ CREATE TABLE sync_state (
     last_modified TEXT,
     synced_at_secs INTEGER NOT NULL
 ) WITHOUT ROWID;
+CREATE TABLE preferences (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+) WITHOUT ROWID;
 "];
 
 pub(crate) fn migrate(connection: &mut Connection) -> Result<(), StoreError> {

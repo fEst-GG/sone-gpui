@@ -46,4 +46,20 @@ impl LibraryStore {
         )?;
         Ok(())
     }
+
+    pub fn clear_etag(&self, collection: &str) -> Result<(), StoreError> {
+        self.lock().execute(
+            "UPDATE sync_state SET etag = NULL WHERE collection = ?1",
+            params![collection],
+        )?;
+        Ok(())
+    }
+
+    pub fn current_time(&self) -> Result<String, StoreError> {
+        Ok(self.lock().query_row(
+            "SELECT strftime('%Y-%m-%dT%H:%M:%f+0000', 'now')",
+            [],
+            |row| row.get(0),
+        )?)
+    }
 }

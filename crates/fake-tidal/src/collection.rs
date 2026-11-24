@@ -81,6 +81,8 @@ pub struct FakeState {
     pub refresh_count: usize,
     pub clock: u64,
     pub favorites: BTreeMap<String, Vec<(String, u64)>>,
+    pub unlisted_kind: Option<String>,
+    pub video_ids: Vec<u64>,
     pub mixes: Vec<(String, u64)>,
     pub playlists: BTreeMap<String, FakePlaylist>,
     pub folders: BTreeMap<String, FakeFolder>,
@@ -95,6 +97,8 @@ impl Default for FakeState {
             refresh_count: 0,
             clock: 0,
             favorites: BTreeMap::new(),
+            unlisted_kind: None,
+            video_ids: Vec::new(),
             mixes: Vec::new(),
             playlists: BTreeMap::new(),
             folders: BTreeMap::new(),
@@ -203,13 +207,17 @@ impl FakeState {
             ids.sort();
             ids
         };
-        Reply::tagged_by_content(json!({
+        let mut body = json!({
             "TRACK": ids("tracks"),
             "ALBUM": ids("albums"),
             "ARTIST": ids("artists"),
             "PLAYLIST": ids("playlists"),
             "VIDEO": ids("videos"),
-        }))
+        });
+        if let (Some(kind), Some(fields)) = (&self.unlisted_kind, body.as_object_mut()) {
+            fields.remove(kind);
+        }
+        Reply::tagged_by_content(body)
     }
 
     fn list_favorites(&self, kind: &str, request: &FakeRequest) -> Reply {

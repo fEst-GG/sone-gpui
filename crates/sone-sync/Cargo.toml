@@ -1,0 +1,21 @@
+[package]
+name = "sone-sync"
+version = "0.1.0"
+license = "GPL-3.0-only"
+edition = "2021"
+publish = false
+
+[dependencies]
+sone-core = { path = "../sone-core" }
+sone-store = { path = "../sone-store" }
+tidal-client = { path = "../tidal-client" }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+log = { workspace = true }
+
+[dev-dependencies]
+fake-tidal = { path = "../fake-tidal" }
+sone-net = { path = "../sone-net" }
+
+[lints]
+workspace = true

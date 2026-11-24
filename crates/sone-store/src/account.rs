@@ -36,7 +36,7 @@ impl LibraryStore {
         let stored_user_id: Option<i64> = transaction
             .query_row("SELECT user_id FROM account", [], |row| row.get(0))
             .optional()?;
-        if stored_user_id.is_some_and(|user_id| user_id as u64 != account.user_id) {
+        if stored_user_id != Some(account.user_id as i64) {
             for table in ACCOUNT_TABLES {
                 transaction.execute(&format!("DELETE FROM {table}"), [])?;
             }

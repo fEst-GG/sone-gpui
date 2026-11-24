@@ -5,7 +5,7 @@ use axum::body::{to_bytes, Body};
 use axum::http::{Request, Response};
 use axum::Router;
 use serde_json::json;
-use tokio::sync::{watch, Barrier};
+use tokio::sync::{oneshot, watch, Barrier};
 
 use crate::collection::{FakeState, Reply};
 use crate::fault::{Fault, PendingFault};
@@ -19,13 +19,28 @@ struct Shared {
     requests: Arc<Mutex<Vec<FakeRequest>>>,
     faults: Arc<Mutex<Vec<PendingFault>>>,
     unauthorized_barrier: Arc<Mutex<Option<Arc<Barrier>>>>,
+    held_replies: Arc<Mutex<Vec<PendingHold>>>,
     arrivals: Arc<watch::Sender<usize>>,
+}
+
+struct PendingHold {
+    method: String,
+    path_part: String,
+    release_signal: oneshot::Receiver<()>,
+}
+
+pub struct HeldReply(oneshot::Sender<()>);
+
+impl HeldReply {
+    pub fn release(self) {
+        let _ = self.0.send(());
+    }
 }
 
 pub struct FakeTidal {
     origin: String,
     shared: Shared,
-    shutdown: Option<tokio::sync::oneshot::Sender<()>>,
+    shutdown: Option<oneshot::Sender<()>>,
 }
 
 impl FakeTidal {
@@ -39,7 +54,7 @@ impl FakeTidal {
             let shared = shared.clone();
             move |request: Request<Body>| handle(shared.clone(), request)
         });
-        let (shutdown, stop_signal) = tokio::sync::oneshot::channel::<()>();
+        let (shutdown, stop_signal) = oneshot::channel::<()>();
         tokio::spawn(async move {
             let server = axum::serve(listener, router);
             tokio::select! {
@@ -99,6 +114,20 @@ impl FakeTidal {
         }
     }
 
+    pub fn hold_next(&self, method: &str, path_part: &str) -> HeldReply {
+        let (sender, receiver) = oneshot::channel();
+        lock(&self.shared.held_replies).push(PendingHold {
+            method: method.into(),
+            path_part: path_part.into(),
+            release_signal: receiver,
+        });
+        HeldReply(sender)
+    }
+
+    pub fn held_count(&self) -> usize {
+        lock(&self.shared.held_replies).len()
+    }
+
     pub fn hold_unauthorized_until(&self, request_count: usize) {
         *lock(&self.shared.unauthorized_barrier) = Some(Arc::new(Barrier::new(request_count)));
     }
@@ -137,6 +166,9 @@ async fn handle(shared: Shared, request: Request<Body>) -> Response<Body> {
             json!({ "status": 401, "subStatus": 11003 }),
         ));
     }
+    if request.method != "GET" {
+        wait_for_release(&shared, &request).await;
+    }
     let fault = {
         let mut faults = lock(&shared.faults);
         faults
@@ -153,8 +185,30 @@ async fn handle(shared: Shared, request: Request<Body>) -> Response<Body> {
         }
         None => {}
     }
-    let reply = lock(&shared.state).apply(&request);
+    let snapshot = (request.method == "GET").then(|| lock(&shared.state).apply(&request));
+    let reply = match snapshot {
+        Some(snapshot) => {
+            wait_for_release(&shared, &request).await;
+            snapshot
+        }
+        None => lock(&shared.state).apply(&request),
+    };
     respond(reply.revalidate(&request))
+}
+
+async fn wait_for_release(shared: &Shared, request: &FakeRequest) {
+    let hold = {
+        let mut holds = lock(&shared.held_replies);
+        holds
+            .iter()
+            .position(|hold| {
+                hold.method == request.method && request.path.contains(&hold.path_part)
+            })
+            .map(|position| holds.remove(position))
+    };
+    if let Some(hold) = hold {
+        let _ = hold.release_signal.await;
+    }
 }
 
 async fn read_request(request: Request<Body>) -> FakeRequest {

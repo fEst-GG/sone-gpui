@@ -32,6 +32,17 @@ impl LibraryStore {
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
+    pub fn favorite_ids_without_item(
+        &self,
+        kind: FavoriteKind,
+    ) -> Result<HashSet<String>, StoreError> {
+        let connection = self.lock();
+        let mut statement = connection
+            .prepare_cached("SELECT item_id FROM favorites WHERE kind = ?1 AND item = 'null'")?;
+        let rows = statement.query_map(params![kind.as_str()], |row| row.get(0))?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
     pub fn find_favorite(
         &self,
         kind: FavoriteKind,

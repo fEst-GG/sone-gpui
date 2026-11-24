@@ -5422,6 +5422,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "sone-sync"
+version = "0.1.0"
+dependencies = [
+ "fake-tidal",
+ "log",
+ "serde_json",
+ "sone-core",
+ "sone-net",
+ "sone-store",
+ "tidal-client",
+ "tokio",
+]
+
+[[package]]
 name = "soup3"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

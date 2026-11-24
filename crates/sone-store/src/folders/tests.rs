@@ -1,5 +1,5 @@
-use super::{Folder, FolderContents, FolderEntry, FolderItem, ItemChanges, ROOT_FOLDER_ID};
-use crate::{LibraryStore, Playlist};
+use super::{Folder, FolderContents, FolderEntry, FolderItem, ROOT_FOLDER_ID};
+use crate::{ItemChanges, LibraryStore, Playlist, SyncState};
 
 fn make_playlist(uuid: &str, title: &str) -> FolderEntry {
     FolderEntry {
@@ -99,10 +99,33 @@ fn a_removed_folder_takes_its_playlists_along() {
         ])
         .unwrap();
 
-    store.remove_folder_entry("f").unwrap();
+    let changes = store.remove_folder_entry("f").unwrap();
+
+    assert_eq!(changes.removed_ids, vec!["f", "nested", "a"]);
 
     assert!(store.folder_entries(ROOT_FOLDER_ID).unwrap().is_empty());
     assert_eq!(store.playlist("a").unwrap(), None);
+}
+
+#[test]
+fn a_folder_that_comes_back_is_read_again() {
+    let store = LibraryStore::open_in_memory().unwrap();
+    let root = make_contents(ROOT_FOLDER_ID, &[make_folder("f", 0)]);
+    store.replace_folders(std::slice::from_ref(&root)).unwrap();
+    let state = SyncState {
+        etag: Some("7".into()),
+        ..SyncState::default()
+    };
+    store.set_sync_state("folder:root", &state).unwrap();
+    store.set_sync_state("folder:f", &state).unwrap();
+
+    store
+        .replace_folders(&[make_contents(ROOT_FOLDER_ID, &[])])
+        .unwrap();
+    store.replace_folders(&[root]).unwrap();
+
+    assert_eq!(store.sync_state("folder:f").unwrap().etag, None);
+    assert_eq!(store.sync_state("folder:root").unwrap(), state);
 }
 
 #[test]
@@ -135,7 +158,11 @@ fn a_moved_playlist_is_listed_in_its_new_folder() {
     store
         .replace_folders(&[make_contents(
             ROOT_FOLDER_ID,
-            &[make_folder("f", 0), make_playlist("a", "A")],
+            &[
+                make_folder("f", 0),
+                make_playlist("a", "A"),
+                make_playlist("b", "B"),
+            ],
         )])
         .unwrap();
 
@@ -147,7 +174,18 @@ fn a_moved_playlist_is_listed_in_its_new_folder() {
     );
     assert_eq!(
         store.folder_entries(ROOT_FOLDER_ID).unwrap(),
-        vec![make_folder("f", 1)]
+        vec![make_folder("f", 1), make_playlist("b", "B")]
+    );
+
+    store.move_playlist("a", ROOT_FOLDER_ID).unwrap();
+
+    assert_eq!(
+        store.folder_entries(ROOT_FOLDER_ID).unwrap(),
+        vec![
+            make_folder("f", 0),
+            make_playlist("a", "A"),
+            make_playlist("b", "B")
+        ]
     );
 }
 

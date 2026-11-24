@@ -1,7 +1,9 @@
 mod account;
+mod changes;
 mod favorites;
 mod folders;
 mod playlists;
+mod preferences;
 mod schema;
 mod sync_state;
 
@@ -11,8 +13,9 @@ use std::sync::{Mutex, MutexGuard};
 use rusqlite::Connection;
 
 pub use account::Account;
+pub use changes::ItemChanges;
 pub use favorites::Favorite;
-pub use folders::{Folder, FolderContents, FolderEntry, FolderItem, ItemChanges, ROOT_FOLDER_ID};
+pub use folders::{Folder, FolderContents, FolderEntry, FolderItem, ROOT_FOLDER_ID};
 pub use playlists::Playlist;
 pub use sync_state::SyncState;
 

@@ -7,4 +7,4 @@ mod server;
 pub use collection::{FakeFolder, FakePlaylist, FakeState};
 pub use fault::Fault;
 pub use request::FakeRequest;
-pub use server::FakeTidal;
+pub use server::{FakeTidal, HeldReply};

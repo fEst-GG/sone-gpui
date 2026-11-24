@@ -51,7 +51,9 @@ impl FakeState {
                     .map(|(index, id)| {
                         let mut item = self.describe("tracks", &id.to_string());
                         item["index"] = json!(index);
-                        json!({ "item": item, "type": "track", "cut": null })
+                        let is_video = self.video_ids.contains(id);
+                        let kind = if is_video { "video" } else { "track" };
+                        json!({ "item": item, "type": kind, "cut": null })
                     })
                     .collect();
                 Reply::tagged(
@@ -152,6 +154,8 @@ impl FakeState {
                 mixes.sort_by_key(|(_, created)| std::cmp::Reverse(*created));
                 let items: Vec<Value> = mixes
                     .iter()
+                    .skip(request.number("offset", 0))
+                    .take(request.number("limit", 50))
                     .map(|(id, created)| {
                         json!({
                             "id": id,
@@ -185,6 +189,7 @@ impl FakeState {
                 let id = format!("folder-{}", self.tick());
                 let name = request.query("name").to_string();
                 self.folders.insert(id.clone(), FakeFolder { name });
+                self.move_playlists(trns, &id);
                 Reply::json(json!({ "trn": format!("trn:folder:{id}") }))
             }
             ("PUT", ["rename"]) => {
@@ -206,16 +211,19 @@ impl FakeState {
                 Reply::json(json!({}))
             }
             ("PUT", ["move"]) => {
-                let folder_id = request.query("folderId").to_string();
-                for trn in trns.split(',') {
-                    let uuid = trn.trim_start_matches("trn:playlist:");
-                    if let Some(playlist) = self.playlists.get_mut(uuid) {
-                        playlist.folder_id = folder_id.clone();
-                    }
-                }
+                self.move_playlists(trns, request.query("folderId"));
                 Reply::json(json!({}))
             }
             _ => Reply::not_found(),
+        }
+    }
+
+    fn move_playlists(&mut self, trns: &str, folder_id: &str) {
+        for trn in trns.split(',') {
+            let uuid = trn.trim_start_matches("trn:playlist:");
+            if let Some(playlist) = self.playlists.get_mut(uuid) {
+                playlist.folder_id = folder_id.to_string();
+            }
         }
     }
 

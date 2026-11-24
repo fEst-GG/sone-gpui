@@ -93,14 +93,6 @@ impl LibraryStore {
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
-    pub fn save_playlist(&self, playlist: &Playlist) -> Result<(), StoreError> {
-        let mut connection = self.lock();
-        let transaction = connection.transaction()?;
-        upsert_playlist(&transaction, playlist)?;
-        transaction.commit()?;
-        Ok(())
-    }
-
     pub fn playlist_etag(&self, uuid: &str) -> Result<Option<String>, StoreError> {
         Ok(self
             .lock()

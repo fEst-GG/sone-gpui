@@ -1,7 +1,6 @@
-use std::collections::HashMap;
-
 use rusqlite::{params, OptionalExtension, Transaction};
 
+use crate::changes::{take_snapshot, ItemChanges};
 use crate::playlists::{read_playlist, upsert_playlist, PLAYLIST_COLUMNS};
 use crate::{LibraryStore, Playlist, StoreError};
 
@@ -27,50 +26,10 @@ pub struct FolderEntry {
     pub added_at: String,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct ItemChanges {
-    pub added_ids: Vec<String>,
-    pub removed_ids: Vec<String>,
-    pub updated_ids: Vec<String>,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FolderContents {
     pub folder_id: String,
     pub entries: Vec<FolderEntry>,
-}
-
-impl ItemChanges {
-    pub fn is_empty(&self) -> bool {
-        self.added_ids.is_empty() && self.removed_ids.is_empty() && self.updated_ids.is_empty()
-    }
-
-    fn record(&mut self, stored_entries: &[FolderEntry], entries: &[FolderEntry]) {
-        let mut stored_items: HashMap<_, _> = stored_entries
-            .iter()
-            .map(|entry| (entry.item.key(), &entry.item))
-            .collect();
-        for entry in entries {
-            let id = entry.item.id().to_string();
-            match stored_items.remove(&entry.item.key()) {
-                None => self.added_ids.push(id),
-                Some(item) if !item.is_same_revision(&entry.item) => self.updated_ids.push(id),
-                Some(_) => {}
-            }
-        }
-        self.removed_ids
-            .extend(stored_items.keys().map(|(_, id)| id.to_string()));
-    }
-
-    fn merge_moves(&mut self) {
-        let (moved_ids, removed_ids) = std::mem::take(&mut self.removed_ids)
-            .into_iter()
-            .partition::<Vec<_>, _>(|id| self.added_ids.contains(id));
-        self.added_ids.retain(|id| !moved_ids.contains(id));
-        self.updated_ids.extend(moved_ids);
-        self.removed_ids = removed_ids;
-        self.removed_ids.sort();
-    }
 }
 
 impl FolderItem {
@@ -83,14 +42,6 @@ impl FolderItem {
 
     fn key(&self) -> (&'static str, &str) {
         (self.kind(), self.id())
-    }
-
-    fn is_same_revision(&self, other: &Self) -> bool {
-        match (self, other) {
-            (Self::Folder(folder), Self::Folder(other)) => folder.name == other.name,
-            (Self::Playlist(playlist), Self::Playlist(other)) => playlist == other,
-            _ => false,
-        }
     }
 
     fn kind(&self) -> &'static str {
@@ -145,72 +96,87 @@ impl LibraryStore {
             .optional()?)
     }
 
-    pub fn replace_folders(&self, contents: &[FolderContents]) -> Result<ItemChanges, StoreError> {
-        let mut changes = ItemChanges::default();
-        for folder in contents {
-            let stored_entries = self.folder_entries(&folder.folder_id)?;
-            changes.record(&stored_entries, &folder.entries);
-        }
-        changes.merge_moves();
-
+    fn change_items(
+        &self,
+        change: impl FnOnce(&Transaction) -> Result<(), StoreError>,
+    ) -> Result<ItemChanges, StoreError> {
         let mut connection = self.lock();
         let transaction = connection.transaction()?;
-        for folder in contents {
-            write_folder(&transaction, &folder.folder_id, &folder.entries)?;
-        }
+        let old_snapshot = take_snapshot(&transaction)?;
+        change(&transaction)?;
         remove_orphans(&transaction)?;
+        let new_snapshot = take_snapshot(&transaction)?;
         transaction.commit()?;
-        Ok(changes)
+        Ok(ItemChanges::between(&old_snapshot, &new_snapshot))
+    }
+
+    pub fn replace_folders(&self, contents: &[FolderContents]) -> Result<ItemChanges, StoreError> {
+        self.change_items(|transaction| {
+            contents.iter().try_for_each(|folder| {
+                write_folder(transaction, &folder.folder_id, &folder.entries)
+            })
+        })
     }
 
     pub fn insert_folder_entry(
         &self,
         folder_id: &str,
         entry: &FolderEntry,
-    ) -> Result<(), StoreError> {
+    ) -> Result<ItemChanges, StoreError> {
         let mut entries = self.folder_entries(folder_id)?;
         entries.retain(|other| other.item.key() != entry.item.key());
         let folder_count = entries
             .iter()
             .filter(|other| matches!(other.item, FolderItem::Folder(_)))
             .count();
-        entries.insert(folder_count, entry.clone());
-        self.replace_folders(&[FolderContents {
-            folder_id: folder_id.to_string(),
-            entries,
-        }])
-        .map(|_| ())
+        let position = match entry.item {
+            FolderItem::Folder(_) => 0,
+            FolderItem::Playlist(_) => folder_count,
+        };
+        entries.insert(position, entry.clone());
+        self.change_items(|transaction| write_folder(transaction, folder_id, &entries))
     }
 
-    pub fn remove_folder_entry(&self, item_id: &str) -> Result<(), StoreError> {
-        let mut connection = self.lock();
-        let transaction = connection.transaction()?;
-        transaction.execute(
-            "DELETE FROM folder_items WHERE item_id = ?1",
-            params![item_id],
-        )?;
-        remove_orphans(&transaction)?;
-        transaction.commit()?;
-        Ok(())
+    pub fn remove_folder_entry(&self, item_id: &str) -> Result<ItemChanges, StoreError> {
+        self.change_items(|transaction| {
+            transaction.execute(
+                "DELETE FROM folder_items WHERE item_id = ?1",
+                params![item_id],
+            )?;
+            Ok(())
+        })
     }
 
-    pub fn move_playlist(&self, uuid: &str, folder_id: &str) -> Result<(), StoreError> {
-        self.lock().execute(
-            "UPDATE folder_items SET folder_id = ?2,
-                position = (SELECT COALESCE(MIN(position), 0) - 1 FROM folder_items
-                            WHERE folder_id = ?2 AND item_kind = 'playlist')
-             WHERE item_kind = 'playlist' AND item_id = ?1",
-            params![uuid, folder_id],
-        )?;
-        Ok(())
+    pub fn move_playlist(&self, uuid: &str, folder_id: &str) -> Result<ItemChanges, StoreError> {
+        self.change_items(|transaction| {
+            transaction.execute(
+                "UPDATE folder_items SET position = position + 1
+                 WHERE folder_id = ?1 AND item_kind = 'playlist'",
+                params![folder_id],
+            )?;
+            transaction.execute(
+                "UPDATE folder_items SET folder_id = ?2,
+                    position = (SELECT COUNT(*) FROM folder_items
+                                WHERE folder_id = ?2 AND item_kind = 'folder')
+                 WHERE item_kind = 'playlist' AND item_id = ?1",
+                params![uuid, folder_id],
+            )?;
+            Ok(())
+        })
     }
 
-    pub fn rename_folder(&self, folder_id: &str, name: &str) -> Result<(), StoreError> {
-        self.lock().execute(
-            "UPDATE folders SET name = ?2 WHERE id = ?1",
-            params![folder_id, name],
-        )?;
-        Ok(())
+    pub fn rename_folder(&self, folder_id: &str, name: &str) -> Result<ItemChanges, StoreError> {
+        self.change_items(|transaction| {
+            transaction.execute(
+                "UPDATE folders SET name = ?2 WHERE id = ?1",
+                params![folder_id, name],
+            )?;
+            Ok(())
+        })
+    }
+
+    pub fn save_playlist(&self, playlist: &Playlist) -> Result<ItemChanges, StoreError> {
+        self.change_items(|transaction| upsert_playlist(transaction, playlist))
     }
 
     pub fn folder(&self, folder_id: &str) -> Result<Option<Folder>, StoreError> {
@@ -293,6 +259,10 @@ fn remove_orphans(transaction: &Transaction) -> Result<(), StoreError> {
             WHERE i.item_kind = 'folder'
          )
          DELETE FROM folder_items WHERE folder_id NOT IN (SELECT id FROM reachable);
+         DELETE FROM sync_state WHERE collection LIKE 'folder:%'
+            AND collection != 'folder:root'
+            AND substr(collection, 8) NOT IN
+                (SELECT item_id FROM folder_items WHERE item_kind = 'folder');
          DELETE FROM folders WHERE id NOT IN
             (SELECT item_id FROM folder_items WHERE item_kind = 'folder');
          DELETE FROM playlists WHERE uuid NOT IN
