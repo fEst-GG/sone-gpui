@@ -1,20 +1,23 @@
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
+use sone_store::FolderItem;
 
 use super::Sidebar;
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::artwork::{to_tidal_image_url, ImageKind, TidalImage};
+use crate::collection::Library;
 use crate::navigation::library_items::{
-    format_folder_subtitle, format_playlist_subtitle, is_own_playlist, LibraryItem,
+    format_folder_subtitle, format_playlist_subtitle, is_own_playlist,
 };
-use crate::navigation::{AppView, LibraryFilter};
+use crate::navigation::{AppView, LibraryFilter, PlaylistFolder, PlaylistSummary};
 
 const LOVED_TRACKS_GRADIENT_START: u32 = 0x450af5;
 const LOVED_TRACKS_GRADIENT_MIDDLE: u32 = 0x8e2de2;
 const LOVED_TRACKS_GRADIENT_END: u32 = 0x00d2ff;
 
 impl Sidebar {
-    fn render_row(
+    pub(super) fn render_row(
         &self,
         id: ElementId,
         thumbnail: AnyElement,
@@ -25,6 +28,7 @@ impl Sidebar {
     ) -> Stateful<Div> {
         let hover_bg = theme.border_subtle;
         let selector = format!("sidebar-{id}");
+        let tooltip_text = title.clone();
         div()
             .id(id)
             .debug_selector(|| selector)
@@ -37,6 +41,7 @@ impl Sidebar {
             .rounded_md()
             .cursor_pointer()
             .when(self.is_collapsed, |this| this.justify_center())
+            .tooltip(move |window, cx| Tooltip::new(tooltip_text.clone()).build(window, cx))
             .map(|this| {
                 if is_active {
                     this.bg(theme.hl_med)
@@ -81,26 +86,39 @@ impl Sidebar {
     }
 
     pub(super) fn render_library_items(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> Div {
-        let list = div().flex().flex_col().gap(px(1.));
-        if self.active_filter != LibraryFilter::Playlists {
-            return list;
+        if Library::global(cx).read(cx).is_loading() {
+            return render_list().children((0..5).map(|_| render_skeleton_row(theme)));
         }
-        if self.is_loading {
-            return list.children((0..5).map(|_| render_skeleton_row(theme)));
+        match self.active_filter {
+            LibraryFilter::Playlists => self.render_playlists(theme, cx),
+            LibraryFilter::Albums => self.render_albums(theme, cx),
+            LibraryFilter::Artists => self.render_artists(theme, cx),
+            LibraryFilter::Mixes => self.render_mixes(theme, cx),
         }
-        if self.items.is_empty() {
-            return list.when(!self.is_collapsed, |this| {
-                this.child(
-                    div()
-                        .px_3()
-                        .py_8()
-                        .text_center()
-                        .text_size(px(14.))
-                        .font_weight(TypeRole::BodyMedium.weight())
-                        .text_color(theme.text_muted)
-                        .child("Create your first playlist"),
-                )
-            });
+    }
+
+    pub(super) fn render_empty_list(&self, text: &'static str, theme: &DerivedTheme) -> Div {
+        render_list().when(!self.is_collapsed, |this| {
+            this.child(
+                div()
+                    .px_3()
+                    .py_8()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .text_center()
+                    .text_size(px(14.))
+                    .font_weight(TypeRole::BodyMedium.weight())
+                    .text_color(theme.text_muted)
+                    .child(text),
+            )
+        })
+    }
+
+    fn render_playlists(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> Div {
+        let entries = Library::global(cx).read(cx).root_entries();
+        if entries.is_empty() {
+            return self.render_empty_list("Create your first playlist", theme);
         }
 
         let loved_tracks = self
@@ -136,64 +154,88 @@ impl Sidebar {
             )
             .on_click(cx.listener(|this, _, _, cx| this.navigate(AppView::Favorites, cx)));
 
-        let rows = self.items.iter().map(|item| match item {
-            LibraryItem::Folder(folder) => {
-                let view = AppView::PlaylistFolder(folder.clone());
-                self.render_row(
-                    SharedString::from(format!("folder-{}", folder.id)).into(),
-                    div()
-                        .size_full()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .bg(theme.bg_surface_hover)
-                        .child(
-                            svg()
-                                .path("icons/folder-open.svg")
-                                .size(px(18.))
-                                .text_color(theme.text_faint),
-                        )
-                        .into_any_element(),
-                    folder.name.clone().into(),
-                    format_folder_subtitle(folder.total_number_of_items).into(),
-                    self.current_view == view,
-                    theme,
-                )
-                .on_click(cx.listener(move |this, _, _, cx| this.navigate(view.clone(), cx)))
-            }
-            LibraryItem::Playlist(playlist) => {
-                let is_active = matches!(
-                    &self.current_view,
-                    AppView::Playlist { playlist: current, .. } if current.uuid == playlist.uuid
-                );
-                let view = AppView::Playlist {
-                    playlist: playlist.clone(),
-                    is_user_playlist: is_own_playlist(playlist, self.user_id),
-                };
-                self.render_row(
-                    SharedString::from(format!("playlist-{}", playlist.uuid)).into(),
-                    div()
-                        .size_full()
-                        .bg(theme.bg_surface_hover)
-                        .child(TidalImage::new(
-                            playlist
-                                .image
-                                .as_deref()
-                                .and_then(|id| to_tidal_image_url(id, 80)),
-                            ImageKind::Playlist,
-                        ))
-                        .into_any_element(),
-                    playlist.title.clone().into(),
-                    format_playlist_subtitle(playlist, self.user_id).into(),
-                    is_active,
-                    theme,
-                )
-                .on_click(cx.listener(move |this, _, _, cx| this.navigate(view.clone(), cx)))
-            }
-        });
-
-        list.child(loved_tracks).children(rows)
+        let rows: Vec<Stateful<Div>> = entries
+            .iter()
+            .map(|entry| match &entry.item {
+                FolderItem::Folder(folder) => self.render_folder(&folder.into(), theme, cx),
+                FolderItem::Playlist(playlist) => self.render_playlist(&playlist.into(), theme, cx),
+            })
+            .collect();
+        render_list().child(loved_tracks).children(rows)
     }
+
+    fn render_folder(
+        &self,
+        folder: &PlaylistFolder,
+        theme: &DerivedTheme,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let view = AppView::PlaylistFolder(folder.clone());
+        let is_active = matches!(
+            &self.current_view,
+            AppView::PlaylistFolder(current_folder) if current_folder.id == folder.id
+        );
+        self.render_row(
+            SharedString::from(format!("folder-{}", folder.id)).into(),
+            div()
+                .size_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .bg(theme.bg_surface_hover)
+                .child(
+                    svg()
+                        .path("icons/folder-open.svg")
+                        .size(px(18.))
+                        .text_color(theme.text_faint),
+                )
+                .into_any_element(),
+            folder.name.clone().into(),
+            format_folder_subtitle(folder.total_number_of_items).into(),
+            is_active,
+            theme,
+        )
+        .on_click(cx.listener(move |this, _, _, cx| this.navigate(view.clone(), cx)))
+    }
+
+    fn render_playlist(
+        &self,
+        playlist: &PlaylistSummary,
+        theme: &DerivedTheme,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let is_active = matches!(
+            &self.current_view,
+            AppView::Playlist { playlist: current, .. } if current.uuid == playlist.uuid
+        );
+        let view = AppView::Playlist {
+            playlist: playlist.clone(),
+            is_user_playlist: is_own_playlist(playlist, self.user_id),
+        };
+        self.render_row(
+            SharedString::from(format!("playlist-{}", playlist.uuid)).into(),
+            div()
+                .size_full()
+                .bg(theme.bg_surface_hover)
+                .child(TidalImage::new(
+                    playlist
+                        .image
+                        .as_deref()
+                        .and_then(|id| to_tidal_image_url(id, 80)),
+                    ImageKind::Playlist,
+                ))
+                .into_any_element(),
+            playlist.title.clone().into(),
+            format_playlist_subtitle(playlist, self.user_id).into(),
+            is_active,
+            theme,
+        )
+        .on_click(cx.listener(move |this, _, _, cx| this.navigate(view.clone(), cx)))
+    }
+}
+
+pub(super) fn render_list() -> Div {
+    div().flex().flex_col().gap(px(1.))
 }
 
 fn render_skeleton_row(theme: &DerivedTheme) -> impl IntoElement {

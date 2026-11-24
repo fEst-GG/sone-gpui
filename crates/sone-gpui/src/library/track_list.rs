@@ -5,6 +5,7 @@ use gpui_kit::*;
 use tidal_client::tidal_api::{TidalArtist, TidalTrack};
 
 use crate::appearance::{DerivedTheme, TypeRole};
+use crate::collection::HeartButton;
 
 pub(super) const PAGE_MAX_WIDTH: f32 = 1520.;
 pub(super) const HEADER_HEIGHT: f32 = 376.;
@@ -179,7 +180,11 @@ pub fn format_display_title(track: &TidalTrack) -> String {
     }
 }
 
-pub(super) fn render_track_actions(group: SharedString, theme: &DerivedTheme) -> Div {
+pub(super) fn render_track_actions(
+    group: SharedString,
+    heart: HeartButton,
+    theme: &DerivedTheme,
+) -> Div {
     let hover_text = theme.text_primary;
     let render_action = |id: &'static str, icon: &'static str| {
         div()
@@ -202,7 +207,7 @@ pub(super) fn render_track_actions(group: SharedString, theme: &DerivedTheme) ->
                 .group_hover(group, |style| style.opacity(1.)),
         )
         .child(render_action("track-add", "icons/plus.svg"))
-        .child(render_action("track-favorite", "icons/heart.svg"))
+        .child(heart)
 }
 
 pub fn list_track_artists(track: &TidalTrack) -> Vec<&TidalArtist> {

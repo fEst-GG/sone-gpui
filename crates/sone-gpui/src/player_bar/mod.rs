@@ -10,6 +10,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use crate::appearance::DerivedTheme;
+use crate::collection::{HeartButton, HeartTarget, Library};
 use crate::playback::Player;
 use quality_badge::{render_quality_badge, resolve_quality_badge};
 use volume_slider::VolumeSlider;
@@ -22,6 +23,7 @@ pub struct PlayerBar {
     is_time_left_shown: bool,
     _seek_subscription: Subscription,
     _player_observation: Subscription,
+    _library_observation: Subscription,
 }
 
 impl PlayerBar {
@@ -47,6 +49,7 @@ impl PlayerBar {
                 },
             );
         let player_observation = cx.observe(&player, |_, _, cx| cx.notify());
+        let library_observation = cx.observe(&Library::global(cx), |_, _, cx| cx.notify());
         Self {
             volume_slider: cx.new(|cx| VolumeSlider::new(player.clone(), cx)),
             player,
@@ -55,6 +58,7 @@ impl PlayerBar {
             is_time_left_shown: false,
             _seek_subscription: seek_subscription,
             _player_observation: player_observation,
+            _library_observation: library_observation,
         }
     }
 }
@@ -64,6 +68,7 @@ impl Render for PlayerBar {
         let theme = *DerivedTheme::global(cx);
         let player = self.player.read(cx);
         let has_track = player.current_track().is_some();
+        let heart_target = player.current_track().map(HeartTarget::for_track);
         let badge = resolve_quality_badge(
             player.stream_info(),
             player
@@ -87,7 +92,14 @@ impl Render for PlayerBar {
                     .flex()
                     .items_center()
                     .gap_3()
-                    .child(self.render_track_info(&theme, cx)),
+                    .child(self.render_track_info(&theme, cx))
+                    .when_some(heart_target, |this, target| {
+                        this.child(
+                            div()
+                                .ml_1()
+                                .child(HeartButton::for_player_bar("player-heart", target)),
+                        )
+                    }),
             )
             .child(self.render_transport(&theme, cx))
             .child(

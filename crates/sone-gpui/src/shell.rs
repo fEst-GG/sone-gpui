@@ -1,11 +1,14 @@
 use gpui_kit::*;
+use sone_sync::SyncTrigger;
 
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::auth::{self, Login, SessionStatus, SignedIn};
+use crate::collection::{Library, SessionRejected};
 use crate::library::PlaylistView;
 use crate::navigation::{AppView, Sidebar, ViewSelected};
 use crate::playback::Player;
 use crate::player_bar::PlayerBar;
+use crate::toast::Toaster;
 
 const PAGE_MAX_WIDTH: f32 = 1520.;
 
@@ -22,11 +25,7 @@ pub struct Layout {
 impl Layout {
     pub fn new(player: Entity<Player>, cx: &mut Context<Self>) -> Self {
         let current_view = AppView::Home;
-        let sidebar = cx.new(|cx| {
-            let mut sidebar = Sidebar::new(current_view.clone());
-            sidebar.load_library(cx);
-            sidebar
-        });
+        let sidebar = cx.new(|cx| Sidebar::new(current_view.clone(), cx));
         let subscription = cx.subscribe(&sidebar, |this, _, ViewSelected(view), cx| {
             this.navigate(view.clone(), cx);
         });
@@ -165,18 +164,36 @@ pub struct RootView {
     screen: Screen,
     player: Entity<Player>,
     _login_subscription: Option<Subscription>,
+    _library_subscription: Subscription,
 }
 
 impl RootView {
     pub fn new(is_signed_in: bool, player: Entity<Player>, cx: &mut Context<Self>) -> Self {
+        let library = Library::global(cx);
+        let library_subscription = cx.subscribe(&library, |this, _, _: &SessionRejected, cx| {
+            if matches!(this.screen, Screen::Library(_)) {
+                Self::verify_session(cx);
+            }
+        });
         if !is_signed_in {
             let (login, subscription) = Self::create_login(cx);
             return Self {
                 screen: Screen::Login(login),
                 player,
                 _login_subscription: Some(subscription),
+                _library_subscription: library_subscription,
             };
         }
+        Self::verify_session(cx);
+        Self {
+            screen: Screen::Library(cx.new(|cx| Layout::new(player.clone(), cx))),
+            player,
+            _login_subscription: None,
+            _library_subscription: library_subscription,
+        }
+    }
+
+    fn verify_session(cx: &mut Context<Self>) {
         let session = auth::check_session(cx);
         cx.spawn(async move |this, cx| match session.await {
             SessionStatus::Invalid => {
@@ -187,17 +204,13 @@ impl RootView {
                     if let Screen::Library(layout) = &this.screen {
                         layout.update(cx, |layout, cx| layout.set_user_id(user_id, cx));
                     }
+                    Library::request_sync(SyncTrigger::Startup, cx);
                 })
                 .ok();
             }
             SessionStatus::Unknown => {}
         })
         .detach();
-        Self {
-            screen: Screen::Library(cx.new(|cx| Layout::new(player.clone(), cx))),
-            player,
-            _login_subscription: None,
-        }
     }
 
     fn create_login(cx: &mut Context<Self>) -> (Entity<Login>, Subscription) {
@@ -206,6 +219,7 @@ impl RootView {
             let player = this.player.clone();
             this.screen = Screen::Library(cx.new(|cx| Layout::new(player, cx)));
             this._login_subscription = None;
+            Library::request_sync(SyncTrigger::Startup, cx);
             cx.notify();
         });
         (login, subscription)
@@ -227,9 +241,10 @@ impl Render for RootView {
             .bg(theme.bg_overlay)
             .text_color(theme.text_primary)
             .line_height(relative(1.5));
-        match &self.screen {
+        let root = match &self.screen {
             Screen::Login(login) => root.child(login.clone()),
             Screen::Library(layout) => root.child(layout.clone()),
-        }
+        };
+        root.relative().child(Toaster::global(cx))
     }
 }

@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use crate::appearance::DerivedTheme;
@@ -105,17 +106,32 @@ pub fn to_tidal_image_url(id: &str, size: u32) -> Option<SharedString> {
 pub enum ImageKind {
     Album,
     Playlist,
+    Artist,
 }
 
 #[derive(IntoElement)]
 pub struct TidalImage {
     url: Option<SharedString>,
     kind: ImageKind,
+    radius: Option<Pixels>,
 }
 
 impl TidalImage {
     pub fn new(url: Option<SharedString>, kind: ImageKind) -> Self {
-        Self { url, kind }
+        Self {
+            url,
+            kind,
+            radius: None,
+        }
+    }
+
+    pub fn rounded(mut self, radius: Pixels) -> Self {
+        self.radius = Some(radius);
+        self
+    }
+
+    pub fn circle(self) -> Self {
+        self.rounded(px(9999.))
     }
 }
 
@@ -128,16 +144,24 @@ impl RenderOnce for TidalImage {
                 retry_at: Instant::now(),
             },
         };
-        let frame = div().size_full().overflow_hidden();
+        let radius = self.radius;
+        let frame = div()
+            .size_full()
+            .overflow_hidden()
+            .when_some(radius, |this, radius| this.rounded(radius));
         match artwork {
-            Artwork::Ready(image) => {
-                frame.child(img(image).size_full().object_fit(ObjectFit::Cover))
-            }
+            Artwork::Ready(image) => frame.child(
+                img(image)
+                    .size_full()
+                    .object_fit(ObjectFit::Cover)
+                    .when_some(radius, |this, radius| this.rounded(radius)),
+            ),
             Artwork::Pending => frame.bg(theme.bg_surface_hover),
             Artwork::Unavailable { .. } => {
                 let icon = match self.kind {
                     ImageKind::Album => "icons/list-music.svg",
                     ImageKind::Playlist => "icons/play.svg",
+                    ImageKind::Artist => "icons/user.svg",
                 };
                 frame
                     .flex()

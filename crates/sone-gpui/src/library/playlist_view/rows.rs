@@ -4,6 +4,7 @@ use gpui_kit::*;
 use super::PlaylistView;
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::artwork::{to_tidal_image_url, ImageKind, TidalImage};
+use crate::collection::{HeartButton, HeartTarget};
 use crate::format::{format_date_added, format_duration};
 use crate::library::track_list::{
     format_display_title, render_cell, render_explicit_badge, render_page_column,
@@ -155,7 +156,11 @@ impl PlaylistView {
                             .text_color(theme.text_muted)
                             .child(format_duration(track.duration)),
                     )
-                    .child(render_cell(Column::Actions).child(render_track_actions(group, theme))),
+                    .child(render_cell(Column::Actions).child(render_track_actions(
+                        group,
+                        HeartButton::for_row(("track-heart", index), HeartTarget::for_track(track)),
+                        theme,
+                    ))),
             )
             .into_any_element()
     }

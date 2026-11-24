@@ -1,5 +1,7 @@
 mod header;
+mod header_actions;
 mod links;
+mod loading;
 mod rows;
 
 use std::rc::Rc;
@@ -12,11 +14,10 @@ use tidal_client::tidal_api::TidalTrack;
 
 use super::track_list::{COLUMN_HEADER_HEIGHT, HEADER_HEIGHT, ROW_HEIGHT};
 use crate::appearance::{DerivedTheme, TypeRole};
-use crate::backend::AppState;
+use crate::collection::Library;
 use crate::navigation::{PlaylistSummary, ViewSelected};
 use crate::playback::{is_video, PlaybackSource, Player};
 
-const PAGE_SIZE: u32 = 100;
 const SKELETON_ROW_COUNT: usize = 10;
 const LEADING_ITEM_COUNT: usize = 2;
 
@@ -24,12 +25,17 @@ pub struct PlaylistView {
     playlist: PlaylistSummary,
     is_user_playlist: bool,
     tracks: Vec<TidalTrack>,
+    server_indices: Vec<u32>,
+    etag: Option<String>,
     is_loading: bool,
     error: Option<SharedString>,
     player: Entity<Player>,
     scroll_handle: VirtualListScrollHandle,
     _load_task: Option<Task<()>>,
+    _summary_task: Option<Task<()>>,
     _player_observation: Subscription,
+    _library_observation: Subscription,
+    _library_subscription: Subscription,
 }
 
 impl EventEmitter<ViewSelected> for PlaylistView {}
@@ -42,75 +48,27 @@ impl PlaylistView {
         cx: &mut Context<Self>,
     ) -> Self {
         let player_observation = cx.observe(&player, |_, _, cx| cx.notify());
+        let library = Library::global(cx);
+        let library_observation = cx.observe(&library, |_, _, cx| cx.notify());
+        let library_subscription = cx.subscribe(&library, |this, _, change, cx| {
+            this.handle_change(change, cx);
+        });
         Self {
             playlist,
             is_user_playlist,
             tracks: Vec::new(),
+            server_indices: Vec::new(),
+            etag: None,
             is_loading: true,
             error: None,
             player,
             scroll_handle: VirtualListScrollHandle::new(),
             _load_task: None,
+            _summary_task: None,
             _player_observation: player_observation,
+            _library_observation: library_observation,
+            _library_subscription: library_subscription,
         }
-    }
-
-    pub fn load_tracks(&mut self, cx: &mut Context<Self>) {
-        let playlist_id = self.playlist.uuid.clone();
-        self._load_task = Some(cx.spawn(async move |this, cx| {
-            let mut offset = 0;
-            loop {
-                let page = cx.read_global(|state: &AppState, _| {
-                    let client = state.tidal_client.clone();
-                    let playlist_id = playlist_id.clone();
-                    state.spawn(async move {
-                        client
-                            .get_playlist_tracks_page(&playlist_id, offset, PAGE_SIZE, None, None)
-                            .await
-                    })
-                });
-                let page = match page
-                    .await
-                    .and_then(|result| result.map_err(|e| e.to_string()))
-                {
-                    Ok(page) => page,
-                    Err(message) => {
-                        log::warn!("[playlist] tracks failed to load: {message}");
-                        this.update(cx, |this, cx| {
-                            this.error = Some(message.into());
-                            cx.notify();
-                        })
-                        .ok();
-                        break;
-                    }
-                };
-                let page_offset = offset as usize;
-                let fetched = page.items.len() as u32;
-                offset += fetched;
-                let is_done = fetched == 0 || offset >= page.total_number_of_items;
-                let is_updated = this
-                    .update(cx, |this, cx| {
-                        let source_id = this.playlist.uuid.clone();
-                        this.player.update(cx, |player, _| {
-                            player.append_to_queue(&source_id, page_offset, &page.items)
-                        });
-                        this.tracks.extend(page.items);
-                        if is_done {
-                            this.is_loading = false;
-                        }
-                        cx.notify();
-                    })
-                    .is_ok();
-                if is_done || !is_updated {
-                    break;
-                }
-            }
-            this.update(cx, |this, cx| {
-                this.is_loading = false;
-                cx.notify();
-            })
-            .ok();
-        }));
     }
 
     fn row_count(&self) -> usize {

@@ -211,52 +211,6 @@ impl PlaylistView {
                             .child("Shuffle"),
                     ),
             )
-            .child(self.render_actions(theme))
-    }
-
-    fn render_actions(&self, theme: &DerivedTheme) -> Div {
-        let mut actions = Vec::new();
-        if self.is_user_playlist {
-            actions.push(("icons/pencil.svg", "Edit", false));
-            actions.push(if self.playlist.is_public {
-                ("icons/lock-open.svg", "Public", true)
-            } else {
-                ("icons/lock.svg", "Private", false)
-            });
-        } else {
-            actions.push(("icons/heart.svg", "Add", false));
-        }
-        actions.push(("icons/share.svg", "Share", false));
-        actions.push(("icons/ellipsis.svg", "More", false));
-        let hover_text = theme.text_primary;
-        div()
-            .flex()
-            .items_end()
-            .gap_6()
-            .children(actions.into_iter().map(|(icon, label, is_active)| {
-                let color = if is_active {
-                    theme.accent
-                } else {
-                    theme.text_muted
-                };
-                div()
-                    .id(label)
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .gap(px(6.))
-                    .cursor_pointer()
-                    .text_color(color)
-                    .when(!is_active, |this| {
-                        this.hover(move |style| style.text_color(hover_text))
-                    })
-                    .child(svg().path(icon).size(px(22.)).text_color(color))
-                    .child(
-                        div()
-                            .text_size(px(11.))
-                            .font_weight(TypeRole::LabelSmall.weight())
-                            .child(label),
-                    )
-            }))
+            .child(self.render_actions(theme, cx))
     }
 }
