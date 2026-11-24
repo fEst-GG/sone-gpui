@@ -32,11 +32,9 @@ fn make_playlist(index: usize) -> LibraryItem {
     LibraryItem::Playlist(PlaylistSummary {
         uuid: format!("p{index}"),
         title: format!("Playlist {index}"),
-        image: None,
         number_of_tracks: Some(1),
-        number_of_videos: None,
         creator_id: Some(1),
-        creator_name: None,
+        ..Default::default()
     })
 }
 

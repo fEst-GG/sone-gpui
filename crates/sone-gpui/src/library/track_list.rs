@@ -179,6 +179,32 @@ pub fn format_display_title(track: &TidalTrack) -> String {
     }
 }
 
+pub(super) fn render_track_actions(group: SharedString, theme: &DerivedTheme) -> Div {
+    let hover_text = theme.text_primary;
+    let render_action = |id: &'static str, icon: &'static str| {
+        div()
+            .id(id)
+            .p(px(6.))
+            .rounded_full()
+            .cursor_pointer()
+            .text_color(theme.text_muted)
+            .hover(move |style| style.text_color(hover_text))
+            .child(svg().path(icon).size(px(18.)).text_color(theme.text_muted))
+    };
+    div()
+        .flex()
+        .items_center()
+        .justify_end()
+        .gap_2()
+        .child(
+            render_action("track-more", "icons/ellipsis.svg")
+                .opacity(0.)
+                .group_hover(group, |style| style.opacity(1.)),
+        )
+        .child(render_action("track-add", "icons/plus.svg"))
+        .child(render_action("track-favorite", "icons/heart.svg"))
+}
+
 pub fn list_track_artists(track: &TidalTrack) -> Vec<&TidalArtist> {
     match &track.artists {
         Some(artists) if !artists.is_empty() => artists.iter().collect(),

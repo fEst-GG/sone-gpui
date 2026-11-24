@@ -154,7 +154,10 @@ impl PlayerBar {
                                                         .group_hover("scrubber", move |style| {
                                                             style.top_0().h_full().bg(accent)
                                                         }),
-                                                ),
+                                                )
+                                                .when(!is_dragging, |this| {
+                                                    this.child(render_track_edges(theme))
+                                                }),
                                         )
                                         .child(
                                             div()
@@ -187,4 +190,21 @@ impl PlayerBar {
                     ),
             )
     }
+}
+
+fn render_track_edges(theme: &DerivedTheme) -> Div {
+    let render_edge = || {
+        div()
+            .absolute()
+            .left_0()
+            .right_0()
+            .h(px(1.))
+            .bg(theme.bg_elevated)
+    };
+    div()
+        .absolute()
+        .inset_0()
+        .group_hover("scrubber", |style| style.invisible())
+        .child(render_edge().top_0())
+        .child(render_edge().bottom_0())
 }

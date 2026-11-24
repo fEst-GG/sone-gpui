@@ -58,11 +58,8 @@ fn open_playlist(cx: &mut TestAppContext) -> (Entity<PlaylistView>, &mut VisualT
     let playlist = PlaylistSummary {
         uuid: "playlist".into(),
         title: "Long".into(),
-        image: None,
         number_of_tracks: Some(TRACK_COUNT as u32),
-        number_of_videos: None,
-        creator_id: None,
-        creator_name: None,
+        ..Default::default()
     };
     let playlist_view = cx.new(|cx| {
         let mut view = PlaylistView::new(playlist, true, player, cx);

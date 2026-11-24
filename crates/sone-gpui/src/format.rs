@@ -14,6 +14,15 @@ pub fn format_duration(seconds: u32) -> String {
     format!("{}:{:02}", seconds / 60, seconds % 60)
 }
 
+pub fn format_total_duration(seconds: u32) -> String {
+    let (hours, minutes, secs) = (seconds / 3600, seconds % 3600 / 60, seconds % 60);
+    if hours > 0 {
+        format!("{hours}:{minutes:02}:{secs:02}")
+    } else {
+        format!("{minutes}:{secs:02}")
+    }
+}
+
 pub fn format_date_added(date: &str) -> String {
     let now_secs = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -68,7 +77,9 @@ fn to_epoch_days(year: i64, month: u32, day: u32) -> i64 {
 
 #[cfg(test)]
 mod tests {
-    use super::{format_date_added_at, format_duration, format_time, to_epoch_days};
+    use super::{
+        format_date_added_at, format_duration, format_time, format_total_duration, to_epoch_days,
+    };
 
     const NOV_24_2026: i64 = 1_795_478_400;
 
@@ -79,6 +90,8 @@ mod tests {
         assert_eq!(format_time(-3.), "0:00");
         assert_eq!(format_duration(245), "4:05");
         assert_eq!(format_duration(3600), "60:00");
+        assert_eq!(format_total_duration(18_757), "5:12:37");
+        assert_eq!(format_total_duration(245), "4:05");
     }
 
     #[test]

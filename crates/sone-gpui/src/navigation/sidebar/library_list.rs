@@ -10,6 +10,7 @@ use crate::navigation::library_items::{
 use crate::navigation::{AppView, LibraryFilter};
 
 const LOVED_TRACKS_GRADIENT_START: u32 = 0x450af5;
+const LOVED_TRACKS_GRADIENT_MIDDLE: u32 = 0x8e2de2;
 const LOVED_TRACKS_GRADIENT_END: u32 = 0x00d2ff;
 
 impl Sidebar {
@@ -106,15 +107,21 @@ impl Sidebar {
             .render_row(
                 "loved-tracks".into(),
                 div()
+                    .relative()
                     .size_full()
                     .flex()
                     .items_center()
                     .justify_center()
                     .bg(linear_gradient(
                         135.,
-                        linear_color_stop(rgb(LOVED_TRACKS_GRADIENT_START), 0.),
+                        linear_color_stop(rgb(LOVED_TRACKS_GRADIENT_MIDDLE), 0.5),
                         linear_color_stop(rgb(LOVED_TRACKS_GRADIENT_END), 1.),
                     ))
+                    .child(div().absolute().inset_0().bg(linear_gradient(
+                        135.,
+                        linear_color_stop(rgb(LOVED_TRACKS_GRADIENT_START), 0.),
+                        linear_color_stop(rgb(LOVED_TRACKS_GRADIENT_MIDDLE).alpha(0.), 0.5),
+                    )))
                     .child(
                         svg()
                             .path("icons/heart-filled.svg")

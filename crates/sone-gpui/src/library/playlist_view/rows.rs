@@ -7,100 +7,11 @@ use crate::artwork::{to_tidal_image_url, ImageKind, TidalImage};
 use crate::format::{format_date_added, format_duration};
 use crate::library::track_list::{
     format_display_title, render_cell, render_explicit_badge, render_page_column,
-    render_skeleton_row, render_track_grid, render_track_number, Column, HEADER_HEIGHT, ROW_HEIGHT,
+    render_skeleton_row, render_track_actions, render_track_grid, render_track_number, Column,
+    ROW_HEIGHT,
 };
-use crate::navigation::{format_playlist_count, resolve_creator_name};
 
 impl PlaylistView {
-    pub(super) fn render_header(&self, theme: &DerivedTheme) -> AnyElement {
-        let creator = (!self.is_user_playlist)
-            .then(|| resolve_creator_name(&self.playlist))
-            .flatten();
-        let track_count = if self.is_loading {
-            self.playlist.number_of_tracks
-        } else {
-            Some(self.tracks.len() as u32)
-        };
-        render_page_column()
-            .h(px(HEADER_HEIGHT))
-            .child(
-                div()
-                    .px_8()
-                    .pt_8()
-                    .pb_8()
-                    .flex()
-                    .items_end()
-                    .gap(px(28.))
-                    .child(
-                        div()
-                            .size(px(232.))
-                            .flex_shrink_0()
-                            .rounded_lg()
-                            .overflow_hidden()
-                            .bg(theme.bg_surface_hover)
-                            .shadow_2xl()
-                            .child(TidalImage::new(
-                                self.playlist
-                                    .image
-                                    .as_deref()
-                                    .and_then(|id| to_tidal_image_url(id, 640)),
-                                ImageKind::Playlist,
-                            )),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap_2()
-                            .pb_1()
-                            .min_w_0()
-                            .child(
-                                div()
-                                    .text_size(px(12.))
-                                    .font_weight(TypeRole::LabelMedium.emphasized_weight())
-                                    .text_color(theme.text_secondary)
-                                    .child("PLAYLIST"),
-                            )
-                            .child(
-                                div()
-                                    .text_size(px(42.))
-                                    .line_height(px(52.5))
-                                    .font_weight(TypeRole::DisplayMedium.emphasized_weight())
-                                    .text_color(theme.text_primary)
-                                    .line_clamp(2)
-                                    .child(self.playlist.title.clone()),
-                            )
-                            .when_some(creator, |this, creator| {
-                                this.child(
-                                    div()
-                                        .mt_2()
-                                        .text_size(px(14.))
-                                        .font_weight(TypeRole::TitleSmall.emphasized_weight())
-                                        .text_color(theme.text_primary)
-                                        .truncate()
-                                        .child(creator),
-                                )
-                            })
-                            .child(
-                                div()
-                                    .mt_2()
-                                    .text_size(px(12.))
-                                    .font_weight(TypeRole::LabelMedium.weight())
-                                    .text_color(theme.text_muted)
-                                    .child(
-                                        format_playlist_count(
-                                            track_count,
-                                            self.playlist.number_of_videos,
-                                        )
-                                        .to_uppercase(),
-                                    ),
-                            ),
-                    ),
-            )
-            .child(div().h(px(80.)))
-            .into_any_element()
-    }
-
     pub(super) fn render_column_header(&self, theme: &DerivedTheme) -> AnyElement {
         let render_label = |text: &'static str| div().whitespace_nowrap().child(text);
         render_page_column()
@@ -244,7 +155,7 @@ impl PlaylistView {
                             .text_color(theme.text_muted)
                             .child(format_duration(track.duration)),
                     )
-                    .child(render_cell(Column::Actions)),
+                    .child(render_cell(Column::Actions).child(render_track_actions(group, theme))),
             )
             .into_any_element()
     }

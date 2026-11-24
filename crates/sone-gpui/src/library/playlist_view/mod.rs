@@ -1,3 +1,4 @@
+mod header;
 mod links;
 mod rows;
 
@@ -131,6 +132,12 @@ impl PlaylistView {
         Rc::new(sizes)
     }
 
+    fn play_first(&mut self, cx: &mut Context<Self>) {
+        if let Some(index) = self.tracks.iter().position(|track| !is_video(track)) {
+            self.play_from(index, cx);
+        }
+    }
+
     fn play_from(&mut self, index: usize, cx: &mut Context<Self>) {
         if self.tracks.get(index).is_some_and(is_video) {
             return;
@@ -165,7 +172,7 @@ impl Render for PlaylistView {
                     move |this, range, _, cx| {
                         range
                             .map(|item| match item {
-                                0 => this.render_header(&theme),
+                                0 => this.render_header(&theme, cx),
                                 1 => this.render_column_header(&theme),
                                 row => this.render_track_row(row - LEADING_ITEM_COUNT, &theme, cx),
                             })

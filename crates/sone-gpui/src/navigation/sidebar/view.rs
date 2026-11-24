@@ -202,18 +202,37 @@ impl Render for Sidebar {
                                 let filter = self.active_filter;
                                 this.child(
                                     div()
-                                        .id("library-show-all")
-                                        .px(px(10.))
-                                        .text_size(px(12.))
-                                        .line_height(px(16.))
-                                        .font_weight(TypeRole::LabelMedium.weight())
-                                        .text_color(theme.text_muted)
-                                        .hover(move |style| style.text_color(show_all_hover))
-                                        .cursor_pointer()
-                                        .child("Show all")
-                                        .on_click(cx.listener(move |this, _, _, cx| {
-                                            this.navigate(AppView::LibraryViewAll(filter), cx)
-                                        })),
+                                        .flex()
+                                        .items_center()
+                                        .gap_1()
+                                        .child(
+                                            div().id("library-sort").p_1().cursor_pointer().child(
+                                                svg()
+                                                    .path("icons/arrow-up-down.svg")
+                                                    .size(px(14.))
+                                                    .text_color(theme.text_muted),
+                                            ),
+                                        )
+                                        .child(
+                                            div()
+                                                .id("library-show-all")
+                                                .px(px(10.))
+                                                .text_size(px(12.))
+                                                .line_height(px(16.))
+                                                .font_weight(TypeRole::LabelMedium.weight())
+                                                .text_color(theme.text_muted)
+                                                .hover(move |style| {
+                                                    style.text_color(show_all_hover)
+                                                })
+                                                .cursor_pointer()
+                                                .child("Show all")
+                                                .on_click(cx.listener(move |this, _, _, cx| {
+                                                    this.navigate(
+                                                        AppView::LibraryViewAll(filter),
+                                                        cx,
+                                                    )
+                                                })),
+                                        ),
                                 )
                             }),
                     )

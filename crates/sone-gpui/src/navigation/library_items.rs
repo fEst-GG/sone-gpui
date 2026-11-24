@@ -1,10 +1,13 @@
 use serde_json::Value;
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct PlaylistSummary {
     pub uuid: String,
     pub title: String,
+    pub description: Option<String>,
     pub image: Option<String>,
+    pub duration: Option<u32>,
+    pub is_public: bool,
     pub number_of_tracks: Option<u32>,
     pub number_of_videos: Option<u32>,
     pub creator_id: Option<u64>,
@@ -55,9 +58,15 @@ fn parse_folder_item(item: &Value) -> Option<LibraryItem> {
     Some(LibraryItem::Playlist(PlaylistSummary {
         uuid: read_text(data, "uuid")?,
         title: read_text(data, "title").unwrap_or_default(),
+        description: read_text(data, "description").filter(|text| !text.is_empty()),
         image: read_text(data, "squareImage")
             .filter(|id| !id.is_empty())
             .or_else(|| read_text(data, "image")),
+        duration: read_count("duration"),
+        is_public: data
+            .get("publicPlaylist")
+            .and_then(Value::as_bool)
+            .unwrap_or_else(|| read_text(data, "sharingLevel").as_deref() == Some("PUBLIC")),
         number_of_tracks: read_count("numberOfTracks"),
         number_of_videos: read_count("numberOfVideos"),
         creator_id: creator.and_then(|c| c.get("id")).and_then(Value::as_u64),
@@ -147,11 +156,10 @@ mod tests {
         PlaylistSummary {
             uuid: "uuid".into(),
             title: "Mix".into(),
-            image: None,
             number_of_tracks: Some(3),
-            number_of_videos: None,
             creator_id,
             creator_name: creator_name.map(str::to_string),
+            ..Default::default()
         }
     }
 
@@ -173,6 +181,9 @@ mod tests {
                         "squareImage": "sq-id",
                         "image": "wide-id",
                         "numberOfTracks": 12,
+                        "description": "Fresh picks",
+                        "duration": 3000,
+                        "sharingLevel": "PUBLIC",
                         "creator": { "id": 7, "name": null }
                     }
                 }
@@ -194,7 +205,10 @@ mod tests {
                 LibraryItem::Playlist(PlaylistSummary {
                     uuid: "p1".into(),
                     title: "Morning".into(),
+                    description: Some("Fresh picks".into()),
                     image: Some("sq-id".into()),
+                    duration: Some(3000),
+                    is_public: true,
                     number_of_tracks: Some(12),
                     number_of_videos: None,
                     creator_id: Some(7),
