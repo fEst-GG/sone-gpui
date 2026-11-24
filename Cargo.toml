@@ -1,5 +1,6 @@
 [workspace]
 members = ["src-tauri", "crates/*"]
+exclude = ["crates/sone-gpui"]
 resolver = "2"
 
 [workspace.dependencies]
