@@ -49,7 +49,7 @@ pub(super) fn render_track_number(
     index: usize,
     is_active: bool,
     is_playing_here: bool,
-    group: SharedString,
+    hover_group: Option<SharedString>,
     theme: &DerivedTheme,
 ) -> AnyElement {
     if is_playing_here {
@@ -87,10 +87,12 @@ pub(super) fn render_track_number(
                 .text_size(px(15.))
                 .font_weight(TypeRole::BodyMedium.weight())
                 .text_color(number_color)
-                .group_hover(group.clone(), |style| style.invisible())
+                .when_some(hover_group.clone(), |this, group| {
+                    this.group_hover(group, |style| style.invisible())
+                })
                 .child((index + 1).to_string()),
         )
-        .child(
+        .children(hover_group.map(|group| {
             div()
                 .absolute()
                 .invisible()
@@ -100,8 +102,8 @@ pub(super) fn render_track_number(
                         .path("icons/play-filled.svg")
                         .size(px(14.))
                         .text_color(theme.text_primary),
-                ),
-        )
+                )
+        }))
         .relative()
         .flex()
         .items_center()

@@ -133,7 +133,7 @@ impl Downloads {
 
     pub fn is_playable(&self, track_id: u64, cx: &App) -> bool {
         let is_unreachable = Library::global(cx).read(cx).is_unreachable();
-        !is_unreachable || (self.is_ready(track_id) && !self.snapshot.is_expired)
+        !is_unreachable || (self.is_ready(track_id) && !self.snapshot.is_expired())
     }
 
     pub fn is_enabled(&self, collection: &OfflineCollection) -> bool {
@@ -145,7 +145,7 @@ impl Downloads {
     }
 
     pub fn is_expired(&self) -> bool {
-        self.snapshot.is_expired
+        self.snapshot.is_expired()
     }
 
     pub fn used_bytes(&self) -> u64 {

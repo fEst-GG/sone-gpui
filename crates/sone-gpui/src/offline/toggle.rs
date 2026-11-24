@@ -19,7 +19,7 @@ enum ToggleShape {
 pub struct DownloadToggle {
     collection: OfflineCollection,
     title: SharedString,
-    track_ids: Vec<u64>,
+    track_ids: Option<Vec<u64>>,
     shape: ToggleShape,
 }
 
@@ -33,7 +33,7 @@ impl DownloadToggle {
     pub fn for_header(
         collection: OfflineCollection,
         title: impl Into<SharedString>,
-        track_ids: Vec<u64>,
+        track_ids: Option<Vec<u64>>,
     ) -> Self {
         Self {
             collection,
@@ -46,7 +46,7 @@ impl DownloadToggle {
     pub fn for_pill(
         collection: OfflineCollection,
         title: impl Into<SharedString>,
-        track_ids: Vec<u64>,
+        track_ids: Option<Vec<u64>>,
     ) -> Self {
         Self {
             shape: ToggleShape::Pill,
@@ -62,16 +62,22 @@ impl DownloadToggle {
                 tooltip: "Download for offline playback".into(),
             };
         }
-        let settled_count = self
-            .track_ids
-            .iter()
-            .filter(|track_id| is_settled(downloads.track(**track_id)))
-            .count();
-        if settled_count < self.track_ids.len() {
+        let Some(track_ids) = &self.track_ids else {
             return ToggleLabel {
                 icon: "icons/arrow-down-to-line.svg",
                 label: "Downloading",
-                tooltip: format!("{settled_count} of {} downloaded", self.track_ids.len()).into(),
+                tooltip: "Remove download".into(),
+            };
+        };
+        let settled_count = track_ids
+            .iter()
+            .filter(|track_id| is_settled(downloads.track(**track_id)))
+            .count();
+        if settled_count < track_ids.len() {
+            return ToggleLabel {
+                icon: "icons/arrow-down-to-line.svg",
+                label: "Downloading",
+                tooltip: format!("{settled_count} of {} downloaded", track_ids.len()).into(),
             };
         }
         ToggleLabel {

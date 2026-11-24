@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
+use sone_core::now_secs;
 use sone_store::{OfflineCollection, OfflineState};
 
 use crate::{OfflineError, OfflineLibrary, PauseReason};
@@ -16,7 +17,14 @@ pub struct OfflineSnapshot {
     pub tracks: HashMap<u64, TrackStatus>,
     pub used_bytes: u64,
     pub pause_reason: Option<PauseReason>,
-    pub is_expired: bool,
+    pub access_period: (u64, u64),
+}
+
+impl OfflineSnapshot {
+    pub fn is_expired(&self) -> bool {
+        let (from_secs, until_secs) = self.access_period;
+        !(from_secs..=until_secs).contains(&now_secs())
+    }
 }
 
 impl OfflineLibrary {
@@ -37,7 +45,7 @@ impl OfflineLibrary {
                 })
                 .collect(),
             pause_reason: self.pause_reason(),
-            is_expired: matches!(self.check_access(), Err(OfflineError::Expired)),
+            access_period: self.access_period()?,
         })
     }
 }

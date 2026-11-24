@@ -167,3 +167,25 @@ fn a_toggle_answers_the_keyboard(cx: &mut TestAppContext) {
     }
     wait_until_ready(cx, &[1]);
 }
+
+#[gpui_kit::test]
+fn a_list_that_is_not_loaded_is_not_called_downloaded(cx: &mut TestAppContext) {
+    let server = connect_library(cx, |_| {});
+    server.state().add_playlist("p", "Road", &[1]);
+    let player = make_player(cx);
+    let playlist = PlaylistSummary {
+        uuid: "p".into(),
+        title: "Road".into(),
+        ..Default::default()
+    };
+    let view = cx.new(|cx| PlaylistView::new(playlist, true, player, cx));
+    let page = view.clone();
+    let cx = open_page(cx, Box::new(move || page.clone().into_any_element()));
+    enable(cx, OfflineCollection::Playlist("p".into()));
+    wait_until_ready(cx, &[1]);
+    assert!(is_shown(cx, "playlist-Downloading"));
+
+    view.update(cx, |view, cx| view.load_tracks(cx));
+
+    wait_until_shown(cx, "playlist-Downloaded");
+}

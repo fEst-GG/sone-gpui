@@ -170,6 +170,7 @@ impl DownloadQueue {
                     self.resume();
                 }
                 self.reconcile();
+                self.context.emit(OfflineEvent::Changed);
             }
             CollectionEvent::AccountChanged => {
                 for cancel in self.cancel_signals.values() {

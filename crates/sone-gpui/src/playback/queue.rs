@@ -70,7 +70,7 @@ impl Player {
         self.tail_count += tracks.len();
         self.queue.extend(tracks);
         if self.current_index.is_none() {
-            let first_index = self.queue.iter().position(|track| !is_video(track));
+            let first_index = self.queue.iter().position(|track| is_playable(track, cx));
             if let Some(index) = first_index {
                 self.play_index(index, cx);
             }

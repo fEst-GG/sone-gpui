@@ -1,14 +1,18 @@
-use fake_tidal::Fault;
-use gpui_kit::{Entity, TestAppContext, VisualTestContext};
+use fake_tidal::{FakeTidal, Fault};
+use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext};
+use sone_net::proxy::HostCaps;
+use sone_net::ProxySettings;
 use sone_store::{OfflineCollection, OfflinePlay};
 use tidal_client::tidal_api::TidalTrack;
 use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
 
-use super::{cut_connection, enable, love, make_player, open_favorites, sync, wait_until_ready};
+use super::{
+    cut_connection, enable, is_shown, love, make_player, open_favorites, sync, wait_until_ready,
+    Downloads,
+};
 use crate::backend::AppState;
 use crate::collection::test_support::{connect_library, wait_until};
 use crate::playback::{AudioEvent, PlaybackSource, Player};
-use gpui_kit::AppContext;
 
 fn make_tracks(ids: &[u64]) -> Vec<TidalTrack> {
     ids.iter()
@@ -159,4 +163,142 @@ fn without_a_connection_the_queue_skips_to_the_next_downloaded_track(cx: &mut Te
     player.update(cx, |player, cx| player.play_next(cx));
 
     assert_eq!(current_id(&player, cx), Some(3));
+}
+
+fn start_with_file<'a>(
+    server: &FakeTidal,
+    player: &Entity<Player>,
+    cx: &'a mut TestAppContext,
+) -> &'a mut VisualTestContext {
+    let page_player = make_player(cx);
+    let (_, cx) = open_favorites(cx, page_player);
+    love(cx, server, &[1]);
+    enable(cx, OfflineCollection::LovedTracks);
+    wait_until_ready(cx, &[1]);
+    server.clear_requests();
+    play(player, &[1], cx);
+    cx
+}
+
+fn fail_playback(kind: &str, events: &UnboundedSender<AudioEvent>, cx: &mut VisualTestContext) {
+    let event = AudioEvent::Pipeline {
+        name: "audio-error".into(),
+        payload: format!(r#"{{"kind":"{kind}"}}"#),
+    };
+    events.send(event).unwrap();
+    cx.run_until_parked();
+}
+
+#[gpui_kit::test]
+fn a_file_that_fails_while_paused_stays_paused(cx: &mut TestAppContext) {
+    let server = connect_library(cx, |_| {});
+    let (player, events) = make_connected_player(cx);
+    let cx = start_with_file(&server, &player, cx);
+    finish_start(&player, &events, Ok(()), cx);
+    player.update(cx, |player, cx| player.toggle_play(cx));
+
+    fail_playback("playback_error", &events, cx);
+
+    wait_until(cx, |_| {
+        !server.requests_to("GET", "playbackinfo").is_empty()
+    });
+    assert!(!player.read_with(cx, |player, _| player.is_playing()));
+}
+
+#[gpui_kit::test]
+fn a_device_error_neither_streams_nor_bars_the_file(cx: &mut TestAppContext) {
+    let server = connect_library(cx, |_| {});
+    let (player, events) = make_connected_player(cx);
+    let cx = start_with_file(&server, &player, cx);
+    finish_start(&player, &events, Ok(()), cx);
+
+    fail_playback("device_busy", &events, cx);
+    fail_playback("playback_error", &events, cx);
+    player.update(cx, |player, cx| player.toggle_play(cx));
+    finish_start(&player, &events, Ok(()), cx);
+
+    assert!(server.requests_to("GET", "playbackinfo").is_empty());
+    assert_eq!(list_plays(cx).len(), 1);
+}
+
+#[gpui_kit::test]
+fn the_play_in_progress_is_recorded_when_the_app_quits(cx: &mut TestAppContext) {
+    let server = connect_library(cx, |_| {});
+    let (player, events) = make_connected_player(cx);
+    let window_cx = start_with_file(&server, &player, cx);
+    finish_start(&player, &events, Ok(()), window_cx);
+    let store = window_cx.update(|_, cx| AppState::global(cx).collection.store().clone());
+
+    cx.quit();
+
+    assert_eq!(store.offline_plays().unwrap().len(), 1);
+}
+
+#[gpui_kit::test]
+fn a_queue_filled_without_a_connection_starts_at_a_downloaded_track(cx: &mut TestAppContext) {
+    let server = connect_library(cx, |_| {});
+    let (player, _events) = make_connected_player(cx);
+    let page_player = make_player(cx);
+    let (_, cx) = open_favorites(cx, page_player);
+    love(cx, &server, &[3]);
+    enable(cx, OfflineCollection::LovedTracks);
+    wait_until_ready(cx, &[3]);
+    cut_connection(cx);
+
+    player.update(cx, |player, cx| {
+        player.add_to_queue(make_tracks(&[2, 3]), cx)
+    });
+
+    assert_eq!(current_id(&player, cx), Some(3));
+}
+
+#[gpui_kit::test]
+fn a_stream_that_opens_proves_the_connection(cx: &mut TestAppContext) {
+    let server = connect_library(cx, |_| {});
+    let (player, _events) = make_connected_player(cx);
+    let page_player = make_player(cx);
+    let (_, cx) = open_favorites(cx, page_player);
+    cut_connection(cx);
+    cx.update(|_, cx| {
+        let caps = HostCaps::assume_all_present();
+        let http = &AppState::global(cx).http;
+        http.apply(&ProxySettings::default(), &caps).unwrap();
+    });
+    use base64::Engine;
+    let manifest =
+        base64::engine::general_purpose::STANDARD.encode(r#"{"urls":["http://localhost/a"]}"#);
+    let body =
+        format!(r#"{{"manifestMimeType":"application/vnd.tidal.bts","manifest":"{manifest}"}}"#);
+    server.fail_next("GET", "playbackinfo", Fault::Status(200, body));
+
+    play(&player, &[1], cx);
+
+    wait_until(cx, |cx| !is_shown(cx, "offline-notice"));
+}
+
+#[gpui_kit::test]
+fn files_play_again_once_a_sync_reached_the_account(cx: &mut TestAppContext) {
+    let server = connect_library(cx, |_| {});
+    let page_player = make_player(cx);
+    let (_, cx) = open_favorites(cx, page_player);
+    love(cx, &server, &[1]);
+    enable(cx, OfflineCollection::LovedTracks);
+    wait_until_ready(cx, &[1]);
+    cx.update(|_, cx| {
+        let store = AppState::global(cx).collection.store().clone();
+        store.record_verified_session(1, 1000).unwrap();
+    });
+    let is_expired =
+        |cx: &mut VisualTestContext| cx.update(|_, cx| Downloads::global(cx).read(cx).is_expired());
+    cx.update(|_, cx| {
+        let album = OfflineCollection::Album(99);
+        let edit = Downloads::global(cx)
+            .update(cx, |downloads, cx| downloads.set_enabled(album, false, cx));
+        edit.detach();
+    });
+    wait_until(cx, is_expired);
+
+    sync(cx);
+
+    wait_until(cx, |cx| !is_expired(cx));
 }

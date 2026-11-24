@@ -94,11 +94,11 @@ async fn files_play_for_thirty_days_without_a_session_check() {
 
     verify_at(now_secs() - OFFLINE_LIMIT_SECS + 60);
     assert!(fixture.read(1).is_ok());
-    assert!(!fixture.offline.snapshot().unwrap().is_expired);
+    assert!(!fixture.offline.snapshot().unwrap().is_expired());
 
     verify_at(now_secs() - OFFLINE_LIMIT_SECS - 60);
     assert!(matches!(fixture.read(1), Err(OfflineError::Expired)));
-    assert!(fixture.offline.snapshot().unwrap().is_expired);
+    assert!(fixture.offline.snapshot().unwrap().is_expired());
 
     verify_at(now_secs() + 3 * 24 * 60 * 60);
     assert!(matches!(fixture.read(1), Err(OfflineError::Expired)));

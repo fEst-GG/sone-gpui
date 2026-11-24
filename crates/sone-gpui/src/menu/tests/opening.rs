@@ -129,7 +129,7 @@ fn a_video_offers_nothing_the_player_cannot_play(cx: &mut TestAppContext) {
     assert!(is_shown(cx, "context-menu"));
 
     cx.simulate_keystrokes("home enter");
-    assert!(is_shown(cx, "picker"));
+    wait_until(cx, |cx| is_shown(cx, "picker"));
 }
 
 #[gpui_kit::test]

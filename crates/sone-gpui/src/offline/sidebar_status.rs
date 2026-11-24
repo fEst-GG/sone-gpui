@@ -3,6 +3,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use sone_offline::PauseReason;
 use sone_store::OfflineState;
+use sone_sync::SyncTrigger;
 
 use super::Downloads;
 use crate::appearance::{DerivedTheme, TypeRole};
@@ -52,7 +53,8 @@ pub fn render_sidebar_status(
 fn describe_queue(downloads: &Downloads) -> QueueStatus {
     let ready_count = downloads.count(OfflineState::Ready);
     let downloading_count = downloads.count(OfflineState::Downloading);
-    let pending_count = downloading_count + downloads.count(OfflineState::Queued);
+    let failed_count = downloads.count(OfflineState::Failed);
+    let pending_count = downloading_count + failed_count + downloads.count(OfflineState::Queued);
     let used = format_bytes(downloads.used_bytes());
     let is_key_wrong = downloads.pause_reason() == Some(PauseReason::WrongKey);
     if pending_count == 0 && !is_key_wrong {
@@ -79,6 +81,9 @@ fn describe_queue(downloads: &Downloads) -> QueueStatus {
         },
         text: match pause {
             Some(pause) => pause.to_string(),
+            None if pending_count == failed_count => {
+                format!("{ready_count} of {total_count} downloaded, the rest is tried again")
+            }
             None => format!("Downloading {ready_count} of {total_count} · {used}"),
         },
         progress: Some(ready_count as f32 / total_count.max(1) as f32),
@@ -121,11 +126,20 @@ fn render_line(
 }
 
 fn render_notice(text: &'static str, is_collapsed: bool, theme: &DerivedTheme) -> Stateful<Div> {
+    let hover_bg = theme.border_subtle;
     div()
         .id("offline-notice")
         .debug_selector(|| "offline-notice".into())
         .py_1()
-        .tooltip(move |window, cx| Tooltip::new(text).build(window, cx))
+        .rounded_md()
+        .cursor_pointer()
+        .hover(move |style| style.bg(hover_bg))
+        .tab_index(0)
+        .focus_visible(move |style| style.bg(hover_bg))
+        .tooltip(move |window, cx| {
+            Tooltip::new(format!("{text} Click to try again.")).build(window, cx)
+        })
+        .on_click(|_, _, cx| Library::request_sync(SyncTrigger::NetworkRecovered, cx))
         .child(render_line(
             "icons/wifi-off.svg",
             text.into(),

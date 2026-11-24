@@ -49,6 +49,7 @@ pub struct Library {
     is_restored: bool,
     has_synced: bool,
     sync_error: Option<ErrorKind>,
+    sync_count: usize,
     failed_reads: HashSet<CollectionKind>,
     recent_ids: HashMap<RecentKind, Vec<String>>,
     reload_tasks: HashMap<CollectionKind, Task<()>>,
@@ -98,6 +99,7 @@ impl Library {
             is_restored: false,
             has_synced: false,
             sync_error: None,
+            sync_count: 0,
             failed_reads: HashSet::new(),
             recent_ids: HashMap::new(),
             reload_tasks: HashMap::new(),
@@ -145,10 +147,19 @@ impl Library {
     }
 
     pub fn is_unreachable(&self) -> bool {
-        matches!(
-            self.sync_error,
-            Some(ErrorKind::Network | ErrorKind::Interrupted)
-        )
+        self.sync_error == Some(ErrorKind::Network)
+    }
+
+    pub fn mark_reachable(&mut self, cx: &mut Context<Self>) {
+        if self.is_unreachable() {
+            self.sync_error = None;
+            cx.notify();
+            Self::request_sync(SyncTrigger::NetworkRecovered, cx);
+        }
+    }
+
+    pub fn sync_count(&self) -> usize {
+        self.sync_count
     }
 
     pub fn is_favorite(&self, kind: FavoriteKind, id: &str) -> bool {
@@ -249,6 +260,7 @@ impl Library {
     pub fn mark_synced(&mut self, cx: &mut Context<Self>) {
         self.has_synced = true;
         self.sync_error = None;
+        self.sync_count += 1;
         cx.notify();
     }
 }

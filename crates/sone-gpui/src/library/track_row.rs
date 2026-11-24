@@ -81,7 +81,7 @@ impl TrackRow {
                 self.number,
                 is_active,
                 self.is_playing_here,
-                group.clone(),
+                is_playable.then(|| group.clone()),
                 theme,
             )))
             .child(render_title_cell(track, is_active, theme).children(badge))

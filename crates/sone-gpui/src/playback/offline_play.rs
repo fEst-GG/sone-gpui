@@ -1,4 +1,4 @@
-use gpui_kit::Context;
+use gpui_kit::{Context, Task};
 use sone_core::now_secs;
 use sone_store::OfflinePlay;
 
@@ -28,9 +28,13 @@ impl Player {
         });
     }
 
-    pub(super) fn end_local_play(&mut self, end_position_secs: f32, cx: &mut Context<Self>) {
+    pub(super) fn end_local_play(
+        &mut self,
+        end_position_secs: f32,
+        cx: &mut Context<Self>,
+    ) -> Task<()> {
         let Some(local_play) = self.local_play.take() else {
-            return;
+            return Task::ready(());
         };
         let play = OfflinePlay {
             track_id: local_play.track_id,
@@ -41,12 +45,10 @@ impl Player {
             end_position_secs: end_position_secs.into(),
         };
         let collection = AppState::global(cx).collection.clone();
-        cx.background_executor()
-            .spawn(async move {
-                if let Err(e) = collection.store().record_offline_play(&play) {
-                    log::warn!("[playback] an offline play was not recorded: {e}");
-                }
-            })
-            .detach();
+        cx.background_executor().spawn(async move {
+            if let Err(e) = collection.store().record_offline_play(&play) {
+                log::warn!("[playback] an offline play was not recorded: {e}");
+            }
+        })
     }
 }

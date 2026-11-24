@@ -162,9 +162,9 @@ impl PlaylistView {
         self.is_from_store = true;
     }
 
-    pub(super) fn follow_connection(&mut self, is_unreachable: bool, cx: &mut Context<Self>) {
-        let was_unreachable = std::mem::replace(&mut self.is_unreachable, is_unreachable);
-        if self.is_from_store && was_unreachable && !is_unreachable {
+    pub(super) fn follow_sync(&mut self, sync_count: usize, cx: &mut Context<Self>) {
+        let is_synced_since = std::mem::replace(&mut self.sync_count, sync_count) != sync_count;
+        if self.is_from_store && is_synced_since {
             self.load_tracks(cx);
         }
     }

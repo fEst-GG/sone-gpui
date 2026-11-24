@@ -167,14 +167,19 @@ impl OfflineLibrary {
 
     pub fn check_access(&self) -> Result<u64, OfflineError> {
         let user_id = self.context.account_id()?;
-        let verified_at_secs = self.collection().store().session_verified_at_secs()?;
-        let now_secs = now_secs();
-        let is_recent = now_secs <= verified_at_secs + OFFLINE_LIMIT_SECS;
-        let is_clock_plausible = verified_at_secs <= now_secs + CLOCK_TOLERANCE_SECS;
-        match is_recent && is_clock_plausible {
+        let (from_secs, until_secs) = self.access_period()?;
+        match (from_secs..=until_secs).contains(&now_secs()) {
             true => Ok(user_id),
             false => Err(OfflineError::Expired),
         }
+    }
+
+    pub(crate) fn access_period(&self) -> Result<(u64, u64), OfflineError> {
+        let verified_at_secs = self.collection().store().session_verified_at_secs()?;
+        Ok((
+            verified_at_secs.saturating_sub(CLOCK_TOLERANCE_SECS),
+            verified_at_secs + OFFLINE_LIMIT_SECS,
+        ))
     }
 
     pub fn find(&self, track_id: u64) -> Result<OfflineMedia, OfflineError> {

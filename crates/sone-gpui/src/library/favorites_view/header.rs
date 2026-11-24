@@ -168,9 +168,11 @@ impl FavoritesView {
             DownloadToggle::for_pill(
                 OfflineCollection::LovedTracks,
                 "Loved Tracks",
-                tracks
-                    .map(|position| self.tracks.tracks[*position].id)
-                    .collect(),
+                self.tracks.is_parsed.then(|| {
+                    tracks
+                        .map(|position| self.tracks.tracks[*position].id)
+                        .collect()
+                }),
             )
         })
     }

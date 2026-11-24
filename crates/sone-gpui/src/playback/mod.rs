@@ -18,6 +18,7 @@ pub use audio_engine::{start_audio_engine, AudioCommandQueue, AudioEvent};
 pub use queue::is_video;
 
 use crate::backend::AppState;
+use crate::collection::Library;
 use offline_play::LocalPlay;
 use source::resolve_stream;
 
@@ -47,12 +48,12 @@ pub struct Player {
     start_error: Option<String>,
     local_play: Option<LocalPlay>,
     is_local_start: bool,
-    refused_local_id: Option<u64>,
     resume_position_secs: Option<f32>,
     quality_ceiling: String,
     is_normalization_enabled: bool,
     _play_task: Option<Task<()>>,
     _event_task: Task<()>,
+    _quit_subscription: Subscription,
     _position_task: Task<()>,
 }
 
@@ -115,12 +116,13 @@ impl Player {
             start_error: None,
             local_play: None,
             is_local_start: false,
-            refused_local_id: None,
             resume_position_secs: None,
             quality_ceiling,
             is_normalization_enabled,
             _play_task: None,
             _event_task: event_task,
+            _quit_subscription: cx
+                .on_app_quit(|this, cx| this.end_local_play(this.position_secs, cx)),
             _position_task: position_task,
         }
     }
@@ -150,11 +152,15 @@ impl Player {
     }
 
     fn play_index(&mut self, index: usize, cx: &mut Context<Self>) {
+        self.start_track(index, true, cx);
+    }
+
+    fn start_track(&mut self, index: usize, allows_local: bool, cx: &mut Context<Self>) {
         let Some(track) = self.queue.get(index) else {
             return;
         };
         let track_id = track.id;
-        self.end_local_play(self.position_secs, cx);
+        self.end_local_play(self.position_secs, cx).detach();
         self.current_index = Some(index);
         self.play_generation += 1;
         self.position_generation += 1;
@@ -163,7 +169,6 @@ impl Player {
         self.pending_stream_info = None;
         self.start_error = None;
         self.is_local_start = false;
-        self.refused_local_id = self.refused_local_id.filter(|id| *id == track_id);
         self.resume_position_secs = None;
         self.is_playing = true;
         self.is_starting = true;
@@ -173,7 +178,7 @@ impl Player {
         let generation = self.play_generation;
         let state = AppState::global(cx);
         let is_normalization_enabled = self.is_normalization_enabled;
-        let offline = (self.refused_local_id != Some(track_id)).then(|| state.offline.clone());
+        let offline = allows_local.then(|| state.offline.clone());
         let stream_request = state.spawn(resolve_stream(
             state.tidal_client.clone(),
             offline,
@@ -198,6 +203,9 @@ impl Player {
             };
             this.update(cx, |this, cx| {
                 if this.play_generation == generation {
+                    if !stream.is_local {
+                        Library::global(cx).update(cx, Library::mark_reachable);
+                    }
                     this.is_local_start = stream.is_local;
                     this.pending_stream_info = Some(stream.stream_info);
                     AppState::global(cx)
@@ -210,8 +218,9 @@ impl Player {
     }
 
     fn stop(&mut self, cx: &mut Context<Self>) {
-        self.end_local_play(self.position_secs, cx);
+        self.end_local_play(self.position_secs, cx).detach();
         self.is_starting = false;
+        self.is_local_start = false;
         self.is_playing = false;
         self.is_stopped = true;
         self.stream_info = None;

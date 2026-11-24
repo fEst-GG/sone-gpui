@@ -33,7 +33,7 @@ pub struct PlaylistView {
     etag: Option<String>,
     is_loading: bool,
     is_from_store: bool,
-    is_unreachable: bool,
+    sync_count: usize,
     error: Option<SharedString>,
     player: Entity<Player>,
     scroll_handle: VirtualListScrollHandle,
@@ -57,8 +57,8 @@ impl PlaylistView {
         let player_observation = cx.observe(&player, |_, _, cx| cx.notify());
         let library = Library::global(cx);
         let library_observation = cx.observe(&library, |this: &mut Self, library, cx| {
-            let is_unreachable = library.read(cx).is_unreachable();
-            this.follow_connection(is_unreachable, cx);
+            let sync_count = library.read(cx).sync_count();
+            this.follow_sync(sync_count, cx);
             cx.notify();
         });
         let library_subscriptions = [
@@ -77,7 +77,7 @@ impl PlaylistView {
             etag: None,
             is_loading: true,
             is_from_store: false,
-            is_unreachable: library.read(cx).is_unreachable(),
+            sync_count: library.read(cx).sync_count(),
             error: None,
             player,
             scroll_handle: VirtualListScrollHandle::new(),

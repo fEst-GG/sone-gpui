@@ -120,7 +120,8 @@ impl PlaylistView {
         DownloadToggle::for_header(
             OfflineCollection::Playlist(self.playlist.uuid.clone()),
             self.playlist.title.clone(),
-            tracks.map(|track| track.id).collect(),
+            (!self.is_loading && self.error.is_none())
+                .then(|| tracks.map(|track| track.id).collect()),
         )
     }
 

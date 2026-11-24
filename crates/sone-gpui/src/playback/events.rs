@@ -46,11 +46,12 @@ impl Player {
 
     fn replay_from_network(&mut self, position_secs: f32, cx: &mut Context<Self>) -> bool {
         let is_local = std::mem::take(&mut self.is_local_start);
-        let (true, Some(index)) = (is_local, self.current_index) else {
+        let (true, false, Some(index)) = (is_local, self.is_stopped, self.current_index) else {
             return false;
         };
-        self.refused_local_id = self.current_track().map(|track| track.id);
-        self.play_index(index, cx);
+        let is_playing = self.is_playing;
+        self.start_track(index, false, cx);
+        self.is_playing = is_playing;
         self.resume_position_secs = (position_secs > 0.).then_some(position_secs);
         true
     }
@@ -78,7 +79,7 @@ impl Player {
         match name.as_str() {
             "track-finished" => {
                 let duration = self.current_track().map_or(0, |track| track.duration);
-                self.end_local_play(duration as f32, cx);
+                self.end_local_play(duration as f32, cx).detach();
                 match self.next_playable_index(cx) {
                     Some(next) => self.play_index(next, cx),
                     None => self.stop(cx),
@@ -86,7 +87,8 @@ impl Player {
             }
             "audio-error" => {
                 log::error!("[playback] audio error: {payload}");
-                if !self.replay_from_network(self.position_secs, cx) {
+                let is_file_error = payload.contains(r#""playback_error""#);
+                if !is_file_error || !self.replay_from_network(self.position_secs, cx) {
                     self.stop(cx);
                 }
             }
