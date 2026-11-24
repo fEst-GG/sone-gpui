@@ -42,6 +42,7 @@ impl Player {
         if self.is_local_start {
             self.begin_local_play();
         }
+        self.report_started(cx);
         if let Some(position_secs) = self.resume_position_secs.take() {
             self.seek(position_secs, cx);
         }
@@ -64,6 +65,7 @@ impl Player {
             return false;
         }
         let is_playing = self.is_playing;
+        self.should_keep_play = true;
         self.start_current(false, cx);
         self.is_playing = is_playing;
         self.resume_position_secs = (position_secs > 0.).then_some(position_secs);
@@ -106,6 +108,7 @@ impl Player {
             "track-finished" => {
                 let duration = self.current_track().map_or(0, |track| track.duration);
                 self.end_local_play(duration as f32, cx).detach();
+                self.report_finished(cx);
                 self.advance(AdvanceOptions::default(), cx);
             }
             "audio-error" => {

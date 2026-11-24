@@ -31,6 +31,7 @@ impl QueueModel {
                 entry
             }
         };
+        self.autoplay_ids.remove(&entry.track.id);
         self.commit_play(entry.clone(), true);
         self.clear_checkpoint();
         Some(entry)

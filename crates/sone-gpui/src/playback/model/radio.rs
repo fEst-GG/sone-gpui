@@ -17,6 +17,7 @@ impl QueueModel {
             return None;
         }
         let first = unplayed.remove(0);
+        self.autoplay_ids = unplayed.iter().map(|track| track.id).collect();
         self.context = self.stamp_all(unplayed);
         self.uses_track_gain = true;
         let entry = self.stamp(first);
@@ -27,6 +28,7 @@ impl QueueModel {
         self.commit_from(entry.clone(), true, origin, sources);
         Some(PendingPlay {
             entry,
+            is_chosen_by_user: false,
             has_skipped: false,
         })
     }

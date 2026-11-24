@@ -1,0 +1,133 @@
+mod command;
+mod services;
+#[cfg(test)]
+pub(crate) mod test_support;
+#[cfg(test)]
+mod tests;
+mod worker;
+#[cfg(test)]
+mod worker_tests;
+
+use gpui_kit::*;
+use sone_core::now_secs;
+use tidal_client::settings::Settings;
+use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver};
+use tokio::sync::oneshot;
+
+pub use command::{ReportCommand, StartReport};
+pub use services::{DiscordSink, ReportNotice};
+
+use crate::backend::AppState;
+use crate::playback::{PlayEvent, Player, Seeked};
+use crate::toast::{ToastKind, Toaster};
+use services::build_services;
+use worker::{ServiceReports, WorkerContext};
+
+pub trait ReportSink: 'static {
+    fn send(&self, command: ReportCommand);
+}
+
+pub struct PlayReports {
+    sink: Box<dyn ReportSink>,
+    _notice_task: Task<()>,
+    _subscriptions: [Subscription; 3],
+}
+
+struct ActiveReports(#[allow(dead_code)] Entity<PlayReports>);
+
+impl Global for ActiveReports {}
+
+impl PlayReports {
+    pub fn init(player: Entity<Player>, settings: &Settings, cx: &mut App) {
+        let (notices, notice_receiver) = unbounded_channel();
+        let state = AppState::global(cx);
+        let services = build_services(settings, state, notices);
+        let (sink, commands) = ServiceReports::channel();
+        let context = WorkerContext {
+            services,
+            settings: settings.clone(),
+            settings_path: state.settings_path.clone(),
+            crypto: state.crypto.clone(),
+            http: state.http.clone(),
+        };
+        drop(state.spawn_detached(worker::run(context, commands)));
+        let reports = Self::with_sink(Box::new(sink), notice_receiver, player, cx);
+        cx.set_global(ActiveReports(reports));
+    }
+
+    pub(crate) fn with_sink(
+        sink: Box<dyn ReportSink>,
+        notices: UnboundedReceiver<ReportNotice>,
+        player: Entity<Player>,
+        cx: &mut App,
+    ) -> Entity<Self> {
+        cx.new(|cx| {
+            let notice_task = cx.spawn(async move |this: WeakEntity<Self>, cx| {
+                let mut notices = notices;
+                while let Some(notice) = notices.recv().await {
+                    if this.update(cx, |_, cx| show_notice(notice, cx)).is_err() {
+                        break;
+                    }
+                }
+            });
+            let subscriptions = [
+                cx.subscribe(&player, |this, _, event: &PlayEvent, _| {
+                    this.handle_event(event)
+                }),
+                cx.subscribe(&player, |this, _, event: &Seeked, _| {
+                    let position_secs = f64::from(event.position_secs);
+                    this.sink.send(ReportCommand::Seeked { position_secs });
+                }),
+                cx.on_app_quit(|this, _| {
+                    let (done, finished) = oneshot::channel();
+                    this.sink.send(ReportCommand::Quit(done));
+                    async move {
+                        let _ = finished.await;
+                    }
+                }),
+            ];
+            Self {
+                sink,
+                _notice_task: notice_task,
+                _subscriptions: subscriptions,
+            }
+        })
+    }
+
+    pub fn restore_session(cx: &App) {
+        if let Some(active) = cx.try_global::<ActiveReports>() {
+            active.0.read(cx).sink.send(ReportCommand::SignedIn);
+        }
+    }
+
+    fn handle_event(&self, event: &PlayEvent) {
+        let command = match event {
+            PlayEvent::Started(start) => {
+                let play = StartReport::new(start, now_secs() as i64);
+                ReportCommand::Started(Box::new(play))
+            }
+            PlayEvent::Paused { position_secs } => ReportCommand::Paused {
+                position_secs: f64::from(*position_secs),
+            },
+            PlayEvent::Resumed { position_secs } => ReportCommand::Resumed {
+                position_secs: f64::from(*position_secs),
+            },
+            PlayEvent::Finished => ReportCommand::Finished,
+            PlayEvent::Stopped => ReportCommand::Stopped,
+            PlayEvent::SignedOut => ReportCommand::SignedOut,
+        };
+        self.sink.send(command);
+    }
+}
+
+fn show_notice(notice: ReportNotice, cx: &mut App) {
+    let ReportNotice::AuthError(provider) = notice;
+    let name = match provider.as_str() {
+        "lastfm" => "Last.fm",
+        "listenbrainz" => "ListenBrainz",
+        "librefm" => "Libre.fm",
+        other => other,
+    };
+    let message = format!("{name} session expired — reconnect in Scrobbling settings");
+    Toaster::show(message, ToastKind::Error, cx);
+}

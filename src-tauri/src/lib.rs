@@ -1,7 +1,5 @@
 pub mod cache;
 mod commands;
-mod embedded_lastfm;
-mod embedded_librefm;
 pub mod logging;
 mod service_hosts;
 mod theme_config;
@@ -557,13 +555,13 @@ pub fn run() {
 
                         // Last.fm
                         if let Some(ref creds) = settings.scrobble.lastfm {
-                            if crate::embedded_lastfm::has_stream_keys() {
+                            if sone_services::scrobble::embedded_lastfm::has_stream_keys() {
                                 let provider = sone_services::scrobble::lastfm::AudioscrobblerProvider::new(
                                     "lastfm",
                                     "https://ws.audioscrobbler.com/2.0/",
                                     "https://www.last.fm/api/auth/",
-                                    crate::embedded_lastfm::stream_key_a(),
-                                    crate::embedded_lastfm::stream_key_b(),
+                                    sone_services::scrobble::embedded_lastfm::stream_key_a(),
+                                    sone_services::scrobble::embedded_lastfm::stream_key_b(),
                                     http_client.clone(),
                                 );
                                 provider
@@ -579,13 +577,13 @@ pub fn run() {
 
                         // Libre.fm
                         if let Some(ref creds) = settings.scrobble.librefm {
-                            if crate::embedded_librefm::has_stream_keys() {
+                            if sone_services::scrobble::embedded_librefm::has_stream_keys() {
                                 let provider = sone_services::scrobble::lastfm::AudioscrobblerProvider::new(
                                     "librefm",
                                     sone_services::scrobble::librefm::LIBREFM_API_URL,
                                     "https://libre.fm/api/auth/",
-                                    crate::embedded_librefm::stream_key_a(),
-                                    crate::embedded_librefm::stream_key_b(),
+                                    sone_services::scrobble::embedded_librefm::stream_key_a(),
+                                    sone_services::scrobble::embedded_librefm::stream_key_b(),
                                     http_client.clone(),
                                 );
                                 provider

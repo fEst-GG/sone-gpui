@@ -13,6 +13,7 @@ mod navigation;
 mod offline;
 mod playback;
 mod player_bar;
+mod reports;
 mod share;
 mod shell;
 mod toast;
@@ -35,6 +36,7 @@ use media_session::MediaSession;
 use menu::MenuHost;
 use offline::{Downloads, OfflineOpener};
 use playback::Player;
+use reports::PlayReports;
 use shell::RootView;
 use toast::Toaster;
 
@@ -132,6 +134,7 @@ fn main() {
             });
             MenuHost::init(player.clone(), cx);
             MediaSession::init(player.clone(), cx);
+            PlayReports::init(player.clone(), &settings, cx);
             IdleInhibition::init(Arc::new(NullIdleWindow), cx);
             gpui_kit::open_window(options, cx, |window, cx| {
                 cx.new(|cx| {

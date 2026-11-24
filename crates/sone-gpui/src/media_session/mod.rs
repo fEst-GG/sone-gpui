@@ -14,7 +14,7 @@ use crate::backend::AppState;
 use crate::collection::Library;
 use crate::playback::{Player, Repeat, Seeked};
 use host::ChannelMprisHost;
-use metadata::build_metadata;
+pub(crate) use metadata::build_metadata;
 
 pub trait MprisSink: 'static {
     fn send(&self, command: MprisCommand);

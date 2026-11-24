@@ -13,6 +13,8 @@ use super::{
 use crate::backend::AppState;
 use crate::collection::test_support::{connect_library, wait_until};
 use crate::playback::{AudioEvent, PlaybackSource, Player};
+use crate::reports::test_support::{disable_gapless, RecordingSink};
+use crate::reports::PlayReports;
 
 fn make_tracks(ids: &[u64]) -> Vec<TidalTrack> {
     ids.iter()
@@ -304,4 +306,25 @@ fn files_play_again_once_a_sync_reached_the_account(cx: &mut TestAppContext) {
     sync(cx);
 
     wait_until(cx, |cx| !is_expired(cx));
+}
+
+#[gpui_kit::test]
+fn a_file_that_does_not_play_continues_the_same_play_from_the_network(cx: &mut TestAppContext) {
+    let server = connect_library(cx, |_| {});
+    let (player, events) = make_connected_player(cx);
+    disable_gapless(&player, cx);
+    let sink = RecordingSink::default();
+    let (_notices, receiver) = unbounded_channel();
+    let _reports = cx
+        .update(|cx| PlayReports::with_sink(Box::new(sink.clone()), receiver, player.clone(), cx));
+    let cx = start_with_file(&server, &player, cx);
+    finish_start(&player, &events, Ok(()), cx);
+    assert_eq!(sink.take(), ["started 1 chosen"]);
+
+    crate::collection::test_support::serve_next_stream(&server);
+    fail_playback("playback_error", &events, cx);
+    player.update(cx, |player, cx| player.pause(cx));
+    finish_start(&player, &events, Ok(()), cx);
+
+    assert_eq!(sink.take(), ["paused 0"]);
 }

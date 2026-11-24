@@ -12,10 +12,14 @@ use crate::toast::{ToastKind, Toaster};
 
 impl Player {
     pub(super) fn start_current(&mut self, allows_local: bool, cx: &mut Context<Self>) {
+        let should_keep_play = std::mem::take(&mut self.should_keep_play);
         let Some(track_id) = self.current_track().map(|track| track.id) else {
             return;
         };
         self.end_local_play(self.position_secs, cx).detach();
+        if !should_keep_play {
+            self.report_stopped(cx);
+        }
         self.play_generation += 1;
         self.position_generation += 1;
         self.position_secs = self.resume_position_secs.unwrap_or(0.);
@@ -83,6 +87,8 @@ impl Player {
 
     pub fn stop(&mut self, cx: &mut Context<Self>) {
         self.end_local_play(self.position_secs, cx).detach();
+        self.report_stopped(cx);
+        self.is_start_chosen = true;
         self.play_generation += 1;
         AppState::global(cx)
             .audio_commands
@@ -110,6 +116,7 @@ impl Player {
         }
         self.resume_position_secs = None;
         self.restored_position_secs = None;
+        self.is_start_chosen = pending.is_chosen_by_user;
         self.start_current(true, cx);
         self.notify_queue_changed(cx);
     }
@@ -123,6 +130,7 @@ impl Player {
             AdvanceResult::Play(pending) => self.begin_pending(pending, cx),
             AdvanceResult::RepeatCurrent => {
                 self.resume_position_secs = None;
+                self.is_start_chosen = false;
                 self.start_current(true, cx);
             }
             AdvanceResult::NeedsRadio => self.start_radio(cx),

@@ -27,6 +27,7 @@ impl QueueModel {
             self.manual.clear();
         }
         self.context_source = None;
+        self.autoplay_ids.clear();
         self.source = options.source.map(|(source, tracks)| {
             let tracks = self.stamp_all(tracks);
             Arc::new(SourceList { source, tracks })
@@ -178,9 +179,11 @@ impl QueueModel {
             entry
         };
         self.failure_count = 0;
+        self.autoplay_ids.remove(&entry.track.id);
         self.commit_play(entry.clone(), true);
         Some(PendingPlay {
             entry,
+            is_chosen_by_user: true,
             has_skipped: false,
         })
     }
@@ -210,6 +213,7 @@ impl QueueModel {
         self.original = None;
         self.source = None;
         self.context_source = None;
+        self.autoplay_ids.clear();
     }
 
     pub fn toggle_shuffle(&mut self, random: &mut impl Random) {

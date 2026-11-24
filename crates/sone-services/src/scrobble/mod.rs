@@ -1,3 +1,5 @@
+pub mod embedded_lastfm;
+pub mod embedded_librefm;
 pub mod lastfm;
 pub mod librefm;
 pub mod listenbrainz;
@@ -155,6 +157,11 @@ impl TrackPlayback {
 // ScrobbleManager
 // ---------------------------------------------------------------------------
 
+pub struct TrackStart {
+    track: ScrobbleTrack,
+    displaced: Option<ScrobbleTrack>,
+}
+
 pub trait AuthErrorNotifier: Send + Sync {
     fn notify_auth_error(&self, provider: &str);
 }
@@ -230,34 +237,38 @@ impl ScrobbleManager {
 
     /// Called when a new track begins playing.
     pub async fn on_track_started(&self, track: ScrobbleTrack) {
-        // 1. Single lock: extract previous, set new immediately
-        let prev_track = {
-            let mut current = self.current_track.lock().await;
-            let prev = current.take().and_then(|p| {
-                if !p.scrobbled && p.meets_threshold() {
-                    Some(p.track)
-                } else {
-                    None
-                }
-            });
-            *current = Some(TrackPlayback::new(track.clone()));
-            prev
-        };
-        // Lock released — new track is live with correct Instant::now()
+        let start = self.begin_track(track).await;
+        self.announce_track(start).await;
+    }
 
-        // 2. Network I/O runs concurrently, AFTER track is set
+    // No network here: pause, resume and seek that follow must count from this instant.
+    pub async fn begin_track(&self, track: ScrobbleTrack) -> TrackStart {
+        let mut current = self.current_track.lock().await;
+        let displaced = current.take().and_then(|p| {
+            if !p.scrobbled && p.meets_threshold() {
+                Some(p.track)
+            } else {
+                None
+            }
+        });
+        *current = Some(TrackPlayback::new(track.clone()));
+        TrackStart { track, displaced }
+    }
+
+    pub async fn announce_track(&self, start: TrackStart) {
+        let TrackStart { track, displaced } = start;
         tokio::join!(
             async {
-                if let Some(prev) = prev_track {
+                if let Some(prev) = displaced {
                     self.dispatch_scrobble(prev).await;
                 }
             },
             self.fire_now_playing(&track),
         );
 
-        // 3. Spawn fire-and-forget MBID lookup (only if we have ISRC + track_id for guard).
-        //    Match against the PRIMARY artist (single name) so multi-artist tracks can be
-        //    corroborated; fall back to the combined string for pre-upgrade entries.
+        // Spawn fire-and-forget MBID lookup (only if we have ISRC + track_id for guard).
+        // Match against the PRIMARY artist (single name) so multi-artist tracks can be
+        // corroborated; fall back to the combined string for pre-upgrade entries.
         let isrc = track.isrc.clone();
         let track_name = track.track.clone();
         let artist_match = track.scrobble_artist().to_string();
@@ -306,41 +317,39 @@ impl ScrobbleManager {
     /// NEVER removes it from `current_track`. This prevents a stale EOS
     /// event from destroying a newly-started track's tracking state.
     pub async fn try_scrobble_finished(&self) {
-        let track_to_scrobble = {
-            let mut current = self.current_track.lock().await;
-            if let Some(ref mut playback) = *current {
-                if !playback.scrobbled && playback.meets_threshold() {
-                    playback.scrobbled = true;
-                    Some(playback.track.clone())
-                } else {
-                    None
-                }
-            } else {
-                None
-            }
-        };
-        if let Some(track) = track_to_scrobble {
+        if let Some(track) = self.take_finished().await {
             self.dispatch_scrobble(track).await;
         }
+    }
+
+    pub async fn take_finished(&self) -> Option<ScrobbleTrack> {
+        let mut current = self.current_track.lock().await;
+        let playback = current.as_mut()?;
+        if playback.scrobbled || !playback.meets_threshold() {
+            return None;
+        }
+        playback.scrobbled = true;
+        Some(playback.track.clone())
     }
 
     /// Called on explicit stop (user action). Scrobbles if threshold is met
     /// and unconditionally clears the current track.
     pub async fn on_track_stopped(&self) {
-        let track_to_scrobble = {
-            let mut current = self.current_track.lock().await;
-            current.take().and_then(|mut p| {
-                if !p.scrobbled && p.meets_threshold() {
-                    p.scrobbled = true;
-                    Some(p.track)
-                } else {
-                    None
-                }
-            })
-        };
-        if let Some(track) = track_to_scrobble {
+        if let Some(track) = self.take_stopped().await {
             self.dispatch_scrobble(track).await;
         }
+    }
+
+    pub async fn take_stopped(&self) -> Option<ScrobbleTrack> {
+        let mut current = self.current_track.lock().await;
+        current.take().and_then(|mut p| {
+            if !p.scrobbled && p.meets_threshold() {
+                p.scrobbled = true;
+                Some(p.track)
+            } else {
+                None
+            }
+        })
     }
 
     /// Shutdown: scrobble current if threshold met, persist queue.
@@ -371,7 +380,7 @@ impl ScrobbleManager {
 
     /// Send a scrobbled track to all connected providers.
     /// Queue failures for retry. Emit auth errors to the frontend.
-    async fn dispatch_scrobble(&self, track: ScrobbleTrack) {
+    pub async fn dispatch_scrobble(&self, track: ScrobbleTrack) {
         // Collect authenticated provider names under the lock, then drop it
         // so we never await provider calls while the lock is held.
         let names: Vec<String> = {

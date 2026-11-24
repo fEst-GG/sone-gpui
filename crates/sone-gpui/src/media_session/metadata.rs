@@ -39,7 +39,7 @@ fn format_artist_credit(track: &TidalTrack) -> String {
     }
 }
 
-pub(super) fn build_metadata(track: &TidalTrack, is_favorite: bool) -> TrackMetadata {
+pub(crate) fn build_metadata(track: &TidalTrack, is_favorite: bool) -> TrackMetadata {
     let album = track.album.as_ref();
     let non_empty = |value: Option<&str>| value.filter(|v| !v.is_empty()).map(str::to_string);
     TrackMetadata {

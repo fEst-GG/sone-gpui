@@ -3,7 +3,7 @@ use super::checkpoint::{PlayOrigin, Sources};
 use super::{PendingPlay, QueueEntry, QueueModel, StepBackResult};
 
 impl QueueModel {
-    fn tagged_current(&mut self) -> Option<QueueEntry> {
+    fn tagged_current(&self) -> Option<QueueEntry> {
         let mut entry = self.current.as_ref()?.entry.clone();
         entry.source = self.source.as_ref().map(|list| list.source.clone());
         Some(entry)
@@ -30,6 +30,7 @@ impl QueueModel {
             self.commit_from(entry.clone(), false, origin, sources);
             return StepBackResult::Play(PendingPlay {
                 entry,
+                is_chosen_by_user: true,
                 has_skipped: false,
             });
         }
@@ -70,6 +71,7 @@ impl QueueModel {
         self.commit_from(entry.clone(), false, origin, sources);
         StepBackResult::Play(PendingPlay {
             entry,
+            is_chosen_by_user: true,
             has_skipped: false,
         })
     }

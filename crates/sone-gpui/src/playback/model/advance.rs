@@ -13,6 +13,7 @@ pub struct AdvanceOptions {
 pub struct PendingPlay {
     #[cfg_attr(not(test), allow(dead_code))]
     pub entry: QueueEntry,
+    pub is_chosen_by_user: bool,
     pub has_skipped: bool,
 }
 
@@ -89,7 +90,11 @@ impl QueueModel {
                 }));
             }
             self.commit_from(entry.clone(), true, PlayOrigin::Manual, sources);
-            return AdvanceResult::Play(PendingPlay { entry, has_skipped });
+            return AdvanceResult::Play(PendingPlay {
+                entry,
+                is_chosen_by_user: options.is_explicit,
+                has_skipped,
+            });
         }
         if let Some(stashed) = self.context_source.take() {
             self.source = Some(stashed);
@@ -97,6 +102,7 @@ impl QueueModel {
         while !self.context.is_empty() {
             let entry = self.context.remove(0);
             let original_index = self.drop_from_original(entry.qid);
+            let is_autoplay = self.autoplay_ids.remove(&entry.track.id);
             if self.is_skippable(&entry.track) {
                 has_skipped |=
                     !super::is_video(&entry.track) && !self.content_prefs.blocks(&entry.track);
@@ -108,7 +114,11 @@ impl QueueModel {
             }
             let origin = PlayOrigin::Context { original_index };
             self.commit_from(entry.clone(), true, origin, sources);
-            return AdvanceResult::Play(PendingPlay { entry, has_skipped });
+            return AdvanceResult::Play(PendingPlay {
+                entry,
+                is_chosen_by_user: !is_autoplay,
+                has_skipped,
+            });
         }
         if skips_manual && !self.manual.is_empty() {
             let explicit = AdvanceOptions {
@@ -175,6 +185,7 @@ impl QueueModel {
         self.commit_from(first.clone(), has_source, origin, sources);
         AdvanceResult::Play(PendingPlay {
             entry: first,
+            is_chosen_by_user: true,
             has_skipped: false,
         })
     }

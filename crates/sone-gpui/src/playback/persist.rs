@@ -154,6 +154,7 @@ impl Player {
     }
 
     pub fn sign_out(&mut self, cx: &mut Context<Self>) {
+        self.report_signed_out(cx);
         self.stop(cx);
         self.queue_save_task = None;
         self.position_save_task = None;

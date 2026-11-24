@@ -86,6 +86,7 @@ impl QueueModel {
         self.commit_play(entry.clone(), true);
         PendingPlay {
             entry,
+            is_chosen_by_user: true,
             has_skipped: false,
         }
     }

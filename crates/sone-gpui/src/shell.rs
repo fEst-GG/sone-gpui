@@ -15,6 +15,7 @@ use crate::menu::MenuHost;
 use crate::navigation::{AppView, Sidebar, ViewSelected};
 use crate::playback::Player;
 use crate::player_bar::PlayerBar;
+use crate::reports::PlayReports;
 use crate::toast::Toaster;
 use session_retry::SessionRetry;
 
@@ -287,6 +288,7 @@ impl RootView {
             this.screen = Screen::Library(cx.new(|cx| Layout::new(player, cx)));
             this._login_subscription = None;
             this.session_retry = SessionRetry::default();
+            PlayReports::restore_session(cx);
             Library::request_sync(SyncTrigger::Startup, cx);
             cx.notify();
         });

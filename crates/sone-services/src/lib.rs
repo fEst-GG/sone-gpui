@@ -1,3 +1,4 @@
+pub use async_trait::async_trait;
 pub mod discord;
 mod discord_ipc;
 pub mod idle_inhibit;

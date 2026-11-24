@@ -1,0 +1,152 @@
+use sone_services::scrobble::ScrobbleTrack;
+use tidal_client::tidal_api::{StreamInfo, TidalTrack};
+use tokio::sync::oneshot;
+
+use crate::media_session::build_metadata;
+use crate::playback::PlayStart;
+
+const UNKNOWN_ARTIST: &str = "Unknown Artist";
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct DiscordTrack {
+    pub title: String,
+    pub artist: String,
+    pub album: String,
+    pub art_url: String,
+    pub duration_secs: f64,
+    pub url: String,
+    pub quality_text: String,
+}
+
+#[derive(Debug)]
+pub struct StartReport {
+    pub scrobble: ScrobbleTrack,
+    pub discord: DiscordTrack,
+}
+
+#[derive(Debug)]
+pub enum ReportCommand {
+    Started(Box<StartReport>),
+    Paused { position_secs: f64 },
+    Resumed { position_secs: f64 },
+    Seeked { position_secs: f64 },
+    Finished,
+    Stopped,
+    SignedIn,
+    SignedOut,
+    Quit(oneshot::Sender<()>),
+}
+
+impl StartReport {
+    pub fn new(start: &PlayStart, timestamp: i64) -> Self {
+        let track = &start.track;
+        let metadata = build_metadata(track, false);
+        let discord = DiscordTrack {
+            title: metadata.title,
+            artist: metadata.artist,
+            album: metadata.album,
+            art_url: metadata.art_url,
+            duration_secs: metadata.duration_secs,
+            url: metadata.url.unwrap_or_default(),
+            quality_text: start
+                .stream_info
+                .as_ref()
+                .map(format_stream_quality)
+                .unwrap_or_default(),
+        };
+        let scrobble = ScrobbleTrack {
+            artist: list_artists(track),
+            track: track.title.clone(),
+            album: track
+                .album
+                .as_ref()
+                .map(|album| album.title.clone())
+                .filter(|title| !title.is_empty()),
+            album_artist: None,
+            duration_secs: track.duration,
+            track_number: track.track_number.filter(|number| *number != 0),
+            timestamp,
+            chosen_by_user: start.is_chosen_by_user,
+            isrc: track.isrc.clone().filter(|isrc| !isrc.is_empty()),
+            track_id: Some(track.id).filter(|id| *id != 0),
+            recording_mbid: None,
+            artist_primary: primary_artist(track),
+            artist_mbids: Vec::new(),
+        };
+        Self { scrobble, discord }
+    }
+}
+
+fn list_artists(track: &TidalTrack) -> String {
+    match track.artists.as_ref().filter(|artists| !artists.is_empty()) {
+        Some(artists) => {
+            let names: Vec<&str> = artists.iter().map(|artist| artist.name.as_str()).collect();
+            names.join(", ")
+        }
+        None => lone_artist(track),
+    }
+}
+
+fn primary_artist(track: &TidalTrack) -> String {
+    let Some(artists) = track.artists.as_ref().filter(|artists| !artists.is_empty()) else {
+        return lone_artist(track);
+    };
+    let is_main = |artist: &&tidal_client::tidal_api::TidalArtist| {
+        artist.artist_type.as_deref() == Some("MAIN")
+    };
+    let main = artists.iter().find(is_main).unwrap_or(&artists[0]);
+    main.name.clone()
+}
+
+fn lone_artist(track: &TidalTrack) -> String {
+    track
+        .artist
+        .as_ref()
+        .map(|artist| artist.name.as_str())
+        .filter(|name| !name.is_empty())
+        .unwrap_or(UNKNOWN_ARTIST)
+        .to_string()
+}
+
+fn format_stream_quality(info: &StreamInfo) -> String {
+    let mut parts = Vec::new();
+    if let Some(bit_depth) = info.bit_depth.filter(|depth| *depth != 0) {
+        parts.push(format!("{bit_depth}-BIT"));
+    }
+    if let Some(sample_rate) = info.sample_rate.filter(|rate| *rate != 0) {
+        let khz = f64::from(sample_rate) / 1000.;
+        let text = match sample_rate % 1000 {
+            0 => format!("{khz}"),
+            _ => format!("{khz:.1}"),
+        };
+        parts.push(format!("{text}KHZ"));
+    }
+    if let Some(codec) = info.codec.as_ref().filter(|codec| !codec.is_empty()) {
+        parts.push(codec.to_uppercase());
+    }
+    parts.join(" ")
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::format_stream_quality;
+
+    fn make_info(value: serde_json::Value) -> tidal_client::tidal_api::StreamInfo {
+        let mut info = json!({ "url": "" });
+        info.as_object_mut()
+            .unwrap()
+            .extend(value.as_object().unwrap().clone());
+        serde_json::from_value(info).unwrap()
+    }
+
+    #[test]
+    fn the_stream_quality_lists_depth_rate_and_codec() {
+        let info = make_info(json!({ "bitDepth": 24, "sampleRate": 192000, "codec": "flac" }));
+        assert_eq!(format_stream_quality(&info), "24-BIT 192KHZ FLAC");
+        let info = make_info(json!({ "bitDepth": 16, "sampleRate": 44100, "codec": "flac" }));
+        assert_eq!(format_stream_quality(&info), "16-BIT 44.1KHZ FLAC");
+        assert_eq!(format_stream_quality(&make_info(json!({}))), "");
+    }
+}

@@ -155,6 +155,7 @@ impl Player {
         self.gapless.reset();
         let finished_secs = self.current_track().map_or(0, |track| track.duration);
         self.end_local_play(finished_secs as f32, cx).detach();
+        self.report_finished(cx);
         let qid = advanced.qid.parse().unwrap_or_default();
         match self.model.advance_gapless(qid, advanced.track_id) {
             Some(_) => {
@@ -185,6 +186,9 @@ impl Player {
         if is_local {
             self.begin_local_play();
         }
+        self.is_play_reported = false;
+        self.is_start_chosen = false;
+        self.report_started(cx);
         self.notify_queue_changed(cx);
     }
 

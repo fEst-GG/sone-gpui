@@ -426,3 +426,55 @@ fn a_snapshot_with_a_broken_entry_keeps_the_rest() {
     let snapshot: QueueSnapshot = serde_json::from_value(json).unwrap();
     assert_eq!(snapshot.context.len(), 1);
 }
+
+fn is_chosen_after_advance(model: &mut QueueModel, options: AdvanceOptions) -> bool {
+    match model.advance(options, &is_reachable, &mut FakeRandom) {
+        AdvanceResult::Play(pending) => pending.is_chosen_by_user,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_manual_track_is_chosen_only_by_an_explicit_advance() {
+    let mut model = make_playing_model(&[1]);
+    model.add_to_queue(make_tracks(&[2, 3]), None);
+
+    assert!(!is_chosen_after_advance(
+        &mut model,
+        AdvanceOptions::default()
+    ));
+    assert!(is_chosen_after_advance(&mut model, explicit_options()));
+}
+
+#[test]
+fn a_context_track_is_chosen_unless_the_radio_queued_it() {
+    let mut model = make_playing_model(&[1, 2]);
+    assert!(is_chosen_after_advance(
+        &mut model,
+        AdvanceOptions::default()
+    ));
+    let pending = model.begin_radio(make_tracks(&[7, 8, 9])).unwrap();
+    assert!(!pending.is_chosen_by_user);
+
+    assert!(!is_chosen_after_advance(
+        &mut model,
+        AdvanceOptions::default()
+    ));
+    model.replace_context(make_tracks(&[8]), ContextOptions::default());
+    assert!(is_chosen_after_advance(
+        &mut model,
+        AdvanceOptions::default()
+    ));
+}
+
+#[test]
+fn a_track_picked_in_the_queue_or_stepped_back_to_is_chosen() {
+    let mut model = make_playing_model(&[1, 2, 3]);
+    model.begin_radio(make_tracks(&[7, 8, 9])).unwrap();
+
+    assert!(model.play_at(1).unwrap().is_chosen_by_user);
+    match model.step_back(&is_reachable) {
+        StepBackResult::Play(pending) => assert!(pending.is_chosen_by_user),
+        other => panic!("{other:?}"),
+    }
+}

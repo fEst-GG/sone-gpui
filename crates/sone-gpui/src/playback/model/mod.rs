@@ -14,6 +14,8 @@ mod start;
 #[cfg(test)]
 mod tests;
 
+use std::collections::HashSet;
+
 use tidal_client::tidal_api::TidalTrack;
 
 pub use advance::{AdvanceOptions, AdvanceResult, PendingPlay, StepBackResult};
@@ -61,6 +63,7 @@ impl Repeat {
 
 #[derive(Default)]
 pub struct QueueModel {
+    pub(super) autoplay_ids: HashSet<u64>,
     pub(super) current: Option<PlayedTrack>,
     pub(super) manual: Vec<QueueEntry>,
     pub(super) context: Vec<QueueEntry>,

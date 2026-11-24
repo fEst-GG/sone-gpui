@@ -2,6 +2,7 @@ mod audio_engine;
 mod events;
 mod failure;
 mod gapless;
+mod lifecycle;
 mod model;
 mod modes;
 mod notices;
@@ -25,6 +26,7 @@ use tokio::sync::oneshot;
 #[cfg(test)]
 pub use audio_engine::AudioCall;
 pub use audio_engine::{start_audio_engine, AudioCommandQueue, AudioEvent};
+pub use lifecycle::{PlayEvent, PlayStart};
 pub use model::{is_video, PlaybackSource, Repeat};
 
 use crate::backend::AppState;
@@ -67,6 +69,9 @@ pub struct Player {
     start_error: Option<String>,
     local_play: Option<LocalPlay>,
     is_local_start: bool,
+    is_play_reported: bool,
+    is_start_chosen: bool,
+    should_keep_play: bool,
     resume_position_secs: Option<f32>,
     save_ticks: u32,
     resume_task: Option<Task<()>>,
@@ -82,6 +87,7 @@ pub struct Player {
 }
 
 impl EventEmitter<Seeked> for Player {}
+impl EventEmitter<PlayEvent> for Player {}
 
 impl Player {
     pub fn new(
@@ -146,6 +152,9 @@ impl Player {
             start_error: None,
             local_play: None,
             is_local_start: false,
+            is_play_reported: false,
+            is_start_chosen: true,
+            should_keep_play: false,
             resume_position_secs: None,
             save_ticks: 0,
             resume_task: None,
@@ -219,6 +228,7 @@ impl Player {
             return;
         }
         self.is_playing = !self.is_playing;
+        self.report_toggled(cx);
         self.schedule_position_save(cx);
         cx.notify();
         if self.is_starting {
