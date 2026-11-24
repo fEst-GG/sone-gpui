@@ -2,6 +2,7 @@ use std::collections::HashSet;
 
 use tidal_client::tidal_api::TidalTrack;
 
+use super::checkpoint::PlayOrigin;
 use super::{PendingPlay, QueueModel};
 
 impl QueueModel {
@@ -19,7 +20,11 @@ impl QueueModel {
         self.context = self.stamp_all(unplayed);
         self.uses_track_gain = true;
         let entry = self.stamp(first);
-        self.commit_play(entry.clone(), true);
+        let sources = self.sources();
+        let origin = PlayOrigin::Context {
+            original_index: None,
+        };
+        self.commit_from(entry.clone(), true, origin, sources);
         Some(PendingPlay {
             entry,
             has_skipped: false,

@@ -3,7 +3,7 @@ use std::time::Duration;
 use gpui_kit::*;
 use sone_core::SoneError;
 
-use super::model::AdvanceOptions;
+use super::model::{AdvanceOptions, Rollback};
 use super::Player;
 use crate::backend::AppState;
 use crate::toast::{ToastKind, Toaster};
@@ -23,7 +23,7 @@ fn retry_after_secs(error: &SoneError) -> Option<u64> {
         .as_u64()
 }
 
-fn describe(error: &SoneError) -> Option<String> {
+fn describe_start_error(error: &SoneError) -> Option<String> {
     match error {
         SoneError::ProxyBlocked { reason } => Some(reason.clone()),
         error if error.is_network() => None,
@@ -51,10 +51,10 @@ impl Player {
             self.skip_unplayable(cx);
             return;
         }
-        if let Some(message) = describe(error) {
+        if let Some(message) = describe_start_error(error) {
             Toaster::show(message, ToastKind::Error, cx);
         }
-        self.roll_back_start(self.requeues_failed_start, cx);
+        self.roll_back_start(cx);
     }
 
     fn skip_unplayable(&mut self, cx: &mut Context<Self>) {
@@ -68,25 +68,24 @@ impl Player {
         self.advance(AdvanceOptions::default(), cx);
     }
 
-    fn roll_back_start(
-        &mut self,
-        requeues: bool,
-        cx: &mut Context<Self>,
-    ) -> Option<super::model::QueueEntry> {
-        let failed = self.model.rollback_play(requeues);
+    fn roll_back_start(&mut self, cx: &mut Context<Self>) -> Rollback {
+        let rollback = self.model.roll_back_play();
         self.position_secs = 0.;
         self.stop(cx);
         self.notify_queue_changed(cx);
-        failed
+        rollback
     }
 
     fn resume_after_rate_limit(&mut self, error: &SoneError, cx: &mut Context<Self>) {
         let wait_secs = retry_after_secs(error).unwrap_or(DEFAULT_RETRY_AFTER_SECS) + 1;
+        let rollback = self.roll_back_start(cx);
+        if matches!(rollback, Rollback::Reverted) {
+            let message = format!("Too many requests — try again in {}s", wait_secs - 1);
+            Toaster::show(message, ToastKind::Info, cx);
+            return;
+        }
         let message = format!("Too many requests — resuming in {wait_secs}s");
         Toaster::show(message, ToastKind::Info, cx);
-        let Some(entry) = self.roll_back_start(false, cx) else {
-            return;
-        };
         let generation = self.play_generation;
         self.resume_task = Some(cx.spawn(async move |this, cx| {
             let wait = Duration::from_secs(wait_secs);
@@ -95,9 +94,22 @@ impl Player {
                 if this.play_generation != generation {
                     return;
                 }
-                this.model.commit_play(entry, true);
-                this.start_current(true, cx);
-                this.notify_queue_changed(cx);
+                this.resume_task = None;
+                match rollback {
+                    Rollback::InPlace => this.start_current(true, cx),
+                    Rollback::Restored | Rollback::Reverted => this.advance(
+                        AdvanceOptions {
+                            is_explicit: true,
+                            ..AdvanceOptions::default()
+                        },
+                        cx,
+                    ),
+                    Rollback::Direct(entry) => {
+                        this.model.commit_play(entry, true);
+                        this.start_current(true, cx);
+                        this.notify_queue_changed(cx);
+                    }
+                }
             })
             .ok();
         }));

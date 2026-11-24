@@ -1,10 +1,13 @@
 mod advance;
+mod checkpoint;
 mod clock;
 mod edit;
 mod gapless;
 mod previous;
 mod radio;
 mod random;
+#[cfg(test)]
+mod rollback_tests;
 mod snapshot;
 mod source;
 mod start;
@@ -14,6 +17,7 @@ mod tests;
 use tidal_client::tidal_api::TidalTrack;
 
 pub use advance::{AdvanceOptions, AdvanceResult, PendingPlay, StepBackResult};
+pub use checkpoint::Rollback;
 pub use edit::ContextOptions;
 pub use random::{Random, SystemRandom};
 pub use snapshot::QueueSnapshot;
@@ -70,7 +74,7 @@ pub struct QueueModel {
     pub(super) uses_track_gain: bool,
     pub(super) next_qid: u64,
     pub(super) failure_count: u8,
-    pub(super) has_pushed_history: bool,
+    checkpoint: Option<checkpoint::PlayCheckpoint>,
     pub(super) content_prefs: ContentPrefs,
 }
 

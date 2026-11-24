@@ -1,6 +1,7 @@
 use tidal_client::tidal_api::TidalTrack;
 
-use super::{PlayedTrack, QueueEntry, QueueModel, Random, SourceList, MAX_HISTORY};
+use super::checkpoint::{PlayOrigin, Sources};
+use super::{QueueEntry, QueueModel, Random, SourceList};
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct AdvanceOptions {
@@ -38,40 +39,20 @@ impl QueueModel {
         !self.is_skippable(track) && is_reachable(track)
     }
 
-    pub fn rollback_play(&mut self, requeues: bool) -> Option<QueueEntry> {
-        let failed = self.current.take()?;
-        if std::mem::take(&mut self.has_pushed_history) {
-            self.current = self.history.pop();
-        }
-        if requeues {
-            self.context.insert(0, failed.entry.clone());
-        }
-        Some(failed.entry)
-    }
-
-    pub fn commit_play(&mut self, entry: QueueEntry, pushes_history: bool) {
-        self.has_pushed_history = false;
-        if let Some(previous) = self.current.take() {
-            if pushes_history && !previous.has_failed {
-                self.has_pushed_history = true;
-                self.history.push(previous);
-                if self.history.len() > MAX_HISTORY {
-                    self.history.remove(0);
-                }
-            }
-        }
-        self.current = Some(PlayedTrack {
-            entry,
-            source: self.source.clone(),
-            context_source: self.context_source.clone(),
-            has_failed: false,
-            has_source: true,
-        });
-    }
-
     pub fn advance(
         &mut self,
         options: AdvanceOptions,
+        is_reachable: ReachabilityCheck,
+        random: &mut impl Random,
+    ) -> AdvanceResult {
+        let sources = self.sources();
+        self.advance_from(options, sources, is_reachable, random)
+    }
+
+    fn advance_from(
+        &mut self,
+        options: AdvanceOptions,
+        sources: Sources,
         is_reachable: ReachabilityCheck,
         random: &mut impl Random,
     ) -> AdvanceResult {
@@ -107,7 +88,7 @@ impl QueueModel {
                     tracks: Vec::new(),
                 }));
             }
-            self.commit_play(entry.clone(), true);
+            self.commit_from(entry.clone(), true, PlayOrigin::Manual, sources);
             return AdvanceResult::Play(PendingPlay { entry, has_skipped });
         }
         if let Some(stashed) = self.context_source.take() {
@@ -115,7 +96,7 @@ impl QueueModel {
         }
         while !self.context.is_empty() {
             let entry = self.context.remove(0);
-            self.drop_from_original(entry.qid);
+            let original_index = self.drop_from_original(entry.qid);
             if self.is_skippable(&entry.track) {
                 has_skipped |=
                     !super::is_video(&entry.track) && !self.content_prefs.blocks(&entry.track);
@@ -125,7 +106,8 @@ impl QueueModel {
                 has_skipped = true;
                 continue;
             }
-            self.commit_play(entry.clone(), true);
+            let origin = PlayOrigin::Context { original_index };
+            self.commit_from(entry.clone(), true, origin, sources);
             return AdvanceResult::Play(PendingPlay { entry, has_skipped });
         }
         if skips_manual && !self.manual.is_empty() {
@@ -133,10 +115,10 @@ impl QueueModel {
                 is_explicit: true,
                 is_context_first: false,
             };
-            return self.advance(explicit, is_reachable, random);
+            return self.advance_from(explicit, sources, is_reachable, random);
         }
         if self.repeat == super::Repeat::All {
-            return self.restart_source(is_reachable, random);
+            return self.restart_source(sources, is_reachable, random);
         }
         if self.is_autoplay_enabled && self.track_mix_id().is_some() {
             return AdvanceResult::NeedsRadio;
@@ -146,6 +128,7 @@ impl QueueModel {
 
     fn restart_source(
         &mut self,
+        sources: Sources,
         is_reachable: ReachabilityCheck,
         random: &mut impl Random,
     ) -> AdvanceResult {
@@ -178,6 +161,7 @@ impl QueueModel {
             entries.clone()
         };
         let first = ordered.remove(0);
+        let original_index = entries.iter().position(|entry| entry.qid == first.qid);
         self.original = self
             .is_shuffled
             .then(|| entries.into_iter().filter(|e| e.qid != first.qid).collect());
@@ -185,7 +169,10 @@ impl QueueModel {
         if !has_source {
             self.history.clear();
         }
-        self.commit_play(first.clone(), has_source);
+        let origin = PlayOrigin::Context {
+            original_index: self.is_shuffled.then_some(original_index).flatten(),
+        };
+        self.commit_from(first.clone(), has_source, origin, sources);
         AdvanceResult::Play(PendingPlay {
             entry: first,
             has_skipped: false,

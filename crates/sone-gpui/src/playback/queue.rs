@@ -22,7 +22,7 @@ impl Player {
             .model
             .play_from_source(queue, index, source, &mut self.random);
         if let Some(pending) = pending {
-            self.begin_pending(pending, false, cx);
+            self.begin_pending(pending, cx);
         }
     }
 
@@ -37,7 +37,7 @@ impl Player {
             .model
             .play_all(queue, source, is_shuffled, &mut self.random);
         if let Some(pending) = pending {
-            self.begin_pending(pending, false, cx);
+            self.begin_pending(pending, cx);
         }
     }
 

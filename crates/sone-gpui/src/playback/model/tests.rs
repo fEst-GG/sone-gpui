@@ -3,7 +3,7 @@ use tidal_client::tidal_api::TidalTrack;
 
 use super::*;
 
-struct FakeRandom;
+pub(super) struct FakeRandom;
 
 impl Random for FakeRandom {
     fn next_below(&mut self, _: usize) -> usize {
@@ -11,7 +11,7 @@ impl Random for FakeRandom {
     }
 }
 
-fn make_track(id: u64) -> TidalTrack {
+pub(super) fn make_track(id: u64) -> TidalTrack {
     serde_json::from_value(json!({ "id": id, "title": "Song", "duration": 200 })).unwrap()
 }
 
@@ -24,15 +24,15 @@ fn make_flagged_track(id: u64, extra: serde_json::Value) -> TidalTrack {
     serde_json::from_value(value).unwrap()
 }
 
-fn make_tracks(ids: &[u64]) -> Vec<TidalTrack> {
+pub(super) fn make_tracks(ids: &[u64]) -> Vec<TidalTrack> {
     ids.iter().map(|id| make_track(*id)).collect()
 }
 
-fn ids(entries: &[QueueEntry]) -> Vec<u64> {
+pub(super) fn ids(entries: &[QueueEntry]) -> Vec<u64> {
     entries.iter().map(|entry| entry.track.id).collect()
 }
 
-fn make_source(id: &str) -> PlaybackSource {
+pub(super) fn make_source(id: &str) -> PlaybackSource {
     PlaybackSource {
         kind: "playlist".into(),
         id: id.into(),
@@ -40,24 +40,24 @@ fn make_source(id: &str) -> PlaybackSource {
     }
 }
 
-fn is_reachable(_: &TidalTrack) -> bool {
+pub(super) fn is_reachable(_: &TidalTrack) -> bool {
     true
 }
 
-fn make_playing_model(track_ids: &[u64]) -> QueueModel {
+pub(super) fn make_playing_model(track_ids: &[u64]) -> QueueModel {
     let mut model = QueueModel::new();
     model.play_from_source(make_tracks(track_ids), 0, make_source("p"), &mut FakeRandom);
     model
 }
 
-fn advance_to(model: &mut QueueModel, options: AdvanceOptions) -> Option<u64> {
+pub(super) fn advance_to(model: &mut QueueModel, options: AdvanceOptions) -> Option<u64> {
     match model.advance(options, &is_reachable, &mut FakeRandom) {
         AdvanceResult::Play(pending) => Some(pending.entry.track.id),
         _ => None,
     }
 }
 
-fn current_id(model: &QueueModel) -> Option<u64> {
+pub(super) fn current_id(model: &QueueModel) -> Option<u64> {
     model.current_track().map(|track| track.id)
 }
 

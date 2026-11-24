@@ -2,6 +2,7 @@ mod failures;
 mod gapless;
 mod pages;
 mod playback;
+mod retries;
 
 use std::collections::HashSet;
 

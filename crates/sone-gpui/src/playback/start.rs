@@ -28,6 +28,8 @@ impl Player {
         self.is_stopped = false;
         self.gapless.reset();
         self.resume_task = None;
+        self.retry_task = None;
+        self.play_request = None;
         self.device_busy_retries = 0;
         self.schedule_queue_save(cx);
         self.schedule_position_save(cx);
@@ -87,6 +89,9 @@ impl Player {
             .supersede(self.play_generation);
         self._play_task = None;
         self.resume_task = None;
+        self.retry_task = None;
+        self.play_request = None;
+        self.model.clear_checkpoint();
         self.gapless.reset();
         self.is_starting = false;
         self.is_local_start = false;
@@ -99,18 +104,12 @@ impl Player {
         cx.notify();
     }
 
-    pub(super) fn begin_pending(
-        &mut self,
-        pending: PendingPlay,
-        is_from_queue: bool,
-        cx: &mut Context<Self>,
-    ) {
+    pub(super) fn begin_pending(&mut self, pending: PendingPlay, cx: &mut Context<Self>) {
         if pending.has_skipped {
             Toaster::show("Track unavailable — skipping", ToastKind::Info, cx);
         }
         self.resume_position_secs = None;
         self.restored_position_secs = None;
-        self.requeues_failed_start = is_from_queue;
         self.start_current(true, cx);
         self.notify_queue_changed(cx);
     }
@@ -121,7 +120,7 @@ impl Player {
         let is_reachable = |track: &TidalTrack| downloads.is_playable(track.id, cx);
         let result = self.model.advance(options, &is_reachable, &mut self.random);
         match result {
-            AdvanceResult::Play(pending) => self.begin_pending(pending, true, cx),
+            AdvanceResult::Play(pending) => self.begin_pending(pending, cx),
             AdvanceResult::RepeatCurrent => {
                 self.resume_position_secs = None;
                 self.start_current(true, cx);
@@ -154,7 +153,7 @@ impl Player {
         let downloads = downloads.read(cx);
         let is_reachable = |track: &TidalTrack| downloads.is_playable(track.id, cx);
         match self.model.step_back(&is_reachable) {
-            StepBackResult::Play(pending) => self.begin_pending(pending, true, cx),
+            StepBackResult::Play(pending) => self.begin_pending(pending, cx),
             StepBackResult::Restart => self.seek(0., cx),
         }
     }
@@ -176,7 +175,7 @@ impl Player {
                 }
                 let pending = radio.and_then(|mix| this.model.begin_radio(mix.tracks));
                 match pending {
-                    Some(pending) => this.begin_pending(pending, true, cx),
+                    Some(pending) => this.begin_pending(pending, cx),
                     None => this.stop(cx),
                 }
             })

@@ -252,7 +252,7 @@ fn a_proxy_change_arms_the_same_next_track_again(cx: &mut TestAppContext) {
     let (player, _events, cx) = start(&server, &[1, 2], cx);
     wait_until(cx, |cx| has_armed(cx, 2));
 
-    player.update(cx, |player, cx| player.proxy_changed(cx));
+    player.update(cx, |player, cx| player.handle_proxy_change(cx));
 
     wait_until(cx, |cx| set_next_count(cx, 2) == 2);
 }

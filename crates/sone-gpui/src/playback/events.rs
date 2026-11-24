@@ -14,6 +14,11 @@ impl Player {
     }
 
     #[cfg(test)]
+    pub fn has_pending_retry(&self) -> bool {
+        self.retry_task.is_some() || self.play_request.is_some()
+    }
+
+    #[cfg(test)]
     pub fn is_start_pending(&self) -> bool {
         self._play_task.is_some()
     }
@@ -32,6 +37,7 @@ impl Player {
             return;
         }
         self.is_starting = false;
+        self.model.clear_checkpoint();
         self.stream_info = self.pending_stream_info.take();
         if self.is_local_start {
             self.begin_local_play();
@@ -54,10 +60,9 @@ impl Player {
         cx: &mut Context<Self>,
     ) -> bool {
         let is_local = std::mem::take(&mut self.is_local_start);
-        let (true, false, true) = (is_local, self.is_stopped, self.current_track().is_some())
-        else {
+        if !is_local || self.is_stopped || self.current_track().is_none() {
             return false;
-        };
+        }
         let is_playing = self.is_playing;
         self.start_current(false, cx);
         self.is_playing = is_playing;

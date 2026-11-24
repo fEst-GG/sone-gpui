@@ -230,9 +230,10 @@ impl QueueModel {
         self.is_shuffled = true;
     }
 
-    pub(super) fn drop_from_original(&mut self, qid: u64) {
-        if let Some(original) = self.original.as_mut() {
-            original.retain(|entry| entry.qid != qid);
-        }
+    pub(super) fn drop_from_original(&mut self, qid: u64) -> Option<usize> {
+        let original = self.original.as_mut()?;
+        let index = original.iter().position(|entry| entry.qid == qid)?;
+        original.retain(|entry| entry.qid != qid);
+        Some(index)
     }
 }

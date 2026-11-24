@@ -64,7 +64,6 @@ pub struct Player {
     is_local_start: bool,
     resume_position_secs: Option<f32>,
     save_ticks: u32,
-    requeues_failed_start: bool,
     resume_task: Option<Task<()>>,
     retry_task: Option<Task<()>>,
     play_request: Option<(String, f64)>,
@@ -142,7 +141,6 @@ impl Player {
             is_local_start: false,
             resume_position_secs: None,
             save_ticks: 0,
-            requeues_failed_start: false,
             resume_task: None,
             retry_task: None,
             play_request: None,
@@ -205,7 +203,7 @@ impl Player {
     }
 
     pub fn toggle_play(&mut self, cx: &mut Context<Self>) {
-        if self.model.current().is_none() {
+        if self.model.current().is_none() || self.resume_task.is_some() {
             return;
         }
         if self.is_stopped {
@@ -226,6 +224,16 @@ impl Player {
             self.send_audio_command(cx, |audio_player| audio_player.resume());
         } else {
             self.send_audio_command(cx, |audio_player| audio_player.pause());
+        }
+    }
+
+    #[allow(dead_code)]
+    pub fn pause(&mut self, cx: &mut Context<Self>) {
+        if self.resume_task.take().is_some() {
+            return;
+        }
+        if self.is_playing {
+            self.toggle_play(cx);
         }
     }
 
@@ -252,7 +260,7 @@ impl Player {
     }
 
     #[allow(dead_code)]
-    pub fn proxy_changed(&mut self, cx: &mut Context<Self>) {
+    pub fn handle_proxy_change(&mut self, cx: &mut Context<Self>) {
         self.gapless.reset();
         self.refresh_gapless(cx);
     }

@@ -32,6 +32,7 @@ impl QueueModel {
             }
         };
         self.commit_play(entry.clone(), true);
+        self.clear_checkpoint();
         Some(entry)
     }
 }

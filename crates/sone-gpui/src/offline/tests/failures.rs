@@ -11,7 +11,7 @@ use crate::collection::test_support::{connect_library, serve_next_stream, wait_u
 use crate::playback::{AudioCall, AudioEvent, PlaybackSource, Player};
 use crate::toast::Toaster;
 
-fn open_streaming_player(
+pub(super) fn open_streaming_player(
     cx: &mut TestAppContext,
 ) -> (
     Entity<Player>,
@@ -25,7 +25,7 @@ fn open_streaming_player(
     (player, sender, cx)
 }
 
-fn play(player: &Entity<Player>, ids: &[u64], cx: &mut VisualTestContext) {
+pub(super) fn play(player: &Entity<Player>, ids: &[u64], cx: &mut VisualTestContext) {
     let source = PlaybackSource {
         kind: "playlist".into(),
         id: "p".into(),
@@ -36,27 +36,27 @@ fn play(player: &Entity<Player>, ids: &[u64], cx: &mut VisualTestContext) {
     });
 }
 
-fn toasts(cx: &mut VisualTestContext) -> Vec<String> {
+pub(super) fn toasts(cx: &mut VisualTestContext) -> Vec<String> {
     cx.update(|_, cx| {
         let messages = Toaster::global(cx).read(cx).messages();
         messages.into_iter().map(|(_, message)| message).collect()
     })
 }
 
-fn release_cooldown(cx: &mut VisualTestContext) {
+pub(super) fn release_cooldown(cx: &mut VisualTestContext) {
     cx.update(|_, cx| AppState::global(cx).tidal_client.gate().release());
 }
 
-fn playback_requests(server: &FakeTidal) -> usize {
+pub(super) fn playback_requests(server: &FakeTidal) -> usize {
     server.requests_to("GET", "playbackinfo").len()
 }
 
-fn rate_limit(server: &FakeTidal, retry_after_secs: u64) {
+pub(super) fn rate_limit(server: &FakeTidal, retry_after_secs: u64) {
     let body = format!(r#"{{"retryAfterSecs":{retry_after_secs}}}"#);
     server.fail_next("GET", "playbackinfo", Fault::Status(429, body));
 }
 
-fn confirm_start(
+pub(super) fn confirm_start(
     player: &Entity<Player>,
     events: &UnboundedSender<AudioEvent>,
     cx: &mut VisualTestContext,

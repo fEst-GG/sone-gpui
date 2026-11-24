@@ -6,7 +6,7 @@ use super::Player;
 impl Player {
     pub fn play_queue_entry(&mut self, index: usize, cx: &mut Context<Self>) {
         if let Some(pending) = self.model.play_at(index) {
-            self.begin_pending(pending, false, cx);
+            self.begin_pending(pending, cx);
         }
     }
 

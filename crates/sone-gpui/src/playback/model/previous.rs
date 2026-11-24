@@ -1,37 +1,46 @@
 use super::advance::ReachabilityCheck;
+use super::checkpoint::{PlayOrigin, Sources};
 use super::{PendingPlay, QueueEntry, QueueModel, StepBackResult};
 
 impl QueueModel {
-    fn take_tagged_current(&mut self) -> Option<QueueEntry> {
-        let mut entry = self.current.take()?.entry;
+    fn tagged_current(&mut self) -> Option<QueueEntry> {
+        let mut entry = self.current.as_ref()?.entry.clone();
         entry.source = self.source.as_ref().map(|list| list.source.clone());
         Some(entry)
     }
 
     pub fn step_back(&mut self, is_reachable: ReachabilityCheck) -> StepBackResult {
         self.failure_count = 0;
+        let sources = self.sources();
         while let Some(played) = self.history.pop() {
             if !self.is_usable(&played.entry.track, is_reachable) {
                 continue;
             }
-            if let Some(current) = self.take_tagged_current() {
+            if let Some(current) = self.tagged_current() {
                 self.manual.insert(0, current);
             }
             if played.has_source {
-                self.source = played.source;
-                self.context_source = played.context_source;
+                self.source = played.source.clone();
+                self.context_source = played.context_source.clone();
             }
-            let entry = played.entry;
-            self.commit_play(entry.clone(), false);
+            let entry = played.entry.clone();
+            let origin = PlayOrigin::StepBack {
+                history_entry: Some(played),
+            };
+            self.commit_from(entry.clone(), false, origin, sources);
             return StepBackResult::Play(PendingPlay {
                 entry,
                 has_skipped: false,
             });
         }
-        self.step_back_in_source(is_reachable)
+        self.step_back_in_source(sources, is_reachable)
     }
 
-    fn step_back_in_source(&mut self, is_reachable: ReachabilityCheck) -> StepBackResult {
+    fn step_back_in_source(
+        &mut self,
+        sources: Sources,
+        is_reachable: ReachabilityCheck,
+    ) -> StepBackResult {
         let (Some(source), Some(current)) = (self.source.clone(), self.current()) else {
             return StepBackResult::Restart;
         };
@@ -52,10 +61,13 @@ impl QueueModel {
                 self.insert_in_original_order(&current, &source.tracks);
                 self.context.insert(0, current);
             }
-        } else if let Some(current) = self.take_tagged_current() {
+        } else if let Some(current) = self.tagged_current() {
             self.manual.insert(0, current);
         }
-        self.commit_play(entry.clone(), false);
+        let origin = PlayOrigin::StepBack {
+            history_entry: None,
+        };
+        self.commit_from(entry.clone(), false, origin, sources);
         StepBackResult::Play(PendingPlay {
             entry,
             has_skipped: false,
