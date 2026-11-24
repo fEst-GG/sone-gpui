@@ -5,6 +5,7 @@ use std::time::Duration;
 use tokio::sync::mpsc;
 use tokio::time::MissedTickBehavior;
 
+#[derive(Debug, Clone, PartialEq)]
 pub struct TrackMetadata {
     pub track_id: u64,
     pub title: String,
@@ -20,6 +21,7 @@ pub struct TrackMetadata {
     pub user_rating: Option<f64>,
 }
 
+#[derive(Debug, Clone, PartialEq)]
 pub enum MprisCommand {
     SetMetadata(Box<TrackMetadata>),
     SetPlaybackStatus {
@@ -43,6 +45,7 @@ pub enum MprisCommand {
     Stop,
 }
 
+#[derive(Debug, Clone, PartialEq)]
 pub enum MprisRequest {
     TogglePlay,
     Play,

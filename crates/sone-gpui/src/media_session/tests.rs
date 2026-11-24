@@ -1,0 +1,145 @@
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use gpui_kit::{AppContext, Entity, TestAppContext};
+use sone_services::mpris::MprisCommand;
+use tidal_client::tidal_api::TidalTrack;
+use tokio::sync::mpsc::unbounded_channel;
+
+use super::{MediaSession, MprisSink};
+use crate::collection::test_support::open_library;
+use crate::playback::{PlaybackSource, Player, Seeked};
+
+#[derive(Clone, Default)]
+struct RecordingSink(Rc<RefCell<Vec<MprisCommand>>>);
+
+impl MprisSink for RecordingSink {
+    fn send(&self, command: MprisCommand) {
+        self.0.borrow_mut().push(command);
+    }
+}
+
+impl RecordingSink {
+    fn take(&self) -> Vec<MprisCommand> {
+        std::mem::take(&mut *self.0.borrow_mut())
+    }
+}
+
+struct Fixture {
+    player: Entity<Player>,
+    sink: RecordingSink,
+    _session: Entity<MediaSession>,
+}
+
+fn make_tracks(ids: &[u64]) -> Vec<TidalTrack> {
+    ids.iter()
+        .map(|id| {
+            serde_json::from_value(
+                serde_json::json!({ "id": id, "title": format!("Song {id}"), "duration": 90 }),
+            )
+            .unwrap()
+        })
+        .collect()
+}
+
+fn open_session(cx: &mut TestAppContext) -> Fixture {
+    open_library(cx, |_| {});
+    let (_, events) = unbounded_channel();
+    let player = cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx));
+    let sink = RecordingSink::default();
+    let (_requests, receiver) = unbounded_channel();
+    let session = cx
+        .update(|cx| MediaSession::with_sink(Box::new(sink.clone()), receiver, player.clone(), cx));
+    Fixture {
+        player,
+        sink,
+        _session: session,
+    }
+}
+
+fn play(setup: &Fixture, ids: &[u64], cx: &mut TestAppContext) {
+    let source = PlaybackSource {
+        kind: "playlist".into(),
+        id: "p".into(),
+        name: "P".into(),
+    };
+    setup.player.update(cx, |player, cx| {
+        player.play_queue(make_tracks(ids), 0, source, cx)
+    });
+}
+
+fn title_of(command: &MprisCommand) -> Option<&str> {
+    match command {
+        MprisCommand::SetMetadata(metadata) => Some(metadata.title.as_str()),
+        _ => None,
+    }
+}
+
+#[gpui_kit::test]
+fn the_initial_state_is_published_once(cx: &mut TestAppContext) {
+    let setup = open_session(cx);
+
+    assert_eq!(
+        setup.sink.take(),
+        [
+            MprisCommand::Stop,
+            MprisCommand::SetVolume { volume: 1. },
+            MprisCommand::SetShuffle { enabled: false },
+            MprisCommand::SetLoopStatus { mode: 0 },
+        ]
+    );
+    setup.player.update(cx, |_, cx| cx.notify());
+    assert!(setup.sink.take().is_empty());
+}
+
+#[gpui_kit::test]
+fn a_started_track_publishes_its_metadata_then_its_status(cx: &mut TestAppContext) {
+    let setup = open_session(cx);
+    setup.sink.take();
+
+    play(&setup, &[1, 2], cx);
+
+    let commands = setup.sink.take();
+    assert_eq!(commands.len(), 2);
+    assert_eq!(title_of(&commands[0]), Some("Song 1"));
+    assert_eq!(
+        commands[1],
+        MprisCommand::SetPlaybackStatus { is_playing: true }
+    );
+}
+
+#[gpui_kit::test]
+fn mode_volume_and_seek_changes_are_published(cx: &mut TestAppContext) {
+    let setup = open_session(cx);
+    play(&setup, &[1, 2], cx);
+    setup.sink.take();
+
+    setup.player.update(cx, |player, cx| player.toggle_play(cx));
+    setup
+        .player
+        .update(cx, |player, cx| player.toggle_shuffle(cx));
+    setup
+        .player
+        .update(cx, |player, cx| player.cycle_repeat(cx));
+    setup
+        .player
+        .update(cx, |player, cx| player.set_volume(0.5, cx));
+    setup.player.update(cx, |_, cx| {
+        cx.emit(Seeked {
+            position_secs: 12.5,
+        })
+    });
+
+    assert_eq!(
+        setup.sink.take(),
+        [
+            MprisCommand::SetPlaybackStatus { is_playing: false },
+            MprisCommand::SetShuffle { enabled: true },
+            MprisCommand::SetLoopStatus { mode: 1 },
+            MprisCommand::SetVolume { volume: 0.5 },
+            MprisCommand::Seeked {
+                position_secs: 12.5
+            },
+        ]
+    );
+}

@@ -5,7 +5,9 @@ mod auth;
 mod backend;
 mod collection;
 mod format;
+mod idle_inhibition;
 mod library;
+mod media_session;
 mod menu;
 mod navigation;
 mod offline;
@@ -28,6 +30,8 @@ use artwork::ArtworkCache;
 use assets::AppAssets;
 use backend::AppState;
 use collection::Library;
+use idle_inhibition::{IdleInhibition, NullIdleWindow};
+use media_session::MediaSession;
 use menu::MenuHost;
 use offline::{Downloads, OfflineOpener};
 use playback::Player;
@@ -127,6 +131,8 @@ fn main() {
                 player.restore(cx);
             });
             MenuHost::init(player.clone(), cx);
+            MediaSession::init(player.clone(), cx);
+            IdleInhibition::init(Arc::new(NullIdleWindow), cx);
             gpui_kit::open_window(options, cx, |window, cx| {
                 cx.new(|cx| {
                     cx.observe_window_activation(window, |_, window, cx| {

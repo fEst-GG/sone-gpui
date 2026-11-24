@@ -1,0 +1,195 @@
+mod host;
+mod metadata;
+#[cfg(test)]
+mod tests;
+
+use std::sync::Arc;
+
+use gpui_kit::*;
+use sone_services::mpris::{MprisCommand, MprisHandle, MprisRequest};
+use tidal_client::tidal_api::FavoriteKind;
+use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver};
+
+use crate::backend::AppState;
+use crate::collection::Library;
+use crate::playback::{Player, Repeat, Seeked};
+use host::ChannelMprisHost;
+use metadata::build_metadata;
+
+pub trait MprisSink: 'static {
+    fn send(&self, command: MprisCommand);
+}
+
+impl MprisSink for MprisHandle {
+    fn send(&self, command: MprisCommand) {
+        MprisHandle::send(self, command);
+    }
+}
+
+#[derive(Clone, PartialEq)]
+struct PublishedState {
+    track_id: Option<u64>,
+    is_favorite: bool,
+    is_playing: bool,
+    volume: f32,
+    is_shuffled: bool,
+    repeat: Repeat,
+}
+
+pub struct MediaSession {
+    sink: Box<dyn MprisSink>,
+    player: Entity<Player>,
+    published: Option<PublishedState>,
+    _request_task: Task<()>,
+    _subscriptions: [Subscription; 3],
+}
+
+struct ActiveSession(#[allow(dead_code)] Entity<MediaSession>);
+
+impl Global for ActiveSession {}
+
+impl MediaSession {
+    pub fn init(player: Entity<Player>, cx: &mut App) {
+        let (sender, requests) = unbounded_channel();
+        let audio_commands = AppState::global(cx).audio_commands.clone();
+        let host = Arc::new(ChannelMprisHost::new(sender, audio_commands));
+        let sink = Box::new(MprisHandle::new(host));
+        let session = Self::with_sink(sink, requests, player, cx);
+        cx.set_global(ActiveSession(session));
+    }
+
+    pub(crate) fn with_sink(
+        sink: Box<dyn MprisSink>,
+        requests: UnboundedReceiver<MprisRequest>,
+        player: Entity<Player>,
+        cx: &mut App,
+    ) -> Entity<Self> {
+        cx.new(|cx| {
+            let request_task = cx.spawn(async move |this: WeakEntity<Self>, cx| {
+                let mut requests = requests;
+                while let Some(request) = requests.recv().await {
+                    let is_alive = this
+                        .update(cx, |this, cx| this.handle_request(request, cx))
+                        .is_ok();
+                    if !is_alive {
+                        break;
+                    }
+                }
+            });
+            let subscriptions = [
+                cx.observe(&player, |this, _, cx| this.publish(cx)),
+                cx.observe(&Library::global(cx), |this, _, cx| this.publish(cx)),
+                cx.subscribe(&player, |this, _, event: &Seeked, _| {
+                    let position_secs = f64::from(event.position_secs);
+                    this.sink.send(MprisCommand::Seeked { position_secs });
+                }),
+            ];
+            let mut session = Self {
+                sink,
+                player,
+                published: None,
+                _request_task: request_task,
+                _subscriptions: subscriptions,
+            };
+            session.publish(cx);
+            session
+        })
+    }
+
+    fn snapshot(&self, cx: &App) -> PublishedState {
+        let player = self.player.read(cx);
+        let track_id = player.current_track().map(|track| track.id);
+        let is_favorite = track_id.is_some_and(|id| {
+            Library::global(cx)
+                .read(cx)
+                .is_favorite(FavoriteKind::Track, &id.to_string())
+        });
+        PublishedState {
+            track_id,
+            is_favorite,
+            is_playing: player.is_playing(),
+            volume: player.volume(),
+            is_shuffled: player.is_shuffled(),
+            repeat: player.repeat(),
+        }
+    }
+
+    fn publish(&mut self, cx: &mut Context<Self>) {
+        let state = self.snapshot(cx);
+        let previous = self.published.replace(state.clone());
+        if previous.as_ref() == Some(&state) {
+            return;
+        }
+        let has_changed = |is_changed: fn(&PublishedState, &PublishedState) -> bool| {
+            previous.as_ref().is_none_or(|old| is_changed(old, &state))
+        };
+        let is_track_changed = has_changed(|old, new| {
+            old.track_id != new.track_id || old.is_favorite != new.is_favorite
+        });
+        if is_track_changed {
+            let player = self.player.read(cx);
+            match player.current_track() {
+                Some(track) => {
+                    let metadata = build_metadata(track, state.is_favorite);
+                    self.sink
+                        .send(MprisCommand::SetMetadata(Box::new(metadata)));
+                }
+                None => self.sink.send(MprisCommand::Stop),
+            }
+        }
+        if state.track_id.is_some()
+            && (is_track_changed || has_changed(|o, n| o.is_playing != n.is_playing))
+        {
+            let is_playing = state.is_playing;
+            self.sink
+                .send(MprisCommand::SetPlaybackStatus { is_playing });
+        }
+        if has_changed(|old, new| old.volume != new.volume) {
+            let volume = f64::from(state.volume);
+            self.sink.send(MprisCommand::SetVolume { volume });
+        }
+        if has_changed(|old, new| old.is_shuffled != new.is_shuffled) {
+            let enabled = state.is_shuffled;
+            self.sink.send(MprisCommand::SetShuffle { enabled });
+        }
+        if has_changed(|old, new| old.repeat != new.repeat) {
+            let mode = state.repeat.to_index();
+            self.sink.send(MprisCommand::SetLoopStatus { mode });
+        }
+    }
+
+    fn handle_request(&mut self, request: MprisRequest, cx: &mut Context<Self>) {
+        let player = self.player.clone();
+        match request {
+            MprisRequest::TogglePlay => player.update(cx, |player, cx| player.toggle_play(cx)),
+            MprisRequest::Play => player.update(cx, |player, cx| player.resume(cx)),
+            MprisRequest::Pause => player.update(cx, |player, cx| player.pause(cx)),
+            MprisRequest::Stop => player.update(cx, |player, cx| player.stop(cx)),
+            MprisRequest::Next => player.update(cx, |player, cx| player.play_next(cx)),
+            MprisRequest::Previous => player.update(cx, |player, cx| player.play_previous(cx)),
+            MprisRequest::Seek { offset_secs } => player.update(cx, |player, cx| {
+                let position_secs = player.position_secs() + offset_secs as f32;
+                player.seek(position_secs.max(0.), cx);
+            }),
+            MprisRequest::SetPosition { position_secs } => player.update(cx, |player, cx| {
+                player.seek((position_secs as f32).max(0.), cx)
+            }),
+            MprisRequest::SetVolume { volume } => player.update(cx, |player, cx| {
+                player.set_volume((volume as f32).clamp(0., 1.), cx)
+            }),
+            MprisRequest::SetShuffle { enabled } => player.update(cx, |player, cx| {
+                if player.is_shuffled() != enabled {
+                    player.toggle_shuffle(cx);
+                }
+            }),
+            MprisRequest::SetLoopMode { mode } => player.update(cx, |player, cx| {
+                player.set_repeat(Repeat::from_index(u64::from(mode)), cx)
+            }),
+            MprisRequest::Raise => cx.activate(true),
+            MprisRequest::Quit => cx.quit(),
+            MprisRequest::SetFullscreen { .. } | MprisRequest::OpenUri { .. } => {
+                log::debug!("[mpris] ignored {request:?}");
+            }
+        }
+    }
+}

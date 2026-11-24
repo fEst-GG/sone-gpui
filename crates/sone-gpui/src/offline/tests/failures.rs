@@ -8,7 +8,7 @@ use super::gapless::{calls, current_id, make_tracks};
 use super::{make_player, open_favorites};
 use crate::backend::AppState;
 use crate::collection::test_support::{connect_library, serve_next_stream, wait_until};
-use crate::playback::{AudioCall, AudioEvent, PlaybackSource, Player};
+use crate::playback::{AudioCall, AudioEvent, GaplessSettings, PlaybackSource, Player};
 use crate::toast::Toaster;
 
 pub(super) fn open_streaming_player(
@@ -34,6 +34,18 @@ pub(super) fn play(player: &Entity<Player>, ids: &[u64], cx: &mut VisualTestCont
     player.update(cx, |player, cx| {
         player.play_queue(make_tracks(ids), 0, source, cx)
     });
+}
+
+pub(super) fn disable_gapless(
+    player: &gpui_kit::Entity<crate::playback::Player>,
+    cx: &mut VisualTestContext,
+) {
+    let settings = GaplessSettings {
+        is_gapless: false,
+        is_exclusive: false,
+        is_bit_perfect: false,
+    };
+    player.update(cx, |player, cx| player.apply_gapless_settings(settings, cx));
 }
 
 pub(super) fn toasts(cx: &mut VisualTestContext) -> Vec<String> {

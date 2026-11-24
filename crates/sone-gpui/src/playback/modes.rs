@@ -24,7 +24,11 @@ impl Player {
     }
 
     pub fn cycle_repeat(&mut self, cx: &mut Context<Self>) {
-        self.model.set_repeat(self.model.repeat().cycle());
+        self.set_repeat(self.model.repeat().cycle(), cx);
+    }
+
+    pub fn set_repeat(&mut self, repeat: Repeat, cx: &mut Context<Self>) {
+        self.model.set_repeat(repeat);
         self.save_modes(cx);
         self.notify_queue_changed(cx);
     }

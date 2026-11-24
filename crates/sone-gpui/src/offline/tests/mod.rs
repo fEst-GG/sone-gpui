@@ -1,8 +1,10 @@
 mod failures;
 mod gapless;
+mod media_keys;
 mod pages;
 mod playback;
 mod retries;
+mod seeking;
 
 use std::collections::HashSet;
 

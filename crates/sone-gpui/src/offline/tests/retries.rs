@@ -3,21 +3,12 @@ use std::time::Duration;
 use gpui_kit::{TestAppContext, VisualTestContext};
 
 use super::failures::{
-    confirm_start, open_streaming_player, play, playback_requests, rate_limit, release_cooldown,
-    toasts,
+    confirm_start, disable_gapless, open_streaming_player, play, playback_requests, rate_limit,
+    release_cooldown, toasts,
 };
 use super::gapless::{calls, current_id};
 use crate::collection::test_support::{connect_library, serve_next_stream, wait_until};
-use crate::playback::{AudioCall, AudioEvent, GaplessSettings};
-
-fn disable_gapless(player: &gpui_kit::Entity<crate::playback::Player>, cx: &mut VisualTestContext) {
-    let settings = GaplessSettings {
-        is_gapless: false,
-        is_exclusive: false,
-        is_bit_perfect: false,
-    };
-    player.update(cx, |player, cx| player.apply_gapless_settings(settings, cx));
-}
+use crate::playback::{AudioCall, AudioEvent};
 
 fn wait_for_rate_limit_toast(cx: &mut VisualTestContext) {
     wait_until(cx, |cx| {

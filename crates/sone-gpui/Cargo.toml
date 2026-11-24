@@ -11,6 +11,7 @@ sone-net = { path = "../sone-net" }
 sone-audio = { path = "../sone-audio" }
 sone-offline = { path = "../sone-offline" }
 sone-store = { path = "../sone-store" }
+sone-services = { path = "../sone-services" }
 sone-sync = { path = "../sone-sync" }
 tidal-client = { path = "../tidal-client" }
 gpui-kit = "0.11"

@@ -9,7 +9,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d3b7f7f85a7e5f68090000ed7622545829afd484d210358702ae4cb97dd0c320"
 dependencies = [
  "enumn",
- "uuid",
+ "uuid 1.20.0",
 ]
 
 [[package]]
@@ -1606,6 +1606,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "discord-rich-presence"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "90c55d69cab17c19677ce3a5f8face993a9e6eaf847fecac3547f3a3ff4a2494"
+dependencies = [
+ "log",
+ "serde",
+ "serde_derive",
+ "serde_json",
+ "serde_repr",
+ "thiserror 2.0.18",
+ "uuid 0.8.2",
+]
+
+[[package]]
 name = "dispatch"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2588,7 +2603,7 @@ dependencies = [
  "tracing",
  "unicode-segmentation",
  "unicode-width",
- "uuid",
+ "uuid 1.20.0",
  "windows 0.58.0",
 ]
 
@@ -2669,7 +2684,7 @@ dependencies = [
  "unicode-segmentation",
  "url",
  "usvg 0.46.0",
- "uuid",
+ "uuid 1.20.0",
  "waker-fn",
  "web-time",
  "windows 0.62.2",
@@ -2748,7 +2763,7 @@ dependencies = [
  "smol",
  "strum",
  "url",
- "uuid",
+ "uuid 1.20.0",
  "wayland-backend",
  "wayland-client",
  "wayland-cursor",
@@ -2800,7 +2815,7 @@ dependencies = [
  "serde_json",
  "smallvec",
  "strum",
- "uuid",
+ "uuid 1.20.0",
 ]
 
 [[package]]
@@ -2870,7 +2885,7 @@ dependencies = [
  "unicode-properties",
  "unicode-script",
  "unicode-segmentation",
- "uuid",
+ "uuid 1.20.0",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "wasm_thread",
@@ -2930,7 +2945,7 @@ dependencies = [
  "rand 0.9.5",
  "raw-window-handle",
  "smallvec",
- "uuid",
+ "uuid 1.20.0",
  "windows 0.62.2",
  "windows-core 0.62.2",
  "windows-numerics 0.3.1",
@@ -3034,7 +3049,7 @@ dependencies = [
  "unicode-segmentation",
  "url",
  "usvg 0.46.0",
- "uuid",
+ "uuid 1.20.0",
  "waker-fn",
  "web-time",
  "windows 0.62.2",
@@ -3153,7 +3168,7 @@ dependencies = [
  "objc2-ui-kit",
  "parking_lot",
  "raw-window-handle",
- "uuid",
+ "uuid 1.20.0",
 ]
 
 [[package]]
@@ -3188,7 +3203,7 @@ dependencies = [
  "smol",
  "strum",
  "url",
- "uuid",
+ "uuid 1.20.0",
  "wayland-backend",
  "wayland-client",
  "wayland-cursor",
@@ -3240,7 +3255,7 @@ dependencies = [
  "serde_json",
  "smallvec",
  "strum",
- "uuid",
+ "uuid 1.20.0",
 ]
 
 [[package]]
@@ -3405,7 +3420,7 @@ dependencies = [
  "unicode-properties",
  "unicode-script",
  "unicode-segmentation",
- "uuid",
+ "uuid 1.20.0",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "wasm_thread",
@@ -3465,7 +3480,7 @@ dependencies = [
  "rand 0.9.5",
  "raw-window-handle",
  "smallvec",
- "uuid",
+ "uuid 1.20.0",
  "windows 0.62.2",
  "windows-core 0.62.2",
  "windows-numerics 0.3.1",
@@ -4677,7 +4692,7 @@ dependencies = [
  "objc2 0.6.4",
  "objc2-foundation 0.3.2",
  "time",
- "uuid",
+ "uuid 1.20.0",
 ]
 
 [[package]]
@@ -4842,6 +4857,19 @@ checksum = "ac9557c559cd6fc9867e122e20d2cbefc9ca29d80d027a8e39310920ed2f0a97"
 dependencies = [
  "num-traits",
  "pxfm",
+]
+
+[[package]]
+name = "mpris-server"
+version = "0.9.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "392ce2be7224867869df37e473f28871ab0ff725c0014f1b196ba56a38aea9a8"
+dependencies = [
+ "async-channel",
+ "futures-channel",
+ "serde",
+ "trait-variant",
+ "zbus",
 ]
 
 [[package]]
@@ -7427,6 +7455,7 @@ dependencies = [
  "sone-core",
  "sone-net",
  "sone-offline",
+ "sone-services",
  "sone-store",
  "sone-sync",
  "tempfile",
@@ -7458,6 +7487,31 @@ dependencies = [
  "sone-sync",
  "tidal-client",
  "tokio",
+]
+
+[[package]]
+name = "sone-services"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "base64 0.21.7",
+ "discord-rich-presence",
+ "libc",
+ "log",
+ "md5",
+ "mpris-server",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sone-core",
+ "sone-net",
+ "tokio",
+ "uuid 1.20.0",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-protocols",
+ "x11rb",
+ "zbus",
 ]
 
 [[package]]
@@ -8230,6 +8284,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "trait-variant"
+version = "0.1.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b19a4867a870f6edc4c283f2b455804b1879c0baf0e642f26b03ed8ee262d9d3"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.114",
+]
+
+[[package]]
 name = "triomphe"
 version = "0.1.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8449,6 +8514,15 @@ name = "utf8_iter"
 version = "1.0.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b6c140620e7ffbb22c2dee59cafe6084a59b5ffc27a8859a5f0d494b5d52b6be"
+
+[[package]]
+name = "uuid"
+version = "0.8.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bc5cf98d8186244414c848017f0e2676b3fcb46807f6668a97dfe67359a3c4b7"
+dependencies = [
+ "getrandom 0.2.17",
+]
 
 [[package]]
 name = "uuid"
@@ -9959,7 +10033,7 @@ dependencies = [
  "serde_repr",
  "tracing",
  "uds_windows",
- "uuid",
+ "uuid 1.20.0",
  "windows-sys 0.61.2",
  "winnow 0.7.14",
  "zbus_macros",

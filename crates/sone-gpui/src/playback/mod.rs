@@ -42,6 +42,11 @@ pub struct GaplessSettings {
     pub is_bit_perfect: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Seeked {
+    pub position_secs: f32,
+}
+
 pub struct Player {
     model: QueueModel,
     random: SystemRandom,
@@ -75,6 +80,8 @@ pub struct Player {
     _quit_subscription: Subscription,
     _position_task: Task<()>,
 }
+
+impl EventEmitter<Seeked> for Player {}
 
 impl Player {
     pub fn new(
@@ -227,7 +234,12 @@ impl Player {
         }
     }
 
-    #[allow(dead_code)]
+    pub fn resume(&mut self, cx: &mut Context<Self>) {
+        if !self.is_playing {
+            self.toggle_play(cx);
+        }
+    }
+
     pub fn pause(&mut self, cx: &mut Context<Self>) {
         if self.resume_task.take().is_some() {
             return;
@@ -243,6 +255,7 @@ impl Player {
         }
         self.position_generation += 1;
         self.position_secs = position_secs;
+        cx.emit(Seeked { position_secs });
         cx.notify();
         self.send_audio_command(cx, move |audio_player| audio_player.seek(position_secs));
     }

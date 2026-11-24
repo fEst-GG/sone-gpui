@@ -9,6 +9,7 @@ use crate::appearance::{DerivedTheme, TypeRole};
 use crate::auth::{self, Login, SessionStatus, SignedIn};
 use crate::backend::AppState;
 use crate::collection::{Library, SessionRejected};
+use crate::idle_inhibition::IdleInhibition;
 use crate::library::{FavoritesView, PlaylistView};
 use crate::menu::MenuHost;
 use crate::navigation::{AppView, Sidebar, ViewSelected};
@@ -294,6 +295,10 @@ impl RootView {
 
     fn show_login(&mut self, cx: &mut Context<Self>) {
         self.player.update(cx, |player, cx| player.sign_out(cx));
+        cx.spawn(async move |_, cx| {
+            cx.update(|cx| IdleInhibition::release_all(cx)).await;
+        })
+        .detach();
         let (login, subscription) = Self::create_login(cx);
         self.screen = Screen::Login(login);
         self._login_subscription = Some(subscription);
