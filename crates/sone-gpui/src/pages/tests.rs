@@ -9,7 +9,9 @@ use gpui_kit::{
 use serde_json::{json, Value};
 
 use super::card_row::{CardRow, RowSpec};
+use super::feed::FeedView;
 use super::item_grid::ItemGrid;
+use super::loading::CurrentUser;
 use crate::appearance::{apply_theme, DEFAULT_THEME};
 use crate::artwork::ArtworkCache;
 use crate::backend::AppState;
@@ -187,4 +189,24 @@ fn the_right_arrow_pages_the_row_forward(cx: &mut TestAppContext) {
     cx.update(|window, cx| window.draw(cx).clear(cx));
 
     assert!(row.read_with(cx, |row, _| row.can_scroll_left()));
+}
+
+#[gpui_kit::test]
+fn opening_the_feed_marks_it_seen_on_its_own_request(cx: &mut TestAppContext) {
+    let player = open_player(cx);
+    cx.executor().allow_parking();
+    cx.update(|cx| cx.set_global(CurrentUser(Some(1))));
+    let feed = cx.new(|cx| FeedView::new(player, cx));
+    let cx = open_page(cx, feed.clone().into());
+
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !feed.read_with(cx, |feed, _| feed.has_finished_marking_seen())
+        && std::time::Instant::now() < deadline
+    {
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(10));
+        cx.run_until_parked();
+    }
+
+    assert!(feed.read_with(cx, |feed, _| feed.has_finished_marking_seen()));
 }

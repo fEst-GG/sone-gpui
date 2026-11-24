@@ -246,6 +246,14 @@ impl Player {
         cx.notify();
     }
 
+    pub fn clear(&mut self, cx: &mut Context<Self>) {
+        self.queue.clear();
+        self.current_index = None;
+        self.source = None;
+        self.position_secs = 0.;
+        self.stop(cx);
+    }
+
     pub fn toggle_play(&mut self, cx: &mut Context<Self>) {
         let Some(index) = self.current_index else {
             return;
@@ -350,5 +358,37 @@ impl Player {
             }
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::{AppContext, TestAppContext};
+
+    use super::Player;
+    use crate::backend::AppState;
+
+    #[gpui_kit::test]
+    fn clearing_the_player_drops_the_queue_so_another_account_cannot_resume_it(
+        cx: &mut TestAppContext,
+    ) {
+        cx.update(|cx| cx.set_global(AppState::for_tests()));
+        let (_, events) = tokio::sync::mpsc::unbounded_channel();
+        let player = cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx));
+        player.update(cx, |player, _| {
+            player.queue = vec![serde_json::from_value(
+                serde_json::json!({ "id": 1, "title": "Song", "duration": 200 }),
+            )
+            .unwrap()];
+            player.current_index = Some(0);
+        });
+
+        player.update(cx, |player, cx| player.clear(cx));
+
+        player.read_with(cx, |player, _| {
+            assert!(player.current_track().is_none());
+            assert!(player.source().is_none());
+            assert!(player.queue.is_empty());
+        });
     }
 }

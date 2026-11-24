@@ -82,7 +82,7 @@ impl RootView {
             return;
         }
         self.is_signing_out = true;
-        self.player.update(cx, |player, cx| player.stop(cx));
+        self.player.update(cx, |player, cx| player.clear(cx));
         let cleared = auth::sign_out(cx);
         cx.spawn(async move |this, cx| {
             let result = cleared.await;
@@ -99,7 +99,7 @@ impl RootView {
     }
 
     fn show_login(&mut self, cx: &mut Context<Self>) {
-        self.player.update(cx, |player, cx| player.stop(cx));
+        self.player.update(cx, |player, cx| player.clear(cx));
         cx.set_global(CurrentUser(None));
         crate::pages::reset_caches(cx);
         let login = cx.new(|_| Login::new());

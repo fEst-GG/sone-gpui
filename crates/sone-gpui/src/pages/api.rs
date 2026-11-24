@@ -90,6 +90,16 @@ pub async fn feed(client: Client, user_id: u64) -> Result<Value, PageError> {
     to_json!(client.lock().await.fetch_feed(user_id).await)
 }
 
+pub async fn mark_feed_seen(client: Client, user_id: u64) -> Result<Value, PageError> {
+    client
+        .lock()
+        .await
+        .mark_feed_seen(user_id)
+        .await
+        .map(|()| Value::Null)
+        .map_err(PageError::from)
+}
+
 pub async fn profile(client: Client, user_id: u64) -> Result<Value, PageError> {
     to_json!(client.lock().await.get_profile(user_id).await)
 }

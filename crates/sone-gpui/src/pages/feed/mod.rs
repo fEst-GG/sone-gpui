@@ -5,7 +5,7 @@ use serde_json::Value;
 use super::api;
 use super::item;
 use super::json::JsonExt;
-use super::loading::{request, CurrentUser, Load, PageError};
+use super::loading::{request, Client, CurrentUser, Load, PageError};
 use super::page::{page_container, page_root, render_empty, render_error};
 use super::play::{play_media, MediaTarget};
 use crate::appearance::{render_tracked_text, DerivedTheme, TypeRole};
@@ -20,10 +20,20 @@ use self::model::{
     current_month_index, feed_subtitle, group_by_period, parse_feed, FeedEntry, FeedGroup,
 };
 
+async fn resolve_user_id(client: &Client, user_id: Option<u64>) -> Result<u64, PageError> {
+    match user_id {
+        Some(user_id) => Ok(user_id),
+        None => api::session_user_id(client.clone())
+            .await
+            .ok_or_else(|| PageError::from("Not signed in".to_string())),
+    }
+}
+
 pub struct FeedView {
     player: Entity<Player>,
     state: Load<Vec<FeedGroup>>,
-    _task: Option<Task<()>>,
+    seen_result: Option<Result<(), PageError>>,
+    _tasks: Vec<Task<()>>,
 }
 
 impl EventEmitter<ViewSelected> for FeedView {}
@@ -31,24 +41,37 @@ impl EventEmitter<ViewSelected> for FeedView {}
 impl FeedView {
     pub fn new(player: Entity<Player>, cx: &mut Context<Self>) -> Self {
         let user_id = cx.try_global::<CurrentUser>().and_then(|user| user.0);
-        let task = request(
+        let feed_task = request(
             cx,
             move |client| async move {
-                let user_id = match user_id {
-                    Some(user_id) => user_id,
-                    None => api::session_user_id(client.clone())
-                        .await
-                        .ok_or_else(|| PageError::from("Not signed in".to_string()))?,
-                };
-                api::feed(client, user_id).await
+                api::feed(client.clone(), resolve_user_id(&client, user_id).await?).await
             },
             |this, result, cx| this.apply(result, cx),
+        );
+        let seen_task = request(
+            cx,
+            move |client| async move {
+                api::mark_feed_seen(client.clone(), resolve_user_id(&client, user_id).await?).await
+            },
+            |this, result, cx| {
+                if let Err(error) = &result {
+                    log::warn!("[feed] marking the feed seen failed: {}", error.message);
+                }
+                this.seen_result = Some(result.map(|_| ()));
+                cx.notify();
+            },
         );
         Self {
             player,
             state: Load::Loading,
-            _task: Some(task),
+            seen_result: None,
+            _tasks: vec![feed_task, seen_task],
         }
+    }
+
+    #[cfg(test)]
+    pub fn has_finished_marking_seen(&self) -> bool {
+        self.seen_result.is_some()
     }
 
     fn apply(&mut self, result: Result<Value, PageError>, cx: &mut Context<Self>) {
