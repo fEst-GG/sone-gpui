@@ -9,7 +9,7 @@ source build-scripts/test/common.sh
 # ── Find Fedora .rpm ──────────────────────────────────────────────────────────
 FEDORA_RPM="${1:-}"
 if [[ -z "$FEDORA_RPM" ]]; then
-    for dir in dist/rpm src-tauri/target/release/bundle/rpm; do
+    for dir in dist/rpm target/release/bundle/rpm; do
         candidate=$(ls "$dir"/SONE-*.rpm 2>/dev/null | head -1 || true)
         if [[ -n "$candidate" ]]; then
             FEDORA_RPM="$candidate"

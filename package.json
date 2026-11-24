@@ -10,17 +10,17 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
-    "version": "node sync-version.mjs && cargo update --manifest-path src-tauri/Cargo.toml --workspace && git add src-tauri/tauri.conf.json src-tauri/Cargo.toml src-tauri/Cargo.lock build-scripts/build/PKGBUILD data/io.github.lullabyX.sone.metainfo.xml",
+    "version": "node sync-version.mjs && cargo update --workspace && git add src-tauri/tauri.conf.json src-tauri/Cargo.toml Cargo.lock build-scripts/build/PKGBUILD data/io.github.lullabyX.sone.metainfo.xml",
     "format": "prettier --write \"src/**/*.{ts,tsx,css}\"",
     "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\"",
     "lint": "eslint src/",
     "lint:fix": "eslint src/ --fix",
-    "lint:rust": "cd src-tauri && cargo clippy -- -D warnings",
-    "fmt:rust": "cd src-tauri && cargo fmt",
-    "fmt:rust:check": "cd src-tauri && cargo fmt --check",
+    "lint:rust": "cargo clippy --workspace -- -D warnings",
+    "fmt:rust": "cargo fmt --all",
+    "fmt:rust:check": "cargo fmt --all --check",
     "knip": "knip",
     "test": "vitest run",
-    "check": "eslint src/ && prettier --check \"src/**/*.{ts,tsx,css}\" && cd src-tauri && cargo clippy -- -D warnings && cargo fmt --check && cd .. && knip"
+    "check": "eslint src/ && prettier --check \"src/**/*.{ts,tsx,css}\" && cargo clippy --workspace -- -D warnings && cargo fmt --all --check && knip"
   },
   "dependencies": {
     "@tanstack/react-virtual": "^3.13.18",

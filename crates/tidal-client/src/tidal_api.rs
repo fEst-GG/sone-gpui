@@ -1,43 +1,8 @@
-use crate::SoneError;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use sone_core::sub_status::is_playbackinfo_sub_status;
+use sone_core::SoneError;
 use std::sync::Arc;
-
-/// Playbackinfo sub-statuses occupy the 4xxx range. Auth failures use a
-/// different namespace (11002/11003 token, 6001 session, 1002 pending), so a
-/// 4xxx code on a 401 is never fixed by refreshing the token.
-const PLAYBACKINFO_SUB_STATUS_RANGE: std::ops::RangeInclusive<u64> = 4000..=4999;
-
-/// Sub-statuses meaning "this track will not play, move on". Deliberately
-/// excludes 4006 (streaming privileges lost — recovers) and 4033 (subscription
-/// up-sell — the user can fix it), which must NOT delete the track.
-const TERMINAL_SUB_STATUSES: &[u64] = &[4005, 4010, 4030, 4031, 4032, 4034, 4035];
-
-fn sub_status(body: &str) -> Option<u64> {
-    serde_json::from_str::<serde_json::Value>(body)
-        .ok()
-        .and_then(|v| v.get("subStatus").cloned())
-        .and_then(|s| match s.as_u64() {
-            Some(n) => Some(n),
-            // A float-encoded whole number (4005.0) is still a sub-status; the
-            // frontend's `typeof sub === "number"` accepts it, so we must too.
-            None => s
-                .as_f64()
-                .filter(|f| f.is_finite() && f.fract() == 0.0 && *f >= 0.0)
-                .map(|f| f as u64),
-        })
-}
-
-/// True when a response body carries a playbackinfo sub-status. Drives the
-/// "do not refresh the token" decision.
-pub fn is_playbackinfo_sub_status(body: &str) -> bool {
-    sub_status(body).is_some_and(|s| PLAYBACKINFO_SUB_STATUS_RANGE.contains(&s))
-}
-
-/// True when the sub-status means the track itself is unplayable.
-pub fn is_terminal_sub_status(body: &str) -> bool {
-    sub_status(body).is_some_and(|s| TERMINAL_SUB_STATUSES.contains(&s))
-}
 
 /// Body for a synthesized 429. `retryAfterSecs` is machine-readable for the
 /// frontend; `userMessage` is what the user actually sees in an error banner.
@@ -1297,7 +1262,7 @@ pub type TokenPersist = Arc<dyn Fn(&AuthTokens) + Send + Sync>;
 pub struct TidalClient {
     /// The shared cell, not a client: when the proxy plan is blocked there is
     /// nothing to hand out, and that must stay unrepresentable here.
-    http: crate::proxy_http::ProxiedHttp,
+    http: sone_net::proxy_http::ProxiedHttp,
     pub tokens: Option<AuthTokens>,
     pub client_id: String,
     pub client_secret: String,
@@ -1305,11 +1270,11 @@ pub struct TidalClient {
     /// Populated after authentication via get_session_info().
     pub country_code: String,
     token_persist: Option<TokenPersist>,
-    gate: Arc<crate::rate_gate::RateGate>,
+    gate: Arc<sone_net::rate_gate::RateGate>,
 }
 
 impl TidalClient {
-    pub fn new(http: crate::proxy_http::ProxiedHttp) -> Self {
+    pub fn new(http: sone_net::proxy_http::ProxiedHttp) -> Self {
         Self {
             http,
             tokens: None,
@@ -1317,7 +1282,7 @@ impl TidalClient {
             client_secret: String::new(),
             country_code: "US".to_string(),
             token_persist: None,
-            gate: Arc::new(crate::rate_gate::RateGate::new()),
+            gate: Arc::new(sone_net::rate_gate::RateGate::new()),
         }
     }
 
@@ -1344,7 +1309,7 @@ impl TidalClient {
     /// it — there is no unproxied second attempt to be had here or anywhere.
     async fn dispatch(
         &self,
-        generation: crate::proxy_http::Generation,
+        generation: sone_net::proxy_http::Generation,
         req: reqwest::RequestBuilder,
     ) -> Result<reqwest::Response, SoneError> {
         Ok(self.http.observe_at(generation, req.send().await)?)
@@ -1355,7 +1320,7 @@ impl TidalClient {
     /// want to wait must do so with the client mutex released.
     async fn send(
         &self,
-        generation: crate::proxy_http::Generation,
+        generation: sone_net::proxy_http::Generation,
         req: reqwest::RequestBuilder,
     ) -> Result<reqwest::Response, SoneError> {
         if let Some(secs) = self.gate.cooling_down() {
@@ -1363,7 +1328,7 @@ impl TidalClient {
         }
         let resp = self.dispatch(generation, req).await?;
         if resp.status() == reqwest::StatusCode::TOO_MANY_REQUESTS {
-            let secs = crate::rate_gate::retry_after_or_default(resp.headers());
+            let secs = sone_net::rate_gate::retry_after_or_default(resp.headers());
             self.gate.trip(secs);
             // Report the gate's own view, not the raw header: `trip` clamps to
             // MAX_COOLDOWN_SECS, and a concurrent longer cooldown may already
@@ -1377,7 +1342,7 @@ impl TidalClient {
 
     /// Clone the gate out so callers can consult it WITHOUT holding the client
     /// mutex — mirrors the token_snapshot pattern in tidal_report.
-    pub fn gate(&self) -> Arc<crate::rate_gate::RateGate> {
+    pub fn gate(&self) -> Arc<sone_net::rate_gate::RateGate> {
         self.gate.clone()
     }
 
@@ -1389,7 +1354,7 @@ impl TidalClient {
     /// second door onto the one cell, and a second door is how a consumer ends
     /// up holding a client the plan never sanctioned.
     #[cfg(test)]
-    pub fn raw_client(&self) -> Result<reqwest::Client, crate::proxy::BlockReason> {
+    pub fn raw_client(&self) -> Result<reqwest::Client, sone_net::proxy::BlockReason> {
         self.http.client()
     }
 
@@ -1397,7 +1362,7 @@ impl TidalClient {
     /// generation the client belongs to, because the caller will report what
     /// the request did and that report has to be about *this* client. Taking
     /// the two separately would reopen the window `observe_at` exists to close.
-    fn client_at(&self) -> Result<(crate::proxy_http::Generation, reqwest::Client), SoneError> {
+    fn client_at(&self) -> Result<(sone_net::proxy_http::Generation, reqwest::Client), SoneError> {
         let (generation, client) = self.http.client_at();
         let client = client.map_err(|e| SoneError::ProxyBlocked { reason: e.cause })?;
         Ok((generation, client))
@@ -6818,7 +6783,7 @@ mod profile_upload_tests {
 #[cfg(test)]
 mod rate_limit_error_tests {
     use super::rate_limited_error;
-    use crate::SoneError;
+    use sone_core::SoneError;
 
     /// Pins the wire contract that src/lib/trackAvailability.ts parses:
     /// status 429, a numeric `retryAfterSecs`, and a non-empty `userMessage`.
@@ -6835,58 +6800,6 @@ mod rate_limit_error_tests {
             }
             other => panic!("expected SoneError::Api, got {:?}", other),
         }
-    }
-}
-
-#[cfg(test)]
-mod sub_status_tests {
-    use super::{is_playbackinfo_sub_status, is_terminal_sub_status};
-
-    #[test]
-    fn terminal_codes_are_terminal() {
-        for code in [4005u64, 4010, 4030, 4031, 4032, 4034, 4035] {
-            let body = format!(r#"{{"status":401,"subStatus":{}}}"#, code);
-            assert!(is_terminal_sub_status(&body), "{} should be terminal", code);
-            assert!(is_playbackinfo_sub_status(&body));
-        }
-    }
-
-    #[test]
-    fn retryable_playbackinfo_codes_are_not_terminal() {
-        // 4006 = privileges lost, 4033 = subscription up-sell. Both recover.
-        for code in [4006u64, 4033] {
-            let body = format!(r#"{{"status":401,"subStatus":{}}}"#, code);
-            assert!(
-                !is_terminal_sub_status(&body),
-                "{} must not be terminal",
-                code
-            );
-            // …but still must NOT trigger a token refresh.
-            assert!(is_playbackinfo_sub_status(&body));
-        }
-    }
-
-    #[test]
-    fn auth_sub_statuses_and_junk_are_neither() {
-        for body in [
-            r#"{"status":401,"subStatus":11003}"#,
-            r#"{"status":401,"subStatus":6001}"#,
-            r#"{"subStatus":"4005"}"#, // string-typed, not a number
-            "",
-            "not json",
-        ] {
-            assert!(!is_playbackinfo_sub_status(body), "{body}");
-            assert!(!is_terminal_sub_status(body), "{body}");
-        }
-    }
-
-    #[test]
-    fn float_encoded_sub_status_is_terminal() {
-        // serde_json reads 4005.0 as f64, so as_u64() alone says None while the
-        // frontend's `typeof sub === "number"` accepts it. Keep the two agreeing.
-        let body = r#"{"status":401,"subStatus":4005.0}"#;
-        assert!(is_terminal_sub_status(body));
-        assert!(is_playbackinfo_sub_status(body));
     }
 }
 
@@ -7362,9 +7275,9 @@ mod feed_tests {
 #[cfg(test)]
 mod proxy_routing_tests {
     use super::*;
-    use crate::proxy::{plan, HostCaps};
-    use crate::proxy_http::ProxiedHttp;
-    use crate::{ProxySettings, ProxyType};
+    use sone_net::proxy::{plan, HostCaps};
+    use sone_net::proxy_http::ProxiedHttp;
+    use sone_net::{ProxySettings, ProxyType};
 
     /// `TidalClient` holds the shared cell, not its own client, so there is no
     /// longer a field that could hold an unproxied one.
@@ -7398,7 +7311,7 @@ mod proxy_routing_tests {
     #[test]
     fn replacing_the_shared_cell_reaches_an_already_built_client() {
         let caps = HostCaps::assume_all_present();
-        let cell = ProxiedHttp::from_plan(&crate::proxy::ProxyPlan::Direct, &caps);
+        let cell = ProxiedHttp::from_plan(&sone_net::proxy::ProxyPlan::Direct, &caps);
         let tc = TidalClient::new(cell.clone());
         assert!(tc.raw_client().is_ok());
 
@@ -7448,9 +7361,9 @@ mod view_all_tests {
 #[cfg(test)]
 mod search_fallback_tests {
     use super::*;
-    use crate::proxy::{plan, HostCaps};
-    use crate::proxy_http::ProxiedHttp;
-    use crate::{ProxySettings, ProxyType};
+    use sone_net::proxy::{plan, HostCaps};
+    use sone_net::proxy_http::ProxiedHttp;
+    use sone_net::{ProxySettings, ProxyType};
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     /// Offline, v1 would only fail the same way after a wait of its own, while

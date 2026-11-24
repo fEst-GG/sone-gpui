@@ -124,7 +124,9 @@ pub fn set_decorations(
     enabled: bool,
 ) -> Result<(), SoneError> {
     state.decorations.store(enabled, Ordering::Relaxed);
-    window.set_decorations(enabled).map_err(SoneError::from)?;
+    window
+        .set_decorations(enabled)
+        .map_err(|e| SoneError::Io(e.to_string()))?;
     let mut settings = state.load_settings().unwrap_or_default();
     settings.decorations = enabled;
     state.save_settings(&settings)?;

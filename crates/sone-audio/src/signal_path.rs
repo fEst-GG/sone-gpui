@@ -9,9 +9,9 @@
 //! "transparency panel". Mutations emit a `signal-path-changed` event so
 //! the UI can reactively update without polling.
 
+use crate::EventSink;
 use serde::Serialize;
-use std::sync::Mutex;
-use tauri::Emitter;
+use std::sync::{Arc, Mutex};
 
 /// Snapshot of the runtime signal path. Sent to the frontend as the payload
 /// of `signal-path-changed` events and as the return of `get_signal_path`.
@@ -67,18 +67,18 @@ pub struct SignalPath {
 
 pub struct SignalPathTracker {
     state: Mutex<SignalPath>,
-    app_handle: tauri::AppHandle,
+    events: Arc<dyn EventSink>,
 }
 
 impl SignalPathTracker {
-    pub fn new(app_handle: tauri::AppHandle) -> Self {
+    pub fn new(events: Arc<dyn EventSink>) -> Self {
         Self {
             state: Mutex::new(SignalPath {
                 user_volume: 1.0,
                 norm_gain_factor: 1.0,
                 ..Default::default()
             }),
-            app_handle,
+            events,
         }
     }
 
@@ -87,7 +87,7 @@ impl SignalPathTracker {
     }
 
     fn emit(&self, snap: SignalPath) {
-        let _ = self.app_handle.emit("signal-path-changed", snap);
+        let _ = self.events.emit("signal-path-changed", snap);
     }
 
     /// Clear per-track signal info but keep mode flags / volume / device.

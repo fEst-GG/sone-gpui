@@ -33,9 +33,9 @@ pub struct HostCaps {
 
 impl HostCaps {
     /// A **test-only** stand-in for host facts. Production reads the registry
-    /// through `crate::audio::probe_host_caps()` — `AppState` and the audio
+    /// through `sone_audio::audio::probe_host_caps()` — `AppState` and the audio
     /// thread both do, and there are no production callers of this left. It
-    /// stays `pub` only so the integration targets under `tests/` can build a
+    /// stays `pub` only so tests outside this crate, the app's and the audio crate's, can build a
     /// `HostCaps` without a GStreamer registry.
     ///
     /// Every value here is the permissive one, and `gst_version` is exactly
@@ -252,7 +252,7 @@ pub struct BlockReason {
 }
 
 impl BlockReason {
-    pub(crate) fn new(cause: impl Into<String>) -> Self {
+    pub fn new(cause: impl Into<String>) -> Self {
         Self {
             cause: cause.into(),
         }

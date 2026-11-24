@@ -79,7 +79,7 @@ jobs:
       - name: Cache cargo build
         uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
-          workspaces: src-tauri
+          workspaces: .
           # Pull requests restore from master but never write, so PR traffic
           # cannot evict master's entries from the shared 10 GB repo budget.
           save-if: ${{ github.ref == 'refs/heads/master' }}
@@ -102,6 +102,6 @@ jobs:
         run: pnpm build
 
       - name: Run tests
-        run: cargo test --manifest-path src-tauri/Cargo.toml --locked
+        run: cargo test --workspace --locked
         env:
           RUST_BACKTRACE: "1"

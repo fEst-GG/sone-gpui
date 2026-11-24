@@ -5257,12 +5257,9 @@ dependencies = [
 name = "sone"
 version = "0.23.0"
 dependencies = [
- "aes-gcm",
- "alsa",
  "async-trait",
  "axum",
  "base64 0.21.7",
- "crossbeam-channel",
  "dirs 5.0.1",
  "discord-rich-presence",
  "flexi_logger",
@@ -5270,11 +5267,9 @@ dependencies = [
  "gdk",
  "gdkwayland-sys",
  "gstreamer",
- "gstreamer-app",
  "gtk",
  "id3",
  "image",
- "keyring",
  "ksni",
  "libc",
  "log",
@@ -5282,7 +5277,6 @@ dependencies = [
  "mpris-server",
  "notify",
  "notify-debouncer-full",
- "proptest",
  "rand 0.10.1",
  "reqwest 0.11.27",
  "rmcp",
@@ -5291,6 +5285,9 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "sone-audio",
+ "sone-core",
+ "sone-net",
  "tauri",
  "tauri-build",
  "tauri-plugin-deep-link",
@@ -5300,7 +5297,7 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tauri-plugin-window-state",
  "tempfile",
- "thiserror 2.0.18",
+ "tidal-client",
  "tokio",
  "tokio-stream",
  "tokio-util",
@@ -5312,7 +5309,50 @@ dependencies = [
  "webkit2gtk",
  "x11rb",
  "zbus",
+]
+
+[[package]]
+name = "sone-audio"
+version = "0.1.0"
+dependencies = [
+ "alsa",
+ "crossbeam-channel",
+ "gstreamer",
+ "gstreamer-app",
+ "libc",
+ "log",
+ "serde",
+ "serde_json",
+ "sone-net",
+ "tempfile",
+]
+
+[[package]]
+name = "sone-core"
+version = "0.1.0"
+dependencies = [
+ "aes-gcm",
+ "keyring",
+ "log",
+ "reqwest 0.11.27",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
  "zeroize",
+]
+
+[[package]]
+name = "sone-net"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "proptest",
+ "reqwest 0.11.27",
+ "serde",
+ "serde_json",
+ "sone-core",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]
@@ -5999,6 +6039,22 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.114",
+]
+
+[[package]]
+name = "tidal-client"
+version = "0.1.0"
+dependencies = [
+ "base64 0.21.7",
+ "image",
+ "log",
+ "md5",
+ "reqwest 0.11.27",
+ "serde",
+ "serde_json",
+ "sone-core",
+ "sone-net",
+ "tokio",
 ]
 
 [[package]]

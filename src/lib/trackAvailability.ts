@@ -18,7 +18,7 @@ export function isTrackUnavailable(track: Track | null | undefined): boolean {
   return false;
 }
 
-/** Mirrors TERMINAL_SUB_STATUSES in src-tauri/src/tidal_api.rs — keep in sync.
+/** Mirrors sone_core::sub_status::TERMINAL_SUB_STATUSES — keep in sync.
  *  Excludes 4006 (privileges lost) and 4033 (subscription up-sell): both
  *  recover, so the track must stay in the queue. */
 const TERMINAL_SUB_STATUSES = [4005, 4010, 4030, 4031, 4032, 4034, 4035];

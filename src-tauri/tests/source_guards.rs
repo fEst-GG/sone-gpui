@@ -10,8 +10,9 @@
 //!   exemption from anywhere in the tree, and this crate already has duplicate
 //!   basenames (`mod.rs` several times over). Tighten to a full relative path
 //!   the day a second file wants one of these names.
-//! - Only `src/` is scanned. `src-tauri/tests/` and any build script are
-//!   unguarded; a stray client built in a test helper would not be caught.
+//! - Only `src/` and `crates/*/src/` are scanned. `src-tauri/tests/`, any
+//!   crate's `tests/`, and any build script are unguarded; a stray client
+//!   built in a test helper would not be caught.
 //! - This is substring matching over source text, not parsing. It raises the
 //!   cost of a bypass; it does not make one impossible.
 //! - Specific to `the_startup_proxy_scrub_stays_gated_on_the_launch_sidecar`,
@@ -90,7 +91,19 @@ fn rust_sources() -> Vec<PathBuf> {
     }
     let mut out = Vec::new();
     walk(Path::new("src"), &mut out);
+    for crate_dir in list_workspace_crates() {
+        walk(&crate_dir.join("src"), &mut out);
+    }
     out
+}
+
+fn list_workspace_crates() -> Vec<PathBuf> {
+    fs::read_dir("../crates")
+        .expect("read_dir ../crates")
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.is_dir())
+        .collect()
 }
 
 fn file_name(p: &Path) -> String {
@@ -124,12 +137,20 @@ fn the_source_walk_recurses_and_sees_the_files_these_guards_are_about() {
     let sources = rust_sources();
     assert!(
         sources.len() > 40,
-        "source walk found only {} files; src/ has 21 at the top level and 42 \
+        "source walk found only {} files; src/ has 15 at the top level and 43 \
          below it, so this many means the recursion is gone or the walk is not \
          rooted at src-tauri/src",
         sources.len()
     );
-    for expected in ["main.rs", "audio.rs", "proxy.rs", "proxy_http.rs", "lib.rs"] {
+    for expected in [
+        "main.rs",
+        "audio.rs",
+        "proxy.rs",
+        "proxy_http.rs",
+        "lib.rs",
+        "tidal_api.rs",
+        "crypto.rs",
+    ] {
         assert!(
             sources.iter().any(|p| file_name(p) == expected),
             "source walk never reached {expected}; these guards are vacuous"
@@ -470,14 +491,14 @@ fn block_of(body: &str, from: usize) -> std::ops::Range<usize> {
 /// doc comment. Nothing stops a second call, and a second call is not a merge
 /// conflict — it is a `OnceLock` whose FIRST write wins for the whole process.
 ///
-/// The damage lands in the test suite before it lands in the app. `proxy.rs`'s
-/// tests and `audio.rs`'s tests run in one process, and `AudioProxy::new`
-/// snapshots `launch_bypass_was_set()` at construction — so one call from
-/// anywhere, a test helper included, turns roughly ten `AudioProxy` tests red
+/// The damage lands in the test suite before it lands in the app. The audio
+/// crate's tests share one process, and its proxy snapshots
+/// `launch_bypass_was_set()` at construction. So one call from anywhere in
+/// that process, a test helper included, turns roughly ten of its tests red
 /// depending on the order the harness happened to run them in, which is the
 /// worst possible failure to hand somebody.
 ///
-/// Scanning `src/` only, like every guard here, so a call added under
+/// Scanning `src/` and `crates/*/src/` only, like every guard here, so a call added under
 /// `src-tauri/tests/` is still unguarded.
 #[test]
 fn the_launch_bypass_is_recorded_from_exactly_one_place() {
@@ -499,14 +520,14 @@ fn the_launch_bypass_is_recorded_from_exactly_one_place() {
 
     assert_eq!(
         defined, 1,
-        "expected exactly one `remember_launch_bypass` definition under src/, \
+        "expected exactly one `remember_launch_bypass` definition in the scanned sources, \
          found {defined}; this guard subtracts the definition from its call \
          count and now has the wrong anchor"
     );
     assert_eq!(
         callers.len(),
         1,
-        "`remember_launch_bypass` is called {} times under src/: {callers:?}. \
+        "`remember_launch_bypass` is called {} times in the scanned sources: {callers:?}. \
          It writes a `OnceLock` whose first write wins for the process, and \
          `AudioProxy::new` reads it at construction — a second caller silently \
          decides the answer for every `AudioProxy` built afterwards, tests \
@@ -586,11 +607,11 @@ fn the_proxy_save_claims_its_generation_beside_the_write_not_inside_the_build() 
 /// update both the mirror and its doc comment.
 #[test]
 fn the_mirrored_reqwest_major_version_is_still_what_we_pin() {
-    let toml = fs::read_to_string("Cargo.toml").expect("src-tauri/Cargo.toml");
+    let toml = fs::read_to_string("../Cargo.toml").expect("workspace Cargo.toml");
     let line = toml
         .lines()
         .find(|l| l.trim_start().starts_with("reqwest"))
-        .expect("no reqwest dependency in Cargo.toml");
+        .expect("no reqwest dependency in the workspace Cargo.toml");
     assert!(
         line.contains("version = \"0.11\"") || line.contains("reqwest = \"0.11\""),
         "reqwest is pinned as `{}`, but `proxy::system_proxy_from_env` mirrors \
@@ -599,6 +620,22 @@ fn the_mirrored_reqwest_major_version_is_still_what_we_pin() {
          update the mirror and its doc comment, then update this guard.",
         line.trim()
     );
+    let members = std::iter::once(PathBuf::from(".")).chain(list_workspace_crates());
+    for manifest in members.map(|member| member.join("Cargo.toml")) {
+        let toml = fs::read_to_string(&manifest).unwrap();
+        for line in toml
+            .lines()
+            .filter(|line| line.trim_start().starts_with("reqwest"))
+        {
+            assert!(
+                line.contains("workspace = true"),
+                "{}: `{}` pins reqwest outside the workspace, past the 0.11 \
+                 check above; take it from `[workspace.dependencies]`.",
+                manifest.display(),
+                line.trim()
+            );
+        }
+    }
 }
 
 /// The production half of `audio.rs`: everything above `#[cfg(test)]`.
@@ -612,7 +649,7 @@ fn the_mirrored_reqwest_major_version_is_still_what_we_pin() {
 /// below it — a `#[cfg(test)] fn` helper at the top of the file, with live
 /// production code under it, was demonstrated leaving both guards green.
 fn audio_rs_production_source() -> String {
-    let body = fs::read_to_string("src/audio.rs").expect("read audio.rs");
+    let body = fs::read_to_string("../crates/sone-audio/src/audio.rs").expect("read audio.rs");
     assert_eq!(
         body.matches("#[cfg(test)]").count(),
         1,

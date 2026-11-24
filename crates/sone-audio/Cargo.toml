@@ -1,0 +1,22 @@
+[package]
+name = "sone-audio"
+version = "0.1.0"
+license = "GPL-3.0-only"
+edition = "2021"
+publish = false
+
+[dependencies]
+sone-net = { path = "../sone-net" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+log = { workspace = true }
+gstreamer = { workspace = true }
+gstreamer-app = "0.23"
+crossbeam-channel = "0.5"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+alsa = "0.10"
+libc = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

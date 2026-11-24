@@ -36,12 +36,16 @@ pub fn watch(window: &WebviewWindow) {
 pub async fn is_window_fullscreen(window: WebviewWindow) -> Result<bool, SoneError> {
     let (tx, rx) = tokio::sync::oneshot::channel();
     let win = window.clone();
-    window.run_on_main_thread(move || {
-        let _ = tx.send(gdk_fullscreen(&win));
-    })?;
+    window
+        .run_on_main_thread(move || {
+            let _ = tx.send(gdk_fullscreen(&win));
+        })
+        .map_err(|e| SoneError::Io(e.to_string()))?;
     match rx.await {
         Ok(Some(on)) => Ok(on),
         // Not realized yet: nothing has made it fullscreen.
-        _ => Ok(window.is_fullscreen()?),
+        _ => Ok(window
+            .is_fullscreen()
+            .map_err(|e| SoneError::Io(e.to_string()))?),
     }
 }

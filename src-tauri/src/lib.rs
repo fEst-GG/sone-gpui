@@ -1,37 +1,33 @@
-mod audio;
 pub mod cache;
 mod commands;
-mod crypto;
 mod discord;
 mod discord_ipc;
-mod embedded_config;
 mod embedded_lastfm;
 mod embedded_librefm;
-mod error;
 mod idle_inhibit;
 pub mod logging;
 #[cfg(target_os = "linux")]
 mod mpris;
-mod rate_gate;
 mod scrobble;
-mod signal_path;
-mod pipeline_probe;
 mod theme_config;
 #[cfg(target_os = "linux")]
 mod tray;
 #[cfg(target_os = "linux")]
 mod window_state;
-mod tidal_api;
 mod tidal_report;
 pub mod mcp;
 pub mod overlay;
 mod http_util;
-pub mod proxy;
 pub mod render_mode;
-mod proxy_http;
 
-pub use error::SoneError;
 pub use signal_path::{SignalPath, SignalPathTracker};
+pub use sone_core::SoneError;
+pub use sone_net::{proxy, ProxySettings, ProxyType};
+
+use sone_audio::{audio, pipeline_probe, signal_path, EventSink};
+use sone_core::{crypto, error, now_secs};
+use sone_net::proxy_http;
+use tidal_client::{embedded_config, tidal_api};
 
 use audio::{AudioDevice, AudioPlayer};
 use cache::DiskCache;
@@ -92,35 +88,6 @@ impl Default for AuthMethod {
     fn default() -> Self {
         Self::LoginCode
     }
-}
-
-#[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
-#[serde(rename_all = "lowercase")]
-pub enum ProxyType {
-    Http,
-    Socks5,
-}
-
-impl Default for ProxyType {
-    fn default() -> Self {
-        Self::Http
-    }
-}
-
-#[derive(Debug, Serialize, Deserialize, Clone, Default)]
-pub struct ProxySettings {
-    #[serde(default)]
-    pub enabled: bool,
-    #[serde(default)]
-    pub proxy_type: ProxyType,
-    #[serde(default)]
-    pub host: String,
-    #[serde(default)]
-    pub port: u16,
-    #[serde(default)]
-    pub username: Option<String>,
-    #[serde(default)]
-    pub password: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -225,6 +192,14 @@ impl Default for Settings {
     }
 }
 
+struct TauriEventSink(tauri::AppHandle);
+
+impl EventSink for TauriEventSink {
+    fn emit_json(&self, event: &str, payload: String) {
+        let _ = self.0.emit_str(event, payload);
+    }
+}
+
 pub struct AppState {
     pub audio_player: Arc<AudioPlayer>,
     pub pipeline_probe: Arc<crate::pipeline_probe::PipelineProbe>,
@@ -283,13 +258,6 @@ pub struct AppState {
 /// nothing rather than reading a sidecar from the working directory.
 pub fn config_dir_for_env() -> Option<std::path::PathBuf> {
     dirs::config_dir().map(|d| d.join("sone"))
-}
-
-pub fn now_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
 }
 
 pub fn now_ms() -> u64 {
@@ -485,12 +453,13 @@ impl AppState {
             discord_handle.send(discord::DiscordCommand::Connect);
         }
 
-        let signal_path = Arc::new(SignalPathTracker::new(app_handle.clone()));
+        let events: Arc<dyn EventSink> = Arc::new(TauriEventSink(app_handle.clone()));
+        let signal_path = Arc::new(SignalPathTracker::new(Arc::clone(&events)));
         signal_path.set_audio_modes(exclusive_mode, bit_perfect);
         signal_path.set_normalization_enabled(volume_normalization);
 
         let audio_player = Arc::new(AudioPlayer::new(
-            app_handle.clone(),
+            events,
             Arc::clone(&signal_path),
             proxy_settings.clone(),
         ));

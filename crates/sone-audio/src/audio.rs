@@ -1,4 +1,5 @@
 use crate::signal_path::SignalPathTracker;
+use crate::EventSink;
 use gst::prelude::*;
 use gstreamer as gst;
 use gstreamer_app as gst_app;
@@ -6,7 +7,6 @@ use serde::Serialize;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread::JoinHandle;
-use tauri::Emitter;
 
 /// Read the real GStreamer registry.
 ///
@@ -14,20 +14,20 @@ use tauri::Emitter;
 /// `run()`, so calling this from `AppState::new` sees the same registry the
 /// audio thread will. Note this adds a registry scan to the startup path,
 /// where today `gst::init()` runs only on the audio thread.
-pub fn probe_host_caps() -> crate::proxy::HostCaps {
+pub fn probe_host_caps() -> sone_net::proxy::HostCaps {
     if let Err(e) = gst::init() {
         // A registry that cannot be read is not a reason to assume the best.
         // Reporting nothing present makes `route()` refuse the audio
         // capabilities, so the user is told rather than played unproxied.
         log::error!("[audio] GStreamer init failed; reporting no audio capability: {e}");
-        return crate::proxy::HostCaps {
+        return sone_net::proxy::HostCaps {
             has_dashdemux: false,
             has_curlhttpsrc: false,
             gst_version: (0, 0, 0),
         };
     }
     let (major, minor, micro, _nano) = gst::version();
-    crate::proxy::HostCaps {
+    sone_net::proxy::HostCaps {
         has_dashdemux: gst::ElementFactory::find("dashdemux").is_some(),
         has_curlhttpsrc: gst::ElementFactory::find("curlhttpsrc").is_some(),
         gst_version: (major, minor, micro),
@@ -36,11 +36,11 @@ pub fn probe_host_caps() -> crate::proxy::HostCaps {
 
 /// Which audio tier a pipeline is playing. Both build sites already carry
 /// `is_dash`, so nothing re-sniffs the URI — one source of truth.
-fn capability_of(is_dash: bool) -> crate::proxy::Capability {
+fn capability_of(is_dash: bool) -> sone_net::proxy::Capability {
     if is_dash {
-        crate::proxy::Capability::Dash
+        sone_net::proxy::Capability::Dash
     } else {
-        crate::proxy::Capability::Lossy
+        sone_net::proxy::Capability::Lossy
     }
 }
 
@@ -53,8 +53,8 @@ fn capability_of(is_dash: bool) -> crate::proxy::Capability {
 /// it would let a blocked tier stream on the user's own address.
 #[derive(Clone)]
 struct AudioProxy {
-    settings: crate::ProxySettings,
-    caps: crate::proxy::HostCaps,
+    settings: sone_net::ProxySettings,
+    caps: sone_net::proxy::HostCaps,
     /// A bypass list that was in the environment at launch and stayed there.
     /// Read once from the process-global recorded in `main.rs`, then carried
     /// per-instance so the tests can set it without touching a `OnceLock`.
@@ -62,11 +62,11 @@ struct AudioProxy {
 }
 
 impl AudioProxy {
-    fn new(settings: crate::ProxySettings, caps: crate::proxy::HostCaps) -> Self {
+    fn new(settings: sone_net::ProxySettings, caps: sone_net::proxy::HostCaps) -> Self {
         Self {
             settings,
             caps,
-            launch_bypass: crate::proxy::launch_bypass_was_set(),
+            launch_bypass: sone_net::proxy::launch_bypass_was_set(),
         }
     }
 
@@ -88,10 +88,10 @@ impl AudioProxy {
 
     fn route_for(
         &self,
-        c: crate::proxy::Capability,
-    ) -> Result<crate::proxy::Route, crate::proxy::BlockReason> {
-        let plan = crate::proxy::plan(&self.settings, &self.caps)
-            .map_err(|e| crate::proxy::BlockReason::new(&e.to_string()))?;
+        c: sone_net::proxy::Capability,
+    ) -> Result<sone_net::proxy::Route, sone_net::proxy::BlockReason> {
+        let plan = sone_net::proxy::plan(&self.settings, &self.caps)
+            .map_err(|e| sone_net::proxy::BlockReason::new(&e.to_string()))?;
 
         // After the `Direct` check, never before it. `Direct` hands routing
         // back to the system, bypass list included, so a user with no proxy
@@ -112,8 +112,8 @@ impl AudioProxy {
         // regardless, because nothing here verifies which factory will win at
         // build time: the rank is process-global, this module mutates it, and
         // the spec chose fail-closed over an argument about autoplugging.
-        if self.launch_bypass && !matches!(plan, crate::proxy::ProxyPlan::Direct) {
-            return Err(crate::proxy::BlockReason::new(
+        if self.launch_bypass && !matches!(plan, sone_net::proxy::ProxyPlan::Direct) {
+            return Err(sone_net::proxy::BlockReason::new(
                 "a proxy bypass list was set in the environment when SONE \
                  started; restart SONE to route audio through the proxy",
             ));
@@ -142,8 +142,8 @@ impl AudioProxy {
 /// position, and nothing else.
 fn audio_route_differs(before: &AudioProxy, after: &AudioProxy) -> bool {
     [
-        crate::proxy::Capability::Lossy,
-        crate::proxy::Capability::Dash,
+        sone_net::proxy::Capability::Lossy,
+        sone_net::proxy::Capability::Dash,
     ]
     .into_iter()
     .any(|c| before.route_for(c) != after.route_for(c))
@@ -155,7 +155,7 @@ fn audio_route_differs(before: &AudioProxy, after: &AudioProxy) -> bool {
 const HTTP_SOURCE_FACTORIES: [&str; 2] = ["curlhttpsrc", "souphttpsrc"];
 
 /// Apply one `Route` to one HTTP source element.
-fn apply_route_to_source(source: &gst::Element, route: &crate::proxy::Route) {
+fn apply_route_to_source(source: &gst::Element, route: &sone_net::proxy::Route) {
     let Some(factory) = source.factory().map(|f| f.name().to_string()) else {
         return;
     };
@@ -165,7 +165,7 @@ fn apply_route_to_source(source: &gst::Element, route: &crate::proxy::Route) {
 
     // `NoProxy` means the system's own configuration applies; these elements
     // read the environment themselves, so setting nothing is correct here.
-    let crate::proxy::Route::Via { uri, creds } = route else {
+    let sone_net::proxy::Route::Via { uri, creds } = route else {
         return;
     };
 
@@ -199,7 +199,7 @@ fn apply_route_to_source(source: &gst::Element, route: &crate::proxy::Route) {
 /// settings change keeps it until `SetProxySettings` tears that pipeline down
 /// and rebuilds it — this hook does not re-point a live source, and nothing
 /// here should be read as claiming it does.
-fn watch_pipeline_sources(pipeline: &gst::Pipeline, route: crate::proxy::Route) {
+fn watch_pipeline_sources(pipeline: &gst::Pipeline, route: sone_net::proxy::Route) {
     pipeline.connect_deep_element_added(move |_pipeline, _bin, element| {
         // Check the factory first: this fires for every element in the graph.
         let is_source = element
@@ -236,11 +236,11 @@ fn http_source_is_configurable() -> bool {
 ///
 /// Not optional: the soup source never answers a proxy's authentication
 /// challenge on a CONNECT tunnel, and every streamed segment is HTTPS.
-fn promote_curl_source(route: &crate::proxy::Route, original: Option<gst::Rank>) {
+fn promote_curl_source(route: &sone_net::proxy::Route, original: Option<gst::Rank>) {
     let Some(factory) = gst::ElementFactory::find("curlhttpsrc") else {
         return;
     };
-    if matches!(route, crate::proxy::Route::Via { creds: Some(_), .. }) {
+    if matches!(route, sone_net::proxy::Route::Via { creds: Some(_), .. }) {
         factory.set_rank(gst::Rank::PRIMARY + 100);
     } else if let Some(rank) = original {
         factory.set_rank(rank);
@@ -1190,7 +1190,7 @@ fn configure_alsa_hwparams(
 fn spawn_alsa_writer(
     device: &str,
     initial_format: &PcmFormat,
-    app_handle: tauri::AppHandle,
+    events: Arc<dyn EventSink>,
     tearing_down: Arc<AtomicBool>,
     frames_written: Arc<AtomicU64>,
     current_sample_rate: Arc<AtomicU32>,
@@ -1287,7 +1287,7 @@ fn spawn_alsa_writer(
                     if from != current.gst_format {
                         log::info!("[alsa-writer] bit-depth promotion: {from} -> {}", current.gst_format);
                         sp.record_bit_depth_promotion(&from, &current.gst_format);
-                        app_handle.emit(
+                        events.emit(
                             "audio-bit-depth-changed",
                             serde_json::json!({ "from": from, "to": current.gst_format }),
                         ).ok();
@@ -1306,14 +1306,14 @@ fn spawn_alsa_writer(
             /// then belong to no track, and `tearing_down` already belongs to
             /// the next one (it suppresses that track's `track-finished`).
             fn report_fault(
-                app: &tauri::AppHandle,
+                events: &Arc<dyn EventSink>,
                 tearing_down: &AtomicBool,
                 stop: &AtomicBool,
                 payload: serde_json::Value,
                 tear_down: bool,
             ) {
                 if stop.load(Ordering::Acquire) { return; }
-                app.emit("audio-error", payload).ok();
+                events.emit("audio-error", payload).ok();
                 if tear_down { tearing_down.store(true, Ordering::SeqCst); }
             }
 
@@ -1515,7 +1515,7 @@ fn spawn_alsa_writer(
                                         Err(_) => {
                                             *decoded_cell.lock().unwrap() = None;
                                             *output_cell.lock().unwrap() = None;
-                                            report_fault(&app_handle, &tearing_down, &stop, serde_json::json!({ "kind": "device_disconnected" }), true);
+                                            report_fault(&events, &tearing_down, &stop, serde_json::json!({ "kind": "device_disconnected" }), true);
                                             break 'main;
                                         }
                                     }
@@ -1552,7 +1552,7 @@ fn spawn_alsa_writer(
                                             chunk.format.gst_format, chunk.format.channels,
                                             negotiated.gst_format, negotiated.channels
                                         );
-                                        report_fault(&app_handle, &tearing_down, &stop, serde_json::json!({ "kind": "device_changed" }), true);
+                                        report_fault(&events, &tearing_down, &stop, serde_json::json!({ "kind": "device_changed" }), true);
                                         return;
                                     }
                                     sp.set_output(&negotiated.gst_format, negotiated.sample_rate, negotiated.channels);
@@ -1565,7 +1565,7 @@ fn spawn_alsa_writer(
                                 }
                                 Err(e) => {
                                     log::error!("[alsa-writer] reopen failed: {e}");
-                                    report_fault(&app_handle, &tearing_down, &stop, serde_json::json!({ "kind": "format_change_failed", "message": e }), true);
+                                    report_fault(&events, &tearing_down, &stop, serde_json::json!({ "kind": "format_change_failed", "message": e }), true);
                                     return; // pcm already dropped, just exit thread
                                 }
                             }
@@ -1577,7 +1577,7 @@ fn spawn_alsa_writer(
                             Ok(()) => {}
                             Err(WRITE_STOPPED) => break 'main,
                             Err(kind) => {
-                                report_fault(&app_handle, &tearing_down, &stop, serde_json::json!({ "kind": kind }), true);
+                                report_fault(&events, &tearing_down, &stop, serde_json::json!({ "kind": kind }), true);
                                 break;
                             }
                         }
@@ -1599,7 +1599,7 @@ fn spawn_alsa_writer(
                                             "[alsa-writer] channel mismatch after format-hint reopen: requested={}ch, ALSA={}ch",
                                             requested.channels, negotiated.channels
                                         );
-                                        report_fault(&app_handle, &tearing_down, &stop, serde_json::json!({ "kind": "device_changed" }), true);
+                                        report_fault(&events, &tearing_down, &stop, serde_json::json!({ "kind": "device_changed" }), true);
                                         return;
                                     }
                                     sp.set_output(&negotiated.gst_format, negotiated.sample_rate, negotiated.channels);
@@ -1612,7 +1612,7 @@ fn spawn_alsa_writer(
                                 }
                                 Err(e) => {
                                     log::error!("[alsa-writer] reopen for format hint failed: {e}");
-                                    report_fault(&app_handle, &tearing_down, &stop, serde_json::json!({ "kind": "format_change_failed", "message": e }), true);
+                                    report_fault(&events, &tearing_down, &stop, serde_json::json!({ "kind": "format_change_failed", "message": e }), true);
                                     return;
                                 }
                             }
@@ -1623,7 +1623,7 @@ fn spawn_alsa_writer(
                     Ok(WriterCommand::Resampling { from, to }) => {
                         log::info!("[alsa-writer] resampling: {}kHz -> {}kHz", from / 1000, to / 1000);
                         sp.record_resample(from, to);
-                        app_handle.emit("audio-resampled",
+                        events.emit("audio-resampled",
                             serde_json::json!({ "from": from, "to": to })).ok();
                     }
 
@@ -1648,14 +1648,14 @@ fn spawn_alsa_writer(
                             Err(_) => {
                                 *decoded_cell.lock().unwrap() = None;
                                 *output_cell.lock().unwrap() = None;
-                                report_fault(&app_handle, &tearing_down, &stop, serde_json::json!({ "kind": "device_disconnected" }), true);
+                                report_fault(&events, &tearing_down, &stop, serde_json::json!({ "kind": "device_disconnected" }), true);
                                 break 'main;
                             }
                         }
 
                         if emit_finished && !tearing_down.load(Ordering::SeqCst) {
                             log::debug!("[alsa-writer] emitting track-finished");
-                            app_handle.emit("track-finished", ()).ok();
+                            events.emit("track-finished", ()).ok();
                         }
 
                         if got_shutdown { break; }
@@ -1669,7 +1669,7 @@ fn spawn_alsa_writer(
                                 Err(_) => {
                                     *decoded_cell.lock().unwrap() = None;
                                     *output_cell.lock().unwrap() = None;
-                                    report_fault(&app_handle, &tearing_down, &stop, serde_json::json!({ "kind": "device_disconnected" }), true);
+                                    report_fault(&events, &tearing_down, &stop, serde_json::json!({ "kind": "device_disconnected" }), true);
                                     break 'main;
                                 }
                             }
@@ -1694,7 +1694,7 @@ fn spawn_alsa_writer(
                                                         chunk.format.gst_format, chunk.format.channels,
                                                         negotiated.gst_format, negotiated.channels
                                                     );
-                                                    report_fault(&app_handle, &tearing_down, &stop, serde_json::json!({ "kind": "device_changed" }), true);
+                                                    report_fault(&events, &tearing_down, &stop, serde_json::json!({ "kind": "device_changed" }), true);
                                                     return;
                                                 }
                                                 sp.set_output(&negotiated.gst_format, negotiated.sample_rate, negotiated.channels);
@@ -1707,7 +1707,7 @@ fn spawn_alsa_writer(
                                             }
                                             Err(e) => {
                                                 log::error!("[alsa-writer] reopen failed in idle: {e}");
-                                                report_fault(&app_handle, &tearing_down, &stop, serde_json::json!({ "kind": "format_change_failed", "message": e }), false);
+                                                report_fault(&events, &tearing_down, &stop, serde_json::json!({ "kind": "format_change_failed", "message": e }), false);
                                                 return;
                                             }
                                         }
@@ -1723,7 +1723,7 @@ fn spawn_alsa_writer(
                                         Ok(()) => {}
                                         Err(WRITE_STOPPED) => break 'main,
                                         Err(kind) => {
-                                            report_fault(&app_handle, &tearing_down, &stop, serde_json::json!({ "kind": kind }), false);
+                                            report_fault(&events, &tearing_down, &stop, serde_json::json!({ "kind": kind }), false);
                                             break 'main;
                                         }
                                     }
@@ -1752,7 +1752,7 @@ fn spawn_alsa_writer(
                                                         "[alsa-writer] channel mismatch after format-hint reopen (idle): requested={}ch, ALSA={}ch",
                                                         requested.channels, negotiated.channels
                                                     );
-                                                    report_fault(&app_handle, &tearing_down, &stop, serde_json::json!({ "kind": "device_changed" }), true);
+                                                    report_fault(&events, &tearing_down, &stop, serde_json::json!({ "kind": "device_changed" }), true);
                                                     return;
                                                 }
                                                 sp.set_output(&negotiated.gst_format, negotiated.sample_rate, negotiated.channels);
@@ -1765,7 +1765,7 @@ fn spawn_alsa_writer(
                                             }
                                             Err(e) => {
                                                 log::error!("[alsa-writer] reopen for format hint failed (idle): {e}");
-                                                report_fault(&app_handle, &tearing_down, &stop, serde_json::json!({ "kind": "format_change_failed", "message": e }), false);
+                                                report_fault(&events, &tearing_down, &stop, serde_json::json!({ "kind": "format_change_failed", "message": e }), false);
                                                 return;
                                             }
                                         }
@@ -1809,7 +1809,7 @@ fn spawn_alsa_writer(
                             Err(_) => {
                                 *decoded_cell.lock().unwrap() = None;
                                 *output_cell.lock().unwrap() = None;
-                                report_fault(&app_handle, &tearing_down, &stop, serde_json::json!({ "kind": "device_disconnected" }), true);
+                                report_fault(&events, &tearing_down, &stop, serde_json::json!({ "kind": "device_disconnected" }), true);
                                 break 'main;
                             }
                         }
@@ -1914,7 +1914,7 @@ enum AudioCommand {
         reply: Reply<Result<(), String>>,
     },
     SetProxySettings {
-        settings: crate::ProxySettings,
+        settings: sone_net::ProxySettings,
         reply: Reply<()>,
     },
     SetGapless {
@@ -1962,9 +1962,9 @@ pub struct AudioPlayer {
 
 impl AudioPlayer {
     pub fn new(
-        app_handle: tauri::AppHandle,
+        events: Arc<dyn EventSink>,
         signal_path: Arc<SignalPathTracker>,
-        proxy_settings: crate::ProxySettings,
+        proxy_settings: sone_net::ProxySettings,
     ) -> Self {
         let (cmd_tx, cmd_rx) = mpsc::channel::<AudioCommand>();
         // Clone a self-sender into the worker so the Normal bus thread can send
@@ -2006,9 +2006,9 @@ impl AudioPlayer {
                     .lock()
                     .unwrap_or_else(|poisoned| poisoned.into_inner());
                 let probe_route = ap
-                    .route_for(crate::proxy::Capability::Lossy)
-                    .or_else(|_| ap.route_for(crate::proxy::Capability::Dash))
-                    .unwrap_or(crate::proxy::Route::NoProxy);
+                    .route_for(sone_net::proxy::Capability::Lossy)
+                    .or_else(|_| ap.route_for(sone_net::proxy::Capability::Dash))
+                    .unwrap_or(sone_net::proxy::Route::NoProxy);
                 promote_curl_source(&probe_route, original_curl_rank);
             }
 
@@ -2214,7 +2214,7 @@ impl AudioPlayer {
                                     return Err(format!("proxy blocked: {}", blocked.cause));
                                 }
                             };
-                            if matches!(route, crate::proxy::Route::Via { .. })
+                            if matches!(route, sone_net::proxy::Route::Via { .. })
                                 && !http_source_is_configurable()
                             {
                                 return Err("proxy blocked: this system's https source \
@@ -2276,7 +2276,7 @@ impl AudioPlayer {
                                         let (tx, handle, negotiated_fmt, supported_gst_fmts, supported_rates) = spawn_alsa_writer(
                                             dev,
                                             &default_fmt,
-                                            app_handle.clone(),
+                                            events.clone(),
                                             Arc::clone(&tearing_down),
                                             Arc::clone(&frames_written),
                                             Arc::clone(&current_sample_rate),
@@ -2328,7 +2328,7 @@ impl AudioPlayer {
 
                                     // Bus watcher: decode errors + EOS → forward to writer
                                     let eos_flag = Arc::clone(&eos);
-                                    let app_handle_clone = app_handle.clone();
+                                    let bus_events = events.clone();
                                     let writer_tx_bus = wtx;
                                     let bus_gen = Arc::clone(&writer_gen);
                                     let tearing_down_bus = Arc::clone(&tearing_down);
@@ -2361,7 +2361,7 @@ impl AudioPlayer {
                                                         eos_flag.store(true, Ordering::SeqCst);
                                                         if !tearing_down_bus.load(Ordering::SeqCst)
                                                         {
-                                                            app_handle_clone
+                                                            bus_events
                                                                 .emit(
                                                                     "audio-error",
                                                                     serde_json::json!({
@@ -2656,7 +2656,7 @@ impl AudioPlayer {
                                 // Eos / Error / Buffering.
                                 let eos_flag = Arc::clone(&eos);
                                 let tearing_down_flag = Arc::clone(&tearing_down);
-                                let app_handle_clone = app_handle.clone();
+                                let bus_events = events.clone();
                                 // 2b-A3: next-bin error isolation. The bus thread reads
                                 // the shared next_bin to decide whether an Error message
                                 // originated inside the prerolled next branch (parent
@@ -2673,9 +2673,7 @@ impl AudioPlayer {
                                                     log::debug!("[gapless-diag] bus EOS (terminal) → emitting track-finished (concat did NOT switch to a next branch)");
                                                     eos_flag.store(true, Ordering::SeqCst);
                                                     if !tearing_down_flag.load(Ordering::SeqCst) {
-                                                        app_handle_clone
-                                                            .emit("track-finished", ())
-                                                            .ok();
+                                                        bus_events.emit("track-finished", ()).ok();
                                                     }
                                                     break;
                                                 }
@@ -2755,7 +2753,7 @@ impl AudioPlayer {
                                                         } else {
                                                             "playback_error"
                                                         };
-                                                        app_handle_clone.emit("audio-error",
+                                                        bus_events.emit("audio-error",
                                                             serde_json::json!({ "kind": kind, "message": err_msg })
                                                         ).ok();
                                                     }
@@ -3221,9 +3219,9 @@ impl AudioPlayer {
                             // refusal are load-bearing for each other.
                             let ap = audio_proxy.lock().unwrap_or_else(|p| p.into_inner());
                             let probe_route = ap
-                                .route_for(crate::proxy::Capability::Lossy)
-                                .or_else(|_| ap.route_for(crate::proxy::Capability::Dash))
-                                .unwrap_or(crate::proxy::Route::NoProxy);
+                                .route_for(sone_net::proxy::Capability::Lossy)
+                                .or_else(|_| ap.route_for(sone_net::proxy::Capability::Dash))
+                                .unwrap_or(sone_net::proxy::Route::NoProxy);
                             promote_curl_source(&probe_route, original_curl_rank);
                         }
 
@@ -3374,11 +3372,11 @@ impl AudioPlayer {
                                 // the user rather than stopping playback in silence.
                                 let (rebuilt_tx, rebuilt_rx) =
                                     mpsc::channel::<Result<(), String>>();
-                                let app_handle_rebuild = app_handle.clone();
+                                let rebuild_events = events.clone();
                                 std::thread::spawn(move || {
                                     if let Ok(Err(e)) = rebuilt_rx.recv() {
                                         log::warn!("[proxy] rebuild after route change: {e}");
-                                        app_handle_rebuild
+                                        rebuild_events
                                             .emit(
                                                 "audio-error",
                                                 serde_json::json!({
@@ -3641,7 +3639,7 @@ impl AudioPlayer {
                         // Emit track-advanced (unchanged payload, C4). The lib.rs
                         // listener stores rg/peak + scrobbles; the frontend reconciles
                         // its queue by trackId/qid.
-                        let _ = app_handle.emit(
+                        let _ = events.emit(
                             "track-advanced",
                             serde_json::json!({
                                 "trackId": promoted.track_id,
@@ -3783,7 +3781,7 @@ impl AudioPlayer {
     pub fn set_bit_perfect(&self, enabled: bool) -> Result<(), String> {
         self.post_cmd(|reply| AudioCommand::SetBitPerfect { enabled, reply })
     }
-    pub fn set_proxy_settings(&self, settings: crate::ProxySettings) {
+    pub fn set_proxy_settings(&self, settings: sone_net::ProxySettings) {
         self.send_cmd(|reply| AudioCommand::SetProxySettings { settings, reply });
     }
     pub fn set_gapless(&self, enabled: bool) -> Result<(), String> {
@@ -3855,7 +3853,7 @@ fn build_appsink_pipeline(
     // Both decided by the caller: one tier decision serves this arm and the
     // normal one, so nothing here re-sniffs the URI.
     is_dash: bool,
-    route: crate::proxy::Route,
+    route: sone_net::proxy::Route,
     exclusive: bool,
     bit_perfect: bool,
     writer_tx: crossbeam_channel::Sender<WriterCommand>,
@@ -4316,7 +4314,7 @@ pub fn gapless_supported() -> bool {
 #[cfg(test)]
 mod proxy_source_tests {
     use super::*;
-    use crate::proxy::{BlockReason, Capability, HostCaps, Route};
+    use sone_net::proxy::{BlockReason, Capability, HostCaps, Route};
 
     #[test]
     fn the_probe_reports_the_registry_not_the_stand_in() {
@@ -4340,10 +4338,10 @@ mod proxy_source_tests {
         );
     }
 
-    fn http_proxy() -> crate::ProxySettings {
-        crate::ProxySettings {
+    fn http_proxy() -> sone_net::ProxySettings {
+        sone_net::ProxySettings {
             enabled: true,
-            proxy_type: crate::ProxyType::Http,
+            proxy_type: sone_net::ProxyType::Http,
             host: "proxy.example".into(),
             port: 3128,
             username: None,
@@ -4397,7 +4395,7 @@ mod proxy_source_tests {
         }
     }
 
-    use crate::proxy::Creds;
+    use sone_net::proxy::Creds;
 
     fn make(name: &str) -> Option<gst::Element> {
         let _ = gst::init();
@@ -4628,7 +4626,7 @@ mod proxy_source_tests {
 
         let next_bin: Arc<Mutex<Option<NextBinState>>> = Arc::new(Mutex::new(None));
         let audio_proxy = Arc::new(Mutex::new(AudioProxy::new(
-            crate::ProxySettings::default(),
+            sone_net::ProxySettings::default(),
             HostCaps::assume_all_present(),
         )));
         let route_generation = Arc::new(AtomicU64::new(7));
@@ -4690,7 +4688,7 @@ mod proxy_source_tests {
     fn a_settings_change_that_alters_the_route_requires_a_rebuild() {
         let caps = HostCaps::assume_all_present();
         let off = AudioProxy::new(
-            crate::ProxySettings {
+            sone_net::ProxySettings {
                 enabled: false,
                 ..http_proxy()
             },
@@ -4710,14 +4708,14 @@ mod proxy_source_tests {
         // and the direct stream continues.
         let caps = HostCaps::assume_all_present();
         let off = AudioProxy::new(
-            crate::ProxySettings {
+            sone_net::ProxySettings {
                 enabled: false,
                 ..http_proxy()
             },
             caps,
         );
         let blocked = AudioProxy::new(
-            crate::ProxySettings {
+            sone_net::ProxySettings {
                 port: 0,
                 ..http_proxy()
             },
@@ -4737,7 +4735,7 @@ mod proxy_source_tests {
         // switch from proxy A to proxy B mid-track and keep streaming through A.
         let mut caps = HostCaps::assume_all_present();
         caps.gst_version = (1, 24, 2);
-        let with_creds = |host: &str| crate::ProxySettings {
+        let with_creds = |host: &str| sone_net::ProxySettings {
             username: Some("bob".into()),
             password: Some("hunter2".into()),
             host: host.into(),

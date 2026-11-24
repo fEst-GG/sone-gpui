@@ -13,7 +13,6 @@ dist-ssr
 *.local
 
 # Rust build artifacts
-src-tauri/target/
 target/
 
 # Editor directories and files

@@ -27,9 +27,7 @@ rustPlatform.buildRustPackage (finalAttrs: {
 
   inherit src;
 
-  cargoRoot = "src-tauri";
-  buildAndTestSubdir = "src-tauri";
-  cargoLock.lockFile = ../src-tauri/Cargo.lock;
+  cargoLock.lockFile = ../Cargo.lock;
 
   pnpmDeps = fetchPnpmDeps {
     inherit (finalAttrs) pname version src;

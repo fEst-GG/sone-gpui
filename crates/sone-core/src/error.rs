@@ -71,7 +71,7 @@ impl SoneError {
                 status: 404 | 410 | 451,
                 ..
             } => true,
-            SoneError::Api { status: 401, body } => crate::tidal_api::is_terminal_sub_status(body),
+            SoneError::Api { status: 401, body } => crate::sub_status::is_terminal_sub_status(body),
             _ => false,
         }
     }
@@ -102,11 +102,5 @@ impl From<serde_json::Error> for SoneError {
 impl From<reqwest::Error> for SoneError {
     fn from(e: reqwest::Error) -> Self {
         SoneError::Network(e.to_string())
-    }
-}
-
-impl From<tauri::Error> for SoneError {
-    fn from(e: tauri::Error) -> Self {
-        SoneError::Io(e.to_string())
     }
 }

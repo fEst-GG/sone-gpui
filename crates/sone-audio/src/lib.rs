@@ -1,0 +1,16 @@
+pub mod audio;
+pub mod pipeline_probe;
+pub mod signal_path;
+
+use serde::Serialize;
+
+pub trait EventSink: Send + Sync {
+    fn emit_json(&self, event: &str, payload: String);
+}
+
+impl dyn EventSink {
+    pub fn emit<S: Serialize>(&self, event: &str, payload: S) -> serde_json::Result<()> {
+        self.emit_json(event, serde_json::to_string(&payload)?);
+        Ok(())
+    }
+}

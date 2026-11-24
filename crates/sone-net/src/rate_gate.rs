@@ -27,7 +27,7 @@ impl RateGate {
     }
 
     pub fn cooling_down(&self) -> Option<u64> {
-        self.cooling_down_at(crate::now_secs())
+        self.cooling_down_at(sone_core::now_secs())
     }
 
     /// Extend the cooldown. `fetch_max` so concurrent 429s can only lengthen
@@ -41,7 +41,7 @@ impl RateGate {
     }
 
     pub fn trip(&self, secs: u64) {
-        self.trip_at(crate::now_secs(), secs);
+        self.trip_at(sone_core::now_secs(), secs);
     }
 }
 

@@ -29,7 +29,7 @@ impl Crypto {
         Ok(Self { cipher })
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub fn for_tests() -> Self {
         Self {
             cipher: Aes256Gcm::new(&Aes256Gcm::generate_key(OsRng)),

@@ -1,0 +1,18 @@
+[package]
+name = "tidal-client"
+version = "0.1.0"
+license = "GPL-3.0-only"
+edition = "2021"
+publish = false
+
+[dependencies]
+sone-core = { path = "../sone-core" }
+sone-net = { path = "../sone-net" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+reqwest = { workspace = true }
+tokio = { workspace = true }
+log = { workspace = true }
+base64 = { workspace = true }
+md5 = { workspace = true }
+image = { workspace = true }

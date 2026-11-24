@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Usage: ./build-scripts/test/deb.sh [path/to/SONE.deb]
-# Auto-finds in dist/deb/ or src-tauri/target/release/bundle/deb/
+# Auto-finds in dist/deb/ or target/release/bundle/deb/
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
@@ -9,7 +9,7 @@ source build-scripts/test/common.sh
 # ── Find .deb ─────────────────────────────────────────────────────────────────
 DEB="${1:-}"
 if [[ -z "$DEB" ]]; then
-    for dir in dist/deb src-tauri/target/release/bundle/deb; do
+    for dir in dist/deb target/release/bundle/deb; do
         candidate=$(ls "$dir"/SONE_*.deb 2>/dev/null | head -1 || true)
         if [[ -n "$candidate" ]]; then
             DEB="$candidate"
