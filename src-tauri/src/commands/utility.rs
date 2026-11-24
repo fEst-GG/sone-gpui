@@ -1,12 +1,12 @@
 use std::sync::atomic::Ordering;
 use tauri::{Manager, State};
 
-use super::playback::compute_norm_gain;
 use crate::audio::AudioDevice;
 use crate::cache::{CacheResult, CacheTier};
 use crate::AppState;
 use crate::SignalPath;
 use crate::SoneError;
+use tidal_client::stream_selection::compute_norm_gain;
 
 /// Open the SONE log directory (`~/.config/sone/logs`) in the system file
 /// manager, creating it if it does not exist yet.
