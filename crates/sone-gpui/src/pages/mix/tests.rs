@@ -45,3 +45,16 @@ fn the_more_button_of_a_mix_header_opens_its_menu(cx: &mut TestAppContext) {
 
     assert!(is_shown(cx, "context-menu"));
 }
+
+#[gpui_kit::test]
+fn a_mix_loads_behind_the_detail_skeleton(cx: &mut TestAppContext) {
+    let player = open_player(cx);
+    let view = cx.new(|cx| MixView::new("mix-1".into(), None, player, cx));
+    let cx = open_page(cx, view.clone().into());
+    view.update(cx, |view, cx| {
+        view.state = LoadState::Loading;
+        cx.notify();
+    });
+
+    assert!(is_shown(cx, "skeleton-detail-row-7"));
+}

@@ -152,7 +152,14 @@ impl Render for SortDropdown {
                     .gap(px(6.))
                     .cursor_pointer()
                     .text_color(theme.text_muted)
-                    .hover(move |style| style.text_color(hover_text))
+                    .hover(move |style| {
+                        let style = style.text_color(hover_text);
+                        if is_compact {
+                            style
+                        } else {
+                            style.bg(hover_bg)
+                        }
+                    })
                     .map(|this| {
                         if is_compact {
                             this.p_1()
@@ -162,7 +169,6 @@ impl Render for SortDropdown {
                                 .rounded_md()
                                 .text_size(px(12.))
                                 .line_height(px(16.))
-                                .hover(move |style| style.bg(hover_bg).text_color(hover_text))
                         }
                     })
                     .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))

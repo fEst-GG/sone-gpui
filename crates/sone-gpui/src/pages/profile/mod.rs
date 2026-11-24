@@ -8,8 +8,9 @@ use super::detail::render_go_back;
 use super::json::JsonExt;
 use super::loading::{request, CurrentUser, LoadState, PageError};
 use super::not_found::render_not_found_content;
-use super::page::{page_container, page_root, pulse};
+use super::page::{page_container, page_root};
 use super::profile_art::pick_hero_file;
+use super::skeleton::render_profile_skeleton;
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::navigation::{AppView, ProfilePlaylistSummary, ViewSelected};
 use crate::playback::Player;
@@ -177,38 +178,11 @@ impl ProfileView {
     }
 }
 
-fn render_skeleton(theme: &DerivedTheme) -> Div {
-    page_root(theme).child(
-        div().h(px(HERO_HEIGHT)).flex().items_end().child(
-            page_container().px_8().pb_6().child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_4()
-                    .child(pulse(
-                        div()
-                            .w(px(360.))
-                            .h(px(56.))
-                            .rounded(px(4.))
-                            .bg(theme.bg_surface_hover),
-                    ))
-                    .child(pulse(
-                        div()
-                            .w(px(180.))
-                            .h(px(16.))
-                            .rounded(px(4.))
-                            .bg(theme.bg_surface_hover),
-                    )),
-            ),
-        ),
-    )
-}
-
 impl Render for ProfileView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
         match &self.state {
-            LoadState::Loading => render_skeleton(&theme).into_any_element(),
+            LoadState::Loading => render_profile_skeleton(&theme).into_any_element(),
             LoadState::Failed(error) if error.is_not_found() => page_root(&theme)
                 .h_full()
                 .child(render_not_found_content(

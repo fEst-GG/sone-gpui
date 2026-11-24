@@ -1,6 +1,9 @@
+use gpui_kit::{AppContext, TestAppContext};
 use serde_json::json;
 
-use super::{meta_line, parse_playlists, playlist_card_item, AppView};
+use super::{meta_line, parse_playlists, playlist_card_item, AppView, ProfileView};
+use crate::pages::loading::LoadState;
+use crate::pages::test_support::{is_shown, open_page, open_player};
 
 #[test]
 fn the_meta_line_joins_the_handle_and_the_fan_count() {
@@ -27,4 +30,20 @@ fn playlists_become_cards_that_open_the_playlist_view() {
         super::super::item::image(&card, 320).unwrap().as_ref(),
         "https://x/y.jpg"
     );
+}
+
+#[gpui_kit::test]
+fn a_profile_loads_behind_eight_playlists_and_two_social_links(cx: &mut TestAppContext) {
+    let player = open_player(cx);
+    let view = cx.new(|cx| ProfileView::new(player, cx));
+    let cx = open_page(cx, view.clone().into());
+    view.update(cx, |view, cx| {
+        view.state = LoadState::Loading;
+        cx.notify();
+    });
+
+    assert!(is_shown(cx, "skeleton-profile-card-7"));
+    assert!(!is_shown(cx, "skeleton-profile-card-8"));
+    assert!(is_shown(cx, "skeleton-profile-social-1"));
+    assert!(!is_shown(cx, "skeleton-profile-social-2"));
 }

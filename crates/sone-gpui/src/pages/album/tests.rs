@@ -69,3 +69,27 @@ fn the_more_button_of_an_album_header_opens_its_menu(cx: &mut TestAppContext) {
 
     assert!(is_shown(cx, "context-menu"));
 }
+
+#[gpui_kit::test]
+fn an_album_loads_behind_a_control_bar_and_eight_track_rows(cx: &mut TestAppContext) {
+    let player = open_player(cx);
+    let view = cx.new(|cx| {
+        AlbumView::new(
+            5,
+            "Discovery".into(),
+            player,
+            PageScroll(ScrollHandle::new()),
+            cx,
+        )
+    });
+    let cx = open_page(cx, view.clone().into());
+    view.update(cx, |view, cx| {
+        view.state = LoadState::Loading;
+        cx.notify();
+    });
+
+    assert!(is_shown(cx, "skeleton-detail-controls"));
+    assert!(is_shown(cx, "skeleton-detail-row-7"));
+    assert!(!is_shown(cx, "skeleton-detail-row-8"));
+    assert!(!is_shown(cx, "skeleton-detail-filter"));
+}

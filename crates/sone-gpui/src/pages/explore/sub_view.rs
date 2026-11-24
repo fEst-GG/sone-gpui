@@ -5,12 +5,15 @@ use super::{is_nav_link_section, nav_links, NavLink};
 use crate::appearance::{render_tracked_text, DerivedTheme, TypeRole};
 use crate::navigation::{AppView, ViewSelected};
 use crate::pages::api;
+use crate::pages::item_grid::render_grid_skeleton;
 use crate::pages::json::JsonExt;
 use crate::pages::loading::{request, LoadState, PageError};
 use crate::pages::page::{page_container, page_root, render_empty, render_error};
 use crate::pages::sections::{build_sections, SectionView};
 use crate::pages::view_all::section_items;
 use crate::playback::Player;
+
+const SUB_PAGE_SKELETON_COUNT: usize = 12;
 
 pub struct ExploreSubView {
     title: String,
@@ -75,7 +78,7 @@ impl Render for ExploreSubView {
         let hover_text = theme.text_primary;
         let body = match &self.state {
             LoadState::Loading => {
-                crate::pages::item_grid::render_grid_skeleton(1000., &theme).into_any_element()
+                render_grid_skeleton(1000., SUB_PAGE_SKELETON_COUNT, &theme).into_any_element()
             }
             LoadState::Failed(error) => {
                 render_error(&theme, "Failed to load content", &error.message).into_any_element()
@@ -123,5 +126,28 @@ impl Render for ExploreSubView {
                     .child(body),
             ),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::{AppContext, TestAppContext};
+
+    use super::ExploreSubView;
+    use crate::pages::loading::LoadState;
+    use crate::pages::test_support::{is_shown, open_page, open_player};
+
+    #[gpui_kit::test]
+    fn a_sub_page_loads_behind_twelve_skeleton_cards(cx: &mut TestAppContext) {
+        let player = open_player(cx);
+        let view = cx.new(|cx| ExploreSubView::new("pages/pop".into(), "Pop".into(), player, cx));
+        let cx = open_page(cx, view.clone().into());
+        view.update(cx, |view, cx| {
+            view.state = LoadState::Loading;
+            cx.notify();
+        });
+
+        assert!(is_shown(cx, "skeleton-card-11"));
+        assert!(!is_shown(cx, "skeleton-card-12"));
     }
 }

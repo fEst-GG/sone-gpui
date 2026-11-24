@@ -233,3 +233,15 @@ fn the_sort_dropdown_reorders_the_playlists_and_remembers_the_order(cx: &mut Tes
         assert_eq!(stored, Some(json!({ "order": "NAME", "direction": "ASC" })));
     });
 }
+
+#[gpui_kit::test]
+fn an_unsynced_library_shows_five_rows_one_pixel_apart(cx: &mut TestAppContext) {
+    let (_, cx) = open_sidebar(cx, |_| {});
+
+    let first = cx.debug_bounds("sidebar-skeleton-0").unwrap();
+    let second = cx.debug_bounds("sidebar-skeleton-1").unwrap();
+
+    assert_eq!(second.origin.y - first.origin.y, first.size.height + px(1.));
+    assert!(cx.debug_bounds("sidebar-skeleton-4").is_some());
+    assert!(cx.debug_bounds("sidebar-skeleton-5").is_none());
+}

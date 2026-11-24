@@ -4,6 +4,7 @@ use gpui_kit::*;
 
 use super::Sidebar;
 use crate::appearance::{DerivedTheme, TypeRole};
+use crate::pages::page::pulse;
 
 impl Sidebar {
     pub(super) fn render_row(
@@ -77,27 +78,37 @@ impl Sidebar {
     }
 }
 
-pub(super) fn render_skeleton_row(theme: &DerivedTheme) -> impl IntoElement {
+pub(super) fn render_skeleton_row(index: usize, theme: &DerivedTheme) -> impl IntoElement {
+    let bar = |width: DefiniteLength, height: f32| {
+        pulse(
+            div()
+                .h(px(height))
+                .w(width)
+                .rounded(px(4.))
+                .bg(theme.hl_med),
+        )
+    };
     div()
+        .debug_selector(move || format!("sidebar-skeleton-{index}"))
         .flex()
         .items_center()
         .gap(px(10.))
         .px(px(6.))
         .py_2()
-        .child(
+        .child(pulse(
             div()
                 .size(px(40.))
                 .flex_shrink_0()
                 .rounded(px(4.))
                 .bg(theme.hl_med),
-        )
+        ))
         .child(
             div()
                 .flex_1()
                 .flex()
                 .flex_col()
                 .gap(px(6.))
-                .child(div().h(px(14.)).w_3_4().rounded(px(4.)).bg(theme.hl_med))
-                .child(div().h(px(12.)).w_1_2().rounded(px(4.)).bg(theme.hl_med)),
+                .child(bar(relative(0.75), 14.))
+                .child(bar(relative(0.5), 12.)),
         )
 }

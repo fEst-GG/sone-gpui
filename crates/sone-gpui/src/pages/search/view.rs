@@ -7,9 +7,9 @@ use crate::library::track_rows::{
 };
 use crate::navigation::SearchTab;
 use crate::pages::detail::render_go_back;
-use crate::pages::item_grid::render_grid_skeleton;
 use crate::pages::loading::LoadState;
-use crate::pages::page::{page_container, page_root, pulse};
+use crate::pages::page::{page_container, page_root};
+use crate::pages::skeleton::render_search_skeleton;
 
 fn render_empty_state(title: &str, hint: &str, theme: &DerivedTheme) -> Div {
     div()
@@ -233,25 +233,7 @@ impl Render for SearchView {
         let theme = *DerivedTheme::global(cx);
         let root = page_root(&theme);
         match &self.state {
-            LoadState::Loading => {
-                return root
-                    .child(
-                        page_container().px_6().py_6().child(
-                            div()
-                                .child(div().pb_6().flex().gap_2().children((0..7).map(|_| {
-                                    pulse(
-                                        div()
-                                            .w(px(88.))
-                                            .h(px(30.))
-                                            .rounded_full()
-                                            .bg(theme.bg_surface_hover),
-                                    )
-                                })))
-                                .child(render_grid_skeleton(1000., &theme)),
-                        ),
-                    )
-                    .into_any_element()
-            }
+            LoadState::Loading => return render_search_skeleton(&theme).into_any_element(),
             LoadState::Failed(error) => {
                 return root
                     .h_full()

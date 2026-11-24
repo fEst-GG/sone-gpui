@@ -67,3 +67,30 @@ fn the_more_button_on_a_top_hit_opens_its_context_menu(cx: &mut gpui_kit::TestAp
 
     assert!(is_shown(cx, "context-menu"));
 }
+
+#[gpui_kit::test]
+fn a_search_loads_behind_tabs_tracks_albums_and_artists(cx: &mut gpui_kit::TestAppContext) {
+    let player = open_player(cx);
+    let view = cx.new(|cx| {
+        SearchView::new(
+            "daft".into(),
+            None,
+            player,
+            PageScroll(gpui_kit::ScrollHandle::new()),
+            cx,
+        )
+    });
+    let cx = open_page(cx, view.clone().into());
+    view.update(cx, |view, cx| {
+        view.state = LoadState::Loading;
+        cx.notify();
+    });
+
+    assert!(is_shown(cx, "skeleton-search-tab-5"));
+    assert!(!is_shown(cx, "skeleton-search-tab-6"));
+    assert!(is_shown(cx, "skeleton-search-track-4"));
+    assert!(!is_shown(cx, "skeleton-search-track-5"));
+    assert!(is_shown(cx, "skeleton-search-album-5"));
+    assert!(is_shown(cx, "skeleton-search-artist-5"));
+    assert!(!is_shown(cx, "skeleton-search-artist-6"));
+}

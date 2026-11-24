@@ -2,7 +2,7 @@ use gpui_kit::*;
 use serde_json::Value;
 
 use super::api;
-use super::item_grid::{render_grid_skeleton, ItemGrid};
+use super::item_grid::ItemGrid;
 use super::json::JsonExt;
 use super::loading::{request, CurrentUser, LoadState, PageError};
 use super::page::{page_container, page_root, render_empty, render_error};
@@ -42,6 +42,7 @@ fn resolve_view_labels(
 }
 
 mod items;
+mod skeleton;
 
 pub use self::items::{matches_filter, parse_folder_page_items};
 
@@ -227,7 +228,7 @@ impl Render for LibraryAllView {
             plural
         };
         let body = match &self.state {
-            LoadState::Loading => render_grid_skeleton(1000., &theme).into_any_element(),
+            LoadState::Loading => return skeleton::render_skeleton(&theme).into_any_element(),
             LoadState::Failed(error) => {
                 render_error(&theme, "Failed to load content", &error.message).into_any_element()
             }
@@ -242,37 +243,42 @@ impl Render for LibraryAllView {
             .into_any_element(),
             LoadState::Ready(()) => self.grid.clone().into_any_element(),
         };
-        page_root(&theme).child(
-            page_container()
-                .child(
-                    div()
-                        .px_8()
-                        .pt_10()
-                        .pb_6()
-                        .child(
-                            div()
-                                .line_height(px(40.))
-                                .font_weight(TypeRole::HeadlineLarge.emphasized_weight())
-                                .text_color(theme.text_primary)
-                                .child(render_tracked_text(&heading, 32., -0.025)),
-                        )
-                        .child(
-                            div()
-                                .mt_1()
-                                .flex()
-                                .items_center()
-                                .gap_3()
-                                .child(
-                                    div()
-                                        .text_size(px(14.))
-                                        .text_color(theme.text_muted)
-                                        .child(format!("{} {noun}", self.items.len())),
-                                )
-                                .child(self.sort_dropdown.clone()),
-                        ),
-                )
-                .child(div().px_8().pb_6().child(self.filter_input.clone()))
-                .child(div().px_8().pb_8().child(body)),
-        )
+        page_root(&theme)
+            .child(
+                page_container()
+                    .child(
+                        div()
+                            .px_8()
+                            .pt_10()
+                            .pb_6()
+                            .child(
+                                div()
+                                    .line_height(px(40.))
+                                    .font_weight(TypeRole::HeadlineLarge.emphasized_weight())
+                                    .text_color(theme.text_primary)
+                                    .child(render_tracked_text(&heading, 32., -0.025)),
+                            )
+                            .child(
+                                div()
+                                    .mt_1()
+                                    .flex()
+                                    .items_center()
+                                    .gap_3()
+                                    .child(
+                                        div()
+                                            .text_size(px(14.))
+                                            .text_color(theme.text_muted)
+                                            .child(format!("{} {noun}", self.items.len())),
+                                    )
+                                    .child(self.sort_dropdown.clone()),
+                            ),
+                    )
+                    .child(div().px_8().pb_6().child(self.filter_input.clone()))
+                    .child(div().px_8().pb_8().child(body)),
+            )
+            .into_any_element()
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -16,7 +16,7 @@ use crate::navigation::{AppView, LibraryFilter, PlaylistFolder, PlaylistSummary}
 impl Sidebar {
     pub(super) fn render_library_items(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> Div {
         if Library::global(cx).read(cx).is_loading() {
-            return render_list().children((0..5).map(|_| render_skeleton_row(theme)));
+            return render_list().children((0..5).map(|index| render_skeleton_row(index, theme)));
         }
         match self.active_filter {
             LibraryFilter::Playlists => self.render_playlists(theme, cx),

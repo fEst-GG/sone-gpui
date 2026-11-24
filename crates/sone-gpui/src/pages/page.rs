@@ -65,3 +65,40 @@ pub fn render_empty(theme: &DerivedTheme, message: &str) -> Div {
             .child(message.to_string()),
     )
 }
+
+pub fn render_titled_empty(
+    icon: Option<&'static str>,
+    title: &str,
+    hint: &str,
+    theme: &DerivedTheme,
+) -> Div {
+    div()
+        .py_16()
+        .flex()
+        .flex_col()
+        .items_center()
+        .text_center()
+        .children(icon.map(|icon| {
+            svg()
+                .path(icon)
+                .size(px(48.))
+                .mb_4()
+                .text_color(theme.text_disabled)
+        }))
+        .child(
+            div()
+                .mb_2()
+                .text_size(px(18.))
+                .line_height(px(28.))
+                .font_weight(TypeRole::TitleMedium.emphasized_weight())
+                .text_color(theme.text_primary)
+                .child(title.to_string()),
+        )
+        .child(
+            div()
+                .text_size(px(14.))
+                .line_height(px(20.))
+                .text_color(theme.text_muted)
+                .child(hint.to_string()),
+        )
+}

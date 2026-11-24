@@ -10,13 +10,13 @@ use crate::navigation::{AppView, ViewSelected};
 use crate::pages::banner::{low_resolution_url, render_cover_banner, BannerVariant};
 use crate::pages::controls::{render_action_buttons, render_source_buttons, ActionButton};
 use crate::pages::detail::{
-    render_cover_box, render_detail_row, render_detail_skeleton, render_detail_title,
-    render_go_back, render_load_failure,
+    render_cover_box, render_detail_row, render_detail_title, render_go_back, render_load_failure,
 };
 use crate::pages::links::render_artist_links;
 use crate::pages::loading::LoadState;
 use crate::pages::not_found::render_not_found_content;
 use crate::pages::page::{page_container, page_root};
+use crate::pages::skeleton::{render_detail_skeleton, DetailKind};
 use crate::pages::text::format_track_count;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -253,7 +253,9 @@ impl Render for MixView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
         match &self.state {
-            LoadState::Loading => render_detail_skeleton(&theme).into_any_element(),
+            LoadState::Loading => {
+                render_detail_skeleton(DetailKind::Mix, &theme).into_any_element()
+            }
             LoadState::Failed(error) if error.is_not_found() => page_root(&theme)
                 .h_full()
                 .child(render_not_found_content(

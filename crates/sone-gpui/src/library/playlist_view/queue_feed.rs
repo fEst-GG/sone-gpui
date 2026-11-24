@@ -18,8 +18,8 @@ impl PlaylistView {
             let request = cx.update(|cx| request_page(uuid.clone(), offset, cx));
             let page = match request.await {
                 Ok(page) => page,
-                Err(message) => {
-                    log::warn!("[playlist] the queue stopped growing: {message}");
+                Err(error) => {
+                    log::warn!("[playlist] the queue stopped growing: {}", error.message);
                     return;
                 }
             };

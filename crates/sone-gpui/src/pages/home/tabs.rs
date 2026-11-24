@@ -37,6 +37,7 @@ pub fn render_tabs(
 
 pub fn render_retry(theme: &DerivedTheme, message: &str, cx: &mut Context<Home>) -> Div {
     let accent_border = theme.accent.alpha(0.5);
+    let hover_text = theme.text_primary;
     div()
         .py_20()
         .text_center()
@@ -67,7 +68,7 @@ pub fn render_retry(theme: &DerivedTheme, message: &str, cx: &mut Context<Home>)
                     .font_weight(TypeRole::LabelMedium.emphasized_weight())
                     .text_color(theme.text_secondary)
                     .cursor_pointer()
-                    .hover(move |style| style.border_color(accent_border))
+                    .hover(move |style| style.border_color(accent_border).text_color(hover_text))
                     .child("Retry")
                     .on_click(cx.listener(|this, _, _, cx| this.retry(cx))),
             ),

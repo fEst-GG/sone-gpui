@@ -12,10 +12,11 @@ use crate::library::track_rows::{
 use crate::menu::{open_on_click, MediaTarget, MenuTarget};
 use crate::navigation::{AppView, ViewSelected};
 use crate::pages::controls::{copy_share_link, render_source_buttons};
-use crate::pages::detail::{render_detail_skeleton, render_load_failure};
+use crate::pages::detail::render_load_failure;
 use crate::pages::loading::LoadState;
 use crate::pages::not_found::render_not_found_content;
-use crate::pages::page::{page_container, page_root, render_empty};
+use crate::pages::page::{page_container, page_root, render_titled_empty};
+use crate::pages::skeleton::render_artist_skeleton;
 
 const TRACK_PREVIEW_COUNT: usize = 10;
 
@@ -321,7 +322,7 @@ impl Render for ArtistView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
         match &self.state {
-            LoadState::Loading => return render_detail_skeleton(&theme).into_any_element(),
+            LoadState::Loading => return render_artist_skeleton(&theme).into_any_element(),
             LoadState::Failed(error) if error.is_not_found() => {
                 return page_root(&theme)
                     .h_full()
@@ -368,7 +369,16 @@ impl Render for ArtistView {
         page_root(&theme)
             .child(hero)
             .child(page_container().children(sections).when(is_empty, |this| {
-                this.child(render_empty(&theme, "No content available"))
+                this.child(
+                    render_titled_empty(
+                        Some("icons/user.svg"),
+                        "No content available",
+                        "This artist doesn't have any tracks or albums yet.",
+                        &theme,
+                    )
+                    .debug_selector(|| "artist-empty".into())
+                    .px_8(),
+                )
             }))
             .children(modal)
             .into_any_element()

@@ -16,7 +16,7 @@ use crate::playback::{PlaybackSource, Player};
 const GRID_GAP: f32 = 20.;
 const COLUMN_BREAKPOINTS: [(f32, usize); 5] =
     [(1280., 6), (1024., 5), (768., 4), (512., 3), (384., 2)];
-const SKELETON_COUNT: usize = 18;
+pub const SKELETON_COUNT: usize = 18;
 
 pub fn grid_columns(width: f32) -> usize {
     COLUMN_BREAKPOINTS
@@ -264,13 +264,17 @@ pub fn render_card_skeleton(width: f32, theme: &DerivedTheme) -> AnyElement {
         .into_any_element()
 }
 
-pub fn render_grid_skeleton(width: f32, theme: &DerivedTheme) -> Div {
+pub fn render_grid_skeleton(width: f32, count: usize, theme: &DerivedTheme) -> Div {
     let card_width = grid_card_width(width);
     div()
         .flex()
         .flex_wrap()
         .gap(px(GRID_GAP))
-        .children((0..SKELETON_COUNT).map(|_| render_card_skeleton(card_width, theme)))
+        .children((0..count).map(|index| {
+            div()
+                .debug_selector(move || format!("skeleton-card-{index}"))
+                .child(render_card_skeleton(card_width, theme))
+        }))
 }
 
 #[cfg(test)]

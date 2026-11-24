@@ -22,7 +22,7 @@ pub mod measure;
 mod media_card;
 pub mod menu_target;
 mod mix;
-mod not_found;
+pub mod not_found;
 pub mod overlay;
 pub mod page;
 pub mod play;
@@ -31,6 +31,7 @@ pub mod profile_art;
 mod profile_playlists;
 mod search;
 mod sections;
+pub mod skeleton;
 pub mod text;
 mod view_all;
 

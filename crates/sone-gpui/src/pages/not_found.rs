@@ -44,6 +44,7 @@ pub fn render_not_found_content(
             let hover_bg = theme.accent_hover;
             div()
                 .id("go-home")
+                .debug_selector(|| "go-home".into())
                 .mt_2()
                 .px_6()
                 .py_2()

@@ -1,7 +1,7 @@
 use gpui_kit::*;
 use serde_json::Value;
 
-use super::item_grid::{render_grid_skeleton, ItemGrid};
+use super::item_grid::{render_grid_skeleton, ItemGrid, SKELETON_COUNT};
 use super::json::JsonExt;
 use super::loading::{request, LoadState, PageError};
 use super::measure::MeasuredWidth;
@@ -163,7 +163,9 @@ impl Render for ViewAllView {
         let width = self.width.get().unwrap_or(1000.);
         let is_empty = self.grid.read(cx).len() == 0;
         let body = match &self.state {
-            LoadState::Loading => render_grid_skeleton(width, &theme).into_any_element(),
+            LoadState::Loading => {
+                render_grid_skeleton(width, SKELETON_COUNT, &theme).into_any_element()
+            }
             LoadState::Failed(error) => {
                 render_error(&theme, "Failed to load content", &error.message).into_any_element()
             }

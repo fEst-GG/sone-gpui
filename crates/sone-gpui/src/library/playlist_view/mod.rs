@@ -1,3 +1,4 @@
+mod failure;
 mod header;
 mod header_actions;
 mod loading;
@@ -20,10 +21,11 @@ use crate::library::filter_input::{is_match, FilterChanged, FilterInput, FILTER_
 use crate::library::track_sort::TrackSort;
 use crate::menu::{PlaylistContext, TrackTarget};
 use crate::navigation::{PlaylistSummary, ViewSelected};
+use crate::pages::loading::PageError;
+use crate::pages::skeleton::{render_detail_skeleton, DetailKind};
 use crate::playback::{is_video, PlaybackSource, Player};
 use crate::smooth_scroll::SmoothScroll;
 
-const SKELETON_ROW_COUNT: usize = 10;
 const LEADING_ITEM_COUNT: usize = 3;
 const FILTER_ROW_HEIGHT: f32 = FILTER_HEIGHT + 15.;
 
@@ -39,7 +41,7 @@ pub struct PlaylistView {
     etag: Option<String>,
     is_loading: bool,
     queued_offset: u32,
-    error: Option<SharedString>,
+    error: Option<PageError>,
     player: Entity<Player>,
     scroll_handle: VirtualListScrollHandle,
     smooth_scroll: SmoothScroll,
@@ -140,9 +142,7 @@ impl PlaylistView {
     }
 
     fn row_count(&self) -> usize {
-        if self.tracks.is_empty() && self.is_loading {
-            SKELETON_ROW_COUNT
-        } else if self.query.is_empty() {
+        if self.query.is_empty() {
             self.tracks.len()
         } else {
             self.matches.len()
@@ -190,6 +190,14 @@ impl PlaylistView {
 impl Render for PlaylistView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
+        if self.tracks.is_empty() {
+            if self.is_loading {
+                return render_detail_skeleton(DetailKind::Playlist, &theme).into_any_element();
+            }
+            if let Some(error) = &self.error {
+                return self.render_failure(error, &theme, cx);
+            }
+        }
         let view = cx.entity();
         div()
             .relative()
@@ -257,13 +265,16 @@ impl Render for PlaylistView {
                         .text_size(px(14.))
                         .font_weight(TypeRole::BodyMedium.weight())
                         .text_color(theme.text_muted)
-                        .child(error),
+                        .child(error.message.clone()),
                 )
             })
+            .into_any_element()
     }
 }
 
 #[cfg(test)]
 mod sort_tests;
+#[cfg(test)]
+mod state_tests;
 #[cfg(test)]
 mod tests;

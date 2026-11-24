@@ -6,6 +6,7 @@ use super::PlaylistView;
 use crate::backend::AppState;
 use crate::collection::{Library, PlaylistItemRemoved};
 use crate::navigation::PlaylistSummary;
+use crate::pages::loading::PageError;
 
 const PAGE_SIZE: u32 = 100;
 
@@ -13,7 +14,7 @@ pub(super) fn request_page(
     uuid: String,
     offset: u32,
     cx: &App,
-) -> impl std::future::Future<Output = Result<PlaylistItemsPage, String>> {
+) -> impl std::future::Future<Output = Result<PlaylistItemsPage, PageError>> {
     let state = AppState::global(cx);
     let client = state.tidal_client.clone();
     let request = state.spawn(async move {
@@ -24,7 +25,8 @@ pub(super) fn request_page(
     async move {
         request
             .await
-            .and_then(|result| result.map_err(|e| e.to_string()))
+            .map_err(PageError::from)
+            .and_then(|result| result.map_err(PageError::from))
     }
 }
 
@@ -64,9 +66,9 @@ impl PlaylistView {
                 };
                 let page = match request.await {
                     Ok(page) => page,
-                    Err(message) => {
-                        log::warn!("[playlist] tracks failed to load: {message}");
-                        this.update(cx, |this, cx| this.fail_loading(message, is_first_load, cx))
+                    Err(error) => {
+                        log::warn!("[playlist] tracks failed to load: {}", error.message);
+                        this.update(cx, |this, cx| this.fail_loading(error, is_first_load, cx))
                             .ok();
                         return;
                     }
@@ -125,10 +127,10 @@ impl PlaylistView {
         cx.notify();
     }
 
-    fn fail_loading(&mut self, message: String, is_first_load: bool, cx: &mut Context<Self>) {
+    fn fail_loading(&mut self, error: PageError, is_first_load: bool, cx: &mut Context<Self>) {
         self.is_loading = false;
         if is_first_load {
-            self.error = Some(message.into());
+            self.error = Some(error);
         }
         cx.notify();
     }

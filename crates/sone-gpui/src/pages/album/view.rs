@@ -12,14 +12,13 @@ use crate::menu::{MediaTarget, MenuTarget};
 use crate::navigation::{AppView, ViewSelected};
 use crate::pages::banner::{render_cover_banner, BannerVariant};
 use crate::pages::controls::{render_action_buttons, render_source_buttons, ActionButton};
-use crate::pages::detail::{
-    render_cover_box, render_detail_skeleton, render_detail_title, render_load_failure,
-};
+use crate::pages::detail::{render_cover_box, render_detail_title, render_load_failure};
 use crate::pages::json::JsonExt;
 use crate::pages::links::{parse_artist_refs, render_artist_links};
 use crate::pages::loading::LoadState;
 use crate::pages::not_found::render_not_found_content;
 use crate::pages::page::{page_container, page_root};
+use crate::pages::skeleton::{render_detail_skeleton, DetailKind};
 use crate::pages::text::{
     format_long_release_date, format_track_count, release_year, resolve_quality_tier,
 };
@@ -296,7 +295,9 @@ impl Render for AlbumView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
         match &self.state {
-            LoadState::Loading => render_detail_skeleton(&theme).into_any_element(),
+            LoadState::Loading => {
+                render_detail_skeleton(DetailKind::Album, &theme).into_any_element()
+            }
             LoadState::Failed(error) if error.is_not_found() => page_root(&theme)
                 .h_full()
                 .child(render_not_found_content(

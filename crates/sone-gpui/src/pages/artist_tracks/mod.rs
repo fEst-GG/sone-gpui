@@ -5,7 +5,7 @@ use tidal_client::tidal_api::TidalTrack;
 use super::api;
 use super::controls::{render_source_buttons, shuffle_tracks};
 use super::loading::{request, LoadState, PageError};
-use super::page::{page_container, page_root, pulse, render_empty};
+use super::page::{page_container, page_root, pulse, render_titled_empty, skeleton_bar};
 use super::play::{parse_tracks, play_tracks};
 use super::view_all::artist_page_items;
 use super::PageScroll;
@@ -127,33 +127,32 @@ impl ArtistTracksView {
     }
 
     fn render_skeleton(&self, theme: &DerivedTheme) -> Div {
-        page_container().child(
-            div()
-                .px_8()
-                .pt_6()
-                .child(pulse(
+        page_container()
+            .child(
+                div().px_8().pt_6().pb_4().child(
                     div()
-                        .w(px(192.))
-                        .h(px(32.))
-                        .rounded(px(4.))
+                        .debug_selector(|| "skeleton-tracks-title".into())
                         .mb_6()
-                        .bg(theme.bg_surface_hover),
-                ))
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap_1()
-                        .children((0..SKELETON_ROWS).map(|_| {
-                            pulse(
+                        .child(skeleton_bar(px(192.).into(), 32., theme.bg_surface_hover)),
+                ),
+            )
+            .child(
+                div()
+                    .px_8()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .children((0..SKELETON_ROWS).map(|index| {
+                        div()
+                            .debug_selector(move || format!("skeleton-tracks-row-{index}"))
+                            .child(pulse(
                                 div()
                                     .h(px(56.))
                                     .rounded(px(4.))
                                     .bg(theme.bg_surface_hover.alpha(0.5)),
-                            )
-                        })),
-                ),
-        )
+                            ))
+                    })),
+            )
     }
 }
 
@@ -207,13 +206,13 @@ impl Render for ArtistTracksView {
         let mut list = div().px_8().pb_8();
         if self.tracks.is_empty() {
             list = list.child(
-                render_empty(&theme, "No tracks available").py_16().child(
-                    div()
-                        .mt_2()
-                        .text_size(px(14.))
-                        .text_color(theme.text_muted)
-                        .child("This artist doesn't have any popular tracks yet."),
-                ),
+                render_titled_empty(
+                    None,
+                    "No tracks available",
+                    "This artist doesn't have any popular tracks yet.",
+                    &theme,
+                )
+                .debug_selector(|| "artist-tracks-empty".into()),
             );
         } else {
             list = list.child(render_track_header(columns, &theme));
@@ -279,20 +278,4 @@ impl Render for ArtistTracksView {
 }
 
 #[cfg(test)]
-mod tests {
-    use serde_json::json;
-
-    use super::parse_page_tracks;
-
-    #[test]
-    fn page_rows_become_tracks_with_a_main_artist_backfilled() {
-        let raw = json!({ "items": [
-            { "data": { "id": 1, "title": "A", "duration": 10, "artists": [{ "id": 5, "name": "X" }] } },
-            { "id": 2, "title": "B", "duration": 20 },
-            { "data": { "nonsense": true } }
-        ]});
-        let tracks = parse_page_tracks(&raw);
-        assert_eq!(tracks.len(), 2);
-        assert_eq!(tracks[0].artist.as_ref().map(|artist| artist.id), Some(5));
-    }
-}
+mod tests;

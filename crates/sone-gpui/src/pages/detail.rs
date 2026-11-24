@@ -1,41 +1,8 @@
 use gpui_kit::*;
 
-use super::page::{page_container, page_root, pulse};
+use super::page::page_root;
 use crate::appearance::{cover_glow, render_tracked_text, DerivedTheme, TypeRole};
 use crate::navigation::{AppView, ViewSelected};
-
-pub fn render_detail_skeleton(theme: &DerivedTheme) -> Div {
-    let bar = |width: f32, height: f32| {
-        pulse(
-            div()
-                .w(px(width))
-                .h(px(height))
-                .rounded(px(4.))
-                .bg(theme.bg_surface_hover),
-        )
-    };
-    page_root(theme).child(
-        page_container().px_8().py_8().child(
-            div()
-                .flex()
-                .items_end()
-                .gap(px(28.))
-                .child(pulse(
-                    div().size(px(232.)).rounded_lg().bg(theme.bg_surface_hover),
-                ))
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap_3()
-                        .child(bar(60., 12.))
-                        .child(bar(360., 40.))
-                        .child(bar(180., 16.))
-                        .child(bar(120., 12.)),
-                ),
-        ),
-    )
-}
 
 pub fn render_load_failure<V: EventEmitter<ViewSelected> + 'static>(
     icon: &'static str,
@@ -89,6 +56,7 @@ pub fn render_go_back<V: EventEmitter<ViewSelected> + 'static>(
 ) -> Stateful<Div> {
     div()
         .id("go-back")
+        .debug_selector(|| "go-back".into())
         .mt_2()
         .px_6()
         .py_2()
