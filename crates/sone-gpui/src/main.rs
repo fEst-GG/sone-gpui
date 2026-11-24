@@ -1,35 +1,56 @@
 mod appearance;
+mod assets;
+mod auth;
+mod backend;
+mod shell;
+
+use std::path::PathBuf;
+use std::sync::Arc;
 
 use gpui_kit::*;
+use sone_core::crypto::Crypto;
+use sone_net::proxy_http::ProxiedHttp;
 
-use appearance::DerivedTheme;
-
-struct Shell;
-
-impl Render for Shell {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = DerivedTheme::global(cx);
-        div()
-            .size_full()
-            .bg(theme.bg_overlay)
-            .text_color(theme.text_primary)
-    }
-}
+use assets::AppAssets;
+use backend::AppState;
+use shell::RootView;
 
 fn main() {
-    gpui_kit::application().run(|cx| {
-        gpui_kit::init(cx);
-        appearance::apply_theme(appearance::DEFAULT_THEME, cx);
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::centered(None, size(px(1200.), px(800.)), cx)),
-            titlebar: Some(TitlebarOptions {
-                title: Some("SONE".into()),
+    if let Err(e) = flexi_logger::Logger::try_with_env_or_str("info").and_then(|l| l.start()) {
+        eprintln!("[sone-gpui] logger unavailable: {e}");
+    }
+
+    let config_dir = dirs::config_dir()
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join("sone");
+    if let Err(e) = std::fs::create_dir_all(&config_dir) {
+        log::warn!("could not create {}: {e}", config_dir.display());
+    }
+    let crypto = Arc::new(Crypto::new(&config_dir).expect("crypto initialization failed"));
+    let settings_path = config_dir.join("settings.json");
+    let settings = tidal_client::settings::load(&settings_path, &crypto).unwrap_or_default();
+    let host_caps = sone_audio::audio::probe_host_caps();
+    let http = ProxiedHttp::from_settings(&settings.proxy, &host_caps);
+    let runtime = tokio::runtime::Runtime::new().expect("tokio runtime failed to start");
+
+    gpui_kit::application()
+        .with_assets(AppAssets)
+        .run(move |cx| {
+            gpui_kit::init(cx);
+            appearance::apply_theme(appearance::DEFAULT_THEME, cx);
+            cx.set_global(AppState::new(runtime, http, settings_path, crypto));
+            let options = WindowOptions {
+                window_bounds: Some(WindowBounds::centered(None, size(px(1200.), px(800.)), cx)),
+                titlebar: Some(TitlebarOptions {
+                    title: Some("SONE".into()),
+                    ..Default::default()
+                }),
+                app_id: Some("sone-gpui".into()),
                 ..Default::default()
-            }),
-            app_id: Some("sone-gpui".into()),
-            ..Default::default()
-        };
-        gpui_kit::open_window(options, cx, |_, cx| cx.new(|_| Shell))
+            };
+            gpui_kit::open_window(options, cx, |_, cx| {
+                cx.new(|cx| RootView::new(settings, cx))
+            })
             .expect("failed to open window");
-    });
+        });
 }

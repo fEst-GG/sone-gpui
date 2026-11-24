@@ -1248,12 +1248,12 @@ pub struct HomePageResponse {
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct DeviceAuthResponse {
-    pub(crate) device_code: String,
-    pub(crate) user_code: String,
-    pub(crate) verification_uri: String,
-    pub(crate) verification_uri_complete: Option<String>,
+    pub device_code: String,
+    pub user_code: String,
+    pub verification_uri: String,
+    pub verification_uri_complete: Option<String>,
     pub(crate) expires_in: u64,
-    pub(crate) interval: u64,
+    pub interval: u64,
 }
 
 /// Invoked with freshly refreshed tokens so the caller can persist them.
