@@ -2,6 +2,7 @@ mod library_list;
 mod view;
 
 use gpui_kit::*;
+use tidal_client::tidal_api::PlaylistFolderQuery;
 
 use super::library_items::{parse_folder_page, LibraryItem};
 use super::{AppView, LibraryFilter, ViewSelected};
@@ -35,15 +36,15 @@ impl Sidebar {
                         let mut client = client.lock().await;
                         let user_id = client.tokens.as_ref().and_then(|t| t.user_id);
                         client
-                            .get_playlist_folders(
-                                "root",
-                                "",
+                            .get_playlist_folders(PlaylistFolderQuery {
+                                folder_id: "root",
+                                include_only: "",
                                 offset,
-                                PAGE_SIZE,
-                                "DATE_UPDATED",
-                                "DESC",
-                                &cursor,
-                            )
+                                limit: PAGE_SIZE,
+                                order: "DATE_UPDATED",
+                                order_direction: "DESC",
+                                cursor: &cursor,
+                            })
                             .await
                             .map(|body| (user_id, body))
                     })

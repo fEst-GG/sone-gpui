@@ -390,7 +390,8 @@ pub fn update_mpris_metadata(
     metadata: MprisMetadata,
 ) -> Result<(), SoneError> {
     #[cfg(target_os = "linux")]
-    state.mpris.send(crate::mpris::MprisCommand::SetMetadata {
+    state.mpris.send(crate::mpris::MprisCommand::SetMetadata(Box::new(
+        crate::mpris::TrackMetadata {
         track_id: metadata.track_id,
         title: metadata.title.clone(),
         artist: metadata.artist.clone(),
@@ -407,7 +408,8 @@ pub fn update_mpris_metadata(
         disc_number: metadata.disc_number,
         content_created: metadata.content_created.clone(),
         user_rating: metadata.user_rating,
-    });
+        },
+    )));
     state
         .discord
         .send(crate::discord::DiscordCommand::SetMetadata {

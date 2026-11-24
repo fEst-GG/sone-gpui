@@ -93,7 +93,7 @@ async fn resolve_playlist_uuid(
     let lower = needle.to_lowercase();
     owned.items
         .into_iter()
-        .chain(favorited.items.into_iter())
+        .chain(favorited.items)
         .find(|p| p.title.to_lowercase() == lower)
         .map(|p| p.uuid)
         .ok_or_else(|| {

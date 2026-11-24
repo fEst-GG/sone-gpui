@@ -17,3 +17,6 @@ thiserror = "2"
 aes-gcm = "0.10"
 keyring = { version = "3", features = ["sync-secret-service"] }
 zeroize = "1"
+
+[lints]
+workspace = true

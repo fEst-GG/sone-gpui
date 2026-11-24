@@ -91,7 +91,7 @@ impl AudioProxy {
         c: sone_net::proxy::Capability,
     ) -> Result<sone_net::proxy::Route, sone_net::proxy::BlockReason> {
         let plan = sone_net::proxy::plan(&self.settings, &self.caps)
-            .map_err(|e| sone_net::proxy::BlockReason::new(&e.to_string()))?;
+            .map_err(|e| sone_net::proxy::BlockReason::new(e.to_string()))?;
 
         // After the `Direct` check, never before it. `Direct` hands routing
         // back to the system, bypass list included, so a user with no proxy
@@ -949,6 +949,7 @@ fn probe_supported_gst_formats(pcm: &alsa::PCM) -> Vec<&'static str> {
 ///   2. Narrowest lossless promotion the DAC supports (container widening or, for S24_32LE,
 ///      shrinking to S24LE which holds the same 24 audio bits in 3 bytes).
 ///   3. Lossy fallback: DAC's first probed format (widest per probe order).
+///
 /// In case 3, the writer's `resolve_pending` still emits a truthful from→to toast.
 #[cfg(target_os = "linux")]
 fn pick_capsfilter_format(source: &str, dac_supported: &[String]) -> String {
@@ -1186,6 +1187,15 @@ fn configure_alsa_hwparams(
 }
 
 #[cfg(target_os = "linux")]
+type AlsaWriterParts = (
+    crossbeam_channel::Sender<WriterCommand>,
+    JoinHandle<()>,
+    PcmFormat,
+    Vec<&'static str>,
+    Vec<u32>,
+);
+
+#[cfg(target_os = "linux")]
 #[allow(clippy::too_many_arguments)]
 fn spawn_alsa_writer(
     device: &str,
@@ -1202,7 +1212,7 @@ fn spawn_alsa_writer(
     signal_path: Arc<SignalPathTracker>,
     decoded_cell: Arc<Mutex<Option<crate::pipeline_probe::PadCaps>>>,
     output_cell: Arc<Mutex<Option<crate::pipeline_probe::PadCaps>>>,
-) -> Result<(crossbeam_channel::Sender<WriterCommand>, JoinHandle<()>, PcmFormat, Vec<&'static str>, Vec<u32>), String> {
+) -> Result<AlsaWriterParts, String> {
     let device = device.to_string();
     let initial_format = initial_format.clone();
     let (tx, rx) = crossbeam_channel::bounded::<WriterCommand>(256);
@@ -1408,7 +1418,7 @@ fn spawn_alsa_writer(
                 }
                 match fmt.gst_format.as_str() {
                     "S16LE" => {
-                        for chunk in data.chunks_exact_mut(2) {
+                        for chunk in data.as_chunks_mut::<2>().0 {
                             let s = i16::from_le_bytes([chunk[0], chunk[1]]);
                             let v = (s as f32 * vol).round() as i32;
                             let clamped = v.clamp(i16::MIN as i32, i16::MAX as i32) as i16;
@@ -1416,7 +1426,7 @@ fn spawn_alsa_writer(
                         }
                     }
                     "S32LE" => {
-                        for chunk in data.chunks_exact_mut(4) {
+                        for chunk in data.as_chunks_mut::<4>().0 {
                             let s = i32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
                             let v = (s as f64 * vol as f64).round() as i64;
                             let clamped = v.clamp(i32::MIN as i64, i32::MAX as i64) as i32;
@@ -1424,7 +1434,7 @@ fn spawn_alsa_writer(
                         }
                     }
                     "S24_32LE" => {
-                        for chunk in data.chunks_exact_mut(4) {
+                        for chunk in data.as_chunks_mut::<4>().0 {
                             let s = i32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
                             let v = (s as f64 * vol as f64).round() as i64;
                             let clamped = v.clamp(-8_388_608, 8_388_607) as i32;
@@ -1432,7 +1442,7 @@ fn spawn_alsa_writer(
                         }
                     }
                     "S24LE" => {
-                        for chunk in data.chunks_exact_mut(3) {
+                        for chunk in data.as_chunks_mut::<3>().0 {
                             let raw = chunk[0] as i32 | (chunk[1] as i32) << 8 | (chunk[2] as i8 as i32) << 16;
                             let v = (raw as f64 * vol as f64).round() as i64;
                             let clamped = v.clamp(-8_388_608, 8_388_607) as i32;
@@ -1442,7 +1452,7 @@ fn spawn_alsa_writer(
                         }
                     }
                     "F32LE" => {
-                        for chunk in data.chunks_exact_mut(4) {
+                        for chunk in data.as_chunks_mut::<4>().0 {
                             let s = f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
                             chunk.copy_from_slice(&(s * vol).clamp(-1.0, 1.0).to_le_bytes());
                         }
@@ -2306,21 +2316,21 @@ impl AudioPlayer {
                                     let supported_fmts_for_pipeline = writer_supported_fmts.as_deref().unwrap_or(&["S32LE"]);
                                     let supported_rates_for_pipeline = writer_supported_rates.as_deref().unwrap_or(&[44100, 48000]);
                                     let sink_closing = Arc::new(AtomicBool::new(false));
-                                    let (pipe, u_vol, n_vol) = build_appsink_pipeline(
-                                        &uri,
+                                    let (pipe, u_vol, n_vol) = build_appsink_pipeline(AppsinkPipelineConfig {
+                                        uri: &uri,
                                         is_dash,
                                         route,
                                         exclusive,
                                         bit_perfect,
-                                        wtx.clone(),
-                                        Arc::clone(&writer_gen),
-                                        Arc::clone(&sink_closing),
-                                        fmt_for_pipeline,
-                                        supported_fmts_for_pipeline,
-                                        supported_rates_for_pipeline,
-                                        Arc::clone(&decoded_cell_thread),
-                                        Arc::clone(&output_cell_thread),
-                                    )?;
+                                        writer_tx: wtx.clone(),
+                                        writer_gen: Arc::clone(&writer_gen),
+                                        sink_closing: Arc::clone(&sink_closing),
+                                        negotiated_fmt: fmt_for_pipeline,
+                                        supported_gst_formats: supported_fmts_for_pipeline,
+                                        supported_rates: supported_rates_for_pipeline,
+                                        decoded_cell: Arc::clone(&decoded_cell_thread),
+                                        output_cell: Arc::clone(&output_cell_thread),
+                                    })?;
 
                                     // Start pipeline directly — errors come via bus watcher
                                     pipe.set_state(gst::State::Playing)
@@ -3848,8 +3858,8 @@ fn stereo_pad_mix_matrix(out_channels: u32) -> gst::Array {
 }
 
 #[cfg(target_os = "linux")]
-fn build_appsink_pipeline(
-    uri: &str,
+struct AppsinkPipelineConfig<'a> {
+    uri: &'a str,
     // Both decided by the caller: one tier decision serves this arm and the
     // normal one, so nothing here re-sniffs the URI.
     is_dash: bool,
@@ -3863,12 +3873,32 @@ fn build_appsink_pipeline(
     // The ALSA writer's negotiated device format. Its channel count drives the
     // stereo→Nch upmix (mix-matrix) and the capsfilter / appsink channel pin
     // when the DAC exposes only a fixed channel count (> 2).
-    negotiated_fmt: &PcmFormat,
-    supported_gst_formats: &[&str],
-    supported_rates: &[u32],
+    negotiated_fmt: &'a PcmFormat,
+    supported_gst_formats: &'a [&'a str],
+    supported_rates: &'a [u32],
     decoded_cell: Arc<Mutex<Option<crate::pipeline_probe::PadCaps>>>,
     output_cell: Arc<Mutex<Option<crate::pipeline_probe::PadCaps>>>,
+}
+
+#[cfg(target_os = "linux")]
+fn build_appsink_pipeline(
+    config: AppsinkPipelineConfig<'_>,
 ) -> Result<(gst::Pipeline, Option<gst::Element>, Option<gst::Element>), String> {
+    let AppsinkPipelineConfig {
+        uri,
+        is_dash,
+        route,
+        exclusive,
+        bit_perfect,
+        writer_tx,
+        writer_gen,
+        sink_closing,
+        negotiated_fmt,
+        supported_gst_formats,
+        supported_rates,
+        decoded_cell,
+        output_cell,
+    } = config;
     use gst_app::prelude::*;
 
     let pipe = gst::Pipeline::new();

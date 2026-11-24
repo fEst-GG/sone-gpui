@@ -4,17 +4,12 @@ pub mod rate_gate;
 
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum ProxyType {
+    #[default]
     Http,
     Socks5,
-}
-
-impl Default for ProxyType {
-    fn default() -> Self {
-        Self::Http
-    }
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]

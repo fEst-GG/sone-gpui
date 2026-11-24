@@ -22,4 +22,13 @@ flexi_logger = "0.31"
 sone-core = { path = "../sone-core", features = ["test-support"] }
 tempfile = "3"
 
+[lints]
+workspace = true
+
 [workspace]
+
+[workspace.lints.rust]
+warnings = "deny"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }

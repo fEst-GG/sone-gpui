@@ -75,3 +75,6 @@ gdkwayland-sys = "0.18"
 sone-core = { path = "../crates/sone-core", features = ["test-support"] }
 gstreamer = { workspace = true }
 tempfile = { workspace = true }
+
+[lints]
+workspace = true

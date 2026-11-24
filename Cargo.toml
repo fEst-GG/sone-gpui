@@ -3,6 +3,12 @@ members = ["src-tauri", "crates/*"]
 exclude = ["crates/sone-gpui"]
 resolver = "2"
 
+[workspace.lints.rust]
+warnings = "deny"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

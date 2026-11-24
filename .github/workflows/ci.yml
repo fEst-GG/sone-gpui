@@ -105,3 +105,6 @@ jobs:
         run: cargo test --workspace --locked
         env:
           RUST_BACKTRACE: "1"
+
+      - name: Run clippy
+        run: cargo clippy --workspace --all-targets --locked

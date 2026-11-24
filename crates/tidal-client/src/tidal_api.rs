@@ -1245,6 +1245,16 @@ pub struct HomePageResponse {
     pub cursor: Option<String>,
 }
 
+pub struct PlaylistFolderQuery<'a> {
+    pub folder_id: &'a str,
+    pub include_only: &'a str,
+    pub offset: u32,
+    pub limit: u32,
+    pub order: &'a str,
+    pub order_direction: &'a str,
+    pub cursor: &'a str,
+}
+
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct DeviceAuthResponse {
@@ -3317,14 +3327,17 @@ impl TidalClient {
     /// Returns raw JSON so we can capture the full response shape.
     pub async fn get_playlist_folders(
         &mut self,
-        folder_id: &str,
-        include_only: &str,
-        offset: u32,
-        limit: u32,
-        order: &str,
-        order_direction: &str,
-        cursor: &str,
+        query: PlaylistFolderQuery<'_>,
     ) -> Result<serde_json::Value, SoneError> {
+        let PlaylistFolderQuery {
+            folder_id,
+            include_only,
+            offset,
+            limit,
+            order,
+            order_direction,
+            cursor,
+        } = query;
         let url = format!("{}/my-collection/playlists/folders", TIDAL_API_V2_URL);
         let cc = self.country_code.clone();
         let limit_str = limit.to_string();

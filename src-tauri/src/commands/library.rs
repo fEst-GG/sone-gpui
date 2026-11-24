@@ -2,8 +2,8 @@ use tauri::{Manager, State};
 
 use crate::cache::{CacheResult, CacheTier, DiskCache};
 use crate::tidal_api::{
-    AllFavoriteIds, PaginatedTracks, TidalAlbumDetail, TidalArtistDetail, TidalPlaylist, TidalTrack,
-    TidalVideo,
+    AllFavoriteIds, PaginatedTracks, PlaylistFolderQuery, TidalAlbumDetail, TidalArtistDetail,
+    TidalPlaylist, TidalTrack, TidalVideo,
 };
 use crate::AppState;
 use crate::SoneError;
@@ -1295,6 +1295,7 @@ pub async fn get_favorite_artists(
 }
 
 #[tauri::command(rename_all = "camelCase")]
+#[allow(clippy::too_many_arguments)]
 pub async fn get_playlist_folders(
     state: State<'_, AppState>,
     app_handle: tauri::AppHandle,
@@ -1350,15 +1351,15 @@ pub async fn get_playlist_folders(
                             let result = {
                                 let mut client = st.tidal_client.lock().await;
                                 client
-                                    .get_playlist_folders(
-                                        &fi,
-                                        io.as_deref().unwrap_or(""),
+                                    .get_playlist_folders(PlaylistFolderQuery {
+                                        folder_id: &fi,
+                                        include_only: io.as_deref().unwrap_or(""),
                                         offset,
                                         limit,
-                                        &o,
-                                        &od,
-                                        c.as_deref().unwrap_or(""),
-                                    )
+                                        order: &o,
+                                        order_direction: &od,
+                                        cursor: c.as_deref().unwrap_or(""),
+                                    })
                                     .await
                             };
                             match result {
@@ -1397,15 +1398,15 @@ pub async fn get_playlist_folders(
     let data = {
         let mut client = state.tidal_client.lock().await;
         client
-            .get_playlist_folders(
-                &folder_id,
-                include_only.as_deref().unwrap_or(""),
+            .get_playlist_folders(PlaylistFolderQuery {
+                folder_id: &folder_id,
+                include_only: include_only.as_deref().unwrap_or(""),
                 offset,
                 limit,
-                &order,
-                &order_direction,
-                cursor.as_deref().unwrap_or(""),
-            )
+                order: &order,
+                order_direction: &order_direction,
+                cursor: cursor.as_deref().unwrap_or(""),
+            })
             .await?
     };
 

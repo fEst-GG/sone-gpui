@@ -785,19 +785,17 @@ pub fn run() {
                     }
                 }
                 #[cfg(target_os = "linux")]
-                tauri::WindowEvent::Focused(true) => {
-                    if window.label() == "miniplayer" {
-                        if let Some(ww) = window.app_handle().get_webview_window("miniplayer") {
-                            let _ = ww.with_webview(|webview| {
-                                use gtk::prelude::WidgetExt;
-                                let wv: webkit2gtk::WebView = webview.inner();
-                                if let Some(toplevel) = wv.toplevel() {
-                                    if let Some(gdk_win) = toplevel.window() {
-                                        gdk_win.set_shadow_width(12, 12, 12, 12);
-                                    }
+                tauri::WindowEvent::Focused(true) if window.label() == "miniplayer" => {
+                    if let Some(ww) = window.app_handle().get_webview_window("miniplayer") {
+                        let _ = ww.with_webview(|webview| {
+                            use gtk::prelude::WidgetExt;
+                            let wv: webkit2gtk::WebView = webview.inner();
+                            if let Some(toplevel) = wv.toplevel() {
+                                if let Some(gdk_win) = toplevel.window() {
+                                    gdk_win.set_shadow_width(12, 12, 12, 12);
                                 }
-                            });
-                        }
+                            }
+                        });
                     }
                 }
                 _ => {}
