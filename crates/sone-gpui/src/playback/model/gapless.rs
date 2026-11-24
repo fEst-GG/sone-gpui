@@ -1,8 +1,8 @@
-use super::advance::Reachable;
-use super::{Entry, QueueModel, Repeat};
+use super::advance::ReachabilityCheck;
+use super::{QueueEntry, QueueModel, Repeat};
 
 impl QueueModel {
-    pub fn predict_next(&self, is_reachable: Reachable) -> Option<&Entry> {
+    pub fn predict_next(&self, is_reachable: ReachabilityCheck) -> Option<&QueueEntry> {
         if self.repeat == Repeat::One {
             return None;
         }
@@ -17,7 +17,7 @@ impl QueueModel {
         }
     }
 
-    pub fn advance_gapless(&mut self, qid: u64, track_id: u64) -> Option<Entry> {
+    pub fn advance_gapless(&mut self, qid: u64, track_id: u64) -> Option<QueueEntry> {
         let entry = match self.manual.iter().position(|entry| entry.qid == qid) {
             Some(index) => self.manual.remove(index),
             None => {
@@ -28,7 +28,6 @@ impl QueueModel {
                     .or_else(|| self.context.iter().position(|e| e.track.id == track_id))?;
                 let entry = self.context.remove(index);
                 self.drop_from_original(entry.qid);
-                self.autoplay_ids.remove(&track_id);
                 entry
             }
         };

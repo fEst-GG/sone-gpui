@@ -2,7 +2,7 @@ use gpui_kit::*;
 use sone_core::SoneError;
 use tidal_client::tidal_api::TidalTrack;
 
-use super::model::{Advance, AdvanceOptions, PendingPlay, Previous};
+use super::model::{AdvanceOptions, AdvanceResult, PendingPlay, StepBackResult};
 use super::source::resolve_stream;
 use super::{Player, RESTART_THRESHOLD_SECS};
 use crate::backend::AppState;
@@ -27,7 +27,7 @@ impl Player {
         self.is_starting = true;
         self.is_stopped = false;
         self.gapless.reset();
-        self.mark_dirty(cx);
+        self.schedule_save(cx);
         cx.notify();
 
         let generation = self.play_generation;
@@ -88,7 +88,7 @@ impl Player {
         self.is_playing = false;
         self.is_stopped = true;
         self.stream_info = None;
-        self.mark_dirty(cx);
+        self.schedule_save(cx);
         AppState::global(cx).audio_commands.stop();
         cx.notify();
     }
@@ -109,13 +109,13 @@ impl Player {
         let is_reachable = |track: &TidalTrack| downloads.is_playable(track.id, cx);
         let result = self.model.advance(options, &is_reachable, &mut self.random);
         match result {
-            Advance::Play(pending) => self.begin_pending(pending, cx),
-            Advance::RepeatCurrent => {
+            AdvanceResult::Play(pending) => self.begin_pending(pending, cx),
+            AdvanceResult::RepeatCurrent => {
                 self.resume_position_secs = None;
                 self.start_current(true, cx);
             }
-            Advance::NeedsRadio => self.start_radio(cx),
-            Advance::Ended => {
+            AdvanceResult::NeedsRadio => self.start_radio(cx),
+            AdvanceResult::Ended => {
                 self.stop(cx);
                 self.notify_queue_changed(cx);
             }
@@ -142,8 +142,8 @@ impl Player {
         let downloads = downloads.read(cx);
         let is_reachable = |track: &TidalTrack| downloads.is_playable(track.id, cx);
         match self.model.step_back(&is_reachable) {
-            Previous::Play(pending) => self.begin_pending(pending, cx),
-            Previous::Restart => self.seek(0., cx),
+            StepBackResult::Play(pending) => self.begin_pending(pending, cx),
+            StepBackResult::Restart => self.seek(0., cx),
         }
     }
 

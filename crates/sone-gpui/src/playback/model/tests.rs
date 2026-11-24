@@ -28,7 +28,7 @@ fn make_tracks(ids: &[u64]) -> Vec<TidalTrack> {
     ids.iter().map(|id| make_track(*id)).collect()
 }
 
-fn ids(entries: &[Entry]) -> Vec<u64> {
+fn ids(entries: &[QueueEntry]) -> Vec<u64> {
     entries.iter().map(|entry| entry.track.id).collect()
 }
 
@@ -44,15 +44,15 @@ fn is_reachable(_: &TidalTrack) -> bool {
     true
 }
 
-fn make_playing_model(ids_in: &[u64]) -> QueueModel {
+fn make_playing_model(track_ids: &[u64]) -> QueueModel {
     let mut model = QueueModel::new();
-    model.play_from_source(make_tracks(ids_in), 0, make_source("p"), &mut FakeRandom);
+    model.play_from_source(make_tracks(track_ids), 0, make_source("p"), &mut FakeRandom);
     model
 }
 
 fn advance_to(model: &mut QueueModel, options: AdvanceOptions) -> Option<u64> {
     match model.advance(options, &is_reachable, &mut FakeRandom) {
-        Advance::Play(pending) => Some(pending.entry.track.id),
+        AdvanceResult::Play(pending) => Some(pending.entry.track.id),
         _ => None,
     }
 }
@@ -70,7 +70,6 @@ fn explicit_options() -> AdvanceOptions {
 
 #[test]
 fn playing_from_the_middle_wraps_the_rest_around() {
-    // usePlaybackActions.playFromSource: rest = after + before
     let mut model = QueueModel::new();
     model.play_from_source(
         make_tracks(&[1, 2, 3, 4]),
@@ -85,7 +84,6 @@ fn playing_from_the_middle_wraps_the_rest_around() {
 
 #[test]
 fn the_manual_queue_drains_before_the_context() {
-    // playNext: "Drain manual queue first"; addToQueue appends, playNextInQueue prepends
     let mut model = make_playing_model(&[1, 2, 3]);
     model.add_to_queue(make_tracks(&[90]), None);
     model.add_to_queue(make_tracks(&[91]), None);
@@ -98,7 +96,6 @@ fn the_manual_queue_drains_before_the_context() {
 
 #[test]
 fn a_context_first_skip_keeps_the_manual_queue_waiting() {
-    // playNext: skipManual when options.contextFirst and the queue has a playable track
     let mut model = make_playing_model(&[1, 2]);
     model.add_to_queue(make_tracks(&[90]), None);
     let options = AdvanceOptions {
@@ -112,7 +109,6 @@ fn a_context_first_skip_keeps_the_manual_queue_waiting() {
 
 #[test]
 fn unplayable_tracks_are_skipped_and_only_unavailable_ones_are_reported() {
-    // playNext: isTrackUnavailable / isContentBlocked pre-checks; videos are never played
     let mut model = QueueModel::new();
     model.set_content_prefs(ContentPrefs {
         allow_explicit: false,
@@ -132,7 +128,7 @@ fn unplayable_tracks_are_skipped_and_only_unavailable_ones_are_reported() {
     model.replace_context(list, ContextOptions::default());
     assert_eq!(advance_to(&mut model, AdvanceOptions::default()), Some(1));
     match model.advance(AdvanceOptions::default(), &is_reachable, &mut FakeRandom) {
-        Advance::Play(pending) => {
+        AdvanceResult::Play(pending) => {
             assert_eq!(pending.entry.track.id, 6);
             assert!(pending.has_skipped);
         }
@@ -146,26 +142,24 @@ fn a_track_that_is_not_reachable_offline_is_skipped() {
     let mut model = make_playing_model(&[1, 2, 3]);
     let only_three = |track: &TidalTrack| track.id == 3;
     match model.advance(AdvanceOptions::default(), &only_three, &mut FakeRandom) {
-        Advance::Play(pending) => assert_eq!(pending.entry.track.id, 3),
+        AdvanceResult::Play(pending) => assert_eq!(pending.entry.track.id, 3),
         other => panic!("{other:?}"),
     }
 }
 
 #[test]
 fn repeat_one_replays_unless_the_skip_is_explicit() {
-    // playNext: repeatMode === 2 && !options.explicit
     let mut model = make_playing_model(&[1, 2]);
     model.set_repeat(Repeat::One);
     assert!(matches!(
         model.advance(AdvanceOptions::default(), &is_reachable, &mut FakeRandom),
-        Advance::RepeatCurrent
+        AdvanceResult::RepeatCurrent
     ));
     assert_eq!(advance_to(&mut model, explicit_options()), Some(2));
 }
 
 #[test]
 fn repeat_all_rebuilds_from_the_source_and_keeps_history() {
-    // playNext: repeatMode === 1, "rebuild from source"
     let mut model = make_playing_model(&[1, 2]);
     model.set_repeat(Repeat::All);
     assert_eq!(advance_to(&mut model, AdvanceOptions::default()), Some(2));
@@ -176,7 +170,6 @@ fn repeat_all_rebuilds_from_the_source_and_keeps_history() {
 
 #[test]
 fn repeat_all_without_a_source_loops_history_and_clears_it() {
-    // playNext: repeat-all, history+current fallback with skipHistoryPush
     let mut model = QueueModel::new();
     let entry = model.stamp(make_track(1));
     model.commit_play(entry, true);
@@ -190,7 +183,6 @@ fn repeat_all_without_a_source_loops_history_and_clears_it() {
 
 #[test]
 fn an_exhausted_queue_asks_for_radio_only_with_autoplay_and_a_track_mix() {
-    // playNext: autoplayAtom branch, `current.mixes?.TRACK_MIX`
     let mut model = QueueModel::new();
     let entry = model.stamp(make_flagged_track(
         1,
@@ -199,38 +191,32 @@ fn an_exhausted_queue_asks_for_radio_only_with_autoplay_and_a_track_mix() {
     model.commit_play(entry, true);
     assert!(matches!(
         model.advance(AdvanceOptions::default(), &is_reachable, &mut FakeRandom),
-        Advance::Ended
+        AdvanceResult::Ended
     ));
     model.set_autoplay(true);
     assert!(matches!(
         model.advance(AdvanceOptions::default(), &is_reachable, &mut FakeRandom),
-        Advance::NeedsRadio
+        AdvanceResult::NeedsRadio
     ));
     assert_eq!(model.track_mix_id().as_deref(), Some("mix1"));
 }
 
 #[test]
-fn radio_skips_played_tracks_and_is_not_chosen_by_the_user() {
-    // playNext: autoplay fresh = radio minus history, blocked, unavailable
+fn radio_skips_played_tracks_and_queues_the_rest() {
     let mut model = make_playing_model(&[1]);
     let pending = model.begin_radio(make_tracks(&[1, 7, 8])).unwrap();
     assert_eq!(pending.entry.track.id, 7);
-    assert!(!pending.is_chosen_by_user);
     assert_eq!(ids(model.context()), [8]);
     assert!(model.uses_track_gain());
-    match model.advance(AdvanceOptions::default(), &is_reachable, &mut FakeRandom) {
-        Advance::Play(pending) => assert!(!pending.is_chosen_by_user),
-        other => panic!("{other:?}"),
-    }
+    assert_eq!(advance_to(&mut model, AdvanceOptions::default()), Some(8));
 }
 
 #[test]
 fn previous_returns_to_history_and_requeues_the_current_track_first() {
-    // playPrevious: history pop, current pushed to the front of the manual queue
     let mut model = make_playing_model(&[1, 2, 3]);
     advance_to(&mut model, AdvanceOptions::default());
     match model.step_back(&is_reachable) {
-        Previous::Play(pending) => assert_eq!(pending.entry.track.id, 1),
+        StepBackResult::Play(pending) => assert_eq!(pending.entry.track.id, 1),
         other => panic!("{other:?}"),
     }
     assert_eq!(ids(model.manual()), [2]);
@@ -240,7 +226,6 @@ fn previous_returns_to_history_and_requeues_the_current_track_first() {
 
 #[test]
 fn previous_without_history_walks_the_source_and_otherwise_restarts() {
-    // playPrevious: "Bug 1 fix: try source fallback when history is empty"
     let mut model = QueueModel::new();
     model.play_from_source(
         make_tracks(&[1, 2, 3]),
@@ -249,16 +234,18 @@ fn previous_without_history_walks_the_source_and_otherwise_restarts() {
         &mut FakeRandom,
     );
     match model.step_back(&is_reachable) {
-        Previous::Play(pending) => assert_eq!(pending.entry.track.id, 1),
+        StepBackResult::Play(pending) => assert_eq!(pending.entry.track.id, 1),
         other => panic!("{other:?}"),
     }
     assert_eq!(ids(model.context()), [2, 3, 1]);
-    assert!(matches!(model.step_back(&is_reachable), Previous::Restart));
+    assert!(matches!(
+        model.step_back(&is_reachable),
+        StepBackResult::Restart
+    ));
 }
 
 #[test]
 fn shuffle_reorders_the_queue_and_unshuffle_restores_what_is_left() {
-    // toggleShuffle: originalQueueAtom; off keeps only tracks still queued
     let mut model = make_playing_model(&[1, 2, 3, 4, 5]);
     model.toggle_shuffle(&mut FakeRandom);
     assert_ne!(ids(model.context()), [2, 3, 4, 5]);
@@ -274,7 +261,6 @@ fn shuffle_reorders_the_queue_and_unshuffle_restores_what_is_left() {
 
 #[test]
 fn removing_by_combined_index_hits_the_manual_queue_first() {
-    // removeFromQueue: index < manual.length, else context index minus manual.length
     let mut model = make_playing_model(&[1, 2, 3]);
     model.add_to_queue(make_tracks(&[90, 91]), None);
     model.remove_at(1);
@@ -285,7 +271,6 @@ fn removing_by_combined_index_hits_the_manual_queue_first() {
 
 #[test]
 fn a_duplicate_track_is_a_separate_queue_entry() {
-    // Bug 7b in toggleShuffle: _qid, not id, identifies an instance
     let mut model = QueueModel::new();
     model.replace_context(make_tracks(&[5, 5, 5]), ContextOptions::default());
     model.toggle_shuffle(&mut FakeRandom);
@@ -296,7 +281,6 @@ fn a_duplicate_track_is_a_separate_queue_entry() {
 
 #[test]
 fn reordering_splits_the_manual_part_from_the_context() {
-    // setQueueTracks(reorder): first `manualCount` are manual
     let mut model = make_playing_model(&[1, 2, 3]);
     model.add_to_queue(make_tracks(&[90]), None);
     let qids: Vec<u64> = model
@@ -312,20 +296,16 @@ fn reordering_splits_the_manual_part_from_the_context() {
 
 #[test]
 fn clearing_keeps_the_playing_track_and_drops_everything_else() {
-    // clearQueue
     let mut model = make_playing_model(&[1, 2, 3]);
     model.add_to_queue(make_tracks(&[90]), None);
-    let epoch = model.epoch();
     model.clear_queue();
-    assert!(model.is_empty());
+    assert!(model.manual().is_empty() && model.context().is_empty());
     assert!(model.source().is_none());
     assert_eq!(current_id(&model), Some(1));
-    assert!(model.epoch() > epoch);
 }
 
 #[test]
 fn a_loading_playlist_appends_only_the_tracks_not_queued_yet() {
-    // appendToQueue with owner source; the gpui pages hand over the whole list so far
     let mut model = make_playing_model(&[1, 2]);
     model.extend_source("p", &make_tracks(&[1, 2, 3, 4]), &mut FakeRandom);
     model.extend_source("p", &make_tracks(&[1, 2, 3]), &mut FakeRandom);
@@ -336,7 +316,6 @@ fn a_loading_playlist_appends_only_the_tracks_not_queued_yet() {
 
 #[test]
 fn appending_while_shuffled_never_goes_in_front_of_the_head() {
-    // appendToQueue: "Never in front of the head"
     let mut model = make_playing_model(&[1, 2, 3]);
     model.toggle_shuffle(&mut FakeRandom);
     let head = ids(model.context())[0];
@@ -347,7 +326,6 @@ fn appending_while_shuffled_never_goes_in_front_of_the_head() {
 
 #[test]
 fn a_gapless_advance_removes_exactly_the_armed_instance() {
-    // AppInitializer track-advanced: remove the entry with the matching qid
     let mut model = make_playing_model(&[1, 2, 2]);
     let armed_track = model.predict_next(&is_reachable).unwrap().qid;
     let second_qid = model.context()[1].qid;
@@ -360,7 +338,6 @@ fn a_gapless_advance_removes_exactly_the_armed_instance() {
 
 #[test]
 fn gapless_prediction_follows_the_next_track_and_stands_down_when_it_cannot() {
-    // pickGaplessNext: repeat-one, unavailable head, source switch
     let mut model = make_playing_model(&[1, 2]);
     assert_eq!(model.predict_next(&is_reachable).unwrap().track.id, 2);
     model.add_to_queue(make_tracks(&[9]), Some(make_source("other")));
@@ -374,7 +351,6 @@ fn gapless_prediction_follows_the_next_track_and_stands_down_when_it_cannot() {
 
 #[test]
 fn a_tagged_manual_track_shows_its_own_source_and_hands_it_back() {
-    // playNext: manual `_source` swaps playbackSource and stashes contextSource
     let mut model = make_playing_model(&[1, 2]);
     model.add_to_queue(make_tracks(&[9]), Some(make_source("album")));
     assert_eq!(advance_to(&mut model, AdvanceOptions::default()), Some(9));
@@ -387,19 +363,20 @@ fn a_tagged_manual_track_shows_its_own_source_and_hands_it_back() {
 
 #[test]
 fn the_third_failure_in_a_row_stops_the_skipping() {
-    // MAX_CONSECUTIVE_PLAY_FAILS, reset by an explicit skip
-    let mut model = QueueModel::new();
+    let mut model = make_playing_model(&[1, 2, 3]);
     assert!(!model.record_failure());
     assert!(!model.record_failure());
     assert!(model.record_failure());
     assert!(!model.record_failure());
-    model.reset_failures();
     assert!(!model.record_failure());
+    advance_to(&mut model, explicit_options());
+    assert!(!model.record_failure());
+    assert!(!model.record_failure());
+    assert!(model.record_failure());
 }
 
 #[test]
 fn playing_all_keeps_the_manual_queue_only_for_artists() {
-    // playAllFromSource: MANUAL_QUEUE_KEEPING_SOURCES
     let mut model = make_playing_model(&[1]);
     model.add_to_queue(make_tracks(&[90]), None);
     model.play_all(
@@ -425,7 +402,7 @@ fn a_snapshot_restores_the_queue_without_reusing_instance_ids() {
     model.add_to_queue(make_tracks(&[90]), None);
     let json = serde_json::to_string(&model.snapshot(7, 41.5)).unwrap();
 
-    let snapshot: Snapshot = serde_json::from_str(&json).unwrap();
+    let snapshot: QueueSnapshot = serde_json::from_str(&json).unwrap();
     assert_eq!((snapshot.user_id, snapshot.position_secs), (7, 41.5));
     let mut restored = QueueModel::new();
     restored.restore(snapshot);
@@ -446,6 +423,6 @@ fn a_snapshot_with_a_broken_entry_keeps_the_rest() {
         "user_id": 1,
         "context": [{ "qid": 1, "track": { "id": 4, "title": "T", "duration": 1 } }, { "qid": 2 }],
     });
-    let snapshot: Snapshot = serde_json::from_value(json).unwrap();
+    let snapshot: QueueSnapshot = serde_json::from_value(json).unwrap();
     assert_eq!(snapshot.context.len(), 1);
 }

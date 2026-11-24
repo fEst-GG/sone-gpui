@@ -37,7 +37,8 @@ fn play(player: &Entity<Player>, ids: &[u64], cx: &mut TestAppContext) {
 
 fn list_ids(player: &Entity<Player>, cx: &mut TestAppContext) -> (Vec<u64>, Vec<u64>) {
     player.read_with(cx, |player, _| {
-        let ids = |entries: &[super::model::Entry]| entries.iter().map(|e| e.track.id).collect();
+        let ids =
+            |entries: &[super::model::QueueEntry]| entries.iter().map(|e| e.track.id).collect();
         (ids(player.model.manual()), ids(player.model.context()))
     })
 }

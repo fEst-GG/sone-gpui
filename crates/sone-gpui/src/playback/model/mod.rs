@@ -1,5 +1,3 @@
-#![allow(dead_code)]
-
 mod advance;
 mod clock;
 mod edit;
@@ -13,16 +11,14 @@ mod start;
 #[cfg(test)]
 mod tests;
 
-use std::collections::HashSet;
-
 use tidal_client::tidal_api::TidalTrack;
 
-pub use advance::{Advance, AdvanceOptions, PendingPlay, Previous};
+pub use advance::{AdvanceOptions, AdvanceResult, PendingPlay, StepBackResult};
 pub use edit::ContextOptions;
 pub use random::{Random, SystemRandom};
-pub use snapshot::Snapshot;
+pub use snapshot::QueueSnapshot;
 pub use source::{
-    is_unavailable, is_video, ContentPrefs, Entry, PlaybackSource, PlayedTrack, SharedSource,
+    is_unavailable, is_video, ContentPrefs, PlaybackSource, PlayedTrack, QueueEntry, SharedSource,
     SourceList,
 };
 
@@ -62,32 +58,30 @@ impl Repeat {
 #[derive(Default)]
 pub struct QueueModel {
     pub(super) current: Option<PlayedTrack>,
-    pub(super) manual: Vec<Entry>,
-    pub(super) context: Vec<Entry>,
+    pub(super) manual: Vec<QueueEntry>,
+    pub(super) context: Vec<QueueEntry>,
     pub(super) history: Vec<PlayedTrack>,
-    pub(super) original: Option<Vec<Entry>>,
+    pub(super) original: Option<Vec<QueueEntry>>,
     pub(super) source: Option<SharedSource>,
     pub(super) context_source: Option<SharedSource>,
-    pub(super) shuffle: bool,
+    pub(super) is_shuffled: bool,
     pub(super) repeat: Repeat,
-    pub(super) autoplay: bool,
-    pub(super) use_track_gain: bool,
-    pub(super) epoch: u64,
+    pub(super) is_autoplay_enabled: bool,
+    pub(super) uses_track_gain: bool,
     pub(super) next_qid: u64,
-    pub(super) failures: u8,
-    pub(super) autoplay_ids: HashSet<u64>,
-    pub(super) content: ContentPrefs,
+    pub(super) failure_count: u8,
+    pub(super) content_prefs: ContentPrefs,
 }
 
 impl QueueModel {
     pub fn new() -> Self {
         Self {
-            use_track_gain: true,
+            uses_track_gain: true,
             ..Self::default()
         }
     }
 
-    pub fn current(&self) -> Option<&Entry> {
+    pub fn current(&self) -> Option<&QueueEntry> {
         self.current.as_ref().map(|played| &played.entry)
     }
 
@@ -95,14 +89,17 @@ impl QueueModel {
         self.current().map(|entry| &entry.track)
     }
 
-    pub fn manual(&self) -> &[Entry] {
+    #[allow(dead_code)]
+    pub fn manual(&self) -> &[QueueEntry] {
         &self.manual
     }
 
-    pub fn context(&self) -> &[Entry] {
+    #[allow(dead_code)]
+    pub fn context(&self) -> &[QueueEntry] {
         &self.context
     }
 
+    #[allow(dead_code)]
     pub fn history(&self) -> &[PlayedTrack] {
         &self.history
     }
@@ -111,12 +108,13 @@ impl QueueModel {
         self.source.as_deref()
     }
 
+    #[allow(dead_code)]
     pub fn context_source(&self) -> Option<&SourceList> {
         self.context_source.as_deref()
     }
 
     pub fn is_shuffled(&self) -> bool {
-        self.shuffle
+        self.is_shuffled
     }
 
     pub fn repeat(&self) -> Repeat {
@@ -124,23 +122,11 @@ impl QueueModel {
     }
 
     pub fn is_autoplay_enabled(&self) -> bool {
-        self.autoplay
+        self.is_autoplay_enabled
     }
 
     pub fn uses_track_gain(&self) -> bool {
-        self.use_track_gain
-    }
-
-    pub fn epoch(&self) -> u64 {
-        self.epoch
-    }
-
-    pub fn len(&self) -> usize {
-        self.manual.len() + self.context.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.manual.is_empty() && self.context.is_empty()
+        self.uses_track_gain
     }
 
     pub fn set_repeat(&mut self, repeat: Repeat) {
@@ -148,27 +134,24 @@ impl QueueModel {
     }
 
     pub fn set_shuffled(&mut self, is_shuffled: bool) {
-        self.shuffle = is_shuffled;
+        self.is_shuffled = is_shuffled;
     }
 
     pub fn set_autoplay(&mut self, is_enabled: bool) {
-        self.autoplay = is_enabled;
+        self.is_autoplay_enabled = is_enabled;
     }
 
-    pub fn set_content_prefs(&mut self, content: ContentPrefs) {
-        self.content = content;
-    }
-
-    pub fn reset_failures(&mut self) {
-        self.failures = 0;
+    #[allow(dead_code)]
+    pub fn set_content_prefs(&mut self, content_prefs: ContentPrefs) {
+        self.content_prefs = content_prefs;
     }
 
     pub fn record_failure(&mut self) -> bool {
-        self.failures += 1;
-        if self.failures < MAX_CONSECUTIVE_FAILURES {
+        self.failure_count += 1;
+        if self.failure_count < MAX_CONSECUTIVE_FAILURES {
             return false;
         }
-        self.failures = 0;
+        self.failure_count = 0;
         true
     }
 
@@ -180,31 +163,32 @@ impl QueueModel {
 
     pub fn clear_all(&mut self) {
         *self = Self {
-            shuffle: self.shuffle,
+            is_shuffled: self.is_shuffled,
             repeat: self.repeat,
-            autoplay: self.autoplay,
-            content: self.content,
-            use_track_gain: true,
+            is_autoplay_enabled: self.is_autoplay_enabled,
+            content_prefs: self.content_prefs,
+            uses_track_gain: true,
             next_qid: self.next_qid,
-            epoch: self.epoch + 1,
             ..Self::default()
         };
     }
 
-    pub(super) fn stamp(&mut self, track: TidalTrack) -> Entry {
+    pub(super) fn stamp(&mut self, track: TidalTrack) -> QueueEntry {
         self.next_qid += 1;
-        Entry {
+        QueueEntry {
             qid: self.next_qid,
             track,
             source: None,
         }
     }
 
-    pub(super) fn stamp_all(&mut self, tracks: Vec<TidalTrack>) -> Vec<Entry> {
+    pub(super) fn stamp_all(&mut self, tracks: Vec<TidalTrack>) -> Vec<QueueEntry> {
         tracks.into_iter().map(|track| self.stamp(track)).collect()
     }
 
     pub(super) fn is_skippable(&self, track: &TidalTrack) -> bool {
-        is_video(track) || is_unavailable(track, &clock::now_iso()) || self.content.blocks(track)
+        is_video(track)
+            || is_unavailable(track, &clock::now_iso())
+            || self.content_prefs.blocks(track)
     }
 }

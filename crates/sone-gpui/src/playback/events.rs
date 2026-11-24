@@ -11,6 +11,11 @@ impl Player {
     }
 
     #[cfg(test)]
+    pub fn is_start_pending(&self) -> bool {
+        self._play_task.is_some()
+    }
+
+    #[cfg(test)]
     pub fn is_stream_resolved(&self) -> bool {
         self.pending_stream_info.is_some()
     }

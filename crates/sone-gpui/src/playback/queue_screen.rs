@@ -1,9 +1,8 @@
-#![allow(dead_code)]
-
 use gpui_kit::Context;
 
 use super::Player;
 
+#[allow(dead_code)]
 impl Player {
     pub fn play_queue_entry(&mut self, index: usize, cx: &mut Context<Self>) {
         if let Some(pending) = self.model.play_at(index) {

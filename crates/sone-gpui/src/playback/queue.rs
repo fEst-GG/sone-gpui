@@ -6,7 +6,7 @@ use super::Player;
 
 impl Player {
     pub(super) fn notify_queue_changed(&mut self, cx: &mut Context<Self>) {
-        self.mark_dirty(cx);
+        self.schedule_save(cx);
         self.refresh_gapless(cx);
         cx.notify();
     }

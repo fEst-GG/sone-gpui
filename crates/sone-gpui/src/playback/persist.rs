@@ -3,7 +3,7 @@ use std::time::Duration;
 use gpui_kit::*;
 use serde_json::{json, Value};
 
-use super::model::{Repeat, Snapshot};
+use super::model::{QueueSnapshot, Repeat};
 use super::Player;
 use crate::backend::AppState;
 
@@ -13,7 +13,7 @@ const POSITION_SAVE_TICKS: u32 = 20;
 const SAVE_DELAY: Duration = Duration::from_secs(1);
 
 impl Player {
-    pub(super) fn mark_dirty(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn schedule_save(&mut self, cx: &mut Context<Self>) {
         if self.save_task.is_some() {
             return;
         }
@@ -27,13 +27,13 @@ impl Player {
         }));
     }
 
-    pub(super) fn tick_save(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn schedule_position_save(&mut self, cx: &mut Context<Self>) {
         if !self.is_playing || self.is_starting {
             return;
         }
         self.save_ticks += 1;
         if self.save_ticks.is_multiple_of(POSITION_SAVE_TICKS) {
-            self.mark_dirty(cx);
+            self.schedule_save(cx);
         }
     }
 
@@ -44,7 +44,7 @@ impl Player {
             let store = collection.store();
             let result = match store.account() {
                 Ok(Some(account)) => {
-                    let snapshot = Snapshot {
+                    let snapshot = QueueSnapshot {
                         user_id: account.user_id,
                         ..snapshot
                     };
@@ -91,7 +91,7 @@ impl Player {
         let saved = store.preference(QUEUE_KEY).ok().flatten();
         let snapshot = saved
             .filter(|value| !value.is_null())
-            .and_then(|value| serde_json::from_value::<Snapshot>(value).ok())
+            .and_then(|value| serde_json::from_value::<QueueSnapshot>(value).ok())
             .filter(|snapshot| account.is_some_and(|account| account.user_id == snapshot.user_id));
         if let Some(snapshot) = snapshot {
             self.position_secs = snapshot.position_secs;

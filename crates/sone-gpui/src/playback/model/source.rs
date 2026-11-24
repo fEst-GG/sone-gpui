@@ -11,7 +11,7 @@ pub struct PlaybackSource {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Entry {
+pub struct QueueEntry {
     pub qid: u64,
     pub track: TidalTrack,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -21,18 +21,18 @@ pub struct Entry {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SourceList {
     pub source: PlaybackSource,
-    pub tracks: Vec<Entry>,
+    pub tracks: Vec<QueueEntry>,
 }
 
 pub type SharedSource = Arc<SourceList>;
 
 #[derive(Debug, Clone)]
 pub struct PlayedTrack {
-    pub entry: Entry,
-    pub playing_from: Option<SharedSource>,
-    pub context_from: Option<SharedSource>,
+    pub entry: QueueEntry,
+    pub source: Option<SharedSource>,
+    pub context_source: Option<SharedSource>,
     pub has_failed: bool,
-    pub is_stamped: bool,
+    pub has_source: bool,
 }
 
 pub fn is_video(track: &TidalTrack) -> bool {

@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use tidal_client::tidal_api::TidalTrack;
 
-use super::{Entry, PendingPlay, PlaybackSource, QueueModel, Random, SourceList};
+use super::{PendingPlay, PlaybackSource, QueueEntry, QueueModel, Random, SourceList};
 
 #[derive(Default)]
 pub struct ContextOptions {
@@ -13,14 +13,16 @@ pub struct ContextOptions {
 }
 
 impl QueueModel {
-    fn begin_context(&mut self, tracks: Vec<TidalTrack>, options: ContextOptions) -> Vec<Entry> {
-        self.epoch += 1;
-        self.autoplay_ids.clear();
+    fn begin_context(
+        &mut self,
+        tracks: Vec<TidalTrack>,
+        options: ContextOptions,
+    ) -> Vec<QueueEntry> {
         let candidates: Vec<TidalTrack> = tracks
             .into_iter()
-            .filter(|track| !self.content.blocks(track))
+            .filter(|track| !self.content_prefs.blocks(track))
             .collect();
-        self.use_track_gain = !options.is_album;
+        self.uses_track_gain = !options.is_album;
         if options.clears_manual {
             self.manual.clear();
         }
@@ -45,29 +47,29 @@ impl QueueModel {
         random: &mut impl Random,
     ) {
         let entries = self.begin_context(tracks, options);
-        self.original = self.shuffle.then(|| entries.clone());
+        self.original = self.is_shuffled.then(|| entries.clone());
         self.context = random.shuffle(entries);
     }
 
     pub fn add_to_queue(&mut self, tracks: Vec<TidalTrack>, source: Option<PlaybackSource>) {
-        let entries = self.manual_entries(tracks, source);
+        let entries = self.make_manual_entries(tracks, source);
         self.manual.extend(entries);
     }
 
     pub fn play_next_in_queue(&mut self, tracks: Vec<TidalTrack>, source: Option<PlaybackSource>) {
-        let mut entries = self.manual_entries(tracks, source);
+        let mut entries = self.make_manual_entries(tracks, source);
         entries.append(&mut self.manual);
         self.manual = entries;
     }
 
-    fn manual_entries(
+    fn make_manual_entries(
         &mut self,
         tracks: Vec<TidalTrack>,
         source: Option<PlaybackSource>,
-    ) -> Vec<Entry> {
+    ) -> Vec<QueueEntry> {
         let candidates: Vec<TidalTrack> = tracks
             .into_iter()
-            .filter(|track| !self.content.blocks(track))
+            .filter(|track| !self.content_prefs.blocks(track))
             .collect();
         let mut entries = self.stamp_all(candidates);
         for entry in &mut entries {
@@ -77,17 +79,17 @@ impl QueueModel {
     }
 
     pub fn append_to_context(&mut self, tracks: Vec<TidalTrack>, random: &mut impl Random) {
-        let entries: Vec<Entry> = {
+        let entries: Vec<QueueEntry> = {
             let candidates: Vec<TidalTrack> = tracks
                 .into_iter()
-                .filter(|track| !self.content.blocks(track))
+                .filter(|track| !self.content_prefs.blocks(track))
                 .collect();
             self.stamp_all(candidates)
         };
         if entries.is_empty() {
             return;
         }
-        if self.shuffle {
+        if self.is_shuffled {
             if let Some(original) = self.original.as_mut() {
                 original.extend(entries.iter().cloned());
             }
@@ -173,49 +175,45 @@ impl QueueModel {
         } else {
             let entry = self.context.remove(index - self.manual.len());
             self.drop_from_original(entry.qid);
-            self.autoplay_ids.remove(&entry.track.id);
             entry
         };
-        self.failures = 0;
+        self.failure_count = 0;
         self.commit_play(entry.clone(), true);
         Some(PendingPlay {
             entry,
-            is_chosen_by_user: true,
             has_skipped: false,
         })
     }
 
-    pub fn adopt(&mut self, track: TidalTrack) -> Entry {
+    pub fn adopt(&mut self, track: TidalTrack) -> QueueEntry {
         let entry = self.stamp(track);
         self.commit_play(entry.clone(), true);
         entry
     }
 
     pub fn reorder(&mut self, order: &[u64], manual_count: usize) {
-        let mut pool: HashMap<u64, Entry> = self
+        let mut pool: HashMap<u64, QueueEntry> = self
             .manual
             .drain(..)
             .chain(self.context.drain(..))
             .map(|entry| (entry.qid, entry))
             .collect();
-        let entries: Vec<Entry> = order.iter().filter_map(|qid| pool.remove(qid)).collect();
+        let entries: Vec<QueueEntry> = order.iter().filter_map(|qid| pool.remove(qid)).collect();
         let split = manual_count.min(entries.len());
         self.context = entries[split..].to_vec();
         self.manual = entries[..split].to_vec();
     }
 
     pub fn clear_queue(&mut self) {
-        self.epoch += 1;
         self.manual.clear();
         self.context.clear();
         self.original = None;
         self.source = None;
         self.context_source = None;
-        self.autoplay_ids.clear();
     }
 
     pub fn toggle_shuffle(&mut self, random: &mut impl Random) {
-        if self.shuffle {
+        if self.is_shuffled {
             if let Some(original) = self.original.take() {
                 let present: std::collections::HashSet<u64> =
                     self.context.iter().map(|entry| entry.qid).collect();
@@ -224,12 +222,12 @@ impl QueueModel {
                     .filter(|entry| present.contains(&entry.qid))
                     .collect();
             }
-            self.shuffle = false;
+            self.is_shuffled = false;
             return;
         }
         self.original = Some(self.context.clone());
         self.context = random.shuffle(std::mem::take(&mut self.context));
-        self.shuffle = true;
+        self.is_shuffled = true;
     }
 
     pub(super) fn drop_from_original(&mut self, qid: u64) {

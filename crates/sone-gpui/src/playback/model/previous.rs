@@ -1,15 +1,15 @@
-use super::advance::Reachable;
-use super::{Entry, PendingPlay, Previous, QueueModel};
+use super::advance::ReachabilityCheck;
+use super::{PendingPlay, QueueEntry, QueueModel, StepBackResult};
 
 impl QueueModel {
-    fn take_tagged_current(&mut self) -> Option<Entry> {
+    fn take_tagged_current(&mut self) -> Option<QueueEntry> {
         let mut entry = self.current.take()?.entry;
         entry.source = self.source.as_ref().map(|list| list.source.clone());
         Some(entry)
     }
 
-    pub fn step_back(&mut self, is_reachable: Reachable) -> Previous {
-        self.failures = 0;
+    pub fn step_back(&mut self, is_reachable: ReachabilityCheck) -> StepBackResult {
+        self.failure_count = 0;
         while let Some(played) = self.history.pop() {
             if !self.is_usable(&played.entry.track, is_reachable) {
                 continue;
@@ -17,35 +17,34 @@ impl QueueModel {
             if let Some(current) = self.take_tagged_current() {
                 self.manual.insert(0, current);
             }
-            if played.is_stamped {
-                self.source = played.playing_from;
-                self.context_source = played.context_from;
+            if played.has_source {
+                self.source = played.source;
+                self.context_source = played.context_source;
             }
             let entry = played.entry;
             self.commit_play(entry.clone(), false);
-            return Previous::Play(PendingPlay {
+            return StepBackResult::Play(PendingPlay {
                 entry,
-                is_chosen_by_user: true,
                 has_skipped: false,
             });
         }
         self.step_back_in_source(is_reachable)
     }
 
-    fn step_back_in_source(&mut self, is_reachable: Reachable) -> Previous {
+    fn step_back_in_source(&mut self, is_reachable: ReachabilityCheck) -> StepBackResult {
         let (Some(source), Some(current)) = (self.source.clone(), self.current()) else {
-            return Previous::Restart;
+            return StepBackResult::Restart;
         };
         let current_id = current.track.id;
         let Some(index) = source.tracks.iter().position(|e| e.track.id == current_id) else {
-            return Previous::Restart;
+            return StepBackResult::Restart;
         };
         let Some(previous) = source.tracks[..index]
             .iter()
             .rev()
             .find(|entry| self.is_usable(&entry.track, is_reachable))
         else {
-            return Previous::Restart;
+            return StepBackResult::Restart;
         };
         let entry = self.stamp(previous.track.clone());
         if self.manual.is_empty() {
@@ -57,14 +56,13 @@ impl QueueModel {
             self.manual.insert(0, current);
         }
         self.commit_play(entry.clone(), false);
-        Previous::Play(PendingPlay {
+        StepBackResult::Play(PendingPlay {
             entry,
-            is_chosen_by_user: true,
             has_skipped: false,
         })
     }
 
-    fn insert_in_original_order(&mut self, current: &Entry, source_tracks: &[Entry]) {
+    fn insert_in_original_order(&mut self, current: &QueueEntry, source_tracks: &[QueueEntry]) {
         let Some(original) = self.original.as_mut() else {
             return;
         };

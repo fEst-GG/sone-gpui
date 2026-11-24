@@ -154,20 +154,16 @@ fn a_track_still_starting_does_not_start_after_the_player_stops(cx: &mut TestApp
         !server.requests_to("GET", "playbackinfo").is_empty()
     });
 
+    let started = player.read_with(cx, |player, _| player.play_generation());
     player.update(cx, |player, cx| player.stop(cx));
     held_reply.release();
-    wait_until(cx, |_| {
-        !server.requests_to("GET", "playbackinfo").is_empty()
-    });
-    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(400);
-    while std::time::Instant::now() < deadline
-        && !player.read_with(cx, |p, _| p.is_stream_resolved())
-    {
-        cx.run_until_parked();
-        std::thread::yield_now();
-    }
+    cx.run_until_parked();
 
-    assert!(!player.read_with(cx, |p, _| p.is_stream_resolved()));
+    player.read_with(cx, |player, _| {
+        assert_ne!(player.play_generation(), started);
+        assert!(!player.is_start_pending());
+        assert!(!player.is_stream_resolved());
+    });
     assert!(!calls(cx)
         .iter()
         .any(|call| matches!(call, AudioCall::Play { .. })));

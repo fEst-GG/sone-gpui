@@ -83,7 +83,8 @@ impl Player {
         });
         let position_task = cx.spawn(async move |this, cx| loop {
             cx.background_executor().timer(POSITION_POLL_INTERVAL).await;
-            this.update(cx, |this, cx| this.tick_save(cx)).ok();
+            this.update(cx, |this, cx| this.schedule_position_save(cx))
+                .ok();
             let Ok(generation) = this.read_with(cx, |this, _| {
                 (this.is_playing && !this.is_starting).then_some(this.position_generation)
             }) else {
@@ -153,7 +154,9 @@ impl Player {
 
     #[cfg(test)]
     pub fn queue_len(&self) -> usize {
-        self.model.len() + usize::from(self.model.current().is_some())
+        self.model.manual().len()
+            + self.model.context().len()
+            + usize::from(self.model.current().is_some())
     }
 
     pub fn current_track(&self) -> Option<&TidalTrack> {
@@ -190,7 +193,7 @@ impl Player {
             return;
         }
         self.is_playing = !self.is_playing;
-        self.mark_dirty(cx);
+        self.schedule_save(cx);
         cx.notify();
         if self.is_starting {
             if !self.is_playing {

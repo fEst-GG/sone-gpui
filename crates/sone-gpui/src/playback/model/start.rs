@@ -14,11 +14,11 @@ impl QueueModel {
     ) -> Option<PendingPlay> {
         let track = tracks
             .get(index)
-            .filter(|t| !self.content.blocks(t))?
+            .filter(|t| !self.content_prefs.blocks(t))?
             .clone();
         let candidates: Vec<TidalTrack> = tracks
             .iter()
-            .filter(|candidate| !self.content.blocks(candidate))
+            .filter(|candidate| !self.content_prefs.blocks(candidate))
             .cloned()
             .collect();
         let rest = match candidates
@@ -39,8 +39,8 @@ impl QueueModel {
             source: Some((source, tracks)),
             ..ContextOptions::default()
         };
-        self.failures = 0;
-        if self.shuffle {
+        self.failure_count = 0;
+        if self.is_shuffled {
             self.replace_context_shuffled(rest, options, random);
         } else {
             self.replace_context(rest, options);
@@ -63,13 +63,13 @@ impl QueueModel {
         if candidates.is_empty() {
             return None;
         }
-        self.failures = 0;
+        self.failure_count = 0;
         let options = ContextOptions {
             clears_manual: !MANUAL_QUEUE_KEEPING_KINDS.contains(&source.kind.as_str()),
             source: Some((source, tracks)),
             ..ContextOptions::default()
         };
-        let first = if is_shuffled || self.shuffle {
+        let first = if is_shuffled || self.is_shuffled {
             let first = candidates.remove(random.next_below(candidates.len()));
             self.replace_context_shuffled(candidates, options, random);
             first
@@ -86,7 +86,6 @@ impl QueueModel {
         self.commit_play(entry.clone(), true);
         PendingPlay {
             entry,
-            is_chosen_by_user: true,
             has_skipped: false,
         }
     }

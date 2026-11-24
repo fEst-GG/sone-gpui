@@ -16,15 +16,12 @@ impl QueueModel {
             return None;
         }
         let first = unplayed.remove(0);
-        self.epoch += 1;
-        self.autoplay_ids = unplayed.iter().map(|track| track.id).collect();
         self.context = self.stamp_all(unplayed);
-        self.use_track_gain = true;
+        self.uses_track_gain = true;
         let entry = self.stamp(first);
         self.commit_play(entry.clone(), true);
         Some(PendingPlay {
             entry,
-            is_chosen_by_user: false,
             has_skipped: false,
         })
     }

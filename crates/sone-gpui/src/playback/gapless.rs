@@ -10,7 +10,7 @@ use super::Player;
 use crate::backend::AppState;
 use crate::offline::Downloads;
 
-const FAILURE_MEMO: Duration = Duration::from_secs(10);
+const FAILED_RETRY_DELAY: Duration = Duration::from_secs(10);
 
 struct ArmedTrack {
     track_id: u64,
@@ -119,8 +119,8 @@ impl Player {
         let stream = match result {
             Ok(stream) => stream,
             Err(message) => {
-                log::warn!("[gapless] track {track_id} was not armed_track: {message}");
-                self.gapless.failed = Some((track_id, qid, Instant::now() + FAILURE_MEMO));
+                log::warn!("[gapless] track {track_id} was not armed: {message}");
+                self.gapless.failed = Some((track_id, qid, Instant::now() + FAILED_RETRY_DELAY));
                 return;
             }
         };
