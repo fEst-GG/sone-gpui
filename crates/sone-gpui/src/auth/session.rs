@@ -69,13 +69,19 @@ pub fn sign_out(cx: &mut App) -> impl Future<Output = Result<(), String>> {
     let settings_path = state.settings_path.clone();
     let crypto = Arc::clone(&state.crypto);
     let clear_task = state.spawn(async move {
-        let library_result = collection.sign_out().await;
         let session_result = clear_session(&client, &settings_path, &crypto).await;
-        if let Err(e) = library_result {
+        if let Err(e) = collection.sign_out().await {
             log::error!("[auth] the library was not cleared: {e}");
         }
         session_result
     });
+    async move { clear_task.await.and_then(|result| result) }
+}
+
+pub fn clear_library(cx: &mut App) -> impl Future<Output = Result<(), String>> {
+    let collection = AppState::global(cx).collection.clone();
+    let clear_task = AppState::global(cx)
+        .spawn(async move { collection.sign_out().await.map_err(|e| e.to_string()) });
     async move { clear_task.await.and_then(|result| result) }
 }
 

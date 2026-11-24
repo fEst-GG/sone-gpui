@@ -30,10 +30,17 @@ impl LibraryStore {
             .optional()?)
     }
 
-    pub fn clear_account(&self) -> Result<(), StoreError> {
+    pub fn clear_library(&self) -> Result<(), StoreError> {
+        const LIBRARY_TABLES: [&str; 5] = [
+            "favorites",
+            "playlists",
+            "folders",
+            "folder_items",
+            "sync_state",
+        ];
         let mut connection = self.lock();
         let transaction = connection.transaction()?;
-        for table in ACCOUNT_TABLES {
+        for table in LIBRARY_TABLES {
             transaction.execute(&format!("DELETE FROM {table}"), [])?;
         }
         transaction.commit()?;
@@ -66,7 +73,7 @@ mod tests {
     use tidal_client::tidal_api::FavoriteKind;
 
     use super::Account;
-    use crate::{Favorite, LibraryStore};
+    use crate::{Favorite, LibraryStore, SyncState};
 
     fn make_account(user_id: u64) -> Account {
         Account {
@@ -99,7 +106,7 @@ mod tests {
     }
 
     #[test]
-    fn clearing_the_account_empties_the_library() {
+    fn clearing_the_library_keeps_the_account_and_the_preferences() {
         let store = LibraryStore::open_in_memory().unwrap();
         store.set_account(&make_account(1)).unwrap();
         store
@@ -113,13 +120,23 @@ mod tests {
             )
             .unwrap();
         store
+            .set_sync_state(
+                "favorites",
+                &SyncState {
+                    etag: Some("tag".into()),
+                    ..SyncState::default()
+                },
+            )
+            .unwrap();
+        store
             .set_preference("recent-playlists", &json!(["a"]))
             .unwrap();
 
-        store.clear_account().unwrap();
+        store.clear_library().unwrap();
 
         assert!(store.favorites(FavoriteKind::Track).unwrap().is_empty());
-        assert_eq!(store.account().unwrap(), None);
+        assert_eq!(store.sync_state("favorites").unwrap(), SyncState::default());
+        assert_eq!(store.account().unwrap(), Some(make_account(1)));
         assert_eq!(
             store.preference("recent-playlists").unwrap(),
             Some(json!(["a"]))

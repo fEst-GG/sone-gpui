@@ -6,7 +6,7 @@ use tidal_client::tidal_api::FavoriteKind;
 use crate::collection::FAVORITES_COLLECTION;
 use crate::event::CollectionKind;
 use crate::pass::SyncScope;
-use crate::pending_edits::{FavoriteKey, RowEdit};
+use crate::pending_edits::{FavoriteKey, FavoriteTurn, RowEdit};
 use crate::schedule::SyncTrigger;
 use crate::{Collection, CollectionError};
 
@@ -74,10 +74,7 @@ impl Collection {
         } = change;
         let user_id = self.user_id()?;
         let key = (kind, id);
-        self.ensure_account(user_id)?;
-        let turn = self
-            .pending_edits
-            .begin_favorite(&key, ticket, || self.edit_row(&key, item, is_favorite))?;
+        let turn = self.begin_favorite_edit(user_id, &key, ticket, item, is_favorite)?;
         let Some(turn) = turn else {
             return Ok(());
         };
@@ -100,13 +97,34 @@ impl Collection {
             }
             Err(error) => {
                 let is_rejected = error.kind() != ErrorKind::Interrupted;
-                if is_rejected && self.pending_edits.is_latest(&key, ticket) {
-                    let server_row = self.pending_edits.server_row(&key);
-                    self.put_favorite_row(&key, server_row.as_ref())?;
+                if is_rejected {
+                    let _account = self.lock_account();
+                    if self.check_account(user_id).is_ok()
+                        && self.pending_edits.is_latest(&key, ticket)
+                    {
+                        let server_row = self.pending_edits.server_row(&key);
+                        self.put_favorite_row(&key, server_row.as_ref())?;
+                    }
                 }
                 Err(error.into())
             }
         }
+    }
+
+    pub(crate) fn begin_favorite_edit(
+        &self,
+        user_id: u64,
+        key: &FavoriteKey,
+        ticket: u64,
+        item: Option<Value>,
+        is_favorite: bool,
+    ) -> Result<Option<FavoriteTurn>, CollectionError> {
+        let _account = self.lock_account();
+        self.check_account(user_id)?;
+        self.ensure_account(user_id)?;
+        Ok(self
+            .pending_edits
+            .begin_favorite(key, ticket, || self.edit_row(key, item, is_favorite))?)
     }
 
     fn edit_row(

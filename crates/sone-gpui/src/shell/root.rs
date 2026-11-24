@@ -89,7 +89,7 @@ impl RootView {
         let session = auth::check_session(cx);
         cx.spawn(async move |this, cx| match session.await {
             SessionStatus::Invalid => {
-                this.update(cx, |this, cx| this.show_login(cx)).ok();
+                this.update(cx, |this, cx| this.reject_session(cx)).ok();
             }
             SessionStatus::Active { user_id } => {
                 this.update(cx, |this, cx| {
@@ -123,6 +123,25 @@ impl RootView {
                     Ok(()) => this.show_login(cx),
                     Err(message) => log::error!("[auth] sign-out did not finish: {message}"),
                 }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn reject_session(&mut self, cx: &mut Context<Self>) {
+        if self.is_signing_out {
+            return;
+        }
+        self.is_signing_out = true;
+        let cleared = auth::clear_library(cx);
+        cx.spawn(async move |this, cx| {
+            if let Err(message) = cleared.await {
+                log::error!("[auth] the library was not cleared: {message}");
+            }
+            this.update(cx, |this, cx| {
+                this.is_signing_out = false;
+                this.show_login(cx);
             })
             .ok();
         })
@@ -175,10 +194,17 @@ mod tests {
     use gpui_kit::base::Root;
     use gpui_kit::{px, size, AppContext, TestAppContext};
 
-    use super::RootView;
+    use fake_tidal::Fault;
+    use serde_json::json;
+    use sone_store::Favorite;
+    use tidal_client::tidal_api::FavoriteKind;
+
+    use super::{RootView, Screen};
     use crate::appearance::{apply_theme, DEFAULT_THEME};
     use crate::artwork::ArtworkCache;
+    use crate::backend::AppState;
     use crate::collection::test_support::open_library;
+    use crate::collection::test_support::{connect_library, wait_until};
     use crate::playback::Player;
     use crate::window_chrome::TitleBarMode;
 
@@ -205,5 +231,43 @@ mod tests {
         assert!(has_title_bar(cx, TitleBarMode::Custom));
         assert!(!has_title_bar(cx, TitleBarMode::Native));
         assert!(!has_title_bar(cx, TitleBarMode::Hidden));
+    }
+
+    #[gpui_kit::test]
+    fn a_rejected_session_empties_the_library_before_the_login(cx: &mut TestAppContext) {
+        let server = connect_library(cx, |store| {
+            store
+                .upsert_favorites(
+                    FavoriteKind::Track,
+                    &[Favorite {
+                        id: "7".into(),
+                        added_at: "2026".into(),
+                        item: json!({}),
+                    }],
+                )
+                .unwrap();
+        });
+        server.state().like("tracks", 7);
+        server.fail_next("GET", "sessions", Fault::Status(403, "{}".into()));
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            apply_theme(DEFAULT_THEME, cx);
+            cx.set_global(ArtworkCache::default());
+        });
+        let (_, events) = tokio::sync::mpsc::unbounded_channel();
+        let player = cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx));
+        let (root, cx) = cx.add_window_view(|window, cx| {
+            RootView::new(true, TitleBarMode::Native, player, window, cx)
+        });
+
+        wait_until(cx, |cx| {
+            root.read_with(cx, |root, _| matches!(root.screen, Screen::Login(_)))
+        });
+
+        let store_rows = cx.update(|_, cx| {
+            let store = AppState::global(cx).collection.store();
+            store.favorites(FavoriteKind::Track).unwrap()
+        });
+        assert!(store_rows.is_empty());
     }
 }

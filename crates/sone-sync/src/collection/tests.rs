@@ -18,13 +18,20 @@ fn sign_in_as(fixture: &Fixture, user_id: u64) {
     }));
 }
 
+fn account(fixture: &Fixture) -> Account {
+    Account {
+        user_id: 1,
+        country_code: fixture.collection.client.country_code(),
+    }
+}
+
 fn stored_ids(fixture: &Fixture) -> Vec<String> {
     let rows = fixture.collection.store().favorites(KIND).unwrap();
     rows.into_iter().map(|row| row.id).collect()
 }
 
 #[tokio::test]
-async fn signing_out_empties_the_store_and_the_session() {
+async fn signing_out_empties_the_library_and_the_session_but_keeps_the_account() {
     let mut fixture = Fixture::start().await;
     fixture.server.state().like("tracks", 7);
     fixture.sync().await;
@@ -33,7 +40,10 @@ async fn signing_out_empties_the_store_and_the_session() {
     fixture.collection.sign_out().await.unwrap();
 
     assert!(stored_ids(&fixture).is_empty());
-    assert_eq!(fixture.collection.store().account().unwrap(), None);
+    assert_eq!(
+        fixture.collection.store().account().unwrap(),
+        Some(account(&fixture))
+    );
     assert!(fixture.collection.client.tokens().is_none());
     assert!(fixture
         .drain_events()
@@ -68,7 +78,10 @@ async fn a_sync_running_during_sign_out_writes_nothing() {
     sign_out.await.unwrap().unwrap();
 
     assert!(stored_ids(&fixture).is_empty());
-    assert_eq!(fixture.collection.store().account().unwrap(), None);
+    assert_eq!(
+        fixture.collection.store().account().unwrap(),
+        Some(account(&fixture))
+    );
 }
 
 #[tokio::test]
@@ -133,4 +146,36 @@ async fn signing_in_as_another_user_shows_only_that_users_library() {
     fixture.sync().await;
 
     assert_eq!(stored_ids(&fixture), ["8"]);
+}
+
+#[tokio::test]
+async fn a_favorite_planned_before_sign_out_is_dropped_after_signing_in_again() {
+    let mut fixture = Fixture::start().await;
+    let change = fixture.collection.plan_favorite(KIND, "7", None, true);
+    fixture.collection.sign_out().await.unwrap();
+    sign_in_as(&fixture, 1);
+    fixture.drain_events();
+
+    fixture.collection.apply_favorite(change).await.unwrap();
+
+    assert!(stored_ids(&fixture).is_empty());
+    assert!(fixture.drain_events().is_empty());
+    assert!(!fixture.server.state().is_liked("tracks", 7));
+}
+
+#[tokio::test]
+async fn an_edit_that_began_before_sign_out_cannot_write_after_it() {
+    let mut fixture = Fixture::start().await;
+    fixture.collection.sign_out().await.unwrap();
+    fixture.drain_events();
+    let ticket = fixture.collection.pending_edits.reserve_ticket();
+
+    let result =
+        fixture
+            .collection
+            .begin_favorite_edit(1, &(KIND, "7".to_string()), ticket, None, true);
+
+    assert!(result.is_err());
+    assert!(stored_ids(&fixture).is_empty());
+    assert!(fixture.drain_events().is_empty());
 }
