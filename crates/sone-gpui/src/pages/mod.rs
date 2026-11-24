@@ -1,6 +1,10 @@
+mod album;
 pub mod api;
+pub mod banner;
 mod card_row;
 pub mod cards;
+pub mod controls;
+pub mod detail;
 mod grid_section;
 mod h_scroll;
 mod home;
@@ -10,11 +14,13 @@ pub mod links;
 pub mod loading;
 pub mod measure;
 mod media_card;
+mod mix;
 mod not_found;
 pub mod page;
 pub mod play;
 pub mod profile_art;
 mod sections;
+pub mod text;
 
 use gpui_kit::*;
 
@@ -66,6 +72,20 @@ pub fn build_page(
     let scroll = scroll.clone();
     match view {
         AppView::NotFound => Some(mount(cx.new(|_| not_found::NotFound), cx)),
+        AppView::Album { album_id, title } => {
+            let (album_id, title) = (*album_id, title.clone());
+            Some(mount(
+                cx.new(|cx| album::AlbumView::new(album_id, title, player, scroll, cx)),
+                cx,
+            ))
+        }
+        AppView::Mix { mix_id, info } => {
+            let (mix_id, info) = (mix_id.clone(), info.clone());
+            Some(mount(
+                cx.new(|cx| mix::MixView::new(mix_id, info, player, cx)),
+                cx,
+            ))
+        }
         AppView::Home => Some(mount(cx.new(|cx| home::Home::new(player, scroll, cx)), cx)),
         _ => None,
     }

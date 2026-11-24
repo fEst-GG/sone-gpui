@@ -27,6 +27,14 @@ pub async fn home_page_more(
     Ok(json!({ "tabs": [], "sections": sections, "cursor": next_cursor }))
 }
 
+pub async fn album_page(client: Client, album_id: u64) -> Result<Value, PageError> {
+    to_json!(client.lock().await.get_album_page(album_id).await)
+}
+
+pub async fn mix_items(client: Client, mix_id: String) -> Result<Value, PageError> {
+    to_json!(client.lock().await.get_mix_items(&mix_id).await)
+}
+
 pub async fn suggestions(client: Client, query: String, limit: u32) -> Result<Value, PageError> {
     let response = client.lock().await.get_suggestions(&query, limit).await;
     serde_json::to_value(response).map_err(PageError::from)

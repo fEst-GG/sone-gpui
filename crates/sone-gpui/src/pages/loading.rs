@@ -15,6 +15,12 @@ pub struct PageError {
     pub message: String,
 }
 
+impl PageError {
+    pub fn is_not_found(&self) -> bool {
+        self.status == Some(404)
+    }
+}
+
 impl From<SoneError> for PageError {
     fn from(error: SoneError) -> Self {
         match &error {
@@ -83,6 +89,15 @@ pub enum Load<T> {
     Failed(PageError),
 }
 
+impl<T> Load<T> {
+    pub fn from_result(result: Result<T, PageError>) -> Self {
+        match result {
+            Ok(value) => Load::Ready(value),
+            Err(error) => Load::Failed(error),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
@@ -94,11 +109,13 @@ mod tests {
     fn api_errors_keep_their_status_and_show_the_server_detail() {
         let body = json!({ "errors": [{ "detail": "Album not found" }] }).to_string();
         let error = PageError::from(SoneError::Api { status: 404, body });
+        assert!(error.is_not_found());
         assert_eq!(error.message, "Album not found");
         let plain = PageError::from(SoneError::Api {
             status: 500,
             body: "boom".into(),
         });
+        assert!(!plain.is_not_found());
         assert_eq!(plain.message, "boom");
         assert_eq!(PageError::from(SoneError::NotAuthenticated).status, None);
     }

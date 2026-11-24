@@ -1,0 +1,157 @@
+mod view;
+
+use gpui_kit::*;
+use serde_json::Value;
+use tidal_client::tidal_api::TidalTrack;
+
+use super::card_row::{CardRow, RowSpec};
+use super::controls::shuffle_tracks;
+use super::json::JsonExt;
+use super::loading::{request, Load, PageError};
+use super::play::{parse_tracks, play_tracks};
+use super::{api, PageScroll};
+use crate::navigation::{AppView, ViewSelected};
+use crate::playback::{PlaybackSource, Player};
+
+pub struct AlbumData {
+    pub album: Value,
+    pub tracks: Vec<TidalTrack>,
+    pub copyright: Option<String>,
+    pub sections: Vec<Entity<CardRow>>,
+}
+
+pub struct AlbumView {
+    album_id: u64,
+    title_hint: String,
+    player: Entity<Player>,
+    state: Load<AlbumData>,
+    _scroll: PageScroll,
+    _task: Option<Task<()>>,
+    _subscriptions: Vec<Subscription>,
+}
+
+impl EventEmitter<ViewSelected> for AlbumView {}
+
+impl AlbumView {
+    pub fn new(
+        album_id: u64,
+        title_hint: String,
+        player: Entity<Player>,
+        scroll: PageScroll,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let task = request(
+            cx,
+            move |client| api::album_page(client, album_id),
+            |this, result, cx| this.apply(result, cx),
+        );
+        Self {
+            album_id,
+            title_hint,
+            player,
+            state: Load::Loading,
+            _scroll: scroll,
+            _task: Some(task),
+            _subscriptions: Vec::new(),
+        }
+    }
+
+    fn apply(&mut self, result: Result<Value, PageError>, cx: &mut Context<Self>) {
+        self.state = match result {
+            Err(error) => {
+                log::warn!(
+                    "[album] {} failed to load: {}",
+                    self.album_id,
+                    error.message
+                );
+                Load::Failed(error)
+            }
+            Ok(page) => Load::Ready(self.read_page(&page, cx)),
+        };
+        cx.notify();
+    }
+
+    fn read_page(&mut self, page: &Value, cx: &mut Context<Self>) -> AlbumData {
+        let album = page.object("album").cloned().unwrap_or(Value::Null);
+        let artist_id = album
+            .object("artist")
+            .and_then(|artist| artist.count("id"))
+            .or_else(|| {
+                album
+                    .list("artists")
+                    .first()
+                    .and_then(|artist| artist.count("id"))
+            });
+        let mut sections = Vec::new();
+        for (index, section) in page.list("sections").iter().enumerate() {
+            let items = section.list("items").to_vec();
+            if items.is_empty() {
+                continue;
+            }
+            let title = section.text("title").unwrap_or_default().to_string();
+            let spec = RowSpec {
+                view_all: section.text("apiPath").map(|api_path| AppView::ViewAll {
+                    title: title.clone(),
+                    api_path: api_path.to_string(),
+                    artist_id: None,
+                }),
+                title,
+                header: None,
+                section_type: section.text("sectionType").map(str::to_string),
+                items,
+                artist_id,
+                is_inset: true,
+                has_play_buttons: true,
+            };
+            let player = self.player.clone();
+            let row = cx.new(|_| CardRow::new(format!("album-section-{index}"), spec, player));
+            self._subscriptions
+                .push(cx.subscribe(&row, |_, _, event: &ViewSelected, cx| {
+                    cx.emit(ViewSelected(event.0.clone()))
+                }));
+            sections.push(row);
+        }
+        AlbumData {
+            tracks: parse_tracks(page.list("tracks")),
+            copyright: page.text("copyright").map(str::to_string),
+            album,
+            sections,
+        }
+    }
+
+    fn title(&self) -> String {
+        match &self.state {
+            Load::Ready(data) => data
+                .album
+                .text("title")
+                .filter(|title| !title.is_empty())
+                .unwrap_or(&self.title_hint)
+                .to_string(),
+            _ => self.title_hint.clone(),
+        }
+    }
+
+    fn source(&self) -> PlaybackSource {
+        PlaybackSource {
+            id: format!("album:{}", self.album_id),
+            name: self.title().into(),
+        }
+    }
+
+    pub(super) fn play(
+        &mut self,
+        start_id: Option<u64>,
+        is_shuffled: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let Load::Ready(data) = &self.state else {
+            return;
+        };
+        let tracks = if is_shuffled {
+            shuffle_tracks(data.tracks.clone())
+        } else {
+            data.tracks.clone()
+        };
+        play_tracks(&self.player, tracks, start_id, self.source(), cx);
+    }
+}
