@@ -69,7 +69,7 @@ pub struct AuthTokens {
 #[serde(rename_all = "camelCase")]
 pub struct MediaMetadata {
     #[serde(default)]
-    pub tags: Vec<String>,
+    pub(crate) tags: Vec<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -137,11 +137,11 @@ pub struct TidalTrack {
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct MixPageResult {
-    pub mix_id: String,
-    pub mix_type: Option<String>,
-    pub title: Option<String>,
-    pub subtitle: Option<String>,
-    pub image: Option<String>,
+    pub(crate) mix_id: String,
+    pub(crate) mix_type: Option<String>,
+    pub(crate) title: Option<String>,
+    pub(crate) subtitle: Option<String>,
+    pub(crate) image: Option<String>,
     pub tracks: Vec<TidalTrack>,
 }
 
@@ -207,13 +207,13 @@ pub struct TidalAlbumDetail {
     pub id: u64,
     pub title: String,
     #[serde(default)]
-    pub version: Option<String>,
+    pub(crate) version: Option<String>,
     #[serde(default)]
-    pub cover: Option<String>,
+    pub(crate) cover: Option<String>,
     #[serde(default)]
-    pub vibrant_color: Option<String>,
+    pub(crate) vibrant_color: Option<String>,
     #[serde(default)]
-    pub video_cover: Option<String>,
+    pub(crate) video_cover: Option<String>,
     #[serde(default)]
     pub artist: Option<TidalArtist>,
     /// v2 API returns "artists" (plural array) instead of "artist" (singular)
@@ -222,45 +222,45 @@ pub struct TidalAlbumDetail {
     #[serde(default)]
     pub number_of_tracks: Option<u32>,
     #[serde(default)]
-    pub number_of_videos: Option<u32>,
+    pub(crate) number_of_videos: Option<u32>,
     #[serde(default)]
-    pub number_of_volumes: Option<u32>,
+    pub(crate) number_of_volumes: Option<u32>,
     #[serde(default)]
-    pub duration: Option<u32>,
+    pub(crate) duration: Option<u32>,
     #[serde(default)]
     pub release_date: Option<String>,
     #[serde(default)]
-    pub upc: Option<String>,
+    pub(crate) upc: Option<String>,
     /// "ALBUM" | "EP" | "SINGLE"
     #[serde(default, rename = "type")]
-    pub album_type: Option<String>,
+    pub(crate) album_type: Option<String>,
     #[serde(default)]
-    pub copyright: Option<String>,
+    pub(crate) copyright: Option<String>,
     #[serde(default)]
-    pub explicit: Option<bool>,
+    pub(crate) explicit: Option<bool>,
     #[serde(default)]
-    pub ai: Option<bool>,
+    pub(crate) ai: Option<bool>,
     #[serde(default)]
-    pub popularity: Option<u32>,
+    pub(crate) popularity: Option<u32>,
     #[serde(default)]
-    pub url: Option<String>,
+    pub(crate) url: Option<String>,
     #[serde(default)]
-    pub audio_quality: Option<String>,
+    pub(crate) audio_quality: Option<String>,
     #[serde(default)]
-    pub stream_ready: Option<bool>,
+    pub(crate) stream_ready: Option<bool>,
     #[serde(default)]
-    pub allow_streaming: Option<bool>,
+    pub(crate) allow_streaming: Option<bool>,
     #[serde(default)]
-    pub stream_start_date: Option<String>,
+    pub(crate) stream_start_date: Option<String>,
     #[serde(default)]
-    pub audio_modes: Option<Vec<String>>,
+    pub(crate) audio_modes: Option<Vec<String>>,
     #[serde(default)]
-    pub media_metadata: Option<MediaMetadata>,
+    pub(crate) media_metadata: Option<MediaMetadata>,
 }
 
 impl TidalAlbumDetail {
     /// Backfill `artist` from `artists[0]` if `artist` is None (v2 API uses plural `artists`)
-    pub fn backfill_artist(&mut self) {
+    pub(crate) fn backfill_artist(&mut self) {
         if self.artist.is_none() {
             if let Some(ref artists) = self.artists {
                 if let Some(first) = artists.first() {
@@ -276,32 +276,32 @@ impl TidalAlbumDetail {
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct AlbumPageResponse {
-    pub album: TidalAlbumDetail,
-    pub tracks: Vec<TidalTrack>,
-    pub total_tracks: u32,
-    pub vibrant_color: Option<String>,
-    pub video_cover: Option<String>,
-    pub copyright: Option<String>,
-    pub credits: Vec<TidalCredit>,
-    pub review: Option<TidalReview>,
-    pub sections: Vec<AlbumPageSection>,
+    pub(crate) album: TidalAlbumDetail,
+    pub(crate) tracks: Vec<TidalTrack>,
+    pub(crate) total_tracks: u32,
+    pub(crate) vibrant_color: Option<String>,
+    pub(crate) video_cover: Option<String>,
+    pub(crate) copyright: Option<String>,
+    pub(crate) credits: Vec<TidalCredit>,
+    pub(crate) review: Option<TidalReview>,
+    pub(crate) sections: Vec<AlbumPageSection>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
-pub struct TidalReview {
-    pub source: Option<String>,
-    pub text: Option<String>,
+pub(crate) struct TidalReview {
+    pub(crate) source: Option<String>,
+    pub(crate) text: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
-pub struct AlbumPageSection {
-    pub title: String,
+pub(crate) struct AlbumPageSection {
+    pub(crate) title: String,
     #[serde(rename(deserialize = "type", serialize = "sectionType"))]
-    pub section_type: String,
-    pub items: Vec<Value>,
-    pub api_path: Option<String>,
+    pub(crate) section_type: String,
+    pub(crate) items: Vec<Value>,
+    pub(crate) api_path: Option<String>,
 }
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
@@ -309,17 +309,17 @@ pub struct AlbumPageSection {
 pub struct PaginatedTracks {
     pub items: Vec<TidalTrack>,
     pub total_number_of_items: u32,
-    pub offset: u32,
-    pub limit: u32,
+    pub(crate) offset: u32,
+    pub(crate) limit: u32,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct AllFavoriteIds {
-    pub tracks: Vec<u64>,
-    pub albums: Vec<u64>,
-    pub artists: Vec<u64>,
-    pub playlists: Vec<String>,
+    pub(crate) tracks: Vec<u64>,
+    pub(crate) albums: Vec<u64>,
+    pub(crate) artists: Vec<u64>,
+    pub(crate) playlists: Vec<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -327,8 +327,8 @@ pub struct AllFavoriteIds {
 pub struct PaginatedResponse<T> {
     pub items: Vec<T>,
     pub total_number_of_items: u32,
-    pub offset: u32,
-    pub limit: u32,
+    pub(crate) offset: u32,
+    pub(crate) limit: u32,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -366,44 +366,44 @@ pub struct TidalAlbum {
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
-pub struct TidalPlaylistCreator {
-    pub id: Option<u64>,
+pub(crate) struct TidalPlaylistCreator {
+    pub(crate) id: Option<u64>,
     #[serde(default)]
-    pub name: Option<String>,
+    pub(crate) name: Option<String>,
 }
 
 #[derive(Debug, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct TidalPlaylistRaw {
-    pub uuid: String,
-    pub title: String,
+    pub(crate) uuid: String,
+    pub(crate) title: String,
     #[serde(default)]
-    pub description: Option<String>,
+    pub(crate) description: Option<String>,
     #[serde(default)]
-    pub image: Option<String>,
+    pub(crate) image: Option<String>,
     #[serde(default)]
-    pub square_image: Option<String>,
+    pub(crate) square_image: Option<String>,
     #[serde(default)]
-    pub number_of_tracks: Option<u32>,
+    pub(crate) number_of_tracks: Option<u32>,
     #[serde(default)]
-    pub number_of_videos: Option<u32>,
+    pub(crate) number_of_videos: Option<u32>,
     #[serde(default)]
-    pub creator: Option<TidalPlaylistCreator>,
+    pub(crate) creator: Option<TidalPlaylistCreator>,
     /// "USER" | "EDITORIAL" | "ARTIST"
     #[serde(default, rename = "type")]
-    pub playlist_type: Option<String>,
+    pub(crate) playlist_type: Option<String>,
     #[serde(default)]
-    pub duration: Option<u32>,
+    pub(crate) duration: Option<u32>,
     #[serde(default)]
     pub popularity: Option<u32>,
     #[serde(default)]
-    pub public_playlist: Option<bool>,
+    pub(crate) public_playlist: Option<bool>,
     #[serde(default)]
     pub url: Option<String>,
     #[serde(default)]
     pub created: Option<String>,
     #[serde(default)]
-    pub last_updated: Option<String>,
+    pub(crate) last_updated: Option<String>,
     #[serde(default)]
     pub last_item_added_at: Option<String>,
 }
@@ -411,33 +411,33 @@ pub struct TidalPlaylistRaw {
 /// OpenAPI v2 playlist response envelope
 #[derive(Debug, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
-pub struct OpenApiPlaylistResponse {
-    pub data: OpenApiPlaylistData,
+pub(crate) struct OpenApiPlaylistResponse {
+    pub(crate) data: OpenApiPlaylistData,
 }
 
 #[derive(Debug, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct OpenApiPlaylistData {
-    pub id: String,
+    pub(crate) id: String,
     #[serde(rename = "type")]
     pub data_type: String,
-    pub attributes: OpenApiPlaylistAttributes,
+    pub(crate) attributes: OpenApiPlaylistAttributes,
 }
 
 #[derive(Debug, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct OpenApiPlaylistAttributes {
-    pub name: String,
+    pub(crate) name: String,
     #[serde(default)]
-    pub description: Option<String>,
+    pub(crate) description: Option<String>,
     #[serde(default)]
-    pub access_type: Option<String>,
+    pub(crate) access_type: Option<String>,
     #[serde(default)]
-    pub playlist_type: Option<String>,
+    pub(crate) playlist_type: Option<String>,
     #[serde(default)]
     pub created_at: Option<String>,
     #[serde(default)]
-    pub last_modified_at: Option<String>,
+    pub(crate) last_modified_at: Option<String>,
 }
 
 impl From<OpenApiPlaylistResponse> for TidalPlaylist {
@@ -465,20 +465,20 @@ impl From<OpenApiPlaylistResponse> for TidalPlaylist {
 pub struct TidalPlaylist {
     pub uuid: String,
     pub title: String,
-    pub description: Option<String>,
-    pub image: Option<String>,
+    pub(crate) description: Option<String>,
+    pub(crate) image: Option<String>,
     pub number_of_tracks: Option<u32>,
-    pub number_of_videos: Option<u32>,
-    pub creator: Option<TidalPlaylistCreator>,
+    pub(crate) number_of_videos: Option<u32>,
+    pub(crate) creator: Option<TidalPlaylistCreator>,
     /// "USER" | "EDITORIAL" | "ARTIST"
     #[serde(default)]
-    pub playlist_type: Option<String>,
+    pub(crate) playlist_type: Option<String>,
     #[serde(default)]
-    pub duration: Option<u32>,
+    pub(crate) duration: Option<u32>,
     #[serde(default)]
-    pub last_updated: Option<String>,
+    pub(crate) last_updated: Option<String>,
     #[serde(default)]
-    pub access_type: Option<String>,
+    pub(crate) access_type: Option<String>,
 }
 
 impl From<TidalPlaylistRaw> for TidalPlaylist {
@@ -506,13 +506,13 @@ impl From<TidalPlaylistRaw> for TidalPlaylist {
 #[serde(rename_all = "camelCase")]
 pub struct TidalLyrics {
     #[serde(default)]
-    pub track_id: Option<u64>,
+    pub(crate) track_id: Option<u64>,
     #[serde(default)]
-    pub lyrics_provider: Option<String>,
+    pub(crate) lyrics_provider: Option<String>,
     #[serde(default)]
-    pub provider_commontrack_id: Option<String>,
+    pub(crate) provider_commontrack_id: Option<String>,
     #[serde(default)]
-    pub provider_lyrics_id: Option<String>,
+    pub(crate) provider_lyrics_id: Option<String>,
     #[serde(default)]
     pub lyrics: Option<String>,
     #[serde(default)]
@@ -522,18 +522,18 @@ pub struct TidalLyrics {
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
-pub struct TidalContributor {
-    pub name: String,
+pub(crate) struct TidalContributor {
+    pub(crate) name: String,
     #[serde(default)]
-    pub id: Option<u64>,
+    pub(crate) id: Option<u64>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct TidalCredit {
     #[serde(rename(deserialize = "type", serialize = "creditType"))]
-    pub credit_type: String,
+    pub(crate) credit_type: String,
     #[serde(default)]
-    pub contributors: Vec<TidalContributor>,
+    pub(crate) contributors: Vec<TidalContributor>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -560,9 +560,9 @@ pub struct StreamInfo {
     pub manifest: Option<String>,
     /// "application/dash+xml" | "application/vnd.tidal.bts"
     #[serde(default)]
-    pub manifest_mime_type: Option<String>,
+    pub(crate) manifest_mime_type: Option<String>,
     #[serde(default)]
-    pub manifest_hash: Option<String>,
+    pub(crate) manifest_hash: Option<String>,
     #[serde(default)]
     pub track_id: Option<u64>,
     #[serde(default)]
@@ -578,35 +578,35 @@ pub struct StreamInfo {
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct VideoStreamInfo {
-    pub url: String,
-    pub video_quality: String,
-    pub manifest_mime_type: String,
-    pub video_id: u64,
+    pub(crate) url: String,
+    pub(crate) video_quality: String,
+    pub(crate) manifest_mime_type: String,
+    pub(crate) video_id: u64,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct TidalVideo {
-    pub id: u64,
-    pub title: String,
+    pub(crate) id: u64,
+    pub(crate) title: String,
     #[serde(default)]
-    pub duration: Option<u32>,
+    pub(crate) duration: Option<u32>,
     #[serde(default)]
-    pub image_id: Option<String>,
+    pub(crate) image_id: Option<String>,
     #[serde(default)]
-    pub vibrant_color: Option<String>,
+    pub(crate) vibrant_color: Option<String>,
     #[serde(default)]
-    pub quality: Option<String>,
+    pub(crate) quality: Option<String>,
     #[serde(default, rename = "type")]
-    pub video_type: Option<String>,
+    pub(crate) video_type: Option<String>,
     #[serde(default)]
-    pub explicit: Option<bool>,
+    pub(crate) explicit: Option<bool>,
     #[serde(default)]
-    pub ads_pre_paywall_only: Option<bool>,
+    pub(crate) ads_pre_paywall_only: Option<bool>,
     #[serde(default)]
-    pub artist: Option<TidalArtist>,
+    pub(crate) artist: Option<TidalArtist>,
     #[serde(default)]
-    pub artists: Option<Vec<TidalArtist>>,
+    pub(crate) artists: Option<Vec<TidalArtist>>,
 }
 
 // ==================== Feed (activity notifications) ====================
@@ -618,7 +618,7 @@ pub struct TidalVideo {
 /// rename enum variants, and the wire contract is lowercase.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum FeedItemKind {
+pub(crate) enum FeedItemKind {
     Mix,
     Album,
     Unknown,
@@ -628,19 +628,19 @@ pub enum FeedItemKind {
 /// so the frontend's existing item helpers can render and play it.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct FeedItem {
-    pub kind: FeedItemKind,
-    pub activity_type: String,
-    pub occurred_at: String,
-    pub seen: bool,
-    pub item: serde_json::Value,
+pub(crate) struct FeedItem {
+    pub(crate) kind: FeedItemKind,
+    pub(crate) activity_type: String,
+    pub(crate) occurred_at: String,
+    pub(crate) seen: bool,
+    pub(crate) item: serde_json::Value,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FeedResponse {
-    pub items: Vec<FeedItem>,
-    pub unseen_count: u32,
+    pub(crate) items: Vec<FeedItem>,
+    pub(crate) unseen_count: u32,
 }
 
 #[derive(Debug, Deserialize)]
@@ -675,7 +675,7 @@ const FEED_META_KEYS: [&str; 2] = ["activityType", "occurredAt"];
 /// The object holds exactly one payload, keyed by content type
 /// (`historyMix`, `album`, …). Returns `None` when no payload object is
 /// present at all — such an entry has nothing to render.
-pub fn flatten_feed_activity(seen: bool, activity: &serde_json::Value) -> Option<FeedItem> {
+pub(crate) fn flatten_feed_activity(seen: bool, activity: &serde_json::Value) -> Option<FeedItem> {
     let obj = activity.as_object()?;
 
     let activity_type = obj
@@ -716,7 +716,7 @@ pub fn flatten_feed_activity(seen: bool, activity: &serde_json::Value) -> Option
 }
 
 /// Parse a feed response body into flattened rows.
-pub fn parse_feed_body(body: &str) -> Result<FeedResponse, serde_json::Error> {
+pub(crate) fn parse_feed_body(body: &str) -> Result<FeedResponse, serde_json::Error> {
     let envelope: FeedActivitiesEnvelope = serde_json::from_str(body)?;
 
     let items: Vec<FeedItem> = envelope
@@ -748,59 +748,59 @@ pub fn parse_feed_body(body: &str) -> Result<FeedResponse, serde_json::Error> {
 
 #[allow(dead_code)]
 #[derive(Debug, Serialize, Deserialize, Clone)]
-pub struct MixTextInfo {
+pub(crate) struct MixTextInfo {
     #[serde(default)]
-    pub color: Option<String>,
-    pub text: String,
+    pub(crate) color: Option<String>,
+    pub(crate) text: String,
 }
 
 #[allow(dead_code)]
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
-pub struct MixImage {
+pub(crate) struct MixImage {
     #[serde(default)]
-    pub size: Option<String>,
+    pub(crate) size: Option<String>,
     #[serde(default)]
-    pub width: Option<u32>,
+    pub(crate) width: Option<u32>,
     #[serde(default)]
-    pub height: Option<u32>,
-    pub url: String,
+    pub(crate) height: Option<u32>,
+    pub(crate) url: String,
 }
 
 #[allow(dead_code)]
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
-pub struct MixImageRef {
+pub(crate) struct MixImageRef {
     #[serde(default)]
-    pub image_uuid: Option<String>,
+    pub(crate) image_uuid: Option<String>,
     #[serde(default)]
-    pub vibrant_color: Option<String>,
+    pub(crate) vibrant_color: Option<String>,
 }
 
 #[allow(dead_code)]
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
-pub struct MixArtistRef {
+pub(crate) struct MixArtistRef {
     #[serde(default)]
-    pub artist_id: Option<u64>,
+    pub(crate) artist_id: Option<u64>,
     #[serde(default)]
-    pub artist_name: Option<String>,
+    pub(crate) artist_name: Option<String>,
     #[serde(default)]
-    pub artist_image: Option<MixImageRef>,
+    pub(crate) artist_image: Option<MixImageRef>,
 }
 
 #[allow(dead_code)]
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
-pub struct MixTrackRef {
+pub(crate) struct MixTrackRef {
     #[serde(default)]
-    pub track_id: Option<u64>,
+    pub(crate) track_id: Option<u64>,
     #[serde(default)]
-    pub track_title: Option<String>,
+    pub(crate) track_title: Option<String>,
     #[serde(default)]
-    pub track_group: Option<String>,
+    pub(crate) track_group: Option<String>,
     #[serde(default)]
-    pub track_image: Option<MixImageRef>,
+    pub(crate) track_image: Option<MixImageRef>,
 }
 
 /// v2 home feed MIX entity — completely unique shape from other Tidal entities.
@@ -808,72 +808,72 @@ pub struct MixTrackRef {
 #[allow(dead_code)]
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
-pub struct TidalMix {
-    pub id: String,
+pub(crate) struct TidalMix {
+    pub(crate) id: String,
     /// "TRACK_MIX" | "ARTIST_MIX" | "HISTORY_ALLTIME_MIX" | "HISTORY_MONTHLY_MIX" | "HISTORY_YEARLY_MIX"
     #[serde(default, rename = "type")]
-    pub mix_type: Option<String>,
+    pub(crate) mix_type: Option<String>,
     #[serde(default)]
-    pub title_text_info: Option<MixTextInfo>,
+    pub(crate) title_text_info: Option<MixTextInfo>,
     #[serde(default)]
-    pub subtitle_text_info: Option<MixTextInfo>,
+    pub(crate) subtitle_text_info: Option<MixTextInfo>,
     #[serde(default)]
-    pub short_subtitle_text_info: Option<MixTextInfo>,
+    pub(crate) short_subtitle_text_info: Option<MixTextInfo>,
     #[serde(default)]
-    pub description: Option<MixTextInfo>,
+    pub(crate) description: Option<MixTextInfo>,
     #[serde(default)]
-    pub mix_images: Option<Vec<MixImage>>,
+    pub(crate) mix_images: Option<Vec<MixImage>>,
     #[serde(default)]
-    pub detail_mix_images: Option<Vec<MixImage>>,
+    pub(crate) detail_mix_images: Option<Vec<MixImage>>,
     #[serde(default)]
-    pub artist: Option<MixArtistRef>,
+    pub(crate) artist: Option<MixArtistRef>,
     #[serde(default)]
-    pub track: Option<MixTrackRef>,
+    pub(crate) track: Option<MixTrackRef>,
     #[serde(default)]
-    pub content_behavior: Option<String>,
+    pub(crate) content_behavior: Option<String>,
     #[serde(default)]
-    pub country_code: Option<String>,
+    pub(crate) country_code: Option<String>,
     #[serde(default)]
-    pub is_stable_id: Option<bool>,
+    pub(crate) is_stable_id: Option<bool>,
     #[serde(default)]
-    pub sort_type: Option<String>,
+    pub(crate) sort_type: Option<String>,
     #[serde(default)]
-    pub updated: Option<u64>,
+    pub(crate) updated: Option<u64>,
     #[serde(default)]
-    pub artifact_id_type: Option<String>,
+    pub(crate) artifact_id_type: Option<String>,
 }
 
 // ==================== v2 Favorite Mixes types ====================
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
-pub struct FavoriteMixImageUrl {
-    pub url: String,
+pub(crate) struct FavoriteMixImageUrl {
+    pub(crate) url: String,
 }
 
 /// Shape returned by /v2/favorites/mixes — different from the home feed MIX entity.
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct TidalFavoriteMix {
-    pub id: String,
+    pub(crate) id: String,
     #[serde(default)]
-    pub title: Option<String>,
+    pub(crate) title: Option<String>,
     #[serde(default)]
-    pub sub_title: Option<String>,
+    pub(crate) sub_title: Option<String>,
     #[serde(default)]
-    pub mix_type: Option<String>,
+    pub(crate) mix_type: Option<String>,
     #[serde(default)]
-    pub images: Option<FavoriteMixImages>,
+    pub(crate) images: Option<FavoriteMixImages>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(rename_all = "UPPERCASE")]
-pub struct FavoriteMixImages {
+pub(crate) struct FavoriteMixImages {
     #[serde(default)]
-    pub small: Option<FavoriteMixImageUrl>,
+    pub(crate) small: Option<FavoriteMixImageUrl>,
     #[serde(default)]
-    pub medium: Option<FavoriteMixImageUrl>,
+    pub(crate) medium: Option<FavoriteMixImageUrl>,
     #[serde(default)]
-    pub large: Option<FavoriteMixImageUrl>,
+    pub(crate) large: Option<FavoriteMixImageUrl>,
 }
 
 #[derive(Debug, Serialize, Clone)]
@@ -884,12 +884,12 @@ pub struct TidalSearchResults {
     pub tracks: Vec<TidalTrack>,
     pub playlists: Vec<TidalPlaylist>,
     #[serde(default)]
-    pub videos: Vec<TidalVideo>,
+    pub(crate) videos: Vec<TidalVideo>,
     #[serde(default)]
-    pub top_hit_type: Option<String>,
+    pub(crate) top_hit_type: Option<String>,
     /// Ordered top hits from the v2 search API (mixed entity types, ranked by relevance)
     #[serde(default)]
-    pub top_hits: Vec<DirectHitItem>,
+    pub(crate) top_hits: Vec<DirectHitItem>,
 }
 
 // ==================== Suggestions / Mini-search ====================
@@ -898,60 +898,60 @@ pub struct TidalSearchResults {
 /// Each hit is a typed entity (artist, album, track, playlist) rendered in API order.
 #[derive(Debug, Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
-pub struct DirectHitItem {
-    pub hit_type: String, // "ARTISTS", "ALBUMS", "TRACKS", "PLAYLISTS"
+pub(crate) struct DirectHitItem {
+    pub(crate) hit_type: String, // "ARTISTS", "ALBUMS", "TRACKS", "PLAYLISTS"
     // Common
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub id: Option<u64>,
+    pub(crate) id: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub uuid: Option<String>,
+    pub(crate) uuid: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
+    pub(crate) name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub title: Option<String>,
+    pub(crate) title: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub picture: Option<String>,
+    pub(crate) picture: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub artwork_id: Option<String>,
+    pub(crate) artwork_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub selected_album_cover_fallback: Option<String>,
+    pub(crate) selected_album_cover_fallback: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub cover: Option<String>,
+    pub(crate) cover: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub image: Option<String>,
+    pub(crate) image: Option<String>,
     // For tracks/albums: artist info
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub artist_name: Option<String>,
+    pub(crate) artist_name: Option<String>,
     // For tracks: album info
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub album_id: Option<u64>,
+    pub(crate) album_id: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub album_title: Option<String>,
+    pub(crate) album_title: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub album_cover: Option<String>,
+    pub(crate) album_cover: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub duration: Option<u32>,
+    pub(crate) duration: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub number_of_tracks: Option<u32>,
+    pub(crate) number_of_tracks: Option<u32>,
     /// ALBUMS hits only; TRACKS hits carry it on `track`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub ai: Option<bool>,
+    pub(crate) ai: Option<bool>,
     /// The complete track entity for TRACKS hits. The payload is a full track —
     /// `artists[]`, `explicit`, `album.vibrantColor`, `mediaMetadata`, `mixes` —
     /// so carry it whole rather than re-projecting it onto the flat fields above
     /// and losing everything they have no room for.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub track: Option<TidalTrack>,
+    pub(crate) track: Option<TidalTrack>,
     /// The complete video entity for VIDEOS hits, for the same reason as `track`:
     /// the flat fields cannot express `explicit` or more than one artist.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub video: Option<TidalVideo>,
+    pub(crate) video: Option<TidalVideo>,
 }
 
 impl DirectHitItem {
     /// Parse a JSON item with { "type": "ARTISTS"|"ALBUMS"|..., "value": {...} } into a DirectHitItem.
     /// Returns None if the type is unrecognized or value is missing.
-    pub fn from_typed_value(item: &serde_json::Value) -> Option<Self> {
+    pub(crate) fn from_typed_value(item: &serde_json::Value) -> Option<Self> {
         let hit_type = item
             .get("type")
             .and_then(|v| v.as_str())
@@ -1154,7 +1154,7 @@ impl DirectHitItem {
     }
 
     /// Parse an array of typed value items into Vec<DirectHitItem>, preserving order.
-    pub fn parse_array(arr: &[serde_json::Value]) -> Vec<Self> {
+    pub(crate) fn parse_array(arr: &[serde_json::Value]) -> Vec<Self> {
         arr.iter().filter_map(Self::from_typed_value).collect()
     }
 }
@@ -1162,26 +1162,26 @@ impl DirectHitItem {
 /// A text suggestion item (history or autocomplete).
 #[derive(Debug, Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
-pub struct SuggestionTextItem {
-    pub query: String,
-    pub source: String, // "history" or "suggestion"
+pub(crate) struct SuggestionTextItem {
+    pub(crate) query: String,
+    pub(crate) source: String, // "history" or "suggestion"
 }
 
 /// Full response from the suggestions endpoint, powering the mini-search dropdown.
 #[derive(Debug, Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct SuggestionsResponse {
-    pub text_suggestions: Vec<SuggestionTextItem>,
-    pub direct_hits: Vec<DirectHitItem>,
+    pub(crate) text_suggestions: Vec<SuggestionTextItem>,
+    pub(crate) direct_hits: Vec<DirectHitItem>,
 }
 
 // ==================== Home Page / Pages API ====================
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
-pub struct TidalArtistRole {
-    pub category: String,
-    pub category_id: i32,
+pub(crate) struct TidalArtistRole {
+    pub(crate) category: String,
+    pub(crate) category_id: i32,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -1190,27 +1190,27 @@ pub struct TidalArtistDetail {
     pub id: u64,
     pub name: String,
     #[serde(default)]
-    pub picture: Option<String>,
+    pub(crate) picture: Option<String>,
     #[serde(default)]
-    pub artwork_id: Option<String>,
+    pub(crate) artwork_id: Option<String>,
     #[serde(default)]
-    pub selected_album_cover_fallback: Option<String>,
+    pub(crate) selected_album_cover_fallback: Option<String>,
     #[serde(default)]
-    pub handle: Option<String>,
+    pub(crate) handle: Option<String>,
     #[serde(default)]
-    pub user_id: Option<u64>,
+    pub(crate) user_id: Option<u64>,
     #[serde(default)]
-    pub popularity: Option<u32>,
+    pub(crate) popularity: Option<u32>,
     #[serde(default)]
-    pub url: Option<String>,
+    pub(crate) url: Option<String>,
     #[serde(default)]
-    pub spotlighted: Option<bool>,
+    pub(crate) spotlighted: Option<bool>,
     #[serde(default)]
-    pub artist_types: Option<Vec<String>>,
+    pub(crate) artist_types: Option<Vec<String>>,
     #[serde(default)]
-    pub artist_roles: Option<Vec<TidalArtistRole>>,
+    pub(crate) artist_roles: Option<Vec<TidalArtistRole>>,
     #[serde(default)]
-    pub mixes: Option<Value>,
+    pub(crate) mixes: Option<Value>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -1230,10 +1230,10 @@ pub struct HomePageSection {
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct HomeTab {
-    pub name: String,
+    pub(crate) name: String,
     /// Raw tab type from the API, e.g. "STATIC", "EDITORIAL", "UPLOADS".
     /// The feed slug is `tab_type.to_lowercase()`.
-    pub tab_type: String,
+    pub(crate) tab_type: String,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
@@ -1248,16 +1248,16 @@ pub struct HomePageResponse {
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct DeviceAuthResponse {
-    pub device_code: String,
-    pub user_code: String,
-    pub verification_uri: String,
-    pub verification_uri_complete: Option<String>,
-    pub expires_in: u64,
-    pub interval: u64,
+    pub(crate) device_code: String,
+    pub(crate) user_code: String,
+    pub(crate) verification_uri: String,
+    pub(crate) verification_uri_complete: Option<String>,
+    pub(crate) expires_in: u64,
+    pub(crate) interval: u64,
 }
 
 /// Invoked with freshly refreshed tokens so the caller can persist them.
-pub type TokenPersist = Arc<dyn Fn(&AuthTokens) + Send + Sync>;
+pub(crate) type TokenPersist = Arc<dyn Fn(&AuthTokens) + Send + Sync>;
 
 pub struct TidalClient {
     /// The shared cell, not a client: when the proxy plan is blocked there is
@@ -1354,7 +1354,7 @@ impl TidalClient {
     /// second door onto the one cell, and a second door is how a consumer ends
     /// up holding a client the plan never sanctioned.
     #[cfg(test)]
-    pub fn raw_client(&self) -> Result<reqwest::Client, sone_net::proxy::BlockReason> {
+    pub(crate) fn raw_client(&self) -> Result<reqwest::Client, sone_net::proxy::BlockReason> {
         self.http.client()
     }
 
@@ -5313,7 +5313,7 @@ impl TidalClient {
             .map_err(|e| SoneError::Parse(format!("artist view-all JSON: {}", e)))
     }
 
-    pub fn parse_album_page(&self, body: &str) -> Result<AlbumPageResponse, SoneError> {
+    pub(crate) fn parse_album_page(&self, body: &str) -> Result<AlbumPageResponse, SoneError> {
         let json: Value = serde_json::from_str(body)
             .map_err(|e| SoneError::Parse(format!("album page JSON: {}", e)))?;
 
@@ -5527,7 +5527,10 @@ impl TidalClient {
 
     /// Resolve the user's artistId from `/v1/users/{id}`. Returns `Ok(None)`
     /// when the account has no associated artist profile.
-    pub async fn get_user_artist_id(&mut self, user_id: u64) -> Result<Option<u64>, SoneError> {
+    pub(crate) async fn get_user_artist_id(
+        &mut self,
+        user_id: u64,
+    ) -> Result<Option<u64>, SoneError> {
         let cc = self.country_code.clone();
         let body = self
             .api_get_body(&format!("/users/{}", user_id), &[("countryCode", &cc)])
@@ -5970,72 +5973,72 @@ impl TidalClient {
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
-pub struct ProfileArtFile {
-    pub href: String,
+pub(crate) struct ProfileArtFile {
+    pub(crate) href: String,
     #[serde(default)]
-    pub width: Option<u32>,
+    pub(crate) width: Option<u32>,
     #[serde(default)]
-    pub height: Option<u32>,
+    pub(crate) height: Option<u32>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct ExternalLink {
-    pub href: String,
-    pub link_type: String,
+    pub(crate) href: String,
+    pub(crate) link_type: String,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
-pub struct ProfilePlaylist {
-    pub id: String,
-    pub title: String,
+pub(crate) struct ProfilePlaylist {
+    pub(crate) id: String,
+    pub(crate) title: String,
     #[serde(default)]
-    pub access_type: Option<String>,
+    pub(crate) access_type: Option<String>,
     #[serde(default)]
-    pub number_of_tracks: Option<u32>,
+    pub(crate) number_of_tracks: Option<u32>,
     #[serde(default)]
-    pub cover_url: Option<String>,
+    pub(crate) cover_url: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct Profile {
-    pub user_id: u64,
+    pub(crate) user_id: u64,
     #[serde(default)]
-    pub artist_id: Option<u64>,
-    pub name: String,
+    pub(crate) artist_id: Option<u64>,
+    pub(crate) name: String,
     #[serde(default)]
-    pub handle: Option<String>,
+    pub(crate) handle: Option<String>,
     #[serde(default)]
-    pub bio: Option<String>,
+    pub(crate) bio: Option<String>,
     #[serde(default)]
-    pub bio_id: Option<String>,
-    pub picture_files: Vec<ProfileArtFile>,
+    pub(crate) bio_id: Option<String>,
+    pub(crate) picture_files: Vec<ProfileArtFile>,
     #[serde(default)]
-    pub artwork_id: Option<String>,
+    pub(crate) artwork_id: Option<String>,
     #[serde(default)]
-    pub blur_hash: Option<String>,
-    pub palette: Vec<String>,
-    pub external_links: Vec<ExternalLink>,
+    pub(crate) blur_hash: Option<String>,
+    pub(crate) palette: Vec<String>,
+    pub(crate) external_links: Vec<ExternalLink>,
     #[serde(default)]
-    pub fan_count: Option<u32>,
-    pub public_playlists: Vec<ProfilePlaylist>,
+    pub(crate) fan_count: Option<u32>,
+    pub(crate) public_playlists: Vec<ProfilePlaylist>,
 }
 
 /// Parsed pieces of the openapi `/artists/{id}` JSON:API response, before they
 /// are merged into a `Profile`.
 #[derive(Debug, Clone)]
-pub struct ArtistProfileParts {
-    pub name: String,
-    pub handle: Option<String>,
-    pub bio: Option<String>,
-    pub bio_id: Option<String>,
-    pub picture_files: Vec<ProfileArtFile>,
-    pub artwork_id: Option<String>,
-    pub blur_hash: Option<String>,
-    pub palette: Vec<String>,
-    pub external_links: Vec<ExternalLink>,
+pub(crate) struct ArtistProfileParts {
+    pub(crate) name: String,
+    pub(crate) handle: Option<String>,
+    pub(crate) bio: Option<String>,
+    pub(crate) bio_id: Option<String>,
+    pub(crate) picture_files: Vec<ProfileArtFile>,
+    pub(crate) artwork_id: Option<String>,
+    pub(crate) blur_hash: Option<String>,
+    pub(crate) palette: Vec<String>,
+    pub(crate) external_links: Vec<ExternalLink>,
 }
 
 /// Find an entry in a JSON:API `included[]` array matching `type` + `id`.

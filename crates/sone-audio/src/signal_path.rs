@@ -19,50 +19,50 @@ use std::sync::{Arc, Mutex};
 #[serde(rename_all = "camelCase")]
 pub struct SignalPath {
     /// "Normal" (autoaudiosink → system mixer) or "DirectAlsa" (exclusive ALSA).
-    pub backend: Option<String>,
+    pub(crate) backend: Option<String>,
 
     /// PCM format the GStreamer pipeline decodes to (DirectAlsa only — the
     /// system mixer hides this in Normal mode).
-    pub decoded_format: Option<String>,
-    pub decoded_rate: Option<u32>,
-    pub decoded_channels: Option<u32>,
+    pub(crate) decoded_format: Option<String>,
+    pub(crate) decoded_rate: Option<u32>,
+    pub(crate) decoded_channels: Option<u32>,
 
     /// What ALSA actually negotiated. DirectAlsa only.
-    pub output_format: Option<String>,
-    pub output_rate: Option<u32>,
-    pub output_channels: Option<u32>,
-    pub output_device: Option<String>,
+    pub(crate) output_format: Option<String>,
+    pub(crate) output_rate: Option<u32>,
+    pub(crate) output_channels: Option<u32>,
+    pub(crate) output_device: Option<String>,
 
     /// Mode flags reflected from settings.
-    pub exclusive_mode: bool,
-    pub bit_perfect: bool,
-    pub volume_normalization: bool,
+    pub(crate) exclusive_mode: bool,
+    pub(crate) bit_perfect: bool,
+    pub(crate) volume_normalization: bool,
 
     /// User-set volume multiplier (1.0 = unity, no software attenuation).
-    pub user_volume: f32,
+    pub(crate) user_volume: f32,
     /// Linear ReplayGain multiplier currently applied (1.0 = none).
-    pub norm_gain_factor: f32,
+    pub(crate) norm_gain_factor: f32,
 
     /// Resampling that occurred (DAC-supported rate fallback in non-bit-perfect mode).
-    pub resampled_from: Option<u32>,
-    pub resampled_to: Option<u32>,
+    pub(crate) resampled_from: Option<u32>,
+    pub(crate) resampled_to: Option<u32>,
 
     /// Bit-depth container promotion (bit-perfect: source widened to nearest
     /// DAC-supported container; pure bit op via zero-padding).
-    pub promoted_from: Option<String>,
-    pub promoted_to: Option<String>,
+    pub(crate) promoted_from: Option<String>,
+    pub(crate) promoted_to: Option<String>,
 
     /// Format fallback (non-bit-perfect: DAC didn't accept requested format).
-    pub format_fallback_from: Option<String>,
-    pub format_fallback_to: Option<String>,
+    pub(crate) format_fallback_from: Option<String>,
+    pub(crate) format_fallback_to: Option<String>,
 
     /// Ground-truth kernel hw_params for the active DAC. Populated by
     /// pipeline_probe; None until first refresh or when no DAC active.
-    pub dac: Option<crate::pipeline_probe::DacHwParams>,
+    pub(crate) dac: Option<crate::pipeline_probe::DacHwParams>,
 
     /// OS-mixer info (PulseAudio/PipeWire). None when probe failed or
     /// pactl is unavailable.
-    pub os_mixer: Option<crate::pipeline_probe::OsMixerInfo>,
+    pub(crate) os_mixer: Option<crate::pipeline_probe::OsMixerInfo>,
 }
 
 pub struct SignalPathTracker {
@@ -92,7 +92,7 @@ impl SignalPathTracker {
 
     /// Clear per-track signal info but keep mode flags / volume / device.
     /// Called at the start of each `PlayUrl`.
-    pub fn reset_for_track(&self) {
+    pub(crate) fn reset_for_track(&self) {
         let snap = {
             let mut s = self.state.lock().unwrap();
             s.decoded_format = None;
@@ -113,7 +113,7 @@ impl SignalPathTracker {
         self.emit(snap);
     }
 
-    pub fn set_backend(&self, backend: &str, device: Option<String>) {
+    pub(crate) fn set_backend(&self, backend: &str, device: Option<String>) {
         let snap = {
             let mut s = self.state.lock().unwrap();
             s.backend = Some(backend.to_string());
@@ -146,7 +146,7 @@ impl SignalPathTracker {
         self.emit(snap);
     }
 
-    pub fn set_decoded(&self, fmt: &str, rate: u32, channels: u32) {
+    pub(crate) fn set_decoded(&self, fmt: &str, rate: u32, channels: u32) {
         let snap = {
             let mut s = self.state.lock().unwrap();
             s.decoded_format = Some(fmt.to_string());
@@ -157,7 +157,7 @@ impl SignalPathTracker {
         self.emit(snap);
     }
 
-    pub fn set_output(&self, fmt: &str, rate: u32, channels: u32) {
+    pub(crate) fn set_output(&self, fmt: &str, rate: u32, channels: u32) {
         let snap = {
             let mut s = self.state.lock().unwrap();
             s.output_format = Some(fmt.to_string());
@@ -168,7 +168,7 @@ impl SignalPathTracker {
         self.emit(snap);
     }
 
-    pub fn set_user_volume(&self, vol: f32) {
+    pub(crate) fn set_user_volume(&self, vol: f32) {
         let snap = {
             let mut s = self.state.lock().unwrap();
             if (s.user_volume - vol).abs() < 1e-3 {
@@ -180,7 +180,7 @@ impl SignalPathTracker {
         self.emit(snap);
     }
 
-    pub fn set_norm_gain_factor(&self, factor: f32) {
+    pub(crate) fn set_norm_gain_factor(&self, factor: f32) {
         let snap = {
             let mut s = self.state.lock().unwrap();
             s.norm_gain_factor = factor;
@@ -189,7 +189,7 @@ impl SignalPathTracker {
         self.emit(snap);
     }
 
-    pub fn record_resample(&self, from: u32, to: u32) {
+    pub(crate) fn record_resample(&self, from: u32, to: u32) {
         let snap = {
             let mut s = self.state.lock().unwrap();
             s.resampled_from = Some(from);
@@ -199,7 +199,7 @@ impl SignalPathTracker {
         self.emit(snap);
     }
 
-    pub fn record_bit_depth_promotion(&self, from: &str, to: &str) {
+    pub(crate) fn record_bit_depth_promotion(&self, from: &str, to: &str) {
         let snap = {
             let mut s = self.state.lock().unwrap();
             s.promoted_from = Some(from.to_string());
@@ -209,7 +209,7 @@ impl SignalPathTracker {
         self.emit(snap);
     }
 
-    pub fn record_format_fallback(&self, from: &str, to: &str) {
+    pub(crate) fn record_format_fallback(&self, from: &str, to: &str) {
         let snap = {
             let mut s = self.state.lock().unwrap();
             s.format_fallback_from = Some(from.to_string());
@@ -230,7 +230,7 @@ impl SignalPathTracker {
         self.emit(snap);
     }
 
-    pub fn clear_format_fallback(&self) {
+    pub(crate) fn clear_format_fallback(&self) {
         let snap = {
             let mut s = self.state.lock().unwrap();
             if s.format_fallback_from.is_none() && s.format_fallback_to.is_none() { return; }
@@ -243,7 +243,7 @@ impl SignalPathTracker {
 
     /// One refresh's probe results, published as one event so the UI never
     /// pairs new caps with a stale mixer or DAC.
-    pub fn apply_probe(
+    pub(crate) fn apply_probe(
         &self,
         decoded: Option<crate::pipeline_probe::PadCaps>,
         output: Option<crate::pipeline_probe::PadCaps>,

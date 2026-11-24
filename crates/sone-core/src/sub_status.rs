@@ -30,7 +30,7 @@ pub fn is_playbackinfo_sub_status(body: &str) -> bool {
 }
 
 /// True when the sub-status means the track itself is unplayable.
-pub fn is_terminal_sub_status(body: &str) -> bool {
+pub(crate) fn is_terminal_sub_status(body: &str) -> bool {
     sub_status(body).is_some_and(|s| TERMINAL_SUB_STATUSES.contains(&s))
 }
 

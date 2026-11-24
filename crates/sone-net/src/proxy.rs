@@ -226,7 +226,7 @@ pub enum Capability {
 impl Capability {
     /// Every capability, so a status sweep cannot silently omit one the way a
     /// hand-written list does when a variant is added.
-    pub const ALL: [Capability; 4] = [
+    pub(crate) const ALL: [Capability; 4] = [
         Capability::Api,
         Capability::Lossy,
         Capability::Dash,
@@ -283,7 +283,7 @@ impl ProxyPlan {
     /// Credentials are structurally absent: they live beside the host in
     /// `Creds`, never in this string, so a value from here is safe to put in
     /// front of a user or into a log.
-    pub fn endpoint(&self) -> Option<String> {
+    pub(crate) fn endpoint(&self) -> Option<String> {
         match self {
             Self::Direct => None,
             Self::Http { host, port, .. } | Self::Socks5 { host, port, .. } => {
@@ -491,7 +491,7 @@ pub fn migrate_incomplete_proxy(s: &mut crate::ProxySettings) -> bool {
 
 /// A plaintext companion to the encrypted settings, holding only what `main.rs`
 /// needs before `AppState` (and therefore the decryption key) exists.
-pub fn sidecar_path(config_dir: &Path) -> PathBuf {
+pub(crate) fn sidecar_path(config_dir: &Path) -> PathBuf {
     config_dir.join("proxy.mode")
 }
 
@@ -568,7 +568,7 @@ pub fn remember_scrubbed_env(vars: Vec<(String, String)>) {
     let _ = SCRUBBED_ENV.set(vars);
 }
 
-pub fn scrubbed_env() -> &'static [(String, String)] {
+pub(crate) fn scrubbed_env() -> &'static [(String, String)] {
     SCRUBBED_ENV.get().map(Vec::as_slice).unwrap_or(&[])
 }
 
@@ -599,7 +599,7 @@ pub fn launch_bypass_was_set() -> bool {
 /// which one it is producing. That is also why `ALL_PROXY` costs two parses:
 /// it fills both slots, and 0.11.27 likewise calls `insert_from_env` twice.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EnvScheme {
+pub(crate) enum EnvScheme {
     Http,
     Https,
 }
@@ -613,10 +613,10 @@ pub enum EnvScheme {
 /// `socks5h://` value resolves its host — a second parse is a second
 /// `getaddrinfo`. Tests here use `String`.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SystemProxyEnv<T> {
-    pub http: Option<T>,
-    pub https: Option<T>,
-    pub no_proxy: Option<String>,
+pub(crate) struct SystemProxyEnv<T> {
+    pub(crate) http: Option<T>,
+    pub(crate) https: Option<T>,
+    pub(crate) no_proxy: Option<String>,
 }
 
 // Hand-written: the derive would bound `T: Default`, and `reqwest::Proxy` is
@@ -632,7 +632,7 @@ impl<T> Default for SystemProxyEnv<T> {
 }
 
 impl<T> SystemProxyEnv<T> {
-    pub fn is_empty(&self) -> bool {
+    pub(crate) fn is_empty(&self) -> bool {
         self.http.is_none() && self.https.is_none() && self.no_proxy.is_none()
     }
 }
@@ -675,7 +675,7 @@ impl<T> SystemProxyEnv<T> {
 /// the parsed object rather than a yes/no keeps this to one parse per value.
 /// Pure otherwise, because the precedence is the whole of the risk and is not
 /// observable from outside the process.
-pub fn system_proxy_from_env<T>(
+pub(crate) fn system_proxy_from_env<T>(
     vars: &[(String, String)],
     parse: impl Fn(EnvScheme, &str) -> Option<T>,
 ) -> SystemProxyEnv<T> {

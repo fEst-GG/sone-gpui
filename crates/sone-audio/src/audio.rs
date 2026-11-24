@@ -251,8 +251,8 @@ type Reply<T> = mpsc::Sender<T>;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct AudioDevice {
-    pub id: String,
-    pub name: String,
+    pub(crate) id: String,
+    pub(crate) name: String,
 }
 
 // ── PCM types ──────────────────────────────────────────────────────────
@@ -3816,16 +3816,16 @@ impl AudioPlayer {
         self.send_cmd(|reply| AudioCommand::ListDevices { reply })
     }
 
-    pub fn snapshot_decoded_caps(&self) -> Option<crate::pipeline_probe::PadCaps> {
+    pub(crate) fn snapshot_decoded_caps(&self) -> Option<crate::pipeline_probe::PadCaps> {
         self.decoded_caps_cell.lock().ok()?.clone()
     }
 
-    pub fn snapshot_output_caps(&self) -> Option<crate::pipeline_probe::PadCaps> {
+    pub(crate) fn snapshot_output_caps(&self) -> Option<crate::pipeline_probe::PadCaps> {
         self.output_caps_cell.lock().ok()?.clone()
     }
 
     /// Returns the ALSA device string for DirectAlsa, or None for Normal mode.
-    pub fn exclusive_device(&self) -> Option<String> {
+    pub(crate) fn exclusive_device(&self) -> Option<String> {
         self.exclusive_device.lock().ok()?.clone()
     }
 }

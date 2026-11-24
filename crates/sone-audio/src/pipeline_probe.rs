@@ -9,70 +9,70 @@ use std::collections::HashMap;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct DacHwParams {
-    pub card_index: u32,
-    pub card_name: String,
-    pub pcm_device: String,
-    pub format: String,
-    pub rate: u32,
-    pub channels: u32,
-    pub period_size: u32,
-    pub buffer_size: u32,
-    pub state: HwParamsState,
+pub(crate) struct DacHwParams {
+    pub(crate) card_index: u32,
+    pub(crate) card_name: String,
+    pub(crate) pcm_device: String,
+    pub(crate) format: String,
+    pub(crate) rate: u32,
+    pub(crate) channels: u32,
+    pub(crate) period_size: u32,
+    pub(crate) buffer_size: u32,
+    pub(crate) state: HwParamsState,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-pub enum HwParamsState {
+pub(crate) enum HwParamsState {
     Active,
     Closed,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct OsMixerInfo {
-    pub server: String,
-    pub default_sink_name: String,
+pub(crate) struct OsMixerInfo {
+    pub(crate) server: String,
+    pub(crate) default_sink_name: String,
     /// Sink SONE's stream feeds.
-    pub sink_name: String,
+    pub(crate) sink_name: String,
     /// Empty when unknown.
-    pub sink_format: String,
+    pub(crate) sink_format: String,
     /// Rate the mixer runs at; None when it can't be determined.
-    pub sink_rate: Option<u32>,
-    pub sink_channels: u32,
+    pub(crate) sink_rate: Option<u32>,
+    pub(crate) sink_channels: u32,
     /// Linear amplitude multiplier the OS applies along the route (our
     /// stream, virtual sinks, the device) before the kernel write. 1.0 =
     /// unity. 0.0 = mute.
-    pub sink_volume: f32,
+    pub(crate) sink_volume: f32,
     /// `sink_volume` on the cubic slider scale `pactl` and the GNOME/KDE
     /// volume widgets use. 100 = unity.
-    pub sink_volume_percent: u32,
-    pub sink_muted: bool,
+    pub(crate) sink_volume_percent: u32,
+    pub(crate) sink_muted: bool,
     /// Virtual sinks between `sink_name` and the device, in order.
-    pub virtual_route: Vec<VirtualHop>,
+    pub(crate) virtual_route: Vec<VirtualHop>,
     /// Rate at the device; None when unknown.
-    pub device_rate: Option<u32>,
+    pub(crate) device_rate: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct VirtualHop {
-    pub name: String,
+pub(crate) struct VirtualHop {
+    pub(crate) name: String,
     /// Rate this hop runs at; None when unknown.
-    pub rate: Option<u32>,
+    pub(crate) rate: Option<u32>,
 }
 
 /// Pad-caps snapshot from an audio pipeline probe.
 #[derive(Debug, Clone, PartialEq)]
-pub struct PadCaps {
-    pub format: String,
-    pub rate: u32,
-    pub channels: u32,
+pub(crate) struct PadCaps {
+    pub(crate) format: String,
+    pub(crate) rate: u32,
+    pub(crate) channels: u32,
 }
 
 /// Parse the contents of /proc/asound/<card>/pcm*p/sub*/hw_params.
 /// Returns Some(parsed) for both active and closed PCMs.
 /// Returns None for completely malformed input.
-pub fn parse_hw_params_file(contents: &str) -> Option<ParsedHwParams> {
+pub(crate) fn parse_hw_params_file(contents: &str) -> Option<ParsedHwParams> {
     let trimmed = contents.trim();
     if trimmed.is_empty() {
         return None;
@@ -130,7 +130,7 @@ pub fn parse_hw_params_file(contents: &str) -> Option<ParsedHwParams> {
 
 /// Parse output of `pactl info`.
 /// Returns None if Default Sink is missing.
-pub fn parse_pactl_info(stdout: &str) -> Option<OsMixerInfo> {
+pub(crate) fn parse_pactl_info(stdout: &str) -> Option<OsMixerInfo> {
     let mut server_raw = None;
     let mut default_sink = None;
     let mut spec = None;
@@ -185,7 +185,7 @@ pub fn parse_pactl_info(stdout: &str) -> Option<OsMixerInfo> {
 ///
 /// We pick the channel with the largest |dB| from 0 as the representative,
 /// so any unbalanced cut surfaces honestly. `Base Volume:` lines are skipped.
-pub fn object_volume(obj: &PactlObject) -> (f32, u32, bool) {
+pub(crate) fn object_volume(obj: &PactlObject) -> (f32, u32, bool) {
     let muted = obj.field("Mute").is_some_and(|m| m.eq_ignore_ascii_case("yes"));
     let mut volume: f32 = 1.0;
     let mut percent: u32 = 100;
@@ -238,7 +238,7 @@ pub fn object_volume(obj: &PactlObject) -> (f32, u32, bool) {
 
 /// Resolve any `<plugin>:<card-spec>` ALSA device string (hw, plughw, front,
 /// hdmi, sysdefault, dmix, …) to its /proc/asound/<name> directory entry.
-pub fn parse_alsa_card_from_device(device: &str) -> Option<String> {
+pub(crate) fn parse_alsa_card_from_device(device: &str) -> Option<String> {
     let body = device.split_once(':')?.1;
 
     if let Some(rest) = body.strip_prefix("CARD=") {
@@ -290,22 +290,22 @@ fn parse_sample_spec(spec: &str) -> (String, u32, u32) {
 
 /// One `Sink #N` / `Sink Input #N` block of `pactl list …` output.
 #[derive(Debug, Default, Clone, PartialEq)]
-pub struct PactlObject {
-    pub index: u32,
-    pub fields: HashMap<String, String>,
-    pub props: HashMap<String, String>,
+pub(crate) struct PactlObject {
+    pub(crate) index: u32,
+    pub(crate) fields: HashMap<String, String>,
+    pub(crate) props: HashMap<String, String>,
 }
 
 impl PactlObject {
-    pub fn field(&self, key: &str) -> Option<&str> {
+    pub(crate) fn field(&self, key: &str) -> Option<&str> {
         self.fields.get(key).map(String::as_str)
     }
 
-    pub fn prop(&self, key: &str) -> Option<&str> {
+    pub(crate) fn prop(&self, key: &str) -> Option<&str> {
         self.props.get(key).map(String::as_str)
     }
 
-    pub fn sample_spec(&self) -> Option<(String, u32, u32)> {
+    pub(crate) fn sample_spec(&self) -> Option<(String, u32, u32)> {
         let (fmt, ch, rate) = parse_sample_spec(self.field("Sample Specification")?);
         (!fmt.is_empty() && rate > 0).then_some((fmt, ch, rate))
     }
@@ -313,7 +313,7 @@ impl PactlObject {
 
 /// Split `pactl list sinks|sink-inputs` output into blocks. `header` is the
 /// block title without its ` #N` suffix ("Sink", "Sink Input").
-pub fn parse_pactl_objects(stdout: &str, header: &str) -> Vec<PactlObject> {
+pub(crate) fn parse_pactl_objects(stdout: &str, header: &str) -> Vec<PactlObject> {
     let mut out: Vec<PactlObject> = Vec::new();
     let mut in_props = false;
     for line in stdout.lines() {
@@ -354,7 +354,7 @@ fn strip_deleted(binary: &str) -> &str {
 /// SONE's own playback stream. libpulse fills `application.process.id` with
 /// getpid() (sandboxed PID under Flatpak, same as ours); the binary check
 /// guards against PID collisions between sandboxes.
-pub fn find_own_sink_input<'a>(
+pub(crate) fn find_own_sink_input<'a>(
     inputs: &'a [PactlObject],
     pid: u32,
     binary: Option<&str>,
@@ -371,15 +371,15 @@ pub fn find_own_sink_input<'a>(
 }
 
 #[derive(Debug, PartialEq)]
-pub struct SinkRoute<'a> {
+pub(crate) struct SinkRoute<'a> {
     /// Sink SONE's stream feeds.
-    pub connected: &'a PactlObject,
+    pub(crate) connected: &'a PactlObject,
     /// Device at the end of the route; None when it can't be determined.
-    pub hardware: Option<&'a PactlObject>,
+    pub(crate) hardware: Option<&'a PactlObject>,
     /// Virtual sinks passed through before `hardware`, in order.
-    pub virtual_sinks: Vec<&'a PactlObject>,
+    pub(crate) virtual_sinks: Vec<&'a PactlObject>,
     /// Streams carrying a virtual sink's output on to the next sink.
-    pub links: Vec<&'a PactlObject>,
+    pub(crate) links: Vec<&'a PactlObject>,
 }
 
 const MAX_ROUTE_HOPS: usize = 8;
@@ -392,7 +392,7 @@ fn is_device(sink: &PactlObject) -> bool {
 /// loopback, echo-cancel, combine-stream) share `node.link-group` between a
 /// virtual sink and the stream carrying its output; PulseAudio virtual sinks
 /// name their master in `device.master_device`.
-pub fn resolve_sink_route<'a>(
+pub(crate) fn resolve_sink_route<'a>(
     start: u32,
     sinks: &'a [PactlObject],
     inputs: &'a [PactlObject],
@@ -474,7 +474,7 @@ fn hw_volume(sink: &PactlObject) -> bool {
 /// reports its fallback rate, so on PipeWire unpinned hops run at the
 /// device's rate: kernel hw_params, else the device sink while RUNNING.
 /// PulseAudio resamples into every sink, so each sink's spec is real.
-pub fn apply_route(
+pub(crate) fn apply_route(
     mixer: &mut OsMixerInfo,
     route: Option<&SinkRoute>,
     own: Option<&PactlObject>,
@@ -657,7 +657,7 @@ impl PipelineProbe {
 /// Read kernel hw_params for the card's playback PCM. With `preferred_pcm`
 /// (the sink's `alsa.device`) only that PCM is read, first active
 /// subdevice wins; without it the legacy pcm0..3 grid is scanned.
-pub fn read_hw_params(card_name: &str, preferred_pcm: Option<u32>) -> Option<DacHwParams> {
+pub(crate) fn read_hw_params(card_name: &str, preferred_pcm: Option<u32>) -> Option<DacHwParams> {
     read_hw_params_at("/proc/asound", card_name, preferred_pcm)
 }
 
@@ -707,7 +707,7 @@ fn read_hw_params_at(root: &str, card_name: &str, preferred_pcm: Option<u32>) ->
 }
 
 /// `/proc/asound` directory name and PCM device of an ALSA-backed sink.
-pub fn sink_alsa_location(
+pub(crate) fn sink_alsa_location(
     sink: &PactlObject,
     card_name_for_index: &dyn Fn(u32) -> Option<String>,
 ) -> Option<(String, Option<u32>)> {
@@ -1663,11 +1663,11 @@ Sink #5
 /// Parsed snapshot of /proc/asound/<card>/pcm0p/sub0/hw_params content.
 /// Caller wraps this in DacHwParams with card metadata.
 #[derive(Debug, PartialEq)]
-pub struct ParsedHwParams {
-    pub format: String,
-    pub rate: u32,
-    pub channels: u32,
-    pub period_size: u32,
-    pub buffer_size: u32,
-    pub state: HwParamsState,
+pub(crate) struct ParsedHwParams {
+    pub(crate) format: String,
+    pub(crate) rate: u32,
+    pub(crate) channels: u32,
+    pub(crate) period_size: u32,
+    pub(crate) buffer_size: u32,
+    pub(crate) state: HwParamsState,
 }

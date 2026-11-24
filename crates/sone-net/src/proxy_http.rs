@@ -146,7 +146,7 @@ fn restore_system_proxy(
 /// through the body — happened after the response head arrived. A status error
 /// is not here at all: reqwest hands a 401 or a 404 back as `Ok`, which is why
 /// an origin refusing SONE can never be read as a proxy that is not answering.
-pub fn is_transport_failure(e: &reqwest::Error) -> bool {
+pub(crate) fn is_transport_failure(e: &reqwest::Error) -> bool {
     if e.is_body() || e.is_decode() || e.is_status() || e.is_redirect() {
         return false;
     }
@@ -254,7 +254,7 @@ impl ProxiedHttp {
     }
 
     /// `replace` with the position already claimed. See `claim`.
-    pub fn replace_at(
+    pub(crate) fn replace_at(
         &self,
         generation: Generation,
         p: &ProxyPlan,

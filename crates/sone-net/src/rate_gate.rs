@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Used when a 429 arrives without a usable Retry-After. Long enough to break
 /// a debounced prefetch loop, short enough not to feel bricked.
-pub const DEFAULT_COOLDOWN_SECS: u64 = 5;
+pub(crate) const DEFAULT_COOLDOWN_SECS: u64 = 5;
 /// An unclamped server value could brick the client for hours.
 const MAX_COOLDOWN_SECS: u64 = 120;
 
@@ -21,7 +21,7 @@ impl RateGate {
     }
 
     /// Seconds remaining at `now`, or None if clear. Single atomic load.
-    pub fn cooling_down_at(&self, now: u64) -> Option<u64> {
+    pub(crate) fn cooling_down_at(&self, now: u64) -> Option<u64> {
         let not_before = self.not_before_secs.load(Ordering::Relaxed);
         (not_before > now).then(|| not_before - now)
     }
@@ -34,7 +34,7 @@ impl RateGate {
     /// it. Note this stores an ABSOLUTE deadline against the wall clock, so a
     /// backwards clock jump makes the cooldown outlast its intended duration;
     /// the 120s clamp bounds that.
-    pub fn trip_at(&self, now: u64, secs: u64) {
+    pub(crate) fn trip_at(&self, now: u64, secs: u64) {
         let secs = secs.clamp(1, MAX_COOLDOWN_SECS);
         self.not_before_secs
             .fetch_max(now + secs, Ordering::Relaxed);
@@ -48,7 +48,7 @@ impl RateGate {
 /// Retry-After delta-seconds form. The HTTP-date form is rejected rather than
 /// mis-parsed; callers then fall back to DEFAULT_COOLDOWN_SECS, i.e. the
 /// failure mode is a SHORTER cooldown than the server asked for.
-pub fn parse_retry_after_value(raw: &str) -> Option<u64> {
+pub(crate) fn parse_retry_after_value(raw: &str) -> Option<u64> {
     raw.trim().parse::<u64>().ok()
 }
 
