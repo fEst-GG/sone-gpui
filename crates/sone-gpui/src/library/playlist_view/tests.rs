@@ -80,6 +80,16 @@ fn open_playlist(cx: &mut TestAppContext) -> (Entity<PlaylistView>, &mut VisualT
 }
 
 #[gpui_kit::test]
+fn the_first_row_starts_101_and_a_half_pixels_below_the_filter_text(cx: &mut TestAppContext) {
+    let (_, cx) = open_playlist(cx);
+
+    let filter = cx.debug_bounds("filter-input").unwrap();
+    let row = cx.debug_bounds("track-row-0").unwrap();
+
+    assert_eq!(f32::from(row.origin.y - filter.origin.y), 101.5);
+}
+
+#[gpui_kit::test]
 fn a_wheel_over_the_track_list_scrolls_the_playlist(cx: &mut TestAppContext) {
     let (playlist_view, cx) = open_playlist(cx);
     assert!(cx.debug_bounds("track-row-0").is_some());

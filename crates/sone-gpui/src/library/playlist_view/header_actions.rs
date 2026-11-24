@@ -52,6 +52,7 @@ impl HeaderAction {
             .child(
                 div()
                     .text_size(px(11.))
+                    .line_height(px(16.5))
                     .font_weight(TypeRole::LabelSmall.weight())
                     .child(self.label),
             )

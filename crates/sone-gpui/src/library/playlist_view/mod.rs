@@ -27,7 +27,7 @@ use crate::playback::{is_video, PlaybackSource, Player};
 use crate::smooth_scroll::SmoothScroll;
 
 const LEADING_ITEM_COUNT: usize = 3;
-const FILTER_ROW_HEIGHT: f32 = FILTER_HEIGHT + 15.;
+const FILTER_ROW_HEIGHT: f32 = FILTER_HEIGHT + 16.;
 
 pub struct PlaylistView {
     playlist: PlaylistSummary,

@@ -108,7 +108,7 @@ impl PlaylistView {
                     .when_some(creator, |this, creator| {
                         this.child(
                             div()
-                                .mt_2()
+                                .mt(px(9.))
                                 .text_size(px(14.))
                                 .line_height(px(21.))
                                 .font_weight(TypeRole::TitleSmall.emphasized_weight())
@@ -146,7 +146,7 @@ impl PlaylistView {
                     })
                     .child(
                         div()
-                            .mt(px(7.))
+                            .mt(px(8.))
                             .text_size(px(12.))
                             .line_height(px(18.))
                             .font_weight(TypeRole::LabelMedium.weight())
@@ -169,13 +169,15 @@ impl PlaylistView {
         let button_hover = theme.bg_button.alpha(0.6);
         div()
             .px_8()
-            .pt_5()
-            .pb(px(23.))
+            .pt(px(18.))
+            .pb(px(25.))
             .flex()
             .items_center()
             .justify_between()
             .child(
                 div()
+                    .relative()
+                    .top(px(1.))
                     .flex()
                     .items_center()
                     .gap_3()

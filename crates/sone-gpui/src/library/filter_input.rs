@@ -7,7 +7,7 @@ use tidal_client::tidal_api::TidalTrack;
 use crate::appearance::DerivedTheme;
 
 const FILTER_DELAY: Duration = Duration::from_millis(300);
-pub(crate) const FILTER_HEIGHT: f32 = 38.;
+pub(crate) const FILTER_HEIGHT: f32 = 37.;
 
 pub(crate) struct FilterChanged;
 
@@ -78,10 +78,10 @@ impl Render for FilterInput {
         let is_focused = input.read(cx).focus_handle(cx).is_focused(window);
         div()
             .h(px(FILTER_HEIGHT))
-            .px(px(14.))
+            .pl(px(13.))
+            .pr(px(12.))
             .flex()
             .items_center()
-            .gap_2()
             .rounded_md()
             .border_1()
             .border_color(if is_focused {
@@ -100,6 +100,7 @@ impl Render for FilterInput {
             .child(
                 div()
                     .debug_selector(|| "filter-input".into())
+                    .ml(px(-4.))
                     .flex_1()
                     .min_w_0()
                     .text_size(px(13.))
