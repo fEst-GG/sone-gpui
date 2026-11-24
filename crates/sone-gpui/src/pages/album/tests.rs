@@ -60,3 +60,12 @@ fn a_rejected_album_add_is_rolled_back_with_a_toast(cx: &mut TestAppContext) {
     wait_until(cx, |cx| is_shown(cx, "Add"));
     assert!(!server.state().is_liked("albums", 5));
 }
+
+#[gpui_kit::test]
+fn the_more_button_of_an_album_header_opens_its_menu(cx: &mut TestAppContext) {
+    let cx = open_album(cx);
+
+    click(cx, "More");
+
+    assert!(is_shown(cx, "context-menu"));
+}

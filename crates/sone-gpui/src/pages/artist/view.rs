@@ -1,3 +1,4 @@
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
@@ -8,6 +9,7 @@ use crate::appearance::{DerivedTheme, TypeRole};
 use crate::library::track_rows::{
     render_track_header, render_track_row, RowContent, RowPlayback, TrackColumns,
 };
+use crate::menu::{open_on_click, MediaTarget, MenuTarget};
 use crate::navigation::{AppView, ViewSelected};
 use crate::pages::controls::{copy_share_link, render_source_buttons};
 use crate::pages::detail::{render_detail_skeleton, render_load_failure};
@@ -73,6 +75,10 @@ impl ArtistView {
         let has_radio = content.data.radio_mix_id.is_some();
         let share = format!("https://tidal.com/artist/{}", self.artist_id);
         let source_id = format!("artist:{}", self.artist_id);
+        let more_target = MenuTarget::Media(MediaTarget::Artist {
+            artist_id: self.artist_id,
+            name: name.clone(),
+        });
         let follow = self.follow_target(&content.data);
         let is_followed = follow.is_favorite(cx);
         let controls = div()
@@ -133,13 +139,17 @@ impl ArtistView {
                             cx.listener(move |_, _, _, cx| copy_share_link(share.clone(), cx)),
                         ),
                     )
-                    .child(render_header_action(
-                        "artist-more",
-                        "icons/ellipsis.svg",
-                        "More",
-                        false,
-                        theme,
-                    )),
+                    .child(
+                        render_header_action(
+                            "artist-more",
+                            "icons/ellipsis.svg",
+                            "More",
+                            false,
+                            theme,
+                        )
+                        .tooltip(|window, cx| Tooltip::new("More options").build(window, cx))
+                        .on_click(open_on_click(more_target)),
+                    ),
             );
         div()
             .relative()

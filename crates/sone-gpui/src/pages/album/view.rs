@@ -8,6 +8,7 @@ use crate::format::format_total_duration;
 use crate::library::track_rows::{
     render_track_header, render_track_row, RowContent, RowPlayback, TrackColumns,
 };
+use crate::menu::{MediaTarget, MenuTarget};
 use crate::navigation::{AppView, ViewSelected};
 use crate::pages::banner::{render_cover_banner, BannerVariant};
 use crate::pages::controls::{render_action_buttons, render_source_buttons, ActionButton};
@@ -198,7 +199,10 @@ impl AlbumView {
                     vec![
                         ActionButton::add_to_library(self.heart_target(), cx),
                         ActionButton::share(format!("https://tidal.com/album/{album_id}")),
-                        ActionButton::new("icons/ellipsis.svg", "More"),
+                        ActionButton::more(MenuTarget::Media(MediaTarget::Album {
+                            album_id,
+                            title: self.title(),
+                        })),
                     ],
                     theme,
                 )),

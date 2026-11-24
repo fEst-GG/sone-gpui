@@ -5,6 +5,7 @@ use crate::format::format_total_duration;
 use crate::library::track_rows::{
     render_track_header, render_track_row, RowContent, RowPlayback, TrackColumns,
 };
+use crate::menu::MenuTarget;
 use crate::navigation::{AppView, ViewSelected};
 use crate::pages::banner::{low_resolution_url, render_cover_banner, BannerVariant};
 use crate::pages::controls::{render_action_buttons, render_source_buttons, ActionButton};
@@ -171,7 +172,7 @@ impl MixView {
                     vec![
                         ActionButton::add_to_library(self.heart_target(), cx),
                         ActionButton::share(share),
-                        ActionButton::new("icons/ellipsis.svg", "More"),
+                        ActionButton::more(MenuTarget::Media(self.media_target())),
                     ],
                     theme,
                 )),

@@ -4,8 +4,11 @@ use serde_json::json;
 
 use super::FeedView;
 use crate::collection::test_support::wait_until;
+use crate::menu::MenuHost;
 use crate::pages::loading::CurrentUser;
-use crate::pages::test_support::{bounds, is_shown, open_page, open_player, right_click};
+use crate::pages::test_support::{
+    bounds, click, collect_views, hover, is_shown, open_page, open_player, right_click,
+};
 
 #[gpui_kit::test]
 fn a_right_click_on_a_feed_row_opens_its_context_menu(cx: &mut TestAppContext) {
@@ -27,4 +30,56 @@ fn a_right_click_on_a_feed_row_opens_its_context_menu(cx: &mut TestAppContext) {
     right_click(cx, row.center());
 
     assert!(is_shown(cx, "context-menu"));
+}
+
+#[gpui_kit::test]
+fn the_more_button_of_a_feed_row_opens_the_menu_without_opening_the_row(cx: &mut TestAppContext) {
+    let player = open_player(cx);
+    cx.update(|cx| cx.set_global(CurrentUser(Some(1))));
+    let feed = cx.new(|cx| FeedView::new(player, cx));
+    let cx = open_page(cx, feed.clone().into());
+    wait_until(cx, |cx| {
+        feed.read_with(cx, |feed, _| feed.has_finished_marking_seen())
+    });
+    let items = json!({ "items": [
+        { "kind": "album", "occurredAt": "2026-11-01T00:00:00Z",
+          "item": { "id": 5, "title": "Discovery" } },
+        { "kind": "something-new", "occurredAt": "2026-11-01T00:00:00Z",
+          "item": { "id": 6, "title": "Unknown" } }
+    ] });
+    feed.update(cx, |feed, cx| feed.apply(Ok(items), cx));
+    let opened = collect_views(&feed, cx);
+    let row = bounds(cx, "feed-row-1");
+    hover(cx, row.center());
+
+    click(cx, "feed-more-1");
+
+    assert!(is_shown(cx, "context-menu"));
+    assert!(opened.borrow().is_empty());
+    assert!(!is_shown(cx, "feed-more-2"));
+}
+
+#[gpui_kit::test]
+fn a_feed_row_is_no_longer_marked_open_after_its_menu_closes(cx: &mut TestAppContext) {
+    let player = open_player(cx);
+    cx.update(|cx| cx.set_global(CurrentUser(Some(1))));
+    let feed = cx.new(|cx| FeedView::new(player, cx));
+    let cx = open_page(cx, feed.clone().into());
+    wait_until(cx, |cx| {
+        feed.read_with(cx, |feed, _| feed.has_finished_marking_seen())
+    });
+    let items = json!({ "items": [{
+        "kind": "album",
+        "occurredAt": "2026-11-01T00:00:00Z",
+        "item": { "id": 5, "title": "Discovery" }
+    }] });
+    feed.update(cx, |feed, cx| feed.apply(Ok(items), cx));
+    let row = bounds(cx, "feed-row-1");
+    hover(cx, row.center());
+    click(cx, "feed-more-1");
+    assert_eq!(feed.read_with(cx, |feed, _| feed.menu_row), Some(1));
+
+    cx.update(|window, cx| MenuHost::global(cx).update(cx, |host, cx| host.close(window, cx)));
+
+    assert_eq!(feed.read_with(cx, |feed, _| feed.menu_row), None);
 }

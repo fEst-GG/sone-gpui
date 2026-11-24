@@ -29,3 +29,19 @@ fn adding_a_mix_from_its_header_reaches_the_library(cx: &mut TestAppContext) {
     });
     assert!(is_shown(cx, "Added"));
 }
+
+#[gpui_kit::test]
+fn the_more_button_of_a_mix_header_opens_its_menu(cx: &mut TestAppContext) {
+    connect_library(cx, |_| {});
+    let player = open_player(cx);
+    let view = cx.new(|cx| MixView::new("mix-1".into(), None, player, cx));
+    let cx = open_page(cx, view.clone().into());
+    wait_until(cx, |cx| {
+        view.read_with(cx, |view, _| !matches!(view.state, LoadState::Loading))
+    });
+    view.update(cx, |view, cx| view.apply(Ok(json!({ "tracks": [] })), cx));
+
+    click(cx, "More");
+
+    assert!(is_shown(cx, "context-menu"));
+}

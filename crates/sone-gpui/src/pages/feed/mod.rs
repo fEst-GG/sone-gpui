@@ -11,16 +11,18 @@ use super::play::{play_media, MediaTarget};
 use crate::appearance::{render_tracked_text, DerivedTheme, TypeRole};
 use crate::artwork::{ImageKind, TidalImage};
 use crate::library::track_list::render_ai_badge;
-use crate::menu::open_on_right_click;
+use crate::menu::MenuHost;
 use crate::navigation::{FeedUnseen, ViewSelected};
 use crate::playback::Player;
 
 mod model;
+mod more_button;
 mod targets;
 
 use self::model::{
     current_month_index, feed_subtitle, group_by_period, parse_feed, FeedEntry, FeedGroup,
 };
+use self::more_button::{open_row_menu, render_row_more_button};
 use self::targets::{entry_menu_target, entry_view};
 
 async fn resolve_user_id(client: &Client, user_id: Option<u64>) -> Result<u64, PageError> {
@@ -36,7 +38,9 @@ pub struct FeedView {
     player: Entity<Player>,
     state: LoadState<Vec<FeedGroup>>,
     seen_result: Option<Result<(), PageError>>,
+    menu_row: Option<usize>,
     _tasks: Vec<Task<()>>,
+    _menu_host: Subscription,
 }
 
 impl EventEmitter<ViewSelected> for FeedView {}
@@ -71,7 +75,14 @@ impl FeedView {
             player,
             state: LoadState::Loading,
             seen_result: None,
+            menu_row: None,
             _tasks: vec![feed_task, seen_task],
+            _menu_host: cx.observe(&MenuHost::global(cx), |this, host, cx| {
+                if !host.read(cx).is_open() {
+                    this.menu_row = None;
+                }
+                cx.notify();
+            }),
         }
     }
 
@@ -120,6 +131,7 @@ impl FeedView {
         let play_entry = entry.clone();
         let subtitle = feed_subtitle(entry);
         let menu = entry_menu_target(entry);
+        let is_menu_open = self.menu_row == Some(key) && MenuHost::global(cx).read(cx).is_open();
         div()
             .id(("feed-row", key))
             .debug_selector(|| format!("feed-row-{key}"))
@@ -130,8 +142,13 @@ impl FeedView {
             .px_2()
             .py_2()
             .rounded_md()
-            .when_some(menu, |this, target| {
-                this.on_mouse_down(MouseButton::Right, open_on_right_click(target))
+            .when_some(menu.clone(), |this, target| {
+                this.on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                        open_row_menu(this, key, target.clone(), event.position, window, cx);
+                    }),
+                )
             })
             .when(!is_inert, |this| {
                 this.cursor_pointer()
@@ -162,7 +179,7 @@ impl FeedView {
                                 .justify_center()
                                 .bg(rgba(0x0000004d))
                                 .invisible()
-                                .group_hover(group, |style| style.visible())
+                                .group_hover(&group, |style| style.visible())
                                 .child(
                                     svg()
                                         .path("icons/play-filled.svg")
@@ -211,6 +228,16 @@ impl FeedView {
                         )
                     }),
             )
+            .when_some(menu, |this, target| {
+                this.child(render_row_more_button(
+                    key,
+                    group,
+                    is_menu_open,
+                    target,
+                    theme,
+                    cx,
+                ))
+            })
             .into_any_element()
     }
 }

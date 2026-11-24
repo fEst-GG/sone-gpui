@@ -1,10 +1,12 @@
 use std::rc::Rc;
 
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::collection::HeartTarget;
+use crate::menu::{open_on_click, MenuTarget};
 use crate::playback::Player;
 
 pub fn shuffle_tracks<T>(mut items: Vec<T>) -> Vec<T> {
@@ -99,11 +101,12 @@ pub fn render_source_buttons<V: 'static>(
         )
 }
 
-type ClickHandler = Rc<dyn Fn(&mut App)>;
+type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 pub struct ActionButton {
     icon: &'static str,
     label: &'static str,
+    tooltip: Option<&'static str>,
     is_active: bool,
     on_click: Option<ClickHandler>,
 }
@@ -113,6 +116,7 @@ impl ActionButton {
         Self {
             icon,
             label,
+            tooltip: None,
             is_active: false,
             on_click: None,
         }
@@ -124,8 +128,16 @@ impl ActionButton {
     }
 
     pub fn on_click(mut self, handler: impl Fn(&mut App) + 'static) -> Self {
-        self.on_click = Some(Rc::new(handler));
+        self.on_click = Some(Rc::new(move |_, _, cx| handler(cx)));
         self
+    }
+
+    pub fn more(target: MenuTarget) -> Self {
+        Self {
+            tooltip: Some("More options"),
+            on_click: Some(Rc::new(open_on_click(target))),
+            ..Self::new("icons/ellipsis.svg", "More")
+        }
     }
 
     pub fn add_to_library(target: HeartTarget, cx: &App) -> Self {
@@ -177,8 +189,11 @@ pub fn render_action_buttons(actions: Vec<ActionButton>, theme: &DerivedTheme) -
                         .font_weight(TypeRole::LabelSmall.weight())
                         .child(label),
                 )
+                .when_some(action.tooltip, |this, tooltip| {
+                    this.tooltip(move |window, cx| Tooltip::new(tooltip).build(window, cx))
+                })
                 .when_some(action.on_click, |this, handler| {
-                    this.on_click(move |_, _, cx| handler(cx))
+                    this.on_click(move |event, window, cx| handler(event, window, cx))
                 })
         }))
 }

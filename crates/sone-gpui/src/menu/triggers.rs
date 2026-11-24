@@ -17,6 +17,18 @@ pub fn open_on_right_click(
     }
 }
 
+pub fn open_on_click(target: MenuTarget) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
+    move |event, window, cx| {
+        cx.stop_propagation();
+        MenuHost::open(
+            target.clone(),
+            MenuAnchor::Cursor(event.position()),
+            window,
+            cx,
+        );
+    }
+}
+
 pub fn render_hover_more_button(
     id: ElementId,
     group: SharedString,

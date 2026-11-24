@@ -95,8 +95,8 @@ impl MixView {
         }
     }
 
-    fn heart_target(&self) -> HeartTarget {
-        let target = MediaTarget::Mix {
+    fn media_target(&self) -> MediaTarget {
+        MediaTarget::Mix {
             mix_id: self.mix_id.clone(),
             info: MixInfo {
                 title: self.title(),
@@ -105,7 +105,11 @@ impl MixView {
                 mix_type: self.mix_type().map(str::to_string),
                 ..Default::default()
             },
-        };
+        }
+    }
+
+    fn heart_target(&self) -> HeartTarget {
+        let target = self.media_target();
         HeartTarget {
             kind: FavoriteKind::Mix,
             id: self.mix_id.clone(),
