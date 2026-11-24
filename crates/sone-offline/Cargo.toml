@@ -1,0 +1,25 @@
+[package]
+name = "sone-offline"
+version = "0.1.0"
+license = "GPL-3.0-only"
+edition = "2021"
+publish = false
+
+[dependencies]
+sone-core = { path = "../sone-core" }
+sone-net = { path = "../sone-net" }
+sone-store = { path = "../sone-store" }
+sone-sync = { path = "../sone-sync" }
+tidal-client = { path = "../tidal-client" }
+reqwest = { workspace = true }
+tokio = { workspace = true }
+log = { workspace = true }
+libc = { workspace = true }
+
+[dev-dependencies]
+fake-tidal = { path = "../fake-tidal" }
+sone-core = { path = "../sone-core", features = ["test-support"] }
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

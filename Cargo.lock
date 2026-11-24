@@ -5411,6 +5411,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "sone-offline"
+version = "0.1.0"
+dependencies = [
+ "fake-tidal",
+ "libc",
+ "log",
+ "reqwest 0.11.27",
+ "sone-core",
+ "sone-net",
+ "sone-store",
+ "sone-sync",
+ "tempfile",
+ "tidal-client",
+ "tokio",
+]
+
+[[package]]
 name = "sone-store"
 version = "0.1.0"
 dependencies = [
