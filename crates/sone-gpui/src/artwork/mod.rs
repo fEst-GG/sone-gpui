@@ -12,6 +12,7 @@ use crate::appearance::DerivedTheme;
 pub use backdrop::lookup_backdrop;
 use cache::Artwork;
 pub use cache::ArtworkCache;
+pub use png::encode_rgba_png;
 
 pub fn to_tidal_image_url(id: &str, size: u32) -> Option<SharedString> {
     if id.is_empty() {

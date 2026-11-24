@@ -4,12 +4,10 @@ use gpui_kit::base::ElementExt;
 use gpui_kit::component::v_virtual_list;
 use gpui_kit::*;
 
-use super::header::{HEADER_HEIGHT, TABS_HEIGHT};
+use super::header::{COLUMN_HEADER_HEIGHT, HEADER_HEIGHT, TABS_HEIGHT};
 use super::{FavoritesTab, FavoritesView, Match};
 use crate::appearance::{render_scrollbar, DerivedTheme, TypeRole, SCROLLBAR_WIDTH};
-use crate::library::track_list::{
-    render_page_column, render_skeleton_row, COLUMN_HEADER_HEIGHT, ROW_HEIGHT,
-};
+use crate::library::track_list::{render_page_column, render_skeleton_row, ROW_HEIGHT};
 use crate::library::track_rows::{render_track_row, RowContent, RowPlayback, TrackColumns};
 use crate::menu::TrackTarget;
 use crate::navigation::{AppView, ViewSelected};

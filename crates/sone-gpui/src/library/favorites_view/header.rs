@@ -2,11 +2,12 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::{FavoritesTab, FavoritesView, TRACKS_SOURCE_ID, VIDEOS_SOURCE_ID};
-use crate::appearance::{render_loved_icon, DerivedTheme, TypeRole};
+use crate::appearance::{render_loved_icon, render_tracked_text, DerivedTheme, TypeRole};
 use crate::library::track_list::render_page_column;
 
-pub(super) const HEADER_HEIGHT: f32 = 433.;
-pub(super) const TABS_HEIGHT: f32 = 48.;
+pub(super) const HEADER_HEIGHT: f32 = 430.;
+pub(super) const TABS_HEIGHT: f32 = 47.;
+pub(super) const COLUMN_HEADER_HEIGHT: f32 = 51.;
 
 impl FavoritesView {
     pub(super) fn render_header(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> AnyElement {
@@ -47,17 +48,19 @@ impl FavoritesView {
                     .flex()
                     .flex_col()
                     .gap_2()
-                    .pb_1()
+                    .pb(px(2.))
                     .min_w_0()
                     .child(
                         div()
                             .text_size(px(12.))
                             .font_weight(TypeRole::LabelMedium.emphasized_weight())
                             .text_color(theme.text_secondary)
-                            .child("COLLECTION"),
+                            .line_height(px(18.))
+                            .child(render_tracked_text("COLLECTION", 12., 0.1)),
                     )
                     .child(
                         div()
+                            .mt(px(-1.))
                             .text_size(px(42.))
                             .line_height(px(42.))
                             .font_weight(TypeRole::DisplayMedium.emphasized_weight())
@@ -66,11 +69,16 @@ impl FavoritesView {
                     )
                     .child(
                         div()
-                            .mt_2()
+                            .mt(px(9.))
                             .text_size(px(12.))
                             .font_weight(TypeRole::LabelMedium.weight())
                             .text_color(theme.text_muted)
-                            .child(format!("{count} TRACK{plural}")),
+                            .line_height(px(18.))
+                            .child(render_tracked_text(
+                                &format!("{count} TRACK{plural}"),
+                                12.,
+                                0.025,
+                            )),
                     ),
             )
     }
@@ -106,7 +114,8 @@ impl FavoritesView {
         };
         div()
             .px_8()
-            .py_5()
+            .pt_5()
+            .pb(px(19.))
             .flex()
             .items_center()
             .gap_3()

@@ -2,7 +2,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::{FavoritesView, SortColumn};
-use crate::appearance::{DerivedTheme, TypeRole};
+use crate::appearance::{render_tracked_line, DerivedTheme, TypeRole};
 use crate::library::track_list::{render_cell, render_page_column, render_track_grid, Column};
 
 impl FavoritesView {
@@ -29,7 +29,7 @@ impl FavoritesView {
             .whitespace_nowrap()
             .cursor_pointer()
             .hover(move |style| style.text_color(hover_text))
-            .child(label)
+            .child(render_tracked_line(label, 12., 0.1))
             .when_some(icon, |this, icon| {
                 this.child(
                     svg()
@@ -66,13 +66,13 @@ impl FavoritesView {
                 render_track_grid()
                     .pt(px(14.))
                     .pb_2p5()
-                    .mb(px(12.))
+                    .mb(px(11.))
                     .border_b_1()
                     .border_color(theme.bg_inset)
                     .text_size(px(12.))
                     .font_weight(TypeRole::LabelMedium.weight())
                     .text_color(theme.text_muted)
-                    .child(render_cell(Column::Number).child("#"))
+                    .child(render_cell(Column::Number).child(render_tracked_line("#", 12., 0.1)))
                     .children(cells)
                     .child(render_cell(Column::Actions)),
             )

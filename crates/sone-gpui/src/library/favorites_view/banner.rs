@@ -1,13 +1,13 @@
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use gpui_kit::*;
 
-use super::blobs::BLOBS;
+use super::blobs::{Blob, BLOBS};
 use crate::appearance::DerivedTheme;
+use crate::artwork::encode_rgba_png;
 
 const FRAME_INTERVAL: Duration = Duration::from_millis(66);
-const CORE_SCALE: f32 = 0.73;
-const BLUR_SCALE: f32 = 0.27;
 
 pub struct Banner {
     elapsed: Duration,
@@ -43,67 +43,100 @@ impl Banner {
     }
 }
 
-fn list_shadows(
-    bounds: Bounds<Pixels>,
-    time_secs: f32,
-) -> Vec<(Bounds<Pixels>, Pixels, BoxShadow)> {
-    let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
-    BLOBS
+const TEXTURE_SIZE: usize = 128;
+const PROFILE: [(f32, f32); 6] = [
+    (0., 1.),
+    (0.46, 0.98),
+    (0.6, 0.84),
+    (0.73, 0.5),
+    (0.86, 0.16),
+    (1., 0.),
+];
+
+fn profile_alpha(radius: f32) -> f32 {
+    let next = PROFILE
         .iter()
-        .map(|blob| {
-            let state = blob.state_at(time_secs);
-            let box_size = [blob.size[0] * width, blob.size[1] * height];
-            let center = point(
-                bounds.origin.x
-                    + px(blob.origin[0] * width + box_size[0] * (0.5 + state.offset[0])),
-                bounds.origin.y
-                    + px(blob.origin[1] * height + box_size[1] * (0.5 + state.offset[1])),
-            );
-            let core = size(
-                px(box_size[0] * state.scale * CORE_SCALE),
-                px(box_size[1] * state.scale * CORE_SCALE),
-            );
-            let shorter_side = core.width.min(core.height);
-            let shadow = BoxShadow {
-                color: rgb(blob.color).alpha(state.opacity).into(),
-                offset: point(px(0.), px(0.)),
-                blur_radius: shorter_side * BLUR_SCALE * 2.,
-                spread_radius: px(0.),
-                inset: false,
-            };
-            (Bounds::centered_at(center, core), shorter_side / 2., shadow)
-        })
-        .collect()
+        .position(|(stop, _)| *stop >= radius)
+        .unwrap_or(PROFILE.len() - 1)
+        .max(1);
+    let ((from, from_alpha), (to, to_alpha)) = (PROFILE[next - 1], PROFILE[next]);
+    let progress = ((radius - from) / (to - from)).clamp(0., 1.);
+    from_alpha + (to_alpha - from_alpha) * progress
+}
+
+fn bake_texture(color: u32) -> Arc<Image> {
+    let [red, green, blue] = [(color >> 16) as u8, (color >> 8) as u8, color as u8];
+    let mut rgba = Vec::with_capacity(TEXTURE_SIZE * TEXTURE_SIZE * 4);
+    for row in 0..TEXTURE_SIZE {
+        for column in 0..TEXTURE_SIZE {
+            let x = (column as f32 + 0.5) / TEXTURE_SIZE as f32 * 2. - 1.;
+            let y = (row as f32 + 0.5) / TEXTURE_SIZE as f32 * 2. - 1.;
+            let alpha = profile_alpha((x * x + y * y).sqrt());
+            rgba.extend([red, green, blue, (alpha * 255.).round() as u8]);
+        }
+    }
+    let png = encode_rgba_png(&rgba, TEXTURE_SIZE as u32, TEXTURE_SIZE as u32);
+    Arc::new(Image::from_bytes(ImageFormat::Png, png))
+}
+
+fn blob_textures() -> &'static [Arc<Image>; 3] {
+    static TEXTURES: OnceLock<[Arc<Image>; 3]> = OnceLock::new();
+    TEXTURES.get_or_init(|| std::array::from_fn(|index| bake_texture(BLOBS[index].color)))
+}
+
+fn render_blob(blob: &Blob, texture: &Arc<Image>, time_secs: f32) -> Div {
+    let state = blob.state_at(time_secs);
+    let center = [
+        blob.origin[0] + blob.size[0] / 2. + state.offset[0] * blob.size[0],
+        blob.origin[1] + blob.size[1] / 2. + state.offset[1] * blob.size[1],
+    ];
+    let half = [
+        blob.size[0] / 2. * state.scale,
+        blob.size[1] / 2. * state.scale,
+    ];
+    div()
+        .absolute()
+        .left(relative(center[0] - half[0]))
+        .top(relative(center[1] - half[1]))
+        .w(relative(half[0] * 2.))
+        .h(relative(half[1] * 2.))
+        .opacity(state.opacity)
+        .child(img(texture.clone()).size_full().object_fit(ObjectFit::Fill))
+}
+
+fn render_right_tint(base: Rgba) -> Div {
+    let half = |from: f32, to: f32| {
+        div().h_full().w(relative(0.5)).bg(linear_gradient(
+            90.,
+            linear_color_stop(base.alpha(from), 0.),
+            linear_color_stop(base.alpha(to), 1.),
+        ))
+    };
+    div()
+        .absolute()
+        .inset_0()
+        .flex()
+        .child(half(0., 0.2))
+        .child(half(0.2, 0.6))
 }
 
 impl Render for Banner {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
         let time_secs = self.elapsed.as_secs_f32();
+        let textures = blob_textures();
         div()
             .absolute()
             .inset_0()
             .overflow_hidden()
-            .child(
-                canvas(
-                    |_, _, _| {},
-                    move |bounds, _, window, _| {
-                        window.with_content_mask(Some(ContentMask { bounds }), |window| {
-                            for (core, radius, shadow) in list_shadows(bounds, time_secs) {
-                                window.paint_drop_shadows(core, Corners::all(radius), &[shadow]);
-                            }
-                        });
-                    },
-                )
-                .absolute()
-                .size_full(),
+            .children(
+                BLOBS
+                    .iter()
+                    .zip(textures)
+                    .map(|(blob, texture)| render_blob(blob, texture, time_secs)),
             )
             .child(div().absolute().inset_0().bg(theme.bg_base.alpha(0.6)))
-            .child(div().absolute().inset_0().bg(linear_gradient(
-                90.,
-                linear_color_stop(theme.bg_base.alpha(0.), 0.),
-                linear_color_stop(theme.bg_base.alpha(0.6), 1.),
-            )))
+            .child(render_right_tint(theme.bg_base))
             .child(div().absolute().inset_0().bg(linear_gradient(
                 180.,
                 linear_color_stop(theme.bg_surface.alpha(0.), 0.7),
