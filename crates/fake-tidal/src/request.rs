@@ -5,6 +5,7 @@ pub struct FakeRequest {
     pub method: String,
     pub path: String,
     pub query: HashMap<String, String>,
+    pub raw_query: String,
     pub headers: HashMap<String, String>,
     pub body: String,
 }
@@ -18,6 +19,13 @@ impl FakeRequest {
         self.query.get(name).map(String::as_str).unwrap_or_default()
     }
 
+    pub fn query_list(&self, name: &str) -> Vec<String> {
+        split_pairs(&self.raw_query)
+            .filter(|(key, _)| key == name)
+            .map(|(_, value)| value)
+            .collect()
+    }
+
     pub fn form(&self, name: &str) -> String {
         parse_pairs(&self.body).remove(name).unwrap_or_default()
     }
@@ -28,13 +36,14 @@ impl FakeRequest {
 }
 
 pub(crate) fn parse_pairs(text: &str) -> HashMap<String, String> {
-    text.split('&')
-        .filter(|pair| !pair.is_empty())
-        .map(|pair| {
-            let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
-            (decode(key), decode(value))
-        })
-        .collect()
+    split_pairs(text).collect()
+}
+
+fn split_pairs(text: &str) -> impl Iterator<Item = (String, String)> + '_ {
+    text.split('&').filter(|pair| !pair.is_empty()).map(|pair| {
+        let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+        (decode(key), decode(value))
+    })
 }
 
 fn decode(text: &str) -> String {

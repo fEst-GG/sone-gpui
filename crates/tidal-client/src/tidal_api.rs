@@ -6,6 +6,7 @@ use std::sync::Arc;
 mod conditional;
 mod favorites;
 mod folders;
+mod manifest;
 mod playlist_items;
 #[cfg(test)]
 mod test_support;
@@ -13,6 +14,7 @@ mod transport;
 
 pub use conditional::Conditional;
 pub use favorites::{FavoriteEntry, FavoriteKind, FavoritesPage};
+pub use manifest::TrackManifest;
 pub use playlist_items::{PlaylistItem, PlaylistItemsPage};
 pub use transport::BaseUrls;
 

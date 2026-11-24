@@ -4,11 +4,12 @@ use std::hash::{Hash, Hasher};
 
 use serde_json::{json, Value};
 
+use crate::media::{FakeAlbum, FakeMedia};
 use crate::request::FakeRequest;
 
 pub(crate) struct Reply {
     pub(crate) status: u16,
-    pub(crate) body: String,
+    pub(crate) body: Vec<u8>,
     pub(crate) etag: Option<String>,
 }
 
@@ -17,10 +18,18 @@ impl Reply {
         Self::text(200, value.to_string())
     }
 
+    pub(crate) fn bytes(body: Vec<u8>) -> Self {
+        Self {
+            status: 200,
+            body,
+            etag: None,
+        }
+    }
+
     pub(crate) fn text(status: u16, body: String) -> Self {
         Self {
             status,
-            body,
+            body: body.into_bytes(),
             etag: None,
         }
     }
@@ -86,6 +95,10 @@ pub struct FakeState {
     pub mixes: Vec<(String, u64)>,
     pub playlists: BTreeMap<String, FakePlaylist>,
     pub folders: BTreeMap<String, FakeFolder>,
+    pub albums: BTreeMap<u64, FakeAlbum>,
+    pub media: BTreeMap<u64, FakeMedia>,
+    pub media_token: String,
+    pub origin: String,
 }
 
 impl Default for FakeState {
@@ -102,6 +115,10 @@ impl Default for FakeState {
             mixes: Vec::new(),
             playlists: BTreeMap::new(),
             folders: BTreeMap::new(),
+            albums: BTreeMap::new(),
+            media: BTreeMap::new(),
+            media_token: "t0".into(),
+            origin: String::new(),
         }
     }
 }
@@ -186,6 +203,8 @@ impl FakeState {
             }
             (_, ["v2", "favorites", "mixes", rest @ ..]) => self.apply_mixes(rest, request),
             (_, ["v1", "playlists", uuid, rest @ ..]) => self.apply_playlist(uuid, rest, request),
+            ("GET", ["v1", "albums", id, rest @ ..]) => self.apply_album(id, rest, request),
+            ("GET", ["openapi", "trackManifests", id]) => self.describe_manifest(id, request),
             (method, ["openapi", "playlists", rest @ ..]) => {
                 self.apply_openapi_playlist(method, rest, request)
             }

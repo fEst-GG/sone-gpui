@@ -50,6 +50,7 @@ impl FakeTidal {
             .expect("no loopback port");
         let origin = format!("http://{}", listener.local_addr().expect("no address"));
         let context = ServerContext::default();
+        lock(&context.state).origin = origin.clone();
         let router = Router::new().fallback({
             let context = context.clone();
             move |request: Request<Body>| handle(context.clone(), request)
@@ -156,6 +157,9 @@ async fn handle(context: ServerContext, request: Request<Body>) -> Response<Body
             None => respond(lock(&context.state).refresh_tokens(&request)),
         };
     }
+    if request.path.starts_with("/media/") {
+        return serve_media(&context, &request).await;
+    }
     let is_authorized = {
         let state = lock(&context.state);
         request.header("authorization") == Some(&format!("Bearer {}", state.access_token))
@@ -193,6 +197,17 @@ async fn handle(context: ServerContext, request: Request<Body>) -> Response<Body
     respond(reply.revalidate(&request))
 }
 
+async fn serve_media(context: &ServerContext, request: &FakeRequest) -> Response<Body> {
+    match take_fault(context, request) {
+        Some(Fault::Status(status, body)) => return respond(Reply::text(status, body)),
+        Some(Fault::DropBeforeApply | Fault::DropAfterApply) => return drop_connection(),
+        None => {}
+    }
+    let reply = lock(&context.state).read_media(request);
+    wait_for_release(context, request).await;
+    respond(reply)
+}
+
 fn take_fault(context: &ServerContext, request: &FakeRequest) -> Option<Fault> {
     let mut faults = lock(&context.faults);
     faults
@@ -228,6 +243,7 @@ async fn read_request(request: Request<Body>) -> FakeRequest {
         method: parts.method.to_string(),
         path: parts.uri.path().to_string(),
         query: parse_pairs(parts.uri.query().unwrap_or_default()),
+        raw_query: parts.uri.query().unwrap_or_default().to_string(),
         headers,
         body: String::from_utf8_lossy(&body).into_owned(),
     }
