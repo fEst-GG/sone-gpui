@@ -178,7 +178,12 @@ async fn handle(context: ServerContext, request: Request<Body>) -> Response<Body
         wait_for_release(&context, &request).await;
     }
     match take_fault(&context, &request) {
-        Some(Fault::Status(status, body)) => return respond(Reply::text(status, body)),
+        Some(Fault::Status(status, body)) => {
+            if request.method == "GET" {
+                wait_for_release(&context, &request).await;
+            }
+            return respond(Reply::text(status, body));
+        }
         Some(Fault::DropBeforeApply) => return drop_connection(),
         Some(Fault::DropAfterApply) => {
             lock(&context.state).apply(&request);

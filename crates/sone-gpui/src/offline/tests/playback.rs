@@ -82,7 +82,9 @@ fn a_downloaded_track_plays_from_its_file_and_is_recorded(cx: &mut TestAppContex
     play(&player, &[1, 2], cx);
     finish_start(&player, &events, Ok(()), cx);
 
-    assert!(server.requests_to("GET", "playbackinfo").is_empty());
+    assert!(server
+        .requests_to("GET", "tracks/1/playbackinfo")
+        .is_empty());
     player.read_with(cx, |player, _| {
         let info = player.stream_info().unwrap();
         assert_eq!(info.audio_quality.as_deref(), Some("HI_RES_LOSSLESS"));
