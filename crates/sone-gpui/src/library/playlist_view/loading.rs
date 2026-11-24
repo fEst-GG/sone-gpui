@@ -9,6 +9,25 @@ use crate::navigation::PlaylistSummary;
 
 const PAGE_SIZE: u32 = 100;
 
+pub(super) fn request_page(
+    uuid: String,
+    offset: u32,
+    cx: &App,
+) -> impl std::future::Future<Output = Result<PlaylistItemsPage, String>> {
+    let state = AppState::global(cx);
+    let client = state.tidal_client.clone();
+    let request = state.spawn(async move {
+        client
+            .get_playlist_items_page(&uuid, offset, PAGE_SIZE)
+            .await
+    });
+    async move {
+        request
+            .await
+            .and_then(|result| result.map_err(|e| e.to_string()))
+    }
+}
+
 #[derive(Default)]
 struct ItemList {
     tracks: Vec<TidalTrack>,
@@ -38,7 +57,9 @@ impl PlaylistView {
             let mut list = ItemList::default();
             let mut offset = 0;
             loop {
-                let Ok(request) = this.update(cx, |this, cx| this.request_page(offset, cx)) else {
+                let Ok(request) = this.update(cx, |this, cx| {
+                    request_page(this.playlist.uuid.clone(), offset, cx)
+                }) else {
                     return;
                 };
                 let page = match request.await {
@@ -58,7 +79,7 @@ impl PlaylistView {
                 let is_alive = this
                     .update(cx, |this, cx| {
                         if is_shown {
-                            this.show_items(&list, is_done, is_first_load, cx);
+                            this.show_items(&list, offset, is_done, is_first_load, cx);
                         }
                     })
                     .is_ok();
@@ -69,29 +90,10 @@ impl PlaylistView {
         }));
     }
 
-    fn request_page(
-        &self,
-        offset: u32,
-        cx: &App,
-    ) -> impl std::future::Future<Output = Result<PlaylistItemsPage, String>> {
-        let state = AppState::global(cx);
-        let client = state.tidal_client.clone();
-        let playlist_id = self.playlist.uuid.clone();
-        let request = state.spawn(async move {
-            client
-                .get_playlist_items_page(&playlist_id, offset, PAGE_SIZE)
-                .await
-        });
-        async move {
-            request
-                .await
-                .and_then(|result| result.map_err(|e| e.to_string()))
-        }
-    }
-
     fn show_items(
         &mut self,
         list: &ItemList,
+        end_offset: u32,
         is_done: bool,
         is_first_load: bool,
         cx: &mut Context<Self>,
@@ -101,6 +103,7 @@ impl PlaylistView {
         self.etag = list.etag.clone();
         self.arrange();
         if is_first_load {
+            self.queued_offset = self.queued_offset.max(end_offset);
             let source_id = self.playlist.uuid.clone();
             let tracks = self.tracks.clone();
             self.player

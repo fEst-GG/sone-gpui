@@ -85,6 +85,31 @@ impl Player {
             let is_new = |track: &&TidalTrack| !queued_ids.contains(&track.id);
             tracks.iter().filter(is_new).cloned().collect()
         };
+        self.splice_into_source(new_tracks);
+    }
+
+    pub fn source_track_count(&self, source_id: &str) -> Option<usize> {
+        let is_same_source = self
+            .source
+            .as_ref()
+            .is_some_and(|source| source.id == source_id);
+        is_same_source.then_some(self.source_ids.len())
+    }
+
+    pub fn append_to_source(
+        &mut self,
+        source_id: &str,
+        queued_count: usize,
+        tracks: Vec<TidalTrack>,
+    ) -> bool {
+        let can_append = self.source_track_count(source_id) == Some(queued_count);
+        if can_append {
+            self.splice_into_source(tracks);
+        }
+        can_append
+    }
+
+    fn splice_into_source(&mut self, new_tracks: Vec<TidalTrack>) {
         let tail_start = self.queue.len() - self.tail_count;
         if let Some(index) = self.current_index.as_mut() {
             if *index >= tail_start {

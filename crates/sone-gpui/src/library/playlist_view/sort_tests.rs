@@ -119,7 +119,7 @@ fn store_sort(cx: &mut TestAppContext, uuid: &str, order: &str) {
     });
 }
 
-fn make_view(cx: &mut TestAppContext, is_user_playlist: bool) -> Entity<PlaylistView> {
+pub(super) fn make_view(cx: &mut TestAppContext, is_user_playlist: bool) -> Entity<PlaylistView> {
     let (_, events) = tokio::sync::mpsc::unbounded_channel();
     let player = cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx));
     let playlist = PlaylistSummary {

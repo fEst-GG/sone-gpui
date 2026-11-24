@@ -1,6 +1,7 @@
 mod header;
 mod header_actions;
 mod loading;
+mod queue_feed;
 mod rows;
 mod sort;
 
@@ -37,6 +38,7 @@ pub struct PlaylistView {
     server_indices: Vec<u32>,
     etag: Option<String>,
     is_loading: bool,
+    queued_offset: u32,
     error: Option<SharedString>,
     player: Entity<Player>,
     scroll_handle: VirtualListScrollHandle,
@@ -88,6 +90,7 @@ impl PlaylistView {
             server_indices: Vec::new(),
             etag: None,
             is_loading: true,
+            queued_offset: 0,
             error: None,
             player,
             smooth_scroll: SmoothScroll::new(scroll_handle.base_handle()),
@@ -101,6 +104,8 @@ impl PlaylistView {
             _filter_subscription: filter_subscription,
         };
         view.restore_sort(cx);
+        cx.on_release(|this, cx| this.feed_queue_after_release(cx))
+            .detach();
         view
     }
 
