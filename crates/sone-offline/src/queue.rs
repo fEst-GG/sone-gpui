@@ -90,7 +90,8 @@ impl DownloadQueue {
     }
 
     fn next_delay(&self) -> Duration {
-        if self.context.account_id().is_err() || self.context.check_key().is_err() {
+        let is_key_wrong = matches!(self.context.check_key(), Err(OfflineError::WrongKey));
+        if is_key_wrong || self.context.account_id().is_err() {
             return MAX_IDLE;
         }
         if let Some(paused_until) = self.paused_until {
@@ -203,8 +204,15 @@ impl DownloadQueue {
     }
 
     fn accept_key(&self) -> Result<bool, OfflineError> {
-        if self.context.check_key().is_ok() {
-            return Ok(true);
+        match self.context.check_key() {
+            Err(OfflineError::WrongKey) => {}
+            Err(error) => return Err(error),
+            Ok(()) => {
+                if self.context.pause_reason() == Some(PauseReason::WrongKey) {
+                    self.context.set_pause(None);
+                }
+                return Ok(true);
+            }
         }
         let store = self.context.collection.store();
         if !store.offline_collections()?.is_empty() || !store.offline_tracks()?.is_empty() {
