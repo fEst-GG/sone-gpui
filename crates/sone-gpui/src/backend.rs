@@ -12,6 +12,7 @@ use tokio::task::AbortHandle;
 
 pub struct AppState {
     runtime: Runtime,
+    pub http: ProxiedHttp,
     pub tidal_client: Arc<Mutex<TidalClient>>,
     pub settings_path: PathBuf,
     pub crypto: Arc<Crypto>,
@@ -29,6 +30,7 @@ impl AppState {
         let tidal_client = Arc::new(Mutex::new(TidalClient::new(http.clone())));
         Self {
             runtime,
+            http,
             tidal_client,
             settings_path,
             crypto,

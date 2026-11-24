@@ -3,10 +3,32 @@ use std::borrow::Cow;
 use gpui_kit::assets::AllAssets;
 use gpui_kit::{AssetSource, Result, SharedString};
 
-const APP_ICONS: [(&str, &[u8]); 1] = [(
-    "icons/sone-logo.svg",
-    include_bytes!("../assets/icons/sone-logo.svg"),
-)];
+const APP_ICONS: [(&str, &[u8]); 6] = [
+    (
+        "icons/heart-filled.svg",
+        include_bytes!("../assets/icons/heart-filled.svg"),
+    ),
+    (
+        "icons/pause-filled.svg",
+        include_bytes!("../assets/icons/pause-filled.svg"),
+    ),
+    (
+        "icons/play-filled.svg",
+        include_bytes!("../assets/icons/play-filled.svg"),
+    ),
+    (
+        "icons/skip-back-filled.svg",
+        include_bytes!("../assets/icons/skip-back-filled.svg"),
+    ),
+    (
+        "icons/skip-forward-filled.svg",
+        include_bytes!("../assets/icons/skip-forward-filled.svg"),
+    ),
+    (
+        "icons/sone-logo.svg",
+        include_bytes!("../assets/icons/sone-logo.svg"),
+    ),
+];
 
 pub struct AppAssets;
 

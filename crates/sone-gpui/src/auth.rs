@@ -1,5 +1,5 @@
 use std::future::Future;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -11,7 +11,7 @@ use sone_core::crypto::Crypto;
 use sone_core::SoneError;
 use tidal_client::embedded_config;
 use tidal_client::settings::{self, AuthMethod, Settings};
-use tidal_client::tidal_api::AuthTokens;
+use tidal_client::tidal_api::{AuthTokens, TidalClient};
 
 use crate::appearance::DerivedTheme;
 use crate::backend::AppState;
@@ -141,9 +141,17 @@ impl Login {
                 return;
             }
         };
-        let session_check = restore_session(settings, cx);
+        let client = state.tidal_client.clone();
+        let settings_path = state.settings_path.clone();
+        let crypto = Arc::clone(&state.crypto);
+        let configured = state.spawn(async move {
+            configure_client(&mut *client.lock().await, &settings, settings_path, crypto);
+        });
         cx.spawn(async move |this, cx| {
-            let status = session_check.await;
+            if let Err(message) = configured.await {
+                log::warn!("[login] the client was not configured: {message}");
+            }
+            let status = cx.update(check_session).await;
             this.update(cx, |this, cx| match status {
                 SessionStatus::Invalid => {
                     this.fail("TIDAL rejected the new session. Try again.".into(), cx)
@@ -503,21 +511,27 @@ fn store_refreshed_tokens(path: &Path, crypto: &Crypto, tokens: &AuthTokens) {
     }
 }
 
-pub fn restore_session(settings: Settings, cx: &mut App) -> impl Future<Output = SessionStatus> {
+pub fn configure_client(
+    client: &mut TidalClient,
+    settings: &Settings,
+    settings_path: PathBuf,
+    crypto: Arc<Crypto>,
+) {
+    let (client_id, client_secret) = settings::resolve_credentials(settings);
+    client.set_credentials(&client_id, &client_secret);
+    client.tokens = settings.auth_tokens.clone();
+    client.set_token_persist(Arc::new(move |tokens: &AuthTokens| {
+        store_refreshed_tokens(&settings_path, &crypto, tokens);
+    }));
+}
+
+pub fn check_session(cx: &mut App) -> impl Future<Output = SessionStatus> {
     let state = AppState::global(cx);
     let client = state.tidal_client.clone();
     let settings_path = state.settings_path.clone();
     let crypto = Arc::clone(&state.crypto);
     let session = state.spawn(async move {
         let mut client = client.lock().await;
-        let (client_id, client_secret) = settings::resolve_credentials(&settings);
-        client.set_credentials(&client_id, &client_secret);
-        client.tokens = settings.auth_tokens;
-        let persist_path = settings_path.clone();
-        let persist_crypto = Arc::clone(&crypto);
-        client.set_token_persist(Arc::new(move |tokens: &AuthTokens| {
-            store_refreshed_tokens(&persist_path, &persist_crypto, tokens);
-        }));
         let user_id = client.get_session_info().await?;
         if let Some(tokens) = client.tokens.as_mut().filter(|t| t.user_id.is_none()) {
             tokens.user_id = Some(user_id);

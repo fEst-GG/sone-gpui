@@ -1,7 +1,10 @@
 mod appearance;
+mod artwork;
 mod assets;
 mod auth;
 mod backend;
+mod navigation;
+mod player;
 mod shell;
 
 use std::path::PathBuf;
@@ -11,6 +14,7 @@ use gpui_kit::*;
 use sone_core::crypto::Crypto;
 use sone_net::proxy_http::ProxiedHttp;
 
+use artwork::ArtworkCache;
 use assets::AppAssets;
 use backend::AppState;
 use shell::RootView;
@@ -38,7 +42,18 @@ fn main() {
         .run(move |cx| {
             gpui_kit::init(cx);
             appearance::apply_theme(appearance::DEFAULT_THEME, cx);
-            cx.set_global(AppState::new(runtime, http, settings_path, crypto));
+            let state = AppState::new(runtime, http, settings_path.clone(), Arc::clone(&crypto));
+            let is_signed_in = settings.auth_tokens.is_some();
+            if is_signed_in {
+                auth::configure_client(
+                    &mut state.tidal_client.blocking_lock(),
+                    &settings,
+                    settings_path,
+                    crypto,
+                );
+            }
+            cx.set_global(state);
+            cx.set_global(ArtworkCache::default());
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::centered(None, size(px(1200.), px(800.)), cx)),
                 titlebar: Some(TitlebarOptions {
@@ -49,7 +64,7 @@ fn main() {
                 ..Default::default()
             };
             gpui_kit::open_window(options, cx, |_, cx| {
-                cx.new(|cx| RootView::new(settings, cx))
+                cx.new(|cx| RootView::new(is_signed_in, settings.volume, cx))
             })
             .expect("failed to open window");
         });
