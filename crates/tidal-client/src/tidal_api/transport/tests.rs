@@ -246,3 +246,15 @@ async fn a_malformed_credential_response_is_reported_without_its_tokens() {
         }
     }
 }
+
+#[tokio::test]
+async fn a_long_cyrillic_body_is_cut_between_its_characters() {
+    let server = FakeTidal::start().await;
+    let client = connect(&server, "token-0");
+    let body = format!("x{}", "П".repeat(400));
+    server.fail_next("GET", "/albums/7", Fault::Status(200, body));
+
+    let error = client.get_album_detail(7).await.map(|_| ()).unwrap_err();
+
+    assert!(error.to_string().ends_with('П'), "{error}");
+}

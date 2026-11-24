@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sone_core::SoneError;
+use sone_core::{truncate, SoneError};
 use std::sync::Arc;
 
 mod conditional;
@@ -1459,7 +1459,7 @@ impl TidalClient {
     ) -> Result<T, SoneError> {
         let body = self.api_get_body(path, query).await?;
         serde_json::from_str(&body).map_err(|e| {
-            SoneError::Parse(format!("{} - Body: {}", e, &body[..body.len().min(500)]))
+            SoneError::Parse(format!("{} - Body: {}", e, truncate(&body, 500)))
         })
     }
 
@@ -1495,7 +1495,7 @@ impl TidalClient {
                     "[api_get_body] {} -> status={} body={}",
                     url,
                     status,
-                    &body[..body.len().min(500)]
+                    truncate(&body, 500)
                 );
             }
             return Err(SoneError::Api {
@@ -1797,7 +1797,7 @@ impl TidalClient {
         }
 
         let data: Resp = serde_json::from_str(&body)
-            .map_err(|e| SoneError::Parse(format!("{} - Body: {}", e, &body[..body.len().min(500)])))?;
+            .map_err(|e| SoneError::Parse(format!("{} - Body: {}", e, truncate(&body, 500))))?;
         let playlists: Vec<TidalPlaylist> = data.items.into_iter().map(|p| p.into()).collect();
         Ok(PaginatedResponse {
             items: playlists,
@@ -1845,7 +1845,7 @@ impl TidalClient {
         log::debug!(
             "[create_playlist]: status={}, response={}",
             status,
-            &body_text[..body_text.len().min(500)]
+            truncate(&body_text, 500)
         );
 
         if !status.is_success() {
@@ -1906,7 +1906,7 @@ impl TidalClient {
         log::debug!(
             "[update_playlist]: status={}, response={}",
             status,
-            &body_text[..body_text.len().min(500)]
+            truncate(&body_text, 500)
         );
 
         if !status.is_success() {
@@ -2206,7 +2206,7 @@ impl TidalClient {
         }
 
         let data: RecommendationsResponse = serde_json::from_str(&body)
-            .map_err(|e| SoneError::Parse(format!("{} - Body: {}", e, &body[..body.len().min(500)])))?;
+            .map_err(|e| SoneError::Parse(format!("{} - Body: {}", e, truncate(&body, 500))))?;
 
         let mut tracks: Vec<TidalTrack> = data.items.into_iter().map(|w| w.item).collect();
         for t in &mut tracks {
@@ -3055,7 +3055,7 @@ impl TidalClient {
         log::debug!(
             "[add_favorite_mix]: status={}, body={}",
             status,
-            &body[..body.len().min(500)]
+            truncate(&body, 500)
         );
 
         if !status.is_success() {
@@ -3088,7 +3088,7 @@ impl TidalClient {
         log::debug!(
             "[remove_favorite_mix]: status={}, body={}",
             status,
-            &body[..body.len().min(500)]
+            truncate(&body, 500)
         );
 
         if !status.is_success() {
@@ -3138,7 +3138,7 @@ impl TidalClient {
 
         log::debug!(
             "[get_favorite_mixes]: body_preview={}",
-            &body[..body.len().min(500)]
+            truncate(&body, 500)
         );
 
         // v2 response is a wrapper object { items: [...] }; extract the inner array as raw Values first
@@ -3154,7 +3154,7 @@ impl TidalClient {
             } else {
                 log::warn!(
                     "[get_favorite_mixes]: parse failed - body: {}",
-                    &body[..body.len().min(500)]
+                    truncate(&body, 500)
                 );
                 Vec::new()
             };
@@ -3222,11 +3222,11 @@ impl TidalClient {
 
         log::debug!(
             "[get_playlist_folders]: body_preview={}",
-            &body[..body.len().min(1000)]
+            truncate(&body, 1000)
         );
 
         serde_json::from_str(&body).map_err(|e| {
-            SoneError::Parse(format!("{} - Body: {}", e, &body[..body.len().min(500)]))
+            SoneError::Parse(format!("{} - Body: {}", e, truncate(&body, 500)))
         })
     }
 
@@ -3259,7 +3259,7 @@ impl TidalClient {
 
             let body = self.api_get_body(&url, &params).await?;
             let value: serde_json::Value = serde_json::from_str(&body).map_err(|e| {
-                SoneError::Parse(format!("{} - Body: {}", e, &body[..body.len().min(500)]))
+                SoneError::Parse(format!("{} - Body: {}", e, truncate(&body, 500)))
             })?;
 
             if let Some(items) = value.get("items").and_then(|v| v.as_array()) {
@@ -3321,7 +3321,7 @@ impl TidalClient {
         log::debug!(
             "[create_playlist_folder]: status={}, body={}",
             status,
-            &body[..body.len().min(500)]
+            truncate(&body, 500)
         );
 
         if !status.is_success() {
@@ -3368,7 +3368,7 @@ impl TidalClient {
         log::debug!(
             "[rename_playlist_folder]: status={}, body={}",
             status,
-            &body[..body.len().min(500)]
+            truncate(&body, 500)
         );
 
         if !status.is_success() {
@@ -3406,7 +3406,7 @@ impl TidalClient {
         log::debug!(
             "[delete_playlist_folder]: status={}, body={}",
             status,
-            &body[..body.len().min(500)]
+            truncate(&body, 500)
         );
 
         if !status.is_success() {
@@ -3453,7 +3453,7 @@ impl TidalClient {
         log::debug!(
             "[move_playlist_to_folder]: status={}, body={}",
             status,
-            &body[..body.len().min(500)]
+            truncate(&body, 500)
         );
 
         if !status.is_success() {
@@ -3634,7 +3634,7 @@ impl TidalClient {
                 return Err(SoneError::Parse(format!(
                     "Unknown manifest format '{}': {}",
                     data.manifest_mime_type,
-                    &manifest_str[..manifest_str.len().min(300)]
+                    truncate(&manifest_str, 300)
                 )));
             }
         };
@@ -4736,7 +4736,7 @@ impl TidalClient {
         }
 
         let data: FavResponse = serde_json::from_str(&body).map_err(|e| {
-            SoneError::Parse(format!("{} - Body: {}", e, &body[..body.len().min(500)]))
+            SoneError::Parse(format!("{} - Body: {}", e, truncate(&body, 500)))
         })?;
         let artists: Vec<TidalArtistDetail> = data.items.into_iter().map(|f| f.item).collect();
         log::debug!(
@@ -4968,7 +4968,7 @@ impl TidalClient {
         }
 
         let mut data: Resp = serde_json::from_str(&body).map_err(|e| {
-            SoneError::Parse(format!("{} - Body: {}", e, &body[..body.len().min(500)]))
+            SoneError::Parse(format!("{} - Body: {}", e, truncate(&body, 500)))
         })?;
         for t in &mut data.items {
             t.backfill_artist();
@@ -4997,7 +4997,7 @@ impl TidalClient {
         }
 
         let data: Resp = serde_json::from_str(&body).map_err(|e| {
-            SoneError::Parse(format!("{} - Body: {}", e, &body[..body.len().min(500)]))
+            SoneError::Parse(format!("{} - Body: {}", e, truncate(&body, 500)))
         })?;
         Ok(data.items)
     }
@@ -5769,7 +5769,7 @@ impl TidalClient {
         log::debug!(
             "[mark_feed_seen] status={}, body={}",
             status,
-            &body[..body.len().min(500)]
+            truncate(&body, 500)
         );
 
         if !status.is_success() {
