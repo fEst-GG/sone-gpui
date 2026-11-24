@@ -826,9 +826,9 @@ fn the_writer_reports_faults_in_one_place() {
         "emit writer faults through report_fault"
     );
     assert_eq!(
-        writer.matches("tearing_down.store(true").count(),
+        writer.matches("tearing_down.close()").count(),
         1,
-        "set tearing_down only through report_fault"
+        "close tearing_down only through report_fault"
     );
 }
 

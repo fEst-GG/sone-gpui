@@ -1,5 +1,5 @@
 pub mod audio;
-mod closing;
+mod close_flag;
 pub mod local_media;
 pub mod pipeline_probe;
 pub mod signal_path;

@@ -1,6 +1,6 @@
+use crate::close_flag::{CurrentCloseFlag, PipelineCloseFlag};
 use crate::local_media::{is_local_uri, LocalMedia, MediaOpener};
 use crate::signal_path::SignalPathTracker;
-use crate::closing::{is_closing, PipelineClosing};
 use crate::EventSink;
 use gst::prelude::*;
 use gstreamer as gst;
@@ -376,6 +376,7 @@ enum WriterCommand {
     EndOfTrack {
         emit_finished: bool,
         generation: u64,
+        close_flag: PipelineCloseFlag,
     },
     FormatHint(PcmFormat),
     Resampling { from: u32, to: u32 },
@@ -1244,7 +1245,7 @@ fn spawn_alsa_writer(
     device: &str,
     initial_format: &PcmFormat,
     event_sink: Arc<dyn EventSink>,
-    tearing_down: Arc<AtomicBool>,
+    tearing_down: CurrentCloseFlag,
     frames_written: Arc<AtomicU64>,
     current_sample_rate: Arc<AtomicU32>,
     writer_gen: Arc<AtomicU64>,
@@ -1360,14 +1361,14 @@ fn spawn_alsa_writer(
             /// the next one (it suppresses that track's `track-finished`).
             fn report_fault(
                 event_sink: &Arc<dyn EventSink>,
-                tearing_down: &AtomicBool,
+                tearing_down: &CurrentCloseFlag,
                 stop: &AtomicBool,
                 payload: serde_json::Value,
                 tear_down: bool,
             ) {
                 if stop.load(Ordering::Acquire) { return; }
                 event_sink.emit("audio-error", payload).ok();
-                if tear_down { tearing_down.store(true, Ordering::SeqCst); }
+                if tear_down { tearing_down.close(); }
             }
 
             enum Recovery { Recovered, Unrecoverable, Stopped }
@@ -1690,7 +1691,7 @@ fn spawn_alsa_writer(
                         pending_promotion_from = Some(from);
                     }
 
-                    Ok(WriterCommand::EndOfTrack { emit_finished, generation }) => {
+                    Ok(WriterCommand::EndOfTrack { emit_finished, generation, close_flag }) => {
                         if generation < writer_gen.load(Ordering::Acquire) {
                             continue; // stale EOS from old pipeline
                         }
@@ -1706,7 +1707,7 @@ fn spawn_alsa_writer(
                             }
                         }
 
-                        if emit_finished && !tearing_down.load(Ordering::SeqCst) {
+                        if emit_finished && !close_flag.is_closed() {
                             log::debug!("[alsa-writer] emitting track-finished");
                             event_sink.emit("track-finished", ()).ok();
                         }
@@ -2092,7 +2093,7 @@ impl AudioPlayer {
             let combined_vol = Arc::new(AtomicU32::new(1.0_f32.to_bits()));
 
             let eos = Arc::new(AtomicBool::new(false));
-            let mut tearing_down = PipelineClosing::new();
+            let tearing_down = CurrentCloseFlag::default();
             let has_uri = AtomicBool::new(false);
 
             let mut exclusive = false;
@@ -2336,7 +2337,7 @@ impl AudioPlayer {
                                             dev,
                                             &default_fmt,
                                             event_sink.clone(),
-                                            tearing_down.handle(),
+                                            tearing_down.clone(),
                                             Arc::clone(&frames_written),
                                             Arc::clone(&current_sample_rate),
                                             Arc::clone(&writer_gen),
@@ -2391,7 +2392,7 @@ impl AudioPlayer {
                                     let event_sink = event_sink.clone();
                                     let writer_tx_bus = wtx;
                                     let bus_gen = Arc::clone(&writer_gen);
-                                    let tearing_down_bus = tearing_down.handle();
+                                    let tearing_down_bus = tearing_down.flag();
                                     if let Some(bus) = pipe.bus() {
                                         std::thread::spawn(move || {
                                             for msg in bus.iter_timed(gst::ClockTime::NONE) {
@@ -2403,6 +2404,8 @@ impl AudioPlayer {
                                                                 emit_finished: true,
                                                                 generation: bus_gen
                                                                     .load(Ordering::Acquire),
+                                                                close_flag: tearing_down_bus
+                                                                    .clone(),
                                                             })
                                                             .ok();
                                                         break;
@@ -2419,7 +2422,7 @@ impl AudioPlayer {
                                                             debug_str
                                                         );
                                                         eos_flag.store(true, Ordering::SeqCst);
-                                                        if !is_closing(&tearing_down_bus)
+                                                        if !tearing_down_bus.is_closed()
                                                         {
                                                             event_sink
                                                                 .emit(
@@ -2436,6 +2439,8 @@ impl AudioPlayer {
                                                                 emit_finished: false,
                                                                 generation: bus_gen
                                                                     .load(Ordering::Acquire),
+                                                                close_flag: tearing_down_bus
+                                                                    .clone(),
                                                             })
                                                             .ok();
                                                         break;
@@ -2715,7 +2720,7 @@ impl AudioPlayer {
                                 // concat's notify::active-pad (2b-A3). The bus keeps
                                 // Eos / Error / Buffering.
                                 let eos_flag = Arc::clone(&eos);
-                                let tearing_down_flag = tearing_down.handle();
+                                let tearing_down_flag = tearing_down.flag();
                                 let event_sink = event_sink.clone();
                                 // 2b-A3: next-bin error isolation. The bus thread reads
                                 // the shared next_bin to decide whether an Error message
@@ -2732,7 +2737,7 @@ impl AudioPlayer {
                                                 gst::MessageView::Eos(..) => {
                                                     log::debug!("[gapless-diag] bus EOS (terminal) → emitting track-finished (concat did NOT switch to a next branch)");
                                                     eos_flag.store(true, Ordering::SeqCst);
-                                                    if !is_closing(&tearing_down_flag) {
+                                                    if !tearing_down_flag.is_closed() {
                                                         event_sink.emit("track-finished", ()).ok();
                                                     }
                                                     break;
@@ -2803,7 +2808,7 @@ impl AudioPlayer {
                                                     }
 
                                                     eos_flag.store(true, Ordering::SeqCst);
-                                                    if !tearing_down_flag.load(Ordering::SeqCst) {
+                                                    if !tearing_down_flag.is_closed() {
                                                         let is_busy = err_msg.contains("busy")
                                                             || debug_str.contains("busy")
                                                             || err_msg.contains("EBUSY")
@@ -5037,6 +5042,85 @@ mod proxy_source_tests {
             send_chunk(&tx, test_chunk(1), &closing, WRITER_SEND_POLL)
         });
         assert_eq!(result, Err(gst::FlowError::Flushing));
+    }
+
+    #[derive(Default)]
+    struct RecordingSink(Mutex<Vec<String>>);
+
+    impl EventSink for RecordingSink {
+        fn emit_json(&self, event: &str, _payload: String) {
+            self.0.lock().unwrap().push(event.to_string());
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_writer_that_outlives_its_pipeline_reports_only_the_current_track() {
+        let sink = Arc::new(RecordingSink::default());
+        let event_sink: Arc<dyn EventSink> = sink.clone();
+        let current_flag = CurrentCloseFlag::default();
+        let initial_format = PcmFormat {
+            sample_rate: 48_000,
+            channels: 2,
+            gst_format: "S32LE".into(),
+            bytes_per_sample: 4,
+        };
+        let (tx, handle, format, ..) = spawn_alsa_writer(
+            "null",
+            &initial_format,
+            Arc::clone(&event_sink),
+            current_flag.clone(),
+            Arc::default(),
+            Arc::default(),
+            Arc::default(),
+            Arc::default(),
+            Arc::default(),
+            false,
+            Arc::new(AtomicU32::new(1.0_f32.to_bits())),
+            Arc::new(SignalPathTracker::new(event_sink)),
+            Arc::default(),
+            Arc::default(),
+        )
+        .unwrap();
+        let finished_count = || {
+            let events = sink.0.lock().unwrap();
+            events.iter().filter(|name| *name == "track-finished").count()
+        };
+        let wait_for_finished = |count: usize| {
+            let deadline = std::time::Instant::now() + TEST_LIMIT;
+            while finished_count() < count {
+                assert!(std::time::Instant::now() < deadline, "track {count} never finished");
+                std::thread::yield_now();
+            }
+        };
+        let finish_track = |close_flag: PipelineCloseFlag| {
+            tx.send(WriterCommand::Data(AudioChunk {
+                data: vec![0; 8],
+                format: format.clone(),
+                generation: 0,
+            }))
+            .unwrap();
+            tx.send(WriterCommand::EndOfTrack {
+                emit_finished: true,
+                generation: 0,
+                close_flag,
+            })
+            .unwrap();
+        };
+
+        let old_flag = current_flag.flag();
+        finish_track(old_flag.clone());
+        wait_for_finished(1);
+
+        current_flag.close();
+        current_flag.begin_next_pipeline();
+        finish_track(current_flag.flag());
+        wait_for_finished(2);
+
+        finish_track(old_flag);
+        tx.send(WriterCommand::Shutdown).unwrap();
+        handle.join().unwrap();
+        assert_eq!(finished_count(), 2);
     }
 
     const TEST_SHUTDOWN: std::time::Duration = std::time::Duration::from_millis(200);
