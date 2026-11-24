@@ -4,10 +4,12 @@ use gpui_kit::base::ElementExt;
 use gpui_kit::component::scroll::Scrollbar;
 use gpui_kit::component::v_virtual_list;
 use gpui_kit::*;
+use tidal_client::tidal_api::FavoriteKind;
 
 use super::header::{HEADER_HEIGHT, TABS_HEIGHT};
 use super::{FavoritesTab, FavoritesView, TrackMatch};
 use crate::appearance::{DerivedTheme, TypeRole};
+use crate::collection::{describe_failure, Library};
 use crate::library::track_list::{
     render_page_column, render_skeleton_row, COLUMN_HEADER_HEIGHT, ROW_HEIGHT,
 };
@@ -125,8 +127,21 @@ impl FavoritesView {
     }
 
     fn render_empty(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> AnyElement {
-        let is_filtered = !self.query.is_empty();
+        let is_filtered = !self.videos.loved_positions.is_empty();
+        let kind = match self.tab {
+            FavoritesTab::Tracks => FavoriteKind::Track,
+            FavoritesTab::Videos => FavoriteKind::Video,
+        };
+        let error = Library::global(cx).read(cx).favorites_error(kind);
         let (icon, title, text) = match (self.tab, is_filtered) {
+            _ if error.is_some() => (
+                Some("icons/heart.svg"),
+                "Couldn't load favorites",
+                error
+                    .and_then(|kind| describe_failure(kind, "Something went wrong. Try again."))
+                    .unwrap_or("Unable to reach TIDAL. Check your internet connection.")
+                    .to_string(),
+            ),
             (FavoritesTab::Tracks, _) => (
                 Some("icons/heart.svg"),
                 "No loved tracks yet",
@@ -140,10 +155,10 @@ impl FavoritesView {
             (FavoritesTab::Videos, true) => (
                 None,
                 "No results",
-                format!("No videos match “{}”.", self.filter.read(cx).value().trim()),
+                format!("No videos match “{}”.", self.query),
             ),
         };
-        let has_link = self.tab == FavoritesTab::Videos && !is_filtered;
+        let has_link = kind == FavoriteKind::Video && !is_filtered && error.is_none();
         div()
             .debug_selector(|| "favorites-empty".into())
             .py_16()
@@ -213,6 +228,7 @@ impl Render for FavoritesView {
             .collect();
         let content_width = self.content_width.clone();
         let view = cx.entity();
+        let view_id = view.entity_id();
         div()
             .relative()
             .size_full()
@@ -221,9 +237,9 @@ impl Render for FavoritesView {
                 linear_color_stop(theme.bg_surface, 0.),
                 linear_color_stop(theme.bg_base, 1.),
             ))
-            .on_prepaint(move |bounds, window, _| {
+            .on_prepaint(move |bounds, _, cx| {
                 if content_width.replace(bounds.size.width) != bounds.size.width {
-                    window.refresh();
+                    cx.defer(move |cx| cx.notify(view_id));
                 }
             })
             .child(

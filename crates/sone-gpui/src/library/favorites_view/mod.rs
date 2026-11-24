@@ -2,6 +2,7 @@ mod banner;
 mod blobs;
 mod columns;
 mod header;
+mod sort_preference;
 mod sorting;
 #[cfg(test)]
 mod tests;
@@ -10,6 +11,7 @@ mod view;
 
 use std::cell::Cell;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Duration;
 
 use gpui_kit::component::input::{InputEvent, InputState};
@@ -17,14 +19,14 @@ use gpui_kit::component::VirtualListScrollHandle;
 use gpui_kit::*;
 use sone_store::Favorite;
 use tidal_client::tidal_api::{FavoriteKind, TidalTrack};
+use tokio::sync::oneshot;
 
 use crate::collection::Library;
 use crate::navigation::ViewSelected;
 use crate::playback::{is_video, PlaybackSource, Player};
 use banner::Banner;
-use sorting::{is_match, SortColumn, TrackSort};
+use sorting::{is_match, TrackSort};
 
-const SORT_PREFERENCE: &str = "track-sort-favorites";
 const FILTER_DELAY: Duration = Duration::from_millis(300);
 pub(super) const TRACKS_SOURCE_ID: &str = "favorites";
 pub(super) const VIDEOS_SOURCE_ID: &str = "favorites-videos";
@@ -54,7 +56,7 @@ struct TrackMatch {
 
 #[derive(Default)]
 struct FavoriteTracks {
-    rows: Rc<Vec<Favorite>>,
+    rows: Arc<Vec<Favorite>>,
     tracks: Vec<TidalTrack>,
     loved_positions: Vec<usize>,
     matches: Vec<TrackMatch>,
@@ -75,6 +77,7 @@ pub struct FavoritesView {
     content_width: Rc<Cell<Pixels>>,
     _filter_task: Option<Task<()>>,
     _sort_task: Option<Task<()>>,
+    last_sort_save: Option<oneshot::Receiver<()>>,
     _subscriptions: [Subscription; 3],
 }
 
@@ -115,6 +118,7 @@ impl FavoritesView {
                 cx.notify();
             }),
         ];
+        let scroll_handle = VirtualListScrollHandle::new();
         let mut view = Self {
             tab: FavoritesTab::Tracks,
             tracks: FavoriteTracks::default(),
@@ -122,12 +126,13 @@ impl FavoritesView {
             sort: TrackSort::default(),
             query: String::new(),
             filter,
-            banner: cx.new(|cx| Banner::new(window, cx)),
+            banner: cx.new(|cx| Banner::new(scroll_handle.clone(), window, cx)),
             player,
-            scroll_handle: VirtualListScrollHandle::new(),
+            scroll_handle,
             content_width: Rc::default(),
             _filter_task: None,
             _sort_task: None,
+            last_sort_save: None,
             _subscriptions: subscriptions,
         };
         view.restore_sort(cx);
@@ -154,7 +159,7 @@ impl FavoritesView {
         }
         let rows = library.favorites(kind);
         let collection = self.collection_mut(kind);
-        let is_read = collection._parse_task.is_some() && Rc::ptr_eq(&collection.rows, &rows);
+        let is_read = collection._parse_task.is_some() && Arc::ptr_eq(&collection.rows, &rows);
         if is_read {
             return;
         }
@@ -163,7 +168,6 @@ impl FavoritesView {
             FavoriteKind::Video => "video",
             _ => "track",
         };
-        let rows: Vec<Favorite> = rows.to_vec();
         let parse_result = cx
             .background_executor()
             .spawn(async move { parse_rows(&rows, item_type) });
@@ -188,7 +192,7 @@ impl FavoritesView {
     fn update_matches(&mut self, cx: &mut Context<Self>) {
         let library = Library::global(cx).read(cx);
         for kind in [FavoriteKind::Track, FavoriteKind::Video] {
-            let query = self.query.clone();
+            let query = self.query.to_lowercase();
             let collection = match kind {
                 FavoriteKind::Video => &mut self.videos,
                 _ => &mut self.tracks,
@@ -215,7 +219,7 @@ impl FavoritesView {
         self._filter_task = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(FILTER_DELAY).await;
             this.update(cx, |this, cx| {
-                this.query = this.filter.read(cx).value().trim().to_lowercase();
+                this.query = this.filter.read(cx).value().trim().to_string();
                 this.update_matches(cx);
             })
             .ok();
@@ -225,44 +229,6 @@ impl FavoritesView {
     fn select_tab(&mut self, tab: FavoritesTab, cx: &mut Context<Self>) {
         self.tab = tab;
         cx.notify();
-    }
-
-    fn sort_by(&mut self, column: SortColumn, cx: &mut Context<Self>) {
-        self.set_sort(self.sort.toggle(column), cx);
-        let value = self.sort.to_value();
-        let collection = Library::global(cx).read(cx).collection().clone();
-        cx.background_executor()
-            .spawn(async move {
-                if let Err(e) = collection.store().set_preference(SORT_PREFERENCE, &value) {
-                    log::warn!("[favorites] {e}");
-                }
-            })
-            .detach();
-    }
-
-    fn set_sort(&mut self, sort: TrackSort, cx: &mut Context<Self>) {
-        self.sort = sort;
-        sort.apply(&mut self.tracks.tracks);
-        self.update_matches(cx);
-    }
-
-    fn restore_sort(&mut self, cx: &mut Context<Self>) {
-        let collection = Library::global(cx).read(cx).collection().clone();
-        let read_task = cx
-            .background_executor()
-            .spawn(async move { collection.store().preference(SORT_PREFERENCE) });
-        self._sort_task = Some(cx.spawn(async move |this, cx| {
-            let result = read_task.await;
-            this.update(cx, |this, cx| match result {
-                Ok(value) => {
-                    if let Some(sort) = value.as_ref().and_then(TrackSort::from_value) {
-                        this.set_sort(sort, cx);
-                    }
-                }
-                Err(e) => log::warn!("[favorites] {e}"),
-            })
-            .ok();
-        }));
     }
 
     fn play_all(&mut self, cx: &mut Context<Self>) {

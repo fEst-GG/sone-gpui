@@ -1,4 +1,6 @@
-use std::time::{Duration, Instant};
+mod session_retry;
+
+use std::time::Instant;
 
 use gpui_kit::*;
 use sone_sync::{CollectionChanged, CollectionKind, SyncTrigger};
@@ -12,9 +14,9 @@ use crate::navigation::{AppView, Sidebar, ViewSelected};
 use crate::playback::Player;
 use crate::player_bar::PlayerBar;
 use crate::toast::Toaster;
+use session_retry::SessionRetry;
 
 const PAGE_MAX_WIDTH: f32 = 1520.;
-const REJECTION_COOLDOWN: Duration = Duration::from_secs(5 * 60);
 
 pub struct Layout {
     current_view: AppView,
@@ -215,7 +217,7 @@ pub struct RootView {
     screen: Screen,
     player: Entity<Player>,
     _login_subscription: Option<Subscription>,
-    rejected_at: Option<Instant>,
+    session_retry: SessionRetry,
     _library_subscription: Subscription,
 }
 
@@ -224,10 +226,7 @@ impl RootView {
         let library = Library::global(cx);
         let library_subscription = cx.subscribe(&library, |this, _, _: &SessionRejected, cx| {
             if matches!(this.screen, Screen::Library(_)) {
-                let is_retry_due = this
-                    .rejected_at
-                    .replace(Instant::now())
-                    .is_none_or(|rejected_at| rejected_at.elapsed() > REJECTION_COOLDOWN);
+                let is_retry_due = this.session_retry.record_rejection(Instant::now());
                 Self::verify_session(cx, is_retry_due);
             }
         });
@@ -237,7 +236,7 @@ impl RootView {
                 screen: Screen::Login(login),
                 player,
                 _login_subscription: Some(subscription),
-                rejected_at: None,
+                session_retry: SessionRetry::default(),
                 _library_subscription: library_subscription,
             };
         }
@@ -246,7 +245,7 @@ impl RootView {
             screen: Screen::Library(cx.new(|cx| Layout::new(player.clone(), cx))),
             player,
             _login_subscription: None,
-            rejected_at: None,
+            session_retry: SessionRetry::default(),
             _library_subscription: library_subscription,
         }
     }
@@ -279,6 +278,7 @@ impl RootView {
             let player = this.player.clone();
             this.screen = Screen::Library(cx.new(|cx| Layout::new(player, cx)));
             this._login_subscription = None;
+            this.session_retry = SessionRetry::default();
             Library::request_sync(SyncTrigger::Startup, cx);
             cx.notify();
         });

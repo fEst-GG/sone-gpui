@@ -1,3 +1,5 @@
+use std::cmp::Reverse;
+
 use serde_json::{json, Value};
 use tidal_client::tidal_api::TidalTrack;
 
@@ -73,20 +75,25 @@ impl TrackSort {
     }
 
     pub fn apply(self, tracks: &mut [TidalTrack]) {
+        tracks.sort_by_cached_key(|track| (Reverse(track.date_added.clone()), track.id));
         match self.column {
-            SortColumn::Name => tracks.sort_by_cached_key(|track| track.title.to_lowercase()),
+            SortColumn::Name => self.sort_by_key(tracks, |track| track.title.to_lowercase()),
             SortColumn::Artist => {
-                tracks.sort_by_cached_key(|track| format_artist_names(track).to_lowercase())
+                self.sort_by_key(tracks, |track| format_artist_names(track).to_lowercase())
             }
-            SortColumn::Album => tracks.sort_by_cached_key(|track| {
+            SortColumn::Album => self.sort_by_key(tracks, |track| {
                 let album = track.album.as_ref();
                 album.map(|album| album.title.to_lowercase())
             }),
-            SortColumn::Date => tracks.sort_by_cached_key(|track| track.date_added.clone()),
-            SortColumn::Length => tracks.sort_by_key(|track| track.duration),
+            SortColumn::Date => self.sort_by_key(tracks, |track| track.date_added.clone()),
+            SortColumn::Length => self.sort_by_key(tracks, |track| track.duration),
         }
-        if !self.is_ascending {
-            tracks.reverse();
+    }
+
+    fn sort_by_key<K: Ord>(self, tracks: &mut [TidalTrack], key: impl Fn(&TidalTrack) -> K) {
+        match self.is_ascending {
+            true => tracks.sort_by_cached_key(key),
+            false => tracks.sort_by_cached_key(|track| Reverse(key(track))),
         }
     }
 }
@@ -147,6 +154,31 @@ mod tests {
         assert_eq!(sort_ids(SortColumn::Date, true), [3, 1, 2]);
         assert_eq!(sort_ids(SortColumn::Length, false), [1, 2, 3]);
         assert_eq!(sort_ids(SortColumn::Date, false), [2, 1, 3]);
+    }
+
+    #[test]
+    fn tracks_that_tie_are_ordered_the_same_whatever_the_sort_before() {
+        let sort = |column, is_ascending| TrackSort {
+            column,
+            is_ascending,
+        };
+        for is_ascending in [true, false] {
+            let mut tracks = make_tracks();
+            for track in &mut tracks {
+                track.duration = 10;
+            }
+            let mut other_tracks = tracks.clone();
+            sort(SortColumn::Name, true).apply(&mut tracks);
+            sort(SortColumn::Album, false).apply(&mut other_tracks);
+
+            sort(SortColumn::Length, is_ascending).apply(&mut tracks);
+            sort(SortColumn::Length, is_ascending).apply(&mut other_tracks);
+
+            for tracks in [tracks, other_tracks] {
+                let ids: Vec<u64> = tracks.iter().map(|track| track.id).collect();
+                assert_eq!(ids, [2, 1, 3]);
+            }
+        }
     }
 
     #[test]

@@ -1,3 +1,5 @@
+mod updates;
+
 use std::time::Duration;
 
 use gpui_kit::base::Root;

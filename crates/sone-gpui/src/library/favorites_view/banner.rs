@@ -1,8 +1,10 @@
 use std::time::{Duration, Instant};
 
+use gpui_kit::component::VirtualListScrollHandle;
 use gpui_kit::*;
 
 use super::blobs::BLOBS;
+use super::header::HEADER_HEIGHT;
 use crate::appearance::DerivedTheme;
 
 const FRAME_INTERVAL: Duration = Duration::from_millis(66);
@@ -15,7 +17,11 @@ pub struct Banner {
 }
 
 impl Banner {
-    pub fn new(window: &Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        scroll_handle: VirtualListScrollHandle,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let frame_task = cx.spawn_in(window, async move |this, cx| {
             let mut last_frame = Instant::now();
             loop {
@@ -25,7 +31,8 @@ impl Banner {
                 last_frame = now;
                 let is_alive = this
                     .update_in(cx, |this, window, cx| {
-                        if window.is_window_active() {
+                        let is_in_view = -scroll_handle.offset().y < px(HEADER_HEIGHT);
+                        if is_in_view && window.is_window_active() {
                             this.elapsed += step;
                             cx.notify();
                         }

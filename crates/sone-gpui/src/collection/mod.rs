@@ -9,6 +9,7 @@ mod tests;
 
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use gpui_kit::*;
 use sone_core::ErrorKind;
@@ -43,10 +44,12 @@ struct LibraryRows {
 pub struct Library {
     collection: Collection,
     favorite_ids: HashMap<FavoriteKind, HashSet<String>>,
-    favorites: HashMap<FavoriteKind, Rc<Vec<Favorite>>>,
+    favorites: HashMap<FavoriteKind, Arc<Vec<Favorite>>>,
     folders: HashMap<String, Rc<Vec<FolderEntry>>>,
     is_restored: bool,
     has_synced: bool,
+    sync_error: Option<ErrorKind>,
+    failed_reads: HashSet<CollectionKind>,
     recent_ids: HashMap<RecentKind, Vec<String>>,
     reload_tasks: HashMap<CollectionKind, Task<()>>,
     pending_reloads: HashSet<CollectionKind>,
@@ -94,6 +97,8 @@ impl Library {
             folders: HashMap::new(),
             is_restored: false,
             has_synced: false,
+            sync_error: None,
+            failed_reads: HashSet::new(),
             recent_ids: HashMap::new(),
             reload_tasks: HashMap::new(),
             pending_reloads: HashSet::new(),
@@ -121,13 +126,22 @@ impl Library {
     }
 
     pub fn is_loading_favorites(&self, kind: FavoriteKind) -> bool {
-        let is_unsettled = !self.has_synced
-            || self
-                .pending_reloads
-                .contains(&CollectionKind::Favorites(kind));
-        self.favorites
-            .get(&kind)
-            .is_none_or(|rows| rows.is_empty() && is_unsettled)
+        let is_reloading = self
+            .pending_reloads
+            .contains(&CollectionKind::Favorites(kind));
+        match self.favorites.get(&kind) {
+            Some(rows) => rows.is_empty() && (!self.has_synced || is_reloading),
+            None => is_reloading,
+        }
+    }
+
+    pub fn favorites_error(&self, kind: FavoriteKind) -> Option<ErrorKind> {
+        let is_empty = self.favorites.get(&kind).is_none_or(|rows| rows.is_empty());
+        let is_read_failed = self.failed_reads.contains(&CollectionKind::Favorites(kind));
+        match is_read_failed {
+            true => Some(ErrorKind::Internal),
+            false => self.sync_error.filter(|_| is_empty),
+        }
     }
 
     pub fn is_favorite(&self, kind: FavoriteKind, id: &str) -> bool {
@@ -136,7 +150,7 @@ impl Library {
             .is_some_and(|ids| ids.contains(id))
     }
 
-    pub fn favorites(&self, kind: FavoriteKind) -> Rc<Vec<Favorite>> {
+    pub fn favorites(&self, kind: FavoriteKind) -> Arc<Vec<Favorite>> {
         self.favorites.get(&kind).cloned().unwrap_or_default()
     }
 
@@ -166,8 +180,15 @@ impl Library {
             this.update(cx, |this, cx| {
                 this.pending_reloads.remove(&kind);
                 match result {
-                    Ok(rows) => this.replace_rows(rows, cx),
-                    Err(e) => log::warn!("[library] {e}"),
+                    Ok(rows) => {
+                        this.failed_reads.remove(&kind);
+                        this.replace_rows(rows, cx);
+                    }
+                    Err(e) => {
+                        log::warn!("[library] {e}");
+                        this.failed_reads.insert(kind);
+                        cx.notify();
+                    }
                 }
             })
             .ok();
@@ -180,7 +201,7 @@ impl Library {
         for (kind, favorites) in rows.favorites {
             let ids = favorites.iter().map(|row| row.id.clone()).collect();
             self.favorite_ids.insert(kind, ids);
-            self.favorites.insert(kind, Rc::new(favorites));
+            self.favorites.insert(kind, Arc::new(favorites));
         }
         if !rows.folders.is_empty() {
             self.folders = rows
@@ -201,11 +222,13 @@ impl Library {
             }
             CollectionEvent::AccountChanged => {
                 self.has_synced = false;
+                self.sync_error = None;
                 self.restore(cx);
             }
             CollectionEvent::Synced => self.mark_synced(cx),
             CollectionEvent::SyncFailed(kind) => {
                 self.has_synced = true;
+                self.sync_error = Some(kind);
                 if kind == ErrorKind::SessionExpired {
                     cx.emit(SessionRejected);
                 }
@@ -216,6 +239,7 @@ impl Library {
 
     pub fn mark_synced(&mut self, cx: &mut Context<Self>) {
         self.has_synced = true;
+        self.sync_error = None;
         cx.notify();
     }
 }

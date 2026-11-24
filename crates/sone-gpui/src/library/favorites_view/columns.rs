@@ -1,7 +1,8 @@
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
-use super::{FavoritesView, SortColumn};
+use super::sorting::SortColumn;
+use super::FavoritesView;
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::library::track_list::{render_cell, render_page_column, render_track_grid, Column};
 
