@@ -146,6 +146,7 @@ impl Render for SortDropdown {
             .child(
                 div()
                     .id("library-sort")
+                    .group("library-sort")
                     .debug_selector(|| "library-sort".into())
                     .flex()
                     .items_center()
@@ -175,7 +176,9 @@ impl Render for SortDropdown {
                     .child(
                         svg()
                             .path("icons/arrow-up-down.svg")
-                            .size(px(if is_compact { 14. } else { 13. })),
+                            .size(px(if is_compact { 14. } else { 13. }))
+                            .text_color(theme.text_muted)
+                            .group_hover("library-sort", move |style| style.text_color(hover_text)),
                     )
                     .when(!is_compact, |this| {
                         this.child(self.sort.label(self.filter))

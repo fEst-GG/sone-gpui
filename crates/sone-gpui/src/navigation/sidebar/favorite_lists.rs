@@ -5,6 +5,7 @@ use sone_store::Favorite;
 use tidal_client::tidal_api::FavoriteKind;
 
 use super::library_list::{open_menu_on_press, render_list};
+use super::row::RowLabels;
 use super::Sidebar;
 use crate::appearance::DerivedTheme;
 use crate::artwork::{to_tidal_image_url, ImageKind, TidalImage};
@@ -103,8 +104,7 @@ impl Sidebar {
         let row = self.render_row(
             SharedString::from(format!("album-{album_id}")).into(),
             self.render_thumbnail(cover, ImageKind::Album, "icons/music.svg", theme),
-            title.into(),
-            format_artists(item).into(),
+            RowLabels::new(title, format_artists(item)),
             is_active,
             theme,
         );
@@ -152,8 +152,7 @@ impl Sidebar {
             .render_row(
                 SharedString::from(format!("artist-{artist_id}")).into(),
                 self.render_thumbnail(picture, ImageKind::Artist, "icons/user.svg", theme),
-                name.clone().into(),
-                "Artist".into(),
+                RowLabels::new(name.clone(), "Artist"),
                 is_active,
                 theme,
             )
@@ -210,8 +209,10 @@ impl Sidebar {
                     "icons/music.svg",
                     theme,
                 ),
-                info.title.clone().into(),
-                info.subtitle.clone().unwrap_or_else(|| "Mix".into()).into(),
+                RowLabels::new(
+                    info.title.clone(),
+                    info.subtitle.clone().unwrap_or_else(|| "Mix".into()),
+                ),
                 is_active,
                 theme,
             )

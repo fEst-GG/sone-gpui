@@ -6,19 +6,44 @@ use super::Sidebar;
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::pages::page::animate_pulse;
 
+pub(super) struct RowLabels {
+    title: SharedString,
+    subtitle: SharedString,
+    is_compact: bool,
+}
+
+impl RowLabels {
+    pub(super) fn new(title: impl Into<SharedString>, subtitle: impl Into<SharedString>) -> Self {
+        Self {
+            title: title.into(),
+            subtitle: subtitle.into(),
+            is_compact: false,
+        }
+    }
+
+    pub(super) fn compact(mut self) -> Self {
+        self.is_compact = true;
+        self
+    }
+}
+
 impl Sidebar {
     pub(super) fn render_row(
         &self,
         id: ElementId,
         thumbnail: AnyElement,
-        title: SharedString,
-        subtitle: SharedString,
+        labels: RowLabels,
         is_active: bool,
         theme: &DerivedTheme,
     ) -> Stateful<Div> {
+        let (title_size, subtitle_size, title_leading, subtitle_leading) = if labels.is_compact {
+            (13., 11., 16.25, 13.75)
+        } else {
+            (14., 12., 19.25, 16.5)
+        };
         let hover_bg = theme.border_subtle;
         let selector = format!("sidebar-{id}");
-        let tooltip_text = title.clone();
+        let tooltip_text = labels.title.clone();
         div()
             .id(id)
             .debug_selector(|| selector)
@@ -54,24 +79,22 @@ impl Sidebar {
                         .min_w_0()
                         .child(
                             div()
-                                .text_size(px(13.))
-                                .line_height(px(16.25))
+                                .text_size(px(title_size))
+                                .line_height(px(title_leading))
                                 .font_weight(TypeRole::TitleSmall.weight())
                                 .text_color(theme.text_primary)
                                 .truncate()
-                                .child(title),
+                                .child(labels.title),
                         )
                         .child(
                             div()
                                 .mt(px(2.))
-                                .relative()
-                                .top(px(2.))
-                                .text_size(px(11.))
-                                .line_height(px(13.75))
+                                .text_size(px(subtitle_size))
+                                .line_height(px(subtitle_leading))
                                 .font_weight(TypeRole::BodySmall.weight())
                                 .text_color(theme.text_faint)
                                 .truncate()
-                                .child(subtitle),
+                                .child(labels.subtitle),
                         ),
                 )
             })

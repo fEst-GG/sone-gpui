@@ -41,7 +41,7 @@ impl FavoritesView {
                     .rounded_lg()
                     .overflow_hidden()
                     .shadow_2xl()
-                    .child(render_loved_icon(80.)),
+                    .child(render_loved_icon(80., Corners::all(px(8.)))),
             )
             .child(
                 div()

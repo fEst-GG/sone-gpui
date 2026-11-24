@@ -218,3 +218,39 @@ fn opening_the_feed_marks_it_seen_on_its_own_request(cx: &mut TestAppContext) {
 
     assert!(feed.read_with(cx, |feed, _| feed.has_finished_marking_seen()));
 }
+
+#[gpui_kit::test]
+fn a_card_is_as_tall_as_the_web_card_with_one_line_of_text(cx: &mut TestAppContext) {
+    let player = open_player(cx);
+    let albums =
+        vec![json!({ "id": 1, "title": "Album", "artist": { "id": 2, "name": "Artist" } })];
+    let row = cx.new(|_| CardRow::new("row", build_row_spec(albums, None), player));
+    let cx = open_page(cx, row.into());
+
+    let card = read_bounds(cx, "row-0");
+
+    let padding = 12.;
+    let art_gap = 12.;
+    let title_line = 21.;
+    let title_gap = 4.;
+    let subtitle_line = 18.;
+    let art = f32::from(card.size.width) - 2. * padding;
+    let expected = 2. * padding + art + art_gap + title_line + title_gap + subtitle_line;
+    assert_eq!(f32::from(card.size.height), expected);
+}
+
+#[gpui_kit::test]
+fn hovering_a_card_zooms_its_art_by_five_percent(cx: &mut TestAppContext) {
+    let player = open_player(cx);
+    let albums = vec![json!({ "id": 1, "title": "Album" })];
+    let row = cx.new(|_| CardRow::new("row", build_row_spec(albums, None), player));
+    let cx = open_page(cx, row.into());
+    let resting = read_bounds(cx, "row-0-image");
+
+    let card_center = read_bounds(cx, "row-0").center();
+    hover(cx, card_center);
+
+    let zoomed = read_bounds(cx, "row-0-image");
+    assert!((f32::from(zoomed.size.width) / f32::from(resting.size.width) - 1.05).abs() < 0.001);
+    assert!((f32::from(zoomed.center().x) - f32::from(resting.center().x)).abs() < 0.5);
+}

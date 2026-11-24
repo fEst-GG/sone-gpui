@@ -2,6 +2,8 @@ use std::sync::{Arc, OnceLock};
 
 use gpui_kit::*;
 
+use crate::artwork::round_corners;
+
 const SIDE: usize = 128;
 const DARKEN: f32 = 0.95;
 const STOPS: [(f32, [u8; 3]); 3] = [
@@ -96,14 +98,14 @@ fn load_gradient_image() -> Arc<Image> {
         .clone()
 }
 
-pub fn render_loved_icon(heart_size: f32) -> Div {
+pub fn render_loved_icon(heart_size: f32, corners: Corners<Pixels>) -> Div {
     div()
         .relative()
         .size_full()
         .flex()
         .items_center()
         .justify_center()
-        .child(render_loved_gradient().absolute().inset_0())
+        .child(render_loved_gradient(corners).absolute().inset_0())
         .child(
             svg()
                 .path("icons/heart-filled.svg")
@@ -112,10 +114,12 @@ pub fn render_loved_icon(heart_size: f32) -> Div {
         )
 }
 
-fn render_loved_gradient() -> Img {
-    img(ImageSource::Image(load_gradient_image()))
-        .size_full()
-        .object_fit(ObjectFit::Fill)
+fn render_loved_gradient(corners: Corners<Pixels>) -> Img {
+    round_corners(
+        img(ImageSource::Image(load_gradient_image())).size_full(),
+        corners,
+    )
+    .object_fit(ObjectFit::Fill)
 }
 
 #[cfg(test)]

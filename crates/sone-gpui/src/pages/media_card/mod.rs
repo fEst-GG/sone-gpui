@@ -107,16 +107,24 @@ fn render_more_button(target: MenuTarget) -> Stateful<Div> {
         })
 }
 
+const ZOOM_INSET: f32 = 0.025;
+
 impl RenderOnce for MediaCard {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
         let content = self.content;
+        let is_hovered = window.use_keyed_state((self.id.clone(), "hover"), cx, |_, _| false);
+        let zoom_inset = if *is_hovered.read(cx) { ZOOM_INSET } else { 0. };
         let group = SharedString::from(format!("card-{:?}", self.id));
         let card_id = self.id.clone();
         let shape = content.shape;
         let is_artist = content.is_artist;
         let on_click = self.on_click;
         let selector = self.selector;
+        let image_selector = selector
+            .as_ref()
+            .map(|selector| format!("{selector}-image"))
+            .unwrap_or_default();
         let on_play = self.on_play;
         let menu = self.menu;
         let has_actions_area = content.has_play_button && !is_artist;
@@ -124,25 +132,16 @@ impl RenderOnce for MediaCard {
             Some(MenuTarget::Media(target)) if has_actions_area => target.heart_target(),
             _ => None,
         };
-        let zoom_margin = match shape {
-            CardShape::Square => (0.025, 0.025),
-            CardShape::Video => (0.025, 0.0140625),
-            CardShape::Promo => (0.025, 0.018182),
-        };
-        let image_group = group.clone();
         let image: AnyElement = if content.is_loved_tracks {
-            render_loved_icon(40.).into_any_element()
+            render_loved_icon(40., Corners::all(px(6.))).into_any_element()
         } else {
             div()
-                .w_full()
-                .h_full()
-                .group_hover(image_group, move |style| {
-                    style
-                        .w(relative(1. + 2. * zoom_margin.0))
-                        .h(relative(1. + 2. * zoom_margin.1))
-                        .ml(relative(-zoom_margin.0))
-                        .mt(relative(-zoom_margin.1))
-                })
+                .debug_selector(move || image_selector)
+                .absolute()
+                .top(relative(-zoom_inset))
+                .bottom(relative(-zoom_inset))
+                .left(relative(-zoom_inset))
+                .right(relative(-zoom_inset))
                 .child({
                     let image = TidalImage::new(
                         content.image.clone(),
@@ -174,6 +173,12 @@ impl RenderOnce for MediaCard {
             .id(self.id)
             .debug_selector(move || selector.clone().unwrap_or_default())
             .group(group.clone())
+            .on_hover(move |is_pointer_over, _, cx| {
+                is_hovered.update(cx, |is_hovered, cx| {
+                    *is_hovered = *is_pointer_over;
+                    cx.notify();
+                })
+            })
             .when_some(self.width, |this, width| this.w(px(width)).flex_shrink_0())
             .when(self.width.is_none(), |this| this.w_full().min_w_0())
             .p_3()
@@ -193,110 +198,126 @@ impl RenderOnce for MediaCard {
                     .relative()
                     .w_full()
                     .mb_3()
-                    .overflow_hidden()
-                    .border_1()
-                    .border_color(theme.card_edge)
-                    .bg(theme.bg_surface_hover)
-                    .when(is_artist, |this| this.rounded_full())
-                    .when(!is_artist, |this| this.rounded_md())
-                    .map(|this| {
-                        this.child(
-                            div()
-                                .w_full()
-                                .aspect_ratio(shape.aspect_ratio())
-                                .child(image),
-                        )
-                    })
-                    .when(content.has_play_button, |this| {
-                        this.child(
-                            div()
-                                .absolute()
-                                .inset_0()
-                                .invisible()
-                                .group_hover(overlay_group, |style| style.visible())
-                                .bg(rgba(0x00000033))
-                                .when(is_artist, |this| this.rounded_full())
-                                .when(!is_artist, |this| this.rounded_md()),
-                        )
-                        .child(
-                            if is_artist {
-                                div()
-                                    .id("card-play")
-                                    .absolute()
-                                    .top_1_2()
-                                    .left_1_2()
-                                    .ml(px(-24.))
-                                    .mt(px(-24.))
-                                    .size(px(48.))
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .cursor_pointer()
-                                    .invisible()
-                                    .group_hover(play_group, |style| style.visible())
-                                    .child(
-                                        svg()
-                                            .path("icons/play-filled.svg")
-                                            .size(px(28.))
-                                            .text_color(rgb(0xffffff)),
-                                    )
-                            } else {
-                                div()
-                                    .id("card-play")
-                                    .absolute()
-                                    .bottom_2()
-                                    .left_2()
-                                    .size(px(40.))
-                                    .rounded_full()
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .cursor_pointer()
-                                    .bg(theme.accent)
-                                    .shadow_xl()
-                                    .invisible()
-                                    .group_hover(play_group, |style| style.visible())
-                                    .hover(move |style| style.bg(theme.accent_hover))
-                                    .child(
-                                        svg()
-                                            .path("icons/play-filled.svg")
-                                            .size(px(20.))
-                                            .text_color(theme.on_accent),
-                                    )
-                            }
-                            .when_some(
-                                play_handler,
-                                |this, handler| {
-                                    this.on_click(move |event, window, cx| {
-                                        cx.stop_propagation();
-                                        handler(event, window, cx);
-                                    })
-                                },
-                            ),
-                        )
-                    })
-                    .when(has_actions, |this| {
-                        this.child(
-                            div()
-                                .absolute()
-                                .bottom_2()
-                                .right_2()
-                                .flex()
-                                .items_center()
-                                .gap_1()
-                                .invisible()
-                                .group_hover(actions_group, |style| style.visible())
-                                .when_some(more_target, |this, target| {
-                                    this.child(render_more_button(target))
-                                })
-                                .when_some(heart, |this, heart| {
-                                    this.child(HeartButton::for_card(
-                                        (card_id.clone(), "heart"),
-                                        heart,
-                                    ))
-                                }),
-                        )
-                    }),
+                    .child(
+                        div()
+                            .relative()
+                            .w_full()
+                            .overflow_hidden()
+                            .bg(theme.bg_surface_hover)
+                            .when(is_artist, |this| this.rounded_full())
+                            .when(!is_artist, |this| this.rounded_md())
+                            .map(|this| {
+                                this.child(
+                                    div()
+                                        .relative()
+                                        .w_full()
+                                        .aspect_ratio(shape.aspect_ratio())
+                                        .child(image),
+                                )
+                            })
+                            .when(content.has_play_button, |this| {
+                                this.child(
+                                    div()
+                                        .absolute()
+                                        .inset_0()
+                                        .invisible()
+                                        .group_hover(overlay_group, |style| style.visible())
+                                        .bg(rgba(0x00000033))
+                                        .when(is_artist, |this| this.rounded_full())
+                                        .when(!is_artist, |this| this.rounded_md()),
+                                )
+                                .child(
+                                    if is_artist {
+                                        div()
+                                            .id("card-play")
+                                            .absolute()
+                                            .top_1_2()
+                                            .left_1_2()
+                                            .ml(px(-24.))
+                                            .mt(px(-24.))
+                                            .size(px(48.))
+                                            .flex()
+                                            .items_center()
+                                            .justify_center()
+                                            .cursor_pointer()
+                                            .invisible()
+                                            .group_hover(play_group, |style| style.visible())
+                                            .child(
+                                                svg()
+                                                    .path("icons/play-filled.svg")
+                                                    .size(px(28.))
+                                                    .text_color(rgb(0xffffff)),
+                                            )
+                                    } else {
+                                        div()
+                                            .id("card-play")
+                                            .absolute()
+                                            .bottom_2()
+                                            .left_2()
+                                            .size(px(40.))
+                                            .rounded_full()
+                                            .flex()
+                                            .items_center()
+                                            .justify_center()
+                                            .cursor_pointer()
+                                            .bg(theme.accent)
+                                            .shadow_xl()
+                                            .invisible()
+                                            .group_hover(play_group, |style| style.visible())
+                                            .hover(move |style| style.bg(theme.accent_hover))
+                                            .child(
+                                                svg()
+                                                    .path("icons/play-filled.svg")
+                                                    .size(px(20.))
+                                                    .text_color(theme.on_accent),
+                                            )
+                                    }
+                                    .when_some(
+                                        play_handler,
+                                        |this, handler| {
+                                            this.on_click(move |event, window, cx| {
+                                                cx.stop_propagation();
+                                                handler(event, window, cx);
+                                            })
+                                        },
+                                    ),
+                                )
+                            })
+                            .when(has_actions, |this| {
+                                this.child(
+                                    div()
+                                        .absolute()
+                                        .bottom_2()
+                                        .right_2()
+                                        .flex()
+                                        .items_center()
+                                        .gap_1()
+                                        .invisible()
+                                        .group_hover(actions_group, |style| style.visible())
+                                        .when_some(more_target, |this, target| {
+                                            this.child(render_more_button(target))
+                                        })
+                                        .when_some(heart, |this, heart| {
+                                            this.child(HeartButton::for_card(
+                                                (card_id.clone(), "heart"),
+                                                heart,
+                                            ))
+                                        }),
+                                )
+                            }),
+                    )
+                    .child(
+                        div()
+                            .absolute()
+                            .top(px(-1.))
+                            .left(px(-1.))
+                            .right(px(-1.))
+                            .bottom(px(-1.))
+                            .border_1()
+                            .border_color(theme.card_edge)
+                            .when(is_artist, |this| this.rounded_full())
+                            .when(!is_artist, |this| this.rounded_md()),
+                    ),
             )
             .when_some(content.eyebrow.clone(), |this, eyebrow| {
                 this.child(
@@ -321,7 +342,7 @@ impl RenderOnce for MediaCard {
                         div()
                             .min_w_0()
                             .text_size(px(14.))
-                            .line_height(px(20.))
+                            .line_height(px(21.))
                             .font_weight(TypeRole::TitleSmall.emphasized_weight())
                             .text_color(theme.text_primary)
                             .truncate()
@@ -336,7 +357,7 @@ impl RenderOnce for MediaCard {
                 this.child(
                     div()
                         .text_size(px(12.))
-                        .line_height(px(16.))
+                        .line_height(px(18.))
                         .font_weight(TypeRole::BodySmall.weight())
                         .text_color(theme.text_muted)
                         .line_clamp(2)

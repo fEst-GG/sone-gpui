@@ -90,7 +90,24 @@ pub enum ImageKind {
 pub struct TidalImage {
     url: Option<SharedString>,
     kind: ImageKind,
-    radius: Option<Pixels>,
+    corners: Option<Corners<Pixels>>,
+}
+
+pub fn left_corners(radius: Pixels) -> Corners<Pixels> {
+    Corners {
+        top_left: radius,
+        top_right: px(0.),
+        bottom_left: radius,
+        bottom_right: px(0.),
+    }
+}
+
+pub fn round_corners<E: Styled>(element: E, corners: Corners<Pixels>) -> E {
+    element
+        .rounded_tl(corners.top_left)
+        .rounded_tr(corners.top_right)
+        .rounded_bl(corners.bottom_left)
+        .rounded_br(corners.bottom_right)
 }
 
 impl TidalImage {
@@ -98,12 +115,17 @@ impl TidalImage {
         Self {
             url,
             kind,
-            radius: None,
+            corners: None,
         }
     }
 
     pub fn rounded(mut self, radius: Pixels) -> Self {
-        self.radius = Some(radius);
+        self.corners = Some(Corners::all(radius));
+        self
+    }
+
+    pub fn rounded_left(mut self, radius: Pixels) -> Self {
+        self.corners = Some(left_corners(radius));
         self
     }
 
@@ -121,17 +143,23 @@ impl RenderOnce for TidalImage {
                 retry_at: Instant::now(),
             },
         };
-        let radius = self.radius;
+        let corners = self.corners;
         let frame = div()
             .size_full()
             .overflow_hidden()
-            .when_some(radius, |this, radius| this.rounded(radius));
+            .map(|this| match corners {
+                Some(corners) => round_corners(this, corners),
+                None => this,
+            });
         match artwork {
             Artwork::Ready(image) => frame.child(
                 img(image)
                     .size_full()
                     .object_fit(ObjectFit::Cover)
-                    .when_some(radius, |this, radius| this.rounded(radius)),
+                    .map(|this| match corners {
+                        Some(corners) => round_corners(this, corners),
+                        None => this,
+                    }),
             ),
             Artwork::Pending => frame.bg(theme.bg_surface_hover),
             Artwork::Unavailable { .. } => {

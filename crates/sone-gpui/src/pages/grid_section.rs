@@ -168,7 +168,7 @@ impl GridSection {
                     .overflow_hidden()
                     .bg(theme.bg_surface_hover)
                     .child(if is_my_tracks {
-                        render_loved_icon(16.).into_any_element()
+                        render_loved_icon(16., Corners::all(px(4.))).into_any_element()
                     } else {
                         TidalImage::new(item::image(item, 160), ImageKind::Album)
                             .rounded(px(4.))
@@ -213,14 +213,16 @@ impl GridSection {
                                 div()
                                     .min_w_0()
                                     .text_size(px(14.))
-                                    .line_height(px(20.))
+                                    .line_height(px(21.))
                                     .font_weight(TypeRole::TitleSmall.weight())
                                     .text_color(theme.text_primary)
                                     .truncate()
                                     .child(title),
                             )
                             .when(
-                                !is_my_tracks && item.flag("explicit") == Some(true),
+                                !is_my_tracks
+                                    && (is_track || self.spec.kind == GridKind::Tracks)
+                                    && item.flag("explicit") == Some(true),
                                 |this| this.child(render_explicit_badge(theme)),
                             )
                             .when(!is_my_tracks && item.flag("ai") == Some(true), |this| {
@@ -230,7 +232,7 @@ impl GridSection {
                     .child(
                         div()
                             .text_size(px(12.))
-                            .line_height(px(16.))
+                            .line_height(px(18.))
                             .font_weight(TypeRole::BodySmall.weight())
                             .text_color(theme.text_muted)
                             .truncate()
@@ -289,7 +291,7 @@ impl Render for GridSection {
                     .child(
                         div()
                             .text_size(px(22.))
-                            .line_height(px(28.))
+                            .line_height(px(33.))
                             .font_weight(TypeRole::TitleLarge.emphasized_weight())
                             .text_color(theme.text_primary)
                             .child(self.spec.title.clone()),

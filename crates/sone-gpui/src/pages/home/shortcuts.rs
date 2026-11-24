@@ -4,7 +4,7 @@ use serde_json::Value;
 
 use super::Home;
 use crate::appearance::{render_loved_icon, DerivedTheme, TypeRole};
-use crate::artwork::{ImageKind, TidalImage};
+use crate::artwork::{left_corners, ImageKind, TidalImage};
 use crate::library::track_list::render_ai_badge;
 use crate::navigation::{AppView, ViewSelected};
 use crate::pages::item::{self, ItemAction};
@@ -84,7 +84,7 @@ fn render_tile(
 pub fn render_shortcuts(items: &[Value], theme: &DerivedTheme, cx: &mut Context<Home>) -> Div {
     let loved_tile = render_tile(
         "shortcut-loved".into(),
-        render_loved_icon(22.).into_any_element(),
+        render_loved_icon(22., left_corners(px(4.))).into_any_element(),
         "Loved Tracks".to_string(),
         false,
         theme,
@@ -96,7 +96,9 @@ pub fn render_shortcuts(items: &[Value], theme: &DerivedTheme, cx: &mut Context<
         tiles.push(
             render_tile(
                 ElementId::NamedInteger("shortcut".into(), index as u64),
-                TidalImage::new(item::image(shortcut, 160), ImageKind::Album).into_any_element(),
+                TidalImage::new(item::image(shortcut, 160), ImageKind::Album)
+                    .rounded_left(px(4.))
+                    .into_any_element(),
                 item::title(shortcut),
                 shortcut.flag("ai") == Some(true),
                 theme,

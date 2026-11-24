@@ -2,7 +2,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use sone_store::FolderItem;
 
-use super::row::render_skeleton_row;
+use super::row::{render_skeleton_row, RowLabels};
 use super::Sidebar;
 use crate::appearance::{render_loved_icon, DerivedTheme, TypeRole};
 use crate::artwork::{to_tidal_image_url, ImageKind, TidalImage};
@@ -84,9 +84,8 @@ impl Sidebar {
         let loved_tracks = self
             .render_row(
                 "loved-tracks".into(),
-                render_loved_icon(15.).into_any_element(),
-                "Loved Tracks".into(),
-                "Collection".into(),
+                render_loved_icon(15., Corners::all(px(4.))).into_any_element(),
+                RowLabels::new("Loved Tracks", "Collection").compact(),
                 self.current_view == AppView::Favorites,
                 theme,
             )
@@ -120,6 +119,7 @@ impl Sidebar {
                 .flex()
                 .items_center()
                 .justify_center()
+                .rounded(px(4.))
                 .bg(theme.bg_surface_hover)
                 .child(
                     svg()
@@ -128,8 +128,10 @@ impl Sidebar {
                         .text_color(theme.text_faint),
                 )
                 .into_any_element(),
-            folder.name.clone().into(),
-            format_folder_subtitle(folder.total_number_of_items).into(),
+            RowLabels::new(
+                folder.name.clone(),
+                format_folder_subtitle(folder.total_number_of_items),
+            ),
             is_active,
             theme,
         )
@@ -158,17 +160,23 @@ impl Sidebar {
             SharedString::from(format!("playlist-{}", playlist.uuid)).into(),
             div()
                 .size_full()
+                .rounded(px(4.))
                 .bg(theme.bg_surface_hover)
-                .child(TidalImage::new(
-                    playlist
-                        .image
-                        .as_deref()
-                        .and_then(|id| to_tidal_image_url(id, 80)),
-                    ImageKind::Playlist,
-                ))
+                .child(
+                    TidalImage::new(
+                        playlist
+                            .image
+                            .as_deref()
+                            .and_then(|id| to_tidal_image_url(id, 80)),
+                        ImageKind::Playlist,
+                    )
+                    .rounded(px(4.)),
+                )
                 .into_any_element(),
-            playlist.title.clone().into(),
-            format_playlist_subtitle(playlist, self.user_id).into(),
+            RowLabels::new(
+                playlist.title.clone(),
+                format_playlist_subtitle(playlist, self.user_id),
+            ),
             is_active,
             theme,
         )
