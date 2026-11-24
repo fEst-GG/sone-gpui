@@ -1,6 +1,9 @@
+use std::collections::hash_map::RandomState;
+use std::hash::{BuildHasher, Hasher};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
+use reqwest::header::HeaderValue;
 use sone_core::sub_status::is_playbackinfo_sub_status;
 use sone_core::{now_secs, SoneError};
 
@@ -80,6 +83,23 @@ impl Session {
         }
         is_persisted
     }
+}
+
+pub(super) async fn check_status(response: reqwest::Response) -> Result<String, SoneError> {
+    let status = response.status();
+    let body = response.text().await;
+    if !status.is_success() {
+        return Err(SoneError::Api {
+            status: status.as_u16(),
+            body: body.unwrap_or_default(),
+        });
+    }
+    Ok(body?)
+}
+
+fn make_idempotency_key() -> String {
+    let random_word = || RandomState::new().build_hasher().finish();
+    format!("{:016x}{:016x}", random_word(), random_word())
 }
 
 fn read<T: Clone>(lock: &RwLock<T>) -> T {
@@ -279,10 +299,17 @@ impl TidalClient {
         &self,
         build: &impl Fn(&reqwest::Client) -> reqwest::RequestBuilder,
         access_token: &str,
+        idempotency_key: &str,
     ) -> Result<reqwest::Response, SoneError> {
         let (generation, client) = self.client_at()?;
-        self.send(generation, build(&client).bearer_auth(access_token))
-            .await
+        let mut request = build(&client).bearer_auth(access_token).build()?;
+        let is_openapi_write = *request.method() != reqwest::Method::GET
+            && request.url().as_str().starts_with(&self.base_urls.openapi);
+        if let (true, Ok(value)) = (is_openapi_write, HeaderValue::from_str(idempotency_key)) {
+            request.headers_mut().insert("Idempotency-Key", value);
+        }
+        let request = reqwest::RequestBuilder::from_parts(client, request);
+        self.send(generation, request).await
     }
 
     pub(super) async fn execute(
@@ -290,7 +317,10 @@ impl TidalClient {
         build: impl Fn(&reqwest::Client) -> reqwest::RequestBuilder,
     ) -> Result<reqwest::Response, SoneError> {
         let (generation, access_token) = self.obtain_access_token().await?;
-        let response = self.send_with_token(&build, &access_token).await?;
+        let idempotency_key = make_idempotency_key();
+        let response = self
+            .send_with_token(&build, &access_token, &idempotency_key)
+            .await?;
         if response.status() != reqwest::StatusCode::UNAUTHORIZED {
             return Ok(response);
         }
@@ -302,7 +332,8 @@ impl TidalClient {
         let access_token = self
             .replace_rejected_token(generation, &access_token)
             .await?;
-        self.send_with_token(&build, &access_token).await
+        self.send_with_token(&build, &access_token, &idempotency_key)
+            .await
     }
 }
 

@@ -3,8 +3,17 @@ use serde_json::Value;
 use sone_core::SoneError;
 use std::sync::Arc;
 
+mod conditional;
+mod favorites;
+mod folders;
+mod playlist_items;
+#[cfg(test)]
+mod test_support;
 mod transport;
 
+pub use conditional::Conditional;
+pub use favorites::{FavoriteEntry, FavoriteKind, FavoritesPage};
+pub use playlist_items::{PlaylistItem, PlaylistItemsPage};
 pub use transport::BaseUrls;
 
 /// Body for a synthesized 429. `retryAfterSecs` is machine-readable for the
@@ -1928,54 +1937,9 @@ impl TidalClient {
         playlist_id: &str,
         track_id: u64,
     ) -> Result<(), SoneError> {
-        // First, get the playlist ETag which is required for modifications
-        let head_response = self
-            .execute(|client| {
-                client
-                    .get(format!(
-                        "{}/playlists/{}",
-                        self.base_urls.api_v1, playlist_id
-                    ))
-                    .query(&[("countryCode", self.country_code().as_str())])
-            })
-            .await?;
-
-        let etag = head_response
-            .headers()
-            .get("etag")
-            .and_then(|v| v.to_str().ok())
-            .unwrap_or("*")
-            .to_string();
-
-        // Add the track
-        let response = self
-            .execute(|client| {
-                client
-                    .post(format!(
-                        "{}/playlists/{}/items",
-                        self.base_urls.api_v1, playlist_id
-                    ))
-                    .header("If-None-Match", &etag)
-                    .query(&[("countryCode", self.country_code().as_str())])
-                    .form(&[
-                        ("trackIds", &track_id.to_string()),
-                        ("onDupes", &"FAIL".to_string()),
-                        ("onArtifactNotFound", &"FAIL".to_string()),
-                    ])
-            })
-            .await?;
-
-        let status = response.status();
-
-        if !status.is_success() {
-            let body = response.text().await.unwrap_or_default();
-            return Err(SoneError::Api {
-                status: status.as_u16(),
-                body,
-            });
-        }
-
-        Ok(())
+        self.add_tracks_to_playlist(playlist_id, &[track_id], OnDupes::Fail)
+            .await
+            .map(|_| ())
     }
 
     pub async fn remove_track_from_playlist(
@@ -1983,72 +1947,13 @@ impl TidalClient {
         playlist_id: &str,
         index: u32,
     ) -> Result<(), SoneError> {
-        // First, get the playlist ETag which is required for modifications
-        let head_response = self
-            .execute(|client| {
-                client
-                    .get(format!(
-                        "{}/playlists/{}",
-                        self.base_urls.api_v1, playlist_id
-                    ))
-                    .query(&[("countryCode", self.country_code().as_str())])
-            })
-            .await?;
-
-        let etag = head_response
-            .headers()
-            .get("etag")
-            .and_then(|v| v.to_str().ok())
-            .unwrap_or("*")
-            .to_string();
-
-        // Remove the track at the given index
-        let response = self
-            .execute(|client| {
-                client
-                    .delete(format!(
-                        "{}/playlists/{}/items/{}",
-                        self.base_urls.api_v1, playlist_id, index
-                    ))
-                    .header("If-None-Match", &etag)
-                    .query(&[("countryCode", self.country_code().as_str())])
-            })
-            .await?;
-
-        let status = response.status();
-
-        if !status.is_success() {
-            let body = response.text().await.unwrap_or_default();
-            return Err(SoneError::Api {
-                status: status.as_u16(),
-                body,
-            });
-        }
-
-        Ok(())
+        let etag = self.get_playlist_etag(playlist_id).await?;
+        self.remove_playlist_items(playlist_id, &etag, &[index])
+            .await
     }
 
     pub async fn delete_playlist(&self, playlist_id: &str) -> Result<(), SoneError> {
-        // First, get the playlist ETag which is required for modifications
-        let head_response = self
-            .execute(|client| {
-                client
-                    .get(format!(
-                        "{}/playlists/{}",
-                        self.base_urls.api_v1, playlist_id
-                    ))
-                    .query(&[("countryCode", self.country_code().as_str())])
-            })
-            .await?;
-
-        let etag = head_response
-            .headers()
-            .get("etag")
-            .and_then(|v| v.to_str().ok())
-            .unwrap_or("*")
-            .to_string();
-
-        // Delete the playlist
+        let etag = self.get_playlist_etag(playlist_id).await?;
         let response = self
             .execute(|client| {
                 client
@@ -2060,18 +1965,7 @@ impl TidalClient {
                     .query(&[("countryCode", self.country_code().as_str())])
             })
             .await?;
-
-        let status = response.status();
-
-        if !status.is_success() {
-            let body = response.text().await.unwrap_or_default();
-            return Err(SoneError::Api {
-                status: status.as_u16(),
-                body,
-            });
-        }
-
-        Ok(())
+        transport::check_status(response).await.map(|_| ())
     }
 
     pub async fn get_favorite_playlist_uuids(
@@ -3572,25 +3466,7 @@ impl TidalClient {
         track_ids: &[u64],
         on_dupes: OnDupes,
     ) -> Result<Vec<u64>, SoneError> {
-        // Get the playlist ETag which is required for modifications
-        let head_response = self
-            .execute(|client| {
-                client
-                    .get(format!(
-                        "{}/playlists/{}",
-                        self.base_urls.api_v1, playlist_id
-                    ))
-                    .query(&[("countryCode", self.country_code().as_str())])
-            })
-            .await?;
-
-        let etag = head_response
-            .headers()
-            .get("etag")
-            .and_then(|v| v.to_str().ok())
-            .unwrap_or("*")
-            .to_string();
-
+        let etag = self.get_playlist_etag(playlist_id).await?;
         let ids_str = track_ids
             .iter()
             .map(|id| id.to_string())
@@ -3613,16 +3489,7 @@ impl TidalClient {
                     ])
             })
             .await?;
-
-        let status = response.status();
-        let body = response.text().await.unwrap_or_default();
-
-        if !status.is_success() {
-            return Err(SoneError::Api {
-                status: status.as_u16(),
-                body,
-            });
-        }
+        let body = transport::check_status(response).await?;
 
         Ok(parse_added_item_ids(&body).unwrap_or_else(|| {
             log::warn!("[add_tracks_to_playlist]: no addedItemIds in response");

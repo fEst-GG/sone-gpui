@@ -2,42 +2,11 @@ use std::sync::{Arc, Mutex};
 
 use fake_tidal::{FakeTidal, Fault};
 use sone_core::{now_secs, ErrorKind};
-use sone_net::proxy::{plan, HostCaps};
-use sone_net::proxy_http::ProxiedHttp;
-use sone_net::ProxySettings;
 
-use super::{AuthTokens, BaseUrls, TidalClient};
+use super::super::test_support::{connect, make_tokens, USER_ID};
+use super::AuthTokens;
 
-const USER_ID: u64 = 1;
 const CONCURRENT_REQUESTS: usize = 8;
-
-fn make_tokens(access_token: &str) -> AuthTokens {
-    AuthTokens {
-        access_token: access_token.into(),
-        refresh_token: "refresh".into(),
-        expires_in: 3600,
-        token_type: "Bearer".into(),
-        user_id: Some(USER_ID),
-        issued_at_secs: Some(now_secs()),
-    }
-}
-
-fn connect(server: &FakeTidal, access_token: &str) -> TidalClient {
-    let caps = HostCaps::assume_all_present();
-    let direct = plan(&ProxySettings::default(), &caps).unwrap();
-    let client = TidalClient::with_base_urls(
-        ProxiedHttp::from_plan(&direct, &caps),
-        BaseUrls {
-            auth: server.url("/auth"),
-            api_v1: server.url("/v1"),
-            api_v2: server.url("/v2"),
-            openapi: server.url("/openapi"),
-        },
-    );
-    client.set_credentials("client", "secret");
-    client.set_tokens(Some(make_tokens(access_token)));
-    client
-}
 
 #[tokio::test]
 async fn a_rejected_post_is_sent_again_after_one_refresh() {
@@ -58,6 +27,30 @@ async fn a_rejected_post_is_sent_again_after_one_refresh() {
     assert_eq!(persisted_tokens[0].access_token, "token-1");
     assert_eq!(persisted_tokens[0].user_id, Some(USER_ID));
     assert!(persisted_tokens[0].issued_at_secs.is_some());
+}
+
+#[tokio::test]
+async fn an_openapi_write_keeps_its_idempotency_key_when_sent_again() {
+    let server = FakeTidal::start().await;
+    let client = connect(&server, "stale");
+
+    client
+        .create_playlist("Road", "", "UNLISTED")
+        .await
+        .unwrap();
+    client
+        .create_playlist("Home", "", "UNLISTED")
+        .await
+        .unwrap();
+
+    let keys: Vec<String> = server
+        .requests_to("POST", "/openapi/playlists")
+        .iter()
+        .map(|request| request.header("idempotency-key").unwrap().to_string())
+        .collect();
+    assert_eq!(keys.len(), 3);
+    assert_eq!(keys[0], keys[1]);
+    assert_ne!(keys[1], keys[2]);
 }
 
 #[tokio::test]
