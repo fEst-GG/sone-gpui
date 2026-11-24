@@ -1,5 +1,6 @@
 use crate::local_media::{is_local_uri, LocalMedia, MediaOpener};
 use crate::signal_path::SignalPathTracker;
+use crate::closing::{is_closing, PipelineClosing};
 use crate::EventSink;
 use gst::prelude::*;
 use gstreamer as gst;
@@ -2091,7 +2092,7 @@ impl AudioPlayer {
             let combined_vol = Arc::new(AtomicU32::new(1.0_f32.to_bits()));
 
             let eos = Arc::new(AtomicBool::new(false));
-            let tearing_down = Arc::new(AtomicBool::new(false));
+            let mut tearing_down = PipelineClosing::new();
             let has_uri = AtomicBool::new(false);
 
             let mut exclusive = false;
@@ -2177,7 +2178,7 @@ impl AudioPlayer {
                         let result = (|| -> Result<(), String> {
                             // ── Teardown old backend (GStreamer pipeline only) ──
                             if let Some(old_backend) = backend.take() {
-                                tearing_down.store(true, Ordering::SeqCst);
+                                tearing_down.close();
 
                                 match old_backend {
                                     PlaybackBackend::Normal {
@@ -2237,7 +2238,7 @@ impl AudioPlayer {
                             next_active.store(false, Ordering::Release);
                             current_branch = None;
 
-                            tearing_down.store(false, Ordering::SeqCst);
+                            tearing_down.begin_next_pipeline();
                             eos.store(false, Ordering::SeqCst);
                             has_uri.store(true, Ordering::SeqCst);
                             frames_written.store(0, Ordering::Relaxed);
@@ -2335,7 +2336,7 @@ impl AudioPlayer {
                                             dev,
                                             &default_fmt,
                                             event_sink.clone(),
-                                            Arc::clone(&tearing_down),
+                                            tearing_down.handle(),
                                             Arc::clone(&frames_written),
                                             Arc::clone(&current_sample_rate),
                                             Arc::clone(&writer_gen),
@@ -2390,7 +2391,7 @@ impl AudioPlayer {
                                     let event_sink = event_sink.clone();
                                     let writer_tx_bus = wtx;
                                     let bus_gen = Arc::clone(&writer_gen);
-                                    let tearing_down_bus = Arc::clone(&tearing_down);
+                                    let tearing_down_bus = tearing_down.handle();
                                     if let Some(bus) = pipe.bus() {
                                         std::thread::spawn(move || {
                                             for msg in bus.iter_timed(gst::ClockTime::NONE) {
@@ -2418,7 +2419,7 @@ impl AudioPlayer {
                                                             debug_str
                                                         );
                                                         eos_flag.store(true, Ordering::SeqCst);
-                                                        if !tearing_down_bus.load(Ordering::SeqCst)
+                                                        if !is_closing(&tearing_down_bus)
                                                         {
                                                             event_sink
                                                                 .emit(
@@ -2714,7 +2715,7 @@ impl AudioPlayer {
                                 // concat's notify::active-pad (2b-A3). The bus keeps
                                 // Eos / Error / Buffering.
                                 let eos_flag = Arc::clone(&eos);
-                                let tearing_down_flag = Arc::clone(&tearing_down);
+                                let tearing_down_flag = tearing_down.handle();
                                 let event_sink = event_sink.clone();
                                 // 2b-A3: next-bin error isolation. The bus thread reads
                                 // the shared next_bin to decide whether an Error message
@@ -2731,7 +2732,7 @@ impl AudioPlayer {
                                                 gst::MessageView::Eos(..) => {
                                                     log::debug!("[gapless-diag] bus EOS (terminal) → emitting track-finished (concat did NOT switch to a next branch)");
                                                     eos_flag.store(true, Ordering::SeqCst);
-                                                    if !tearing_down_flag.load(Ordering::SeqCst) {
+                                                    if !is_closing(&tearing_down_flag) {
                                                         event_sink.emit("track-finished", ()).ok();
                                                     }
                                                     break;
@@ -2994,6 +2995,7 @@ impl AudioPlayer {
                     }
 
                     AudioCommand::Stop { reply } => {
+                        tearing_down.close();
                         // 2b-A3 (detach matrix): Stop tears down the whole pipeline,
                         // so the next-bin + current-branch elements die with it. Just
                         // null the gapless slots (no executor detach — moot, and it
