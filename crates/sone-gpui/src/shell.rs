@@ -2,7 +2,6 @@ use std::time::{Duration, Instant};
 
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
-use sone_sync::{CollectionChanged, CollectionKind};
 
 use crate::appearance::{has_overflow, render_scrollbar, DerivedTheme, TypeRole, SCROLLBAR_WIDTH};
 use crate::collection::Library;
@@ -10,7 +9,7 @@ use crate::header::{render_header, EntryOpened, LogOutRequested, MenuEntry, Sear
 use crate::library::{FavoritesView, PlaylistView};
 use crate::menu::MenuHost;
 use crate::navigation::{AppView, NavigationHistory, Sidebar, ViewSelected};
-use crate::pages::{self, CurrentUser, Page, PageScroll};
+use crate::pages::{CurrentUser, Page, PageScroll};
 use crate::playback::Player;
 use crate::player_bar::PlayerBar;
 use crate::smooth_scroll::SmoothScroll;
@@ -19,6 +18,7 @@ const PAGE_MAX_WIDTH: f32 = 1520.;
 const SCROLL_RESTORE_TIMEOUT: Duration = Duration::from_secs(15);
 
 mod menu_overlay;
+mod navigation;
 mod root;
 
 pub use root::RootView;
@@ -127,124 +127,6 @@ impl Layout {
             .update(cx, |menu, cx| menu.load_user(user_id, cx));
     }
 
-    pub(crate) fn navigate(&mut self, view: AppView, cx: &mut Context<Self>) {
-        if &view == self.history.current() {
-            return;
-        }
-        self.remember_scroll_offset();
-        self.history.push(view);
-        self.show_current(cx);
-    }
-
-    pub(crate) fn replace_current_view(&mut self, view: AppView, _: &mut Context<Self>) {
-        self.history.replace_current(view);
-    }
-
-    pub fn go_back(&mut self, cx: &mut Context<Self>) {
-        self.remember_scroll_offset();
-        if self.history.go_back() {
-            self.show_current(cx);
-        }
-    }
-
-    pub fn go_forward(&mut self, cx: &mut Context<Self>) {
-        self.remember_scroll_offset();
-        if self.history.go_forward() {
-            self.show_current(cx);
-        }
-    }
-
-    #[cfg(test)]
-    pub fn scroll_offset(&self) -> f32 {
-        -f32::from(self.scroll.0.offset().y)
-    }
-
-    #[cfg(test)]
-    pub fn current_view(&self) -> &AppView {
-        self.history.current()
-    }
-
-    fn leave_removed_view(&mut self, change: &CollectionChanged, cx: &mut Context<Self>) {
-        let current_id = match self.history.current() {
-            AppView::Playlist { playlist, .. } => &playlist.uuid,
-            AppView::PlaylistFolder(folder) => &folder.id,
-            _ => return,
-        };
-        let is_removed = change.kind == CollectionKind::Library
-            && change.changes.removed_ids.contains(current_id);
-        if is_removed {
-            self.navigate(AppView::Home, cx);
-        }
-    }
-
-    fn show_favorites(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.is_favorites_pending = false;
-        let player = self.player.clone();
-        let favorites_view = cx.new(|cx| FavoritesView::new(player, window, cx));
-        self._page_subscription = Some(cx.subscribe(
-            &favorites_view,
-            |this, _, ViewSelected(view), cx| {
-                this.navigate(view.clone(), cx);
-            },
-        ));
-        self.favorites_view = Some(favorites_view);
-    }
-
-    fn remember_scroll_offset(&mut self) {
-        if self.playlist_view.is_none()
-            && self.favorites_view.is_none()
-            && self.pending_restore.is_none()
-        {
-            let offset = -f32::from(self.scroll.0.offset().y);
-            self.history.record_scroll_offset(offset.max(0.));
-        }
-    }
-
-    fn show_current(&mut self, cx: &mut Context<Self>) {
-        let view = self.history.current().clone();
-        self._page_subscription = None;
-        self.favorites_view = None;
-        self.is_favorites_pending = view == AppView::Favorites;
-        self.page = None;
-        self.playlist_view = match &view {
-            AppView::Playlist {
-                playlist,
-                is_user_playlist,
-            } => {
-                let (playlist, is_user_playlist) = (playlist.clone(), *is_user_playlist);
-                let player = self.player.clone();
-                let playlist_view = cx.new(|cx| {
-                    let mut playlist_view =
-                        PlaylistView::new(playlist, is_user_playlist, player, cx);
-                    playlist_view.load_tracks(cx);
-                    playlist_view
-                });
-                self._page_subscription = Some(cx.subscribe(
-                    &playlist_view,
-                    |this, _, ViewSelected(view), cx| {
-                        this.navigate(view.clone(), cx);
-                    },
-                ));
-                Some(playlist_view)
-            }
-            _ => None,
-        };
-        if self.playlist_view.is_none() && !self.is_favorites_pending {
-            self.page = pages::build_page(&view, &self.player, &self.scroll, cx);
-            self.scroll.0.set_offset(point(px(0.), px(0.)));
-            let target = self.history.scroll_offset();
-            self.pending_restore = (target > 0.).then(|| (target, Instant::now()));
-        } else {
-            self.pending_restore = None;
-        }
-        if let (AppView::Search { query, .. }, Some(search_bar)) = (&view, &self.search_bar) {
-            search_bar.update(cx, |search_bar, cx| search_bar.set_query(query, cx));
-        }
-        self.sidebar
-            .update(cx, |sidebar, cx| sidebar.set_current_view(view, cx));
-        cx.notify();
-    }
-
     fn ensure_search_bar(
         &mut self,
         window: &mut Window,
@@ -267,21 +149,6 @@ impl Layout {
         }
         self.search_bar = Some(search_bar.clone());
         search_bar
-    }
-
-    fn restore_scroll(&mut self, window: &mut Window) {
-        let Some((target, since)) = self.pending_restore else {
-            return;
-        };
-        let reachable = f32::from(self.scroll.0.max_offset().y) >= target;
-        if reachable {
-            self.scroll.0.set_offset(point(px(0.), px(-target)));
-            self.pending_restore = None;
-        } else if since.elapsed() > SCROLL_RESTORE_TIMEOUT {
-            self.pending_restore = None;
-        } else {
-            window.request_animation_frame();
-        }
     }
 
     fn render_placeholder(&self, theme: &DerivedTheme) -> impl IntoElement {
