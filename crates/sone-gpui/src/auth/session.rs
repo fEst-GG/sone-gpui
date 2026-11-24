@@ -65,10 +65,17 @@ async fn clear_session(client: &TidalClient, path: &Path, crypto: &Crypto) -> Re
 pub fn sign_out(cx: &mut App) -> impl Future<Output = Result<(), String>> {
     let state = AppState::global(cx);
     let client = state.tidal_client.clone();
+    let collection = state.collection.clone();
     let settings_path = state.settings_path.clone();
     let crypto = Arc::clone(&state.crypto);
-    let clear_task =
-        state.spawn(async move { clear_session(&client, &settings_path, &crypto).await });
+    let clear_task = state.spawn(async move {
+        let library_result = collection.sign_out().await;
+        let session_result = clear_session(&client, &settings_path, &crypto).await;
+        if let Err(e) = library_result {
+            log::error!("[auth] the library was not cleared: {e}");
+        }
+        session_result
+    });
     async move { clear_task.await.and_then(|result| result) }
 }
 

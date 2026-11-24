@@ -16,6 +16,7 @@ pub(crate) struct PendingEdits {
 #[derive(Default)]
 struct State {
     sequence: u64,
+    first_valid_ticket: u64,
     favorites: HashMap<FavoriteKey, FavoriteSlot>,
     settled_favorites: HashMap<FavoriteKey, u64>,
     favorite_tickets: HashMap<FavoriteKey, u64>,
@@ -51,6 +52,13 @@ impl PendingEdits {
         EditMarker(self.lock().sequence)
     }
 
+    pub(crate) fn discard_all(&self) {
+        let mut state = self.lock();
+        state.sequence += 1;
+        state.first_valid_ticket = self.last_ticket.load(Ordering::Relaxed) + 1;
+        state.favorite_tickets.clear();
+    }
+
     pub(crate) fn reserve_ticket(&self) -> u64 {
         self.last_ticket.fetch_add(1, Ordering::Relaxed) + 1
     }
@@ -62,6 +70,9 @@ impl PendingEdits {
         edit_row: impl FnOnce() -> Result<RowEdit, StoreError>,
     ) -> Result<Option<FavoriteTurn>, StoreError> {
         let mut state = self.lock();
+        if ticket < state.first_valid_ticket {
+            return Ok(None);
+        }
         let last_ticket = state.favorite_tickets.get(key).copied().unwrap_or(0);
         if last_ticket > ticket {
             return Ok(None);

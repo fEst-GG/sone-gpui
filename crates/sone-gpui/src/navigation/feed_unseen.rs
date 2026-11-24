@@ -37,6 +37,12 @@ impl FeedUnseen {
         cx.notify();
     }
 
+    pub fn reset(&mut self, cx: &mut Context<Self>) {
+        self.count = 0;
+        self._load_task = None;
+        cx.notify();
+    }
+
     pub fn load(&mut self, user_id: u64, cx: &mut Context<Self>) {
         let client = AppState::global(cx).tidal_client.clone();
         let response = AppState::global(cx).spawn(async move { client.fetch_feed(user_id).await });

@@ -30,6 +30,16 @@ impl LibraryStore {
             .optional()?)
     }
 
+    pub fn clear_account(&self) -> Result<(), StoreError> {
+        let mut connection = self.lock();
+        let transaction = connection.transaction()?;
+        for table in ACCOUNT_TABLES {
+            transaction.execute(&format!("DELETE FROM {table}"), [])?;
+        }
+        transaction.commit()?;
+        Ok(())
+    }
+
     pub fn set_account(&self, account: &Account) -> Result<(), StoreError> {
         let mut connection = self.lock();
         let transaction = connection.transaction()?;
@@ -86,5 +96,33 @@ mod tests {
         store.set_account(&make_account(2)).unwrap();
         assert!(store.favorites(FavoriteKind::Track).unwrap().is_empty());
         assert_eq!(store.account().unwrap(), Some(make_account(2)));
+    }
+
+    #[test]
+    fn clearing_the_account_empties_the_library() {
+        let store = LibraryStore::open_in_memory().unwrap();
+        store.set_account(&make_account(1)).unwrap();
+        store
+            .upsert_favorites(
+                FavoriteKind::Track,
+                &[Favorite {
+                    id: "7".into(),
+                    added_at: "2026".into(),
+                    item: json!({}),
+                }],
+            )
+            .unwrap();
+        store
+            .set_preference("recent-playlists", &json!(["a"]))
+            .unwrap();
+
+        store.clear_account().unwrap();
+
+        assert!(store.favorites(FavoriteKind::Track).unwrap().is_empty());
+        assert_eq!(store.account().unwrap(), None);
+        assert_eq!(
+            store.preference("recent-playlists").unwrap(),
+            Some(json!(["a"]))
+        );
     }
 }

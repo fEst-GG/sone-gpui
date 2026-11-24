@@ -48,6 +48,17 @@ impl Collection {
         &self.requester
     }
 
+    pub async fn sign_out(&self) -> Result<(), CollectionError> {
+        self.pending_edits.discard_all();
+        self.client.set_tokens(None);
+        self.client.set_country_code("US");
+        let _sync = self.sync_lock.lock().await;
+        let _library = self.library_lock.lock().await;
+        self.store.clear_account()?;
+        self.emit(CollectionEvent::AccountChanged);
+        Ok(())
+    }
+
     pub(crate) fn user_id(&self) -> Result<u64, CollectionError> {
         self.client
             .user_id()
@@ -96,3 +107,6 @@ pub(crate) fn folder_collection(folder_id: &str) -> String {
 }
 
 pub(crate) const FAVORITES_COLLECTION: &str = "favorites";
+
+#[cfg(test)]
+mod tests;

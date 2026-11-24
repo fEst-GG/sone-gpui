@@ -8,6 +8,7 @@ use crate::appearance::DerivedTheme;
 use crate::auth::{self, Login, SessionStatus, SignedIn};
 use crate::collection::{Library, SessionRejected};
 use crate::menu::MenuHost;
+use crate::navigation::FeedUnseen;
 use crate::pages::CurrentUser;
 use crate::playback::Player;
 use crate::toast::Toaster;
@@ -132,6 +133,7 @@ impl RootView {
         self.player.update(cx, |player, cx| player.clear(cx));
         cx.set_global(CurrentUser(None));
         crate::pages::reset_caches(cx);
+        FeedUnseen::global(cx).update(cx, |feed_unseen, cx| feed_unseen.reset(cx));
         let login = cx.new(|_| Login::new());
         self._login_subscription = Some(cx.subscribe(&login, |this, _, _: &SignedIn, cx| {
             this.show_library(cx);
