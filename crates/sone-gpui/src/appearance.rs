@@ -1,5 +1,5 @@
 use gpui_kit::component::theme::{Theme as KitTheme, ThemeMode};
-use gpui_kit::{px, rgba, App, Global, Rgba, SharedString};
+use gpui_kit::{px, rgba, App, FontWeight, Global, Rgba, SharedString};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Theme {
@@ -27,6 +27,59 @@ pub const PRESET_THEMES: [Theme; 15] = [
 ];
 
 pub const DEFAULT_THEME: Theme = PRESET_THEMES[0];
+
+pub const UI_FONT_FAMILY: &str = "Google Sans";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TypeRole {
+    DisplayLarge,
+    DisplayMedium,
+    DisplaySmall,
+    HeadlineLarge,
+    HeadlineMedium,
+    HeadlineSmall,
+    TitleLarge,
+    TitleMedium,
+    TitleSmall,
+    BodyLarge,
+    BodyMedium,
+    BodySmall,
+    LabelLarge,
+    LabelMedium,
+    LabelSmall,
+}
+
+const WEIGHT_REGULAR: FontWeight = FontWeight(400.);
+const WEIGHT_MEDIUM: FontWeight = FontWeight(500.);
+const WEIGHT_BOLD: FontWeight = FontWeight(700.);
+
+const TYPESCALE: [(TypeRole, FontWeight, FontWeight); 15] = [
+    (TypeRole::DisplayLarge, WEIGHT_REGULAR, WEIGHT_MEDIUM),
+    (TypeRole::DisplayMedium, WEIGHT_REGULAR, WEIGHT_MEDIUM),
+    (TypeRole::DisplaySmall, WEIGHT_REGULAR, WEIGHT_MEDIUM),
+    (TypeRole::HeadlineLarge, WEIGHT_REGULAR, WEIGHT_MEDIUM),
+    (TypeRole::HeadlineMedium, WEIGHT_REGULAR, WEIGHT_MEDIUM),
+    (TypeRole::HeadlineSmall, WEIGHT_REGULAR, WEIGHT_MEDIUM),
+    (TypeRole::TitleLarge, WEIGHT_REGULAR, WEIGHT_MEDIUM),
+    (TypeRole::TitleMedium, WEIGHT_MEDIUM, WEIGHT_BOLD),
+    (TypeRole::TitleSmall, WEIGHT_MEDIUM, WEIGHT_BOLD),
+    (TypeRole::BodyLarge, WEIGHT_REGULAR, WEIGHT_MEDIUM),
+    (TypeRole::BodyMedium, WEIGHT_REGULAR, WEIGHT_MEDIUM),
+    (TypeRole::BodySmall, WEIGHT_REGULAR, WEIGHT_MEDIUM),
+    (TypeRole::LabelLarge, WEIGHT_MEDIUM, WEIGHT_BOLD),
+    (TypeRole::LabelMedium, WEIGHT_MEDIUM, WEIGHT_BOLD),
+    (TypeRole::LabelSmall, WEIGHT_MEDIUM, WEIGHT_BOLD),
+];
+
+impl TypeRole {
+    pub fn weight(self) -> FontWeight {
+        TYPESCALE[self as usize].1
+    }
+
+    pub fn emphasized_weight(self) -> FontWeight {
+        TYPESCALE[self as usize].2
+    }
+}
 
 impl Theme {
     const fn new(name: &'static str, accent: &'static str, bg_base: &'static str) -> Self {
@@ -138,15 +191,8 @@ pub fn apply_theme(theme: Theme, cx: &mut App) {
         ThemeMode::Light
     };
     KitTheme::change(mode, None, cx);
-    let has_inter = cx
-        .text_system()
-        .all_font_names()
-        .iter()
-        .any(|name| name == "Inter");
     KitTheme::update(cx, |kit_theme| {
-        if has_inter {
-            kit_theme.font_family = SharedString::from("Inter");
-        }
+        kit_theme.font_family = SharedString::from(UI_FONT_FAMILY);
         kit_theme.font_size = px(16.);
         kit_theme.radius = px(6.);
         let colors = &mut kit_theme.colors;
@@ -344,6 +390,26 @@ mod tests {
 
     fn to_owned_pairs(pairs: &[(&'static str, &str)]) -> Vec<(&'static str, String)> {
         pairs.iter().map(|(k, v)| (*k, v.to_string())).collect()
+    }
+
+    #[test]
+    fn typescale_rows_follow_the_role_order() {
+        for (index, (role, _, _)) in TYPESCALE.iter().enumerate() {
+            assert_eq!(*role as usize, index);
+        }
+    }
+
+    #[test]
+    fn typescale_weights_match_material_3_expressive() {
+        let read_weights = |role: TypeRole| (role.weight().0, role.emphasized_weight().0);
+        assert_eq!(read_weights(TypeRole::DisplayLarge), (400., 500.));
+        assert_eq!(read_weights(TypeRole::HeadlineSmall), (400., 500.));
+        assert_eq!(read_weights(TypeRole::TitleLarge), (400., 500.));
+        assert_eq!(read_weights(TypeRole::TitleMedium), (500., 700.));
+        assert_eq!(read_weights(TypeRole::TitleSmall), (500., 700.));
+        assert_eq!(read_weights(TypeRole::BodySmall), (400., 500.));
+        assert_eq!(read_weights(TypeRole::LabelLarge), (500., 700.));
+        assert_eq!(read_weights(TypeRole::LabelSmall), (500., 700.));
     }
 
     #[test]

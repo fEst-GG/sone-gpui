@@ -41,6 +41,9 @@ fn main() {
         .with_assets(AppAssets)
         .run(move |cx| {
             gpui_kit::init(cx);
+            if let Err(e) = assets::register_fonts(cx) {
+                log::error!("the bundled UI font could not be loaded: {e}");
+            }
             appearance::apply_theme(appearance::DEFAULT_THEME, cx);
             let state = AppState::new(runtime, http, settings_path.clone(), Arc::clone(&crypto));
             let is_signed_in = settings.auth_tokens.is_some();

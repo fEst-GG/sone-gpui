@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 
 use gpui_kit::assets::AllAssets;
-use gpui_kit::{AssetSource, Result, SharedString};
+use gpui_kit::{App, AssetSource, Result, SharedString};
 
 const APP_ICONS: [(&str, &[u8]); 6] = [
     (
@@ -29,6 +29,17 @@ const APP_ICONS: [(&str, &[u8]); 6] = [
         include_bytes!("../assets/icons/sone-logo.svg"),
     ),
 ];
+
+const UI_FONTS: [&[u8]; 3] = [
+    include_bytes!("../assets/fonts/GoogleSans-Regular.ttf"),
+    include_bytes!("../assets/fonts/GoogleSans-Medium.ttf"),
+    include_bytes!("../assets/fonts/GoogleSans-Bold.ttf"),
+];
+
+pub fn register_fonts(cx: &mut App) -> Result<()> {
+    cx.text_system()
+        .add_fonts(UI_FONTS.iter().map(|bytes| Cow::Borrowed(*bytes)).collect())
+}
 
 pub struct AppAssets;
 

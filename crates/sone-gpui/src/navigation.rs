@@ -2,7 +2,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use serde_json::Value;
 
-use crate::appearance::DerivedTheme;
+use crate::appearance::{DerivedTheme, TypeRole};
 use crate::artwork::{to_tidal_image_url, ImageKind, TidalImage};
 use crate::backend::AppState;
 
@@ -220,7 +220,11 @@ impl Sidebar {
                     div()
                         .text_size(px(14.))
                         .line_height(px(20.))
-                        .font_weight(FontWeight::SEMIBOLD)
+                        .font_weight(if is_active {
+                            TypeRole::LabelLarge.emphasized_weight()
+                        } else {
+                            TypeRole::LabelLarge.weight()
+                        })
                         .child(label),
                 )
             })
@@ -272,7 +276,7 @@ impl Sidebar {
                             div()
                                 .text_size(px(14.))
                                 .line_height(px(19.25))
-                                .font_weight(FontWeight::MEDIUM)
+                                .font_weight(TypeRole::TitleSmall.weight())
                                 .text_color(theme.text_primary)
                                 .truncate()
                                 .child(title),
@@ -282,6 +286,7 @@ impl Sidebar {
                                 .mt(px(2.))
                                 .text_size(px(12.))
                                 .line_height(px(16.5))
+                                .font_weight(TypeRole::BodySmall.weight())
                                 .text_color(theme.text_faint)
                                 .truncate()
                                 .child(subtitle),
@@ -306,6 +311,7 @@ impl Sidebar {
                         .py_8()
                         .text_center()
                         .text_size(px(14.))
+                        .font_weight(TypeRole::BodyMedium.weight())
                         .text_color(theme.text_muted)
                         .child("Create your first playlist"),
                 )
@@ -486,7 +492,9 @@ impl Render for Sidebar {
                                             div()
                                                 .text_size(px(14.))
                                                 .line_height(px(20.))
-                                                .font_weight(FontWeight::SEMIBOLD)
+                                                .font_weight(
+                                                    TypeRole::TitleSmall.emphasized_weight(),
+                                                )
                                                 .child("Your Library"),
                                         )
                                     })
@@ -503,6 +511,7 @@ impl Render for Sidebar {
                                         .px(px(10.))
                                         .text_size(px(12.))
                                         .line_height(px(16.))
+                                        .font_weight(TypeRole::LabelMedium.weight())
                                         .text_color(theme.text_muted)
                                         .hover(move |style| style.text_color(show_all_hover))
                                         .cursor_pointer()
@@ -552,7 +561,11 @@ impl Sidebar {
             .rounded_full()
             .text_size(px(12.))
             .line_height(px(16.))
-            .font_weight(FontWeight::MEDIUM)
+            .font_weight(if is_active {
+                TypeRole::LabelMedium.emphasized_weight()
+            } else {
+                TypeRole::LabelMedium.weight()
+            })
             .whitespace_nowrap()
             .cursor_pointer()
             .map(|this| {

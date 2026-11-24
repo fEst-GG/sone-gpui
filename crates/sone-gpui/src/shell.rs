@@ -1,6 +1,6 @@
 use gpui_kit::*;
 
-use crate::appearance::DerivedTheme;
+use crate::appearance::{DerivedTheme, TypeRole};
 use crate::auth::{self, Login, SessionStatus, SignedIn};
 use crate::navigation::{AppView, Sidebar, ViewSelected};
 use crate::player::PlayerBar;
@@ -50,7 +50,7 @@ impl Layout {
                 div()
                     .text_size(px(30.))
                     .line_height(px(36.))
-                    .font_weight(FontWeight::BOLD)
+                    .font_weight(TypeRole::HeadlineLarge.emphasized_weight())
                     .text_color(theme.text_primary)
                     .child(self.current_view.title()),
             )
@@ -154,7 +154,8 @@ impl Render for RootView {
         let root = div()
             .size_full()
             .bg(theme.bg_overlay)
-            .text_color(theme.text_primary);
+            .text_color(theme.text_primary)
+            .line_height(relative(1.5));
         match &self.screen {
             Screen::Login(login) => root.child(login.clone()),
             Screen::Library(layout) => root.child(layout.clone()),

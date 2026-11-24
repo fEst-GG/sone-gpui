@@ -2,7 +2,7 @@ use gpui_kit::base::slider::{SliderEvent, SliderState};
 use gpui_kit::base::{Slider, SliderIndicator, SliderTrack};
 use gpui_kit::*;
 
-use crate::appearance::DerivedTheme;
+use crate::appearance::{DerivedTheme, TypeRole};
 
 const WHEEL_STEP: f32 = 0.05;
 
@@ -171,6 +171,7 @@ impl Render for PlayerBar {
                     .child(
                         div()
                             .text_size(px(14.))
+                            .font_weight(TypeRole::BodyMedium.weight())
                             .text_color(theme.text_faint)
                             .child("No track playing"),
                     ),
@@ -255,6 +256,7 @@ fn render_transport(theme: &DerivedTheme) -> impl IntoElement {
                 .gap_2()
                 .text_color(theme.text_muted)
                 .text_size(px(11.))
+                .font_weight(TypeRole::LabelSmall.weight())
                 .child(div().min_w(px(40.)).text_right().child("0:00"))
                 .child(
                     div().flex_1().h(px(17.)).flex().items_center().child(

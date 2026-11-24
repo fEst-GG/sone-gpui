@@ -13,7 +13,7 @@ use tidal_client::embedded_config;
 use tidal_client::settings::{self, AuthMethod, Settings};
 use tidal_client::tidal_api::{AuthTokens, TidalClient};
 
-use crate::appearance::DerivedTheme;
+use crate::appearance::{DerivedTheme, TypeRole};
 use crate::backend::AppState;
 
 const RED_200: u32 = 0xffc9c9;
@@ -184,6 +184,7 @@ impl Login {
                     .mb_6()
                     .text_size(px(18.))
                     .line_height(px(28.))
+                    .font_weight(TypeRole::BodyLarge.weight())
                     .text_color(theme.text_muted)
                     .child("Connect your TIDAL account"),
             )
@@ -200,6 +201,7 @@ impl Login {
                         .text_color(rgb(RED_400))
                         .text_size(px(14.))
                         .line_height(px(20.))
+                        .font_weight(TypeRole::BodyMedium.weight())
                         .text_left()
                         .child(error)
                         .child(
@@ -209,6 +211,7 @@ impl Login {
                                 .w_full()
                                 .text_center()
                                 .underline()
+                                .font_weight(TypeRole::LabelLarge.weight())
                                 .text_color(rgb(RED_300))
                                 .hover(|style| style.text_color(rgb(RED_200)))
                                 .cursor_pointer()
@@ -233,6 +236,7 @@ impl Login {
                             .mb_5()
                             .text_size(px(12.))
                             .line_height(px(16.))
+                            .font_weight(TypeRole::BodySmall.weight())
                             .text_color(theme.text_faint)
                             .child("Get a 6-character code and enter it on link.tidal.com."),
                     )
@@ -269,6 +273,7 @@ impl Login {
                         div()
                             .mb_4()
                             .text_size(px(14.))
+                            .font_weight(TypeRole::BodyMedium.weight())
                             .text_color(theme.text_muted)
                             .child("Enter this code:"),
                     )
@@ -281,7 +286,7 @@ impl Login {
                             .font_family(mono_font)
                             .text_size(px(36.))
                             .line_height(px(40.))
-                            .font_weight(FontWeight::BOLD)
+                            .font_weight(TypeRole::DisplaySmall.emphasized_weight())
                             .text_color(theme.text_primary)
                             .children(user_code.chars().map(|c| div().child(c.to_string()))),
                     )
@@ -292,6 +297,7 @@ impl Login {
                             .mt_2()
                             .mb_4()
                             .text_size(px(13.))
+                            .font_weight(TypeRole::BodySmall.weight())
                             .text_color(theme.text_faint)
                             .child(verification_uri.clone()),
                     )
@@ -310,7 +316,7 @@ impl Login {
                             .hover(|style| style.bg(theme.bg_inset))
                             .cursor_pointer()
                             .text_size(px(13.))
-                            .font_weight(FontWeight::MEDIUM)
+                            .font_weight(TypeRole::LabelLarge.weight())
                             .text_color(theme.text_primary)
                             .child(
                                 svg()
@@ -339,6 +345,7 @@ impl Login {
                     .child(
                         div()
                             .text_size(px(13.))
+                            .font_weight(TypeRole::BodyMedium.weight())
                             .child("Waiting for authorization..."),
                     ),
             )
@@ -346,6 +353,7 @@ impl Login {
                 div()
                     .id("cancel-login")
                     .text_size(px(12.))
+                    .font_weight(TypeRole::LabelMedium.weight())
                     .text_color(theme.text_faint)
                     .hover(|style| style.text_color(theme.text_muted))
                     .cursor_pointer()
@@ -408,7 +416,7 @@ impl Render for Login {
                                 div()
                                     .text_size(px(36.))
                                     .line_height(px(40.))
-                                    .font_weight(FontWeight::BOLD)
+                                    .font_weight(TypeRole::DisplaySmall.emphasized_weight())
                                     .text_color(theme.text_primary)
                                     .child("ONE"),
                             ),
@@ -436,7 +444,7 @@ fn render_primary_button(
         .cursor_pointer()
         .text_size(px(16.))
         .line_height(px(24.))
-        .font_weight(FontWeight::BOLD)
+        .font_weight(TypeRole::LabelLarge.emphasized_weight())
         .text_color(theme.on_accent)
         .child(label.into())
 }
@@ -458,6 +466,7 @@ fn render_status_row(text: &'static str, spinner_size: Pixels, theme: &DerivedTh
         .child(
             div()
                 .text_size(px(14.))
+                .font_weight(TypeRole::BodyMedium.weight())
                 .text_color(theme.text_muted)
                 .child(text),
         )
