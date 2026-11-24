@@ -155,6 +155,7 @@ impl PlaylistView {
             .child(
                 render_track_grid()
                     .id(("track-row", index))
+                    .debug_selector(|| format!("track-row-{index}"))
                     .group(group.clone())
                     .h(px(ROW_HEIGHT))
                     .rounded_md()

@@ -1,3 +1,4 @@
+use gpui_kit::component::scroll::Scrollbar;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
@@ -227,13 +228,20 @@ impl Render for Sidebar {
                     })
                     .child(
                         div()
-                            .id("library-list")
+                            .relative()
                             .flex_1()
                             .min_h_0()
-                            .overflow_y_scroll()
-                            .px(px(6.))
-                            .pb_2()
-                            .child(self.render_library_items(&theme, cx)),
+                            .child(
+                                div()
+                                    .id("library-list")
+                                    .size_full()
+                                    .overflow_y_scroll()
+                                    .track_scroll(&self.scroll_handle)
+                                    .px(px(6.))
+                                    .pb_2()
+                                    .child(self.render_library_items(&theme, cx)),
+                            )
+                            .child(Scrollbar::vertical(&self.scroll_handle)),
                     ),
             )
     }

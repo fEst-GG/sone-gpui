@@ -1,4 +1,6 @@
 mod library_list;
+#[cfg(test)]
+mod tests;
 mod view;
 
 use gpui_kit::*;
@@ -18,14 +20,28 @@ pub struct Sidebar {
     items: Vec<LibraryItem>,
     is_loading: bool,
     user_id: Option<u64>,
-    _load_task: Task<()>,
+    scroll_handle: ScrollHandle,
+    _load_task: Option<Task<()>>,
 }
 
 impl EventEmitter<ViewSelected> for Sidebar {}
 
 impl Sidebar {
-    pub fn new(current_view: AppView, cx: &mut Context<Self>) -> Self {
-        let load_task = cx.spawn(async move |this, cx| {
+    pub fn new(current_view: AppView) -> Self {
+        Self {
+            current_view,
+            is_collapsed: false,
+            active_filter: LibraryFilter::Playlists,
+            items: Vec::new(),
+            is_loading: true,
+            user_id: None,
+            scroll_handle: ScrollHandle::new(),
+            _load_task: None,
+        }
+    }
+
+    pub fn load_library(&mut self, cx: &mut Context<Self>) {
+        self._load_task = Some(cx.spawn(async move |this, cx| {
             let mut cursor = String::new();
             let mut offset = 0;
             for _ in 0..MAX_PAGES {
@@ -81,16 +97,7 @@ impl Sidebar {
                 cx.notify();
             })
             .ok();
-        });
-        Self {
-            current_view,
-            is_collapsed: false,
-            active_filter: LibraryFilter::Playlists,
-            items: Vec::new(),
-            is_loading: true,
-            user_id: None,
-            _load_task: load_task,
-        }
+        }));
     }
 
     pub fn set_user_id(&mut self, user_id: u64, cx: &mut Context<Self>) {

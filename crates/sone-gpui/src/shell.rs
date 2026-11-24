@@ -21,7 +21,11 @@ pub struct Layout {
 impl Layout {
     pub fn new(player: Entity<Player>, cx: &mut Context<Self>) -> Self {
         let current_view = AppView::Home;
-        let sidebar = cx.new(|cx| Sidebar::new(current_view.clone(), cx));
+        let sidebar = cx.new(|cx| {
+            let mut sidebar = Sidebar::new(current_view.clone());
+            sidebar.load_library(cx);
+            sidebar
+        });
         let subscription = cx.subscribe(&sidebar, |this, _, ViewSelected(view), cx| {
             this.navigate(view.clone(), cx);
         });
@@ -51,7 +55,12 @@ impl Layout {
             } => {
                 let (playlist, is_user_playlist) = (playlist.clone(), *is_user_playlist);
                 let player = self.player.clone();
-                Some(cx.new(|cx| PlaylistView::new(playlist, is_user_playlist, player, cx)))
+                Some(cx.new(|cx| {
+                    let mut playlist_view =
+                        PlaylistView::new(playlist, is_user_playlist, player, cx);
+                    playlist_view.load_tracks(cx);
+                    playlist_view
+                }))
             }
             _ => None,
         };
@@ -82,44 +91,59 @@ impl Layout {
 impl Render for Layout {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
-        div()
-            .size_full()
-            .flex()
-            .flex_col()
-            .bg(theme.bg_overlay)
-            .text_color(theme.text_primary)
-            .overflow_hidden()
-            .child(
-                div()
-                    .flex()
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_hidden()
-                    .child(self.sidebar.clone())
-                    .child(
-                        div()
-                            .flex_1()
-                            .flex()
-                            .flex_col()
-                            .min_w_0()
-                            .bg(theme.bg_base)
-                            .child(match &self.playlist_view {
-                                Some(playlist_view) => div()
-                                    .flex_1()
-                                    .min_h_0()
-                                    .child(playlist_view.clone())
-                                    .into_any_element(),
-                                None => div()
-                                    .id("main-scroll")
-                                    .flex_1()
-                                    .overflow_y_scroll()
-                                    .child(self.render_placeholder(&theme))
-                                    .into_any_element(),
-                            }),
-                    ),
-            )
-            .child(self.player_bar.clone())
+        let content = match &self.playlist_view {
+            Some(playlist_view) => render_page_area(playlist_view.clone()),
+            None => div()
+                .id("main-scroll")
+                .flex_1()
+                .overflow_y_scroll()
+                .child(self.render_placeholder(&theme))
+                .into_any_element(),
+        };
+        render_layout(
+            &theme,
+            self.sidebar.clone(),
+            content,
+            self.player_bar.clone(),
+        )
     }
+}
+
+pub fn render_page_area(page: impl IntoElement) -> AnyElement {
+    div().flex_1().min_h_0().child(page).into_any_element()
+}
+
+pub fn render_layout(
+    theme: &DerivedTheme,
+    sidebar: impl IntoElement,
+    content: AnyElement,
+    player_bar: impl IntoElement,
+) -> Div {
+    div()
+        .size_full()
+        .flex()
+        .flex_col()
+        .bg(theme.bg_overlay)
+        .text_color(theme.text_primary)
+        .overflow_hidden()
+        .child(
+            div()
+                .flex()
+                .flex_1()
+                .min_h_0()
+                .overflow_hidden()
+                .child(sidebar)
+                .child(
+                    div()
+                        .flex_1()
+                        .flex()
+                        .flex_col()
+                        .min_w_0()
+                        .bg(theme.bg_base)
+                        .child(content),
+                ),
+        )
+        .child(player_bar)
 }
 
 enum Screen {

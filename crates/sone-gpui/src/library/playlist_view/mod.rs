@@ -2,7 +2,8 @@ mod rows;
 
 use std::rc::Rc;
 
-use gpui_kit::component::v_virtual_list;
+use gpui_kit::component::scroll::Scrollbar;
+use gpui_kit::component::{v_virtual_list, VirtualListScrollHandle};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use tidal_client::tidal_api::TidalTrack;
@@ -24,7 +25,8 @@ pub struct PlaylistView {
     is_loading: bool,
     error: Option<SharedString>,
     player: Entity<Player>,
-    _load_task: Task<()>,
+    scroll_handle: VirtualListScrollHandle,
+    _load_task: Option<Task<()>>,
     _player_observation: Subscription,
 }
 
@@ -35,8 +37,23 @@ impl PlaylistView {
         player: Entity<Player>,
         cx: &mut Context<Self>,
     ) -> Self {
-        let playlist_id = playlist.uuid.clone();
-        let load_task = cx.spawn(async move |this, cx| {
+        let player_observation = cx.observe(&player, |_, _, cx| cx.notify());
+        Self {
+            playlist,
+            is_user_playlist,
+            tracks: Vec::new(),
+            is_loading: true,
+            error: None,
+            player,
+            scroll_handle: VirtualListScrollHandle::new(),
+            _load_task: None,
+            _player_observation: player_observation,
+        }
+    }
+
+    pub fn load_tracks(&mut self, cx: &mut Context<Self>) {
+        let playlist_id = self.playlist.uuid.clone();
+        self._load_task = Some(cx.spawn(async move |this, cx| {
             let mut offset = 0;
             loop {
                 let page = cx.read_global(|state: &AppState, _| {
@@ -91,18 +108,7 @@ impl PlaylistView {
                 cx.notify();
             })
             .ok();
-        });
-        let player_observation = cx.observe(&player, |_, _, cx| cx.notify());
-        Self {
-            playlist,
-            is_user_playlist,
-            tracks: Vec::new(),
-            is_loading: true,
-            error: None,
-            player,
-            _load_task: load_task,
-            _player_observation: player_observation,
-        }
+        }));
     }
 
     fn row_count(&self) -> usize {
@@ -141,6 +147,7 @@ impl Render for PlaylistView {
         let theme = *DerivedTheme::global(cx);
         let view = cx.entity();
         div()
+            .relative()
             .size_full()
             .bg(linear_gradient(
                 180.,
@@ -162,8 +169,10 @@ impl Render for PlaylistView {
                             .collect()
                     },
                 )
+                .track_scroll(&self.scroll_handle)
                 .size_full(),
             )
+            .child(Scrollbar::vertical(&self.scroll_handle))
             .when_some(self.error.clone(), |this, error| {
                 this.child(
                     div()
@@ -178,3 +187,6 @@ impl Render for PlaylistView {
             })
     }
 }
+
+#[cfg(test)]
+mod tests;

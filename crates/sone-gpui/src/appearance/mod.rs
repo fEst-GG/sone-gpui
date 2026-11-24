@@ -2,6 +2,7 @@ mod palette;
 mod presets;
 mod typescale;
 
+use gpui_kit::component::scroll::ScrollbarMode;
 use gpui_kit::component::theme::{Theme as KitTheme, ThemeMode};
 use gpui_kit::{px, App, SharedString};
 
@@ -21,6 +22,7 @@ pub fn apply_theme(theme: Theme, cx: &mut App) {
     KitTheme::change(mode, None, cx);
     KitTheme::update(cx, |kit_theme| {
         kit_theme.font_family = SharedString::from(UI_FONT_FAMILY);
+        kit_theme.scrollbar_mode = ScrollbarMode::Always;
         kit_theme.font_size = px(16.);
         kit_theme.radius = px(6.);
         let colors = &mut kit_theme.colors;

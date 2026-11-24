@@ -23,8 +23,10 @@ impl Sidebar {
         theme: &DerivedTheme,
     ) -> Stateful<Div> {
         let hover_bg = theme.border_subtle;
+        let selector = format!("sidebar-{id}");
         div()
             .id(id)
+            .debug_selector(|| selector)
             .w_full()
             .flex()
             .items_center()
