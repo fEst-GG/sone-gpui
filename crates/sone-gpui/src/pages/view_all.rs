@@ -3,7 +3,7 @@ use serde_json::Value;
 
 use super::item_grid::{render_grid_skeleton, ItemGrid};
 use super::json::JsonExt;
-use super::loading::{request, Load, PageError};
+use super::loading::{request, LoadState, PageError};
 use super::measure::MeasuredWidth;
 use super::page::{page_container, page_root, render_empty, render_error};
 use super::{api, PageScroll};
@@ -18,7 +18,7 @@ pub struct ViewAllView {
     title: String,
     api_path: String,
     artist_id: Option<u64>,
-    state: Load<()>,
+    state: LoadState<()>,
     grid: Entity<ItemGrid>,
     has_more: bool,
     next_offset: u32,
@@ -69,7 +69,7 @@ impl ViewAllView {
             title,
             api_path,
             artist_id,
-            state: Load::Loading,
+            state: LoadState::Loading,
             grid,
             has_more: false,
             next_offset: 0,
@@ -123,7 +123,7 @@ impl ViewAllView {
                 self.next_offset += items.len() as u32;
                 self.has_more = self.artist_id.is_some() && items.len() as u32 >= PAGE_SIZE;
                 self.grid.update(cx, |grid, cx| grid.extend(items, cx));
-                self.state = Load::Ready(());
+                self.state = LoadState::Ready(());
             }
             Err(error) if offset == 0 => {
                 log::warn!(
@@ -131,7 +131,7 @@ impl ViewAllView {
                     self.title,
                     error.message
                 );
-                self.state = Load::Failed(error);
+                self.state = LoadState::Failed(error);
             }
             Err(error) => {
                 self.has_more = false;
@@ -163,14 +163,14 @@ impl Render for ViewAllView {
         let width = self.width.get().unwrap_or(1000.);
         let is_empty = self.grid.read(cx).len() == 0;
         let body = match &self.state {
-            Load::Loading => render_grid_skeleton(width, &theme).into_any_element(),
-            Load::Failed(error) => {
+            LoadState::Loading => render_grid_skeleton(width, &theme).into_any_element(),
+            LoadState::Failed(error) => {
                 render_error(&theme, "Failed to load content", &error.message).into_any_element()
             }
-            Load::Ready(()) if is_empty => {
+            LoadState::Ready(()) if is_empty => {
                 render_empty(&theme, "No items found").into_any_element()
             }
-            Load::Ready(()) => self.grid.clone().into_any_element(),
+            LoadState::Ready(()) => self.grid.clone().into_any_element(),
         };
         page_root(&theme).child(
             page_container().px_6().py_8().child(

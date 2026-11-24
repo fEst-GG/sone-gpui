@@ -6,7 +6,7 @@ use super::api;
 use super::horizontal_scroll::HorizontalScroll;
 use super::item;
 use super::json::JsonExt;
-use super::loading::{request, Load, PageError};
+use super::loading::{request, LoadState, PageError};
 use super::page::{page_container, page_root, pulse, render_empty, render_error};
 use crate::appearance::{render_tracked_text, DerivedTheme, TypeRole};
 use crate::navigation::{AppView, ViewSelected};
@@ -69,7 +69,7 @@ struct PillSection {
 }
 
 pub struct ExploreView {
-    state: Load<()>,
+    state: LoadState<()>,
     pills: Vec<PillSection>,
     icons: Vec<NavLink>,
     _task: Option<Task<()>>,
@@ -85,7 +85,7 @@ impl ExploreView {
             |this, result, cx| this.apply(result, cx),
         );
         Self {
-            state: Load::Loading,
+            state: LoadState::Loading,
             pills: Vec::new(),
             icons: Vec::new(),
             _task: Some(task),
@@ -94,7 +94,7 @@ impl ExploreView {
 
     fn apply(&mut self, result: Result<Value, PageError>, cx: &mut Context<Self>) {
         match result {
-            Err(error) => self.state = Load::Failed(error),
+            Err(error) => self.state = LoadState::Failed(error),
             Ok(page) => {
                 let sections = page.list("sections");
                 let has_items = |section: &Value| !section.list("items").is_empty();
@@ -122,7 +122,7 @@ impl ExploreView {
                         });
                     }
                 }
-                self.state = Load::Ready(());
+                self.state = LoadState::Ready(());
             }
         }
         cx.notify();
@@ -164,14 +164,14 @@ impl Render for ExploreView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
         let body = match &self.state {
-            Load::Loading => render_skeleton(&theme).into_any_element(),
-            Load::Failed(error) => {
+            LoadState::Loading => render_skeleton(&theme).into_any_element(),
+            LoadState::Failed(error) => {
                 render_error(&theme, "Failed to load content", &error.message).into_any_element()
             }
-            Load::Ready(()) if self.pills.is_empty() && self.icons.is_empty() => {
+            LoadState::Ready(()) if self.pills.is_empty() && self.icons.is_empty() => {
                 render_empty(&theme, "No categories found").into_any_element()
             }
-            Load::Ready(()) => {
+            LoadState::Ready(()) => {
                 let sections: Vec<AnyElement> = (0..self.pills.len())
                     .map(|index| {
                         self.render_pill_section(index, &theme, cx)

@@ -5,7 +5,7 @@ use serde_json::Value;
 use super::api;
 use super::item;
 use super::json::JsonExt;
-use super::loading::{request, Client, CurrentUser, Load, PageError};
+use super::loading::{request, Client, CurrentUser, LoadState, PageError};
 use super::page::{page_container, page_root, render_empty, render_error};
 use super::play::{play_media, MediaTarget};
 use crate::appearance::{render_tracked_text, DerivedTheme, TypeRole};
@@ -31,7 +31,7 @@ async fn resolve_user_id(client: &Client, user_id: Option<u64>) -> Result<u64, P
 
 pub struct FeedView {
     player: Entity<Player>,
-    state: Load<Vec<FeedGroup>>,
+    state: LoadState<Vec<FeedGroup>>,
     seen_result: Option<Result<(), PageError>>,
     _tasks: Vec<Task<()>>,
 }
@@ -63,7 +63,7 @@ impl FeedView {
         );
         Self {
             player,
-            state: Load::Loading,
+            state: LoadState::Loading,
             seen_result: None,
             _tasks: vec![feed_task, seen_task],
         }
@@ -75,7 +75,7 @@ impl FeedView {
     }
 
     fn apply(&mut self, result: Result<Value, PageError>, cx: &mut Context<Self>) {
-        self.state = Load::from_result(
+        self.state = LoadState::from_result(
             result.map(|feed| group_by_period(parse_feed(&feed), current_month_index())),
         );
         cx.notify();
@@ -226,9 +226,9 @@ impl Render for FeedView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
         let groups = match &self.state {
-            Load::Loading => Vec::new(),
-            Load::Failed(_) => Vec::new(),
-            Load::Ready(groups) => groups.clone(),
+            LoadState::Loading => Vec::new(),
+            LoadState::Failed(_) => Vec::new(),
+            LoadState::Ready(groups) => groups.clone(),
         };
         let mut key = 0;
         let mut sections = Vec::new();
@@ -256,10 +256,10 @@ impl Render for FeedView {
             );
         }
         let body = match &self.state {
-            Load::Failed(error) => {
+            LoadState::Failed(error) => {
                 render_error(&theme, "Failed to load content", &error.message).into_any_element()
             }
-            Load::Ready(groups) if groups.is_empty() => {
+            LoadState::Ready(groups) if groups.is_empty() => {
                 render_empty(&theme, "Nothing here yet").into_any_element()
             }
             _ => div()

@@ -3,6 +3,7 @@ use serde_json::Value;
 
 use super::{is_deep_link, is_magazine, magazine_data};
 use crate::artwork::{to_tidal_artist_image_url, to_tidal_image_url};
+use crate::navigation::format_playlist_count;
 use crate::pages::json::{non_empty, JsonExt};
 
 pub fn artist_image(item: &Value, size: u32) -> Option<SharedString> {
@@ -24,12 +25,12 @@ pub fn image(item: &Value, size: u32) -> Option<SharedString> {
     }
     if let Some(images) = item.object("images") {
         let url = |key: &str| images.get(key).and_then(|v| v.text("url"));
-        let chosen = if size <= 320 { url("SMALL") } else { None }
+        let image_url = if size <= 320 { url("SMALL") } else { None }
             .or_else(|| if size <= 640 { url("MEDIUM") } else { None })
             .or_else(|| url("LARGE"))
             .or_else(|| url("SMALL"));
-        if let Some(chosen) = non_empty(chosen) {
-            return Some(chosen.to_string().into());
+        if let Some(image_url) = non_empty(image_url) {
+            return Some(image_url.to_string().into());
         }
     }
     let first_url = |key: &str| {
@@ -44,8 +45,8 @@ pub fn image(item: &Value, size: u32) -> Option<SharedString> {
     }
     if let Some(details) = item.object("detailImages") {
         let url = |key: &str| details.get(key).and_then(|v| v.text("url"));
-        if let Some(chosen) = non_empty(url("MEDIUM")).or_else(|| non_empty(url("SMALL"))) {
-            return Some(chosen.to_string().into());
+        if let Some(image_url) = non_empty(url("MEDIUM")).or_else(|| non_empty(url("SMALL"))) {
+            return Some(image_url.to_string().into());
         }
     }
     if item.get("detailMixImages").is_some_and(Value::is_array) {
@@ -107,29 +108,7 @@ pub fn title(item: &Value) -> String {
         .to_string()
 }
 
-pub fn count_label(tracks: Option<u64>, videos: Option<u64>) -> String {
-    let tracks = tracks.unwrap_or(0);
-    let videos = videos.unwrap_or(0);
-    let mut parts = Vec::new();
-    if videos > 0 {
-        parts.push(format!(
-            "{videos} Video{}",
-            if videos == 1 { "" } else { "s" }
-        ));
-    }
-    if tracks > 0 {
-        parts.push(format!(
-            "{tracks} Track{}",
-            if tracks == 1 { "" } else { "s" }
-        ));
-    }
-    if parts.is_empty() {
-        parts.push("0 Tracks".to_string());
-    }
-    parts.join(" \u{b7} ")
-}
-
-fn artist_names(artists: &[Value]) -> String {
+fn join_artist_names(artists: &[Value]) -> String {
     artists
         .iter()
         .map(|artist| artist.text("name").unwrap_or_default())
@@ -158,7 +137,7 @@ pub fn subtitle(item: &Value, user_id: Option<u64>) -> String {
     }
     let artists = item.list("artists");
     if !artists.is_empty() {
-        return artist_names(artists);
+        return join_artist_names(artists);
     }
     if let Some(name) = item
         .object("artist")
@@ -179,7 +158,12 @@ pub fn subtitle(item: &Value, user_id: Option<u64>) -> String {
         };
         let tracks = item.count("numberOfTracks");
         let videos = item.count("numberOfVideos");
-        let count = (tracks.is_some() || videos.is_some()).then(|| count_label(tracks, videos));
+        let count = (tracks.is_some() || videos.is_some()).then(|| {
+            format_playlist_count(
+                tracks.and_then(|count| u32::try_from(count).ok()),
+                videos.and_then(|count| u32::try_from(count).ok()),
+            )
+        });
         let parts: Vec<String> = [label, count].into_iter().flatten().collect();
         if !parts.is_empty() {
             return parts.join(" \u{b7} ");

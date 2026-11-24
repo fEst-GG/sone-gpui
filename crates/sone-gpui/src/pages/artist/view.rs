@@ -11,7 +11,7 @@ use crate::library::track_rows::{
 use crate::navigation::{AppView, ViewSelected};
 use crate::pages::controls::{copy_share_link, render_source_buttons};
 use crate::pages::detail::{render_detail_skeleton, render_load_failure};
-use crate::pages::loading::Load;
+use crate::pages::loading::LoadState;
 use crate::pages::not_found::render_not_found_content;
 use crate::pages::page::{page_container, page_root, render_empty};
 
@@ -57,8 +57,8 @@ impl ArtistView {
         theme: &DerivedTheme,
         cx: &mut Context<Self>,
     ) -> Div {
-        let resolved = self.advance_failed_hero(window, cx);
-        let Load::Ready(content) = &self.state else {
+        let hero = self.advance_failed_hero(window, cx);
+        let LoadState::Ready(content) = &self.state else {
             return div();
         };
         let name = self.display_name();
@@ -140,7 +140,7 @@ impl ArtistView {
             .items_end()
             .mb_8()
             .child(render_hero_background(
-                resolved.and_then(|hero| hero.image),
+                hero.and_then(|hero| hero.image),
                 &self.hero_width,
                 theme,
             ))
@@ -301,8 +301,8 @@ impl Render for ArtistView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
         match &self.state {
-            Load::Loading => return render_detail_skeleton(&theme).into_any_element(),
-            Load::Failed(error) if error.is_not_found() => {
+            LoadState::Loading => return render_detail_skeleton(&theme).into_any_element(),
+            LoadState::Failed(error) if error.is_not_found() => {
                 return page_root(&theme)
                     .h_full()
                     .child(render_not_found_content(
@@ -311,7 +311,7 @@ impl Render for ArtistView {
                     ))
                     .into_any_element()
             }
-            Load::Failed(error) => {
+            LoadState::Failed(error) => {
                 let message = error.message.clone();
                 return render_load_failure(
                     "icons/user.svg",
@@ -322,10 +322,10 @@ impl Render for ArtistView {
                 )
                 .into_any_element();
             }
-            Load::Ready(_) => {}
+            LoadState::Ready(_) => {}
         }
         let hero = self.render_hero(window, &theme, cx);
-        let Load::Ready(content) = &self.state else {
+        let LoadState::Ready(content) = &self.state else {
             return div().into_any_element();
         };
         let mut sections = Vec::new();

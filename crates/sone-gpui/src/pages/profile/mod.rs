@@ -6,7 +6,7 @@ use super::artist::bio::{parse_bio, BioParagraph};
 use super::card_row::{CardRow, RowSpec};
 use super::detail::render_go_back;
 use super::json::JsonExt;
-use super::loading::{request, CurrentUser, Load, PageError};
+use super::loading::{request, CurrentUser, LoadState, PageError};
 use super::not_found::render_not_found_content;
 use super::page::{page_container, page_root, pulse};
 use super::profile_art::pick_hero_file;
@@ -78,7 +78,7 @@ pub fn meta_line(handle: Option<&str>, fan_count: Option<u64>) -> String {
 }
 
 pub struct ProfileView {
-    state: Load<ProfileData>,
+    state: LoadState<ProfileData>,
     playlists_row: Option<Entity<CardRow>>,
     player: Entity<Player>,
     _task: Option<Task<()>>,
@@ -104,7 +104,7 @@ impl ProfileView {
             |this, result, cx| this.apply(result, cx),
         );
         Self {
-            state: Load::Loading,
+            state: LoadState::Loading,
             playlists_row: None,
             player,
             _task: Some(task),
@@ -114,7 +114,7 @@ impl ProfileView {
 
     fn apply(&mut self, result: Result<Value, PageError>, cx: &mut Context<Self>) {
         match result {
-            Err(error) => self.state = Load::Failed(error),
+            Err(error) => self.state = LoadState::Failed(error),
             Ok(profile) => {
                 let name = profile.text("name").unwrap_or_default().to_string();
                 let playlists = parse_playlists(&profile);
@@ -162,7 +162,7 @@ impl ProfileView {
                         }));
                     self.playlists_row = Some(row);
                 }
-                self.state = Load::Ready(ProfileData {
+                self.state = LoadState::Ready(ProfileData {
                     name,
                     handle: profile.text("handle").map(str::to_string),
                     bio: profile.text("bio").map(parse_bio).unwrap_or_default(),
@@ -208,15 +208,15 @@ impl Render for ProfileView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
         match &self.state {
-            Load::Loading => render_skeleton(&theme).into_any_element(),
-            Load::Failed(error) if error.is_not_found() => page_root(&theme)
+            LoadState::Loading => render_skeleton(&theme).into_any_element(),
+            LoadState::Failed(error) if error.is_not_found() => page_root(&theme)
                 .h_full()
                 .child(render_not_found_content(
                     &theme,
                     cx.listener(|_, _, _, cx| cx.emit(ViewSelected(AppView::Home))),
                 ))
                 .into_any_element(),
-            Load::Failed(error) => {
+            LoadState::Failed(error) => {
                 let message = error.message.clone();
                 page_root(&theme)
                     .h_full()
@@ -255,7 +255,7 @@ impl Render for ProfileView {
                     )
                     .into_any_element()
             }
-            Load::Ready(data) => {
+            LoadState::Ready(data) => {
                 let hero = self.render_hero(data, &theme, cx);
                 page_root(&theme)
                     .child(hero)

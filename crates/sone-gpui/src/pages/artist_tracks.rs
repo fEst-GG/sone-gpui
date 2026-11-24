@@ -4,7 +4,7 @@ use tidal_client::tidal_api::TidalTrack;
 
 use super::api;
 use super::controls::{render_source_buttons, shuffle_tracks};
-use super::loading::{request, Load, PageError};
+use super::loading::{request, LoadState, PageError};
 use super::page::{page_container, page_root, pulse, render_empty};
 use super::play::{parse_tracks, play_tracks};
 use super::view_all::artist_page_items;
@@ -24,7 +24,7 @@ pub struct ArtistTracksView {
     artist_id: u64,
     artist_name: String,
     player: Entity<Player>,
-    state: Load<()>,
+    state: LoadState<()>,
     tracks: Vec<TidalTrack>,
     has_more: bool,
     next_offset: u32,
@@ -57,7 +57,7 @@ impl ArtistTracksView {
             artist_id,
             artist_name,
             player,
-            state: Load::Loading,
+            state: LoadState::Loading,
             tracks: Vec::new(),
             has_more: false,
             next_offset: 0,
@@ -84,13 +84,13 @@ impl ArtistTracksView {
         match result {
             Ok(raw) => {
                 let page = parse_page_tracks(&raw);
-                let fetched = artist_page_items(&raw).len() as u32;
-                self.next_offset += fetched;
-                self.has_more = fetched >= PAGE_SIZE;
+                let item_count = artist_page_items(&raw).len() as u32;
+                self.next_offset += item_count;
+                self.has_more = item_count >= PAGE_SIZE;
                 self.tracks.extend(page);
-                self.state = Load::Ready(());
+                self.state = LoadState::Ready(());
             }
-            Err(error) if offset == 0 => self.state = Load::Failed(error),
+            Err(error) if offset == 0 => self.state = LoadState::Failed(error),
             Err(error) => {
                 self.has_more = false;
                 log::warn!("[artist-tracks] more tracks failed: {}", error.message)
@@ -165,8 +165,10 @@ impl Render for ArtistTracksView {
         }
         let root = page_root(&theme);
         match &self.state {
-            Load::Loading => return root.child(self.render_skeleton(&theme)).into_any_element(),
-            Load::Failed(error) => {
+            LoadState::Loading => {
+                return root.child(self.render_skeleton(&theme)).into_any_element()
+            }
+            LoadState::Failed(error) => {
                 return root
                     .h_full()
                     .flex()
@@ -194,7 +196,7 @@ impl Render for ArtistTracksView {
                     )
                     .into_any_element()
             }
-            Load::Ready(()) => {}
+            LoadState::Ready(()) => {}
         }
         let player = self.player.read(cx);
         let current_id = player.current_track().map(|track| track.id);

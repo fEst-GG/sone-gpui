@@ -7,7 +7,7 @@ use tidal_client::tidal_api::TidalTrack;
 use super::card_row::{CardRow, RowSpec};
 use super::controls::shuffle_tracks;
 use super::json::JsonExt;
-use super::loading::{request, Load, PageError};
+use super::loading::{request, LoadState, PageError};
 use super::play::{parse_tracks, play_tracks};
 use super::{api, PageScroll};
 use crate::navigation::{AppView, ViewSelected};
@@ -24,7 +24,7 @@ pub struct AlbumView {
     album_id: u64,
     title_hint: String,
     player: Entity<Player>,
-    state: Load<AlbumData>,
+    state: LoadState<AlbumData>,
     _scroll: PageScroll,
     _task: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
@@ -49,7 +49,7 @@ impl AlbumView {
             album_id,
             title_hint,
             player,
-            state: Load::Loading,
+            state: LoadState::Loading,
             _scroll: scroll,
             _task: Some(task),
             _subscriptions: Vec::new(),
@@ -64,9 +64,9 @@ impl AlbumView {
                     self.album_id,
                     error.message
                 );
-                Load::Failed(error)
+                LoadState::Failed(error)
             }
-            Ok(page) => Load::Ready(self.read_page(&page, cx)),
+            Ok(page) => LoadState::Ready(self.read_page(&page, cx)),
         };
         cx.notify();
     }
@@ -121,7 +121,7 @@ impl AlbumView {
 
     fn title(&self) -> String {
         match &self.state {
-            Load::Ready(data) => data
+            LoadState::Ready(data) => data
                 .album
                 .text("title")
                 .filter(|title| !title.is_empty())
@@ -144,7 +144,7 @@ impl AlbumView {
         is_shuffled: bool,
         cx: &mut Context<Self>,
     ) {
-        let Load::Ready(data) = &self.state else {
+        let LoadState::Ready(data) = &self.state else {
             return;
         };
         let tracks = if is_shuffled {

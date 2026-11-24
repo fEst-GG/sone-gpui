@@ -18,7 +18,7 @@ pub fn release_year(date: &str) -> Option<&str> {
     year.chars().all(|c| c.is_ascii_digit()).then_some(year)
 }
 
-pub fn release_date_long(date: &str) -> String {
+pub fn format_long_release_date(date: &str) -> String {
     let parse = |range: std::ops::Range<usize>| date.get(range)?.parse::<usize>().ok();
     match (parse(0..4), parse(5..7), parse(8..10)) {
         (Some(year), Some(month @ 1..=12), Some(day)) => {
@@ -32,39 +32,27 @@ pub fn format_track_count(count: usize) -> String {
     format!("{count} TRACK{}", if count == 1 { "" } else { "S" })
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum QualityTier {
-    Max,
-    HiFi,
-    High,
-}
+use crate::player_bar::quality_badge::QualityTier;
 
-pub fn quality_badge(
-    tags: &[&str],
-    audio_quality: Option<&str>,
-) -> Option<(&'static str, QualityTier)> {
+pub fn resolve_quality_tier(tags: &[&str], audio_quality: Option<&str>) -> Option<QualityTier> {
     if tags.contains(&"HIRES_LOSSLESS") {
-        return Some(("HI-RES LOSSLESS", QualityTier::Max));
+        return Some(QualityTier::Max);
     }
     if tags.contains(&"LOSSLESS") {
-        return Some(("LOSSLESS", QualityTier::HiFi));
+        return Some(QualityTier::HiFi);
     }
-    match audio_quality? {
-        "HI_RES_LOSSLESS" | "HI_RES" => Some(("HI-RES LOSSLESS", QualityTier::Max)),
-        "LOSSLESS" => Some(("LOSSLESS", QualityTier::HiFi)),
-        "HIGH" => Some(("HIGH", QualityTier::High)),
-        _ => None,
-    }
+    QualityTier::parse(audio_quality?)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{format_track_count, quality_badge, release_date_long, release_year, QualityTier};
+    use super::{format_long_release_date, format_track_count, release_year, resolve_quality_tier};
+    use crate::player_bar::quality_badge::QualityTier;
 
     #[test]
     fn dates_are_spelled_out_in_capitals() {
-        assert_eq!(release_date_long("2024-05-01"), "MAY 1, 2024");
-        assert_eq!(release_date_long("garbage"), "GARBAGE");
+        assert_eq!(format_long_release_date("2024-05-01"), "MAY 1, 2024");
+        assert_eq!(format_long_release_date("garbage"), "GARBAGE");
         assert_eq!(release_year("2024-05-01"), Some("2024"));
         assert_eq!(release_year("x"), None);
     }
@@ -72,15 +60,18 @@ mod tests {
     #[test]
     fn metadata_tags_outrank_the_audio_quality_field() {
         assert_eq!(
-            quality_badge(&["HIRES_LOSSLESS"], Some("HIGH")).unwrap().1,
+            resolve_quality_tier(&["HIRES_LOSSLESS"], Some("HIGH")).unwrap(),
             QualityTier::Max
         );
-        assert_eq!(quality_badge(&[], Some("LOSSLESS")).unwrap().0, "LOSSLESS");
         assert_eq!(
-            quality_badge(&[], Some("HIGH")).unwrap().1,
+            resolve_quality_tier(&[], Some("LOSSLESS")).unwrap().label(),
+            "LOSSLESS"
+        );
+        assert_eq!(
+            resolve_quality_tier(&[], Some("HIGH")).unwrap(),
             QualityTier::High
         );
-        assert!(quality_badge(&[], None).is_none());
+        assert!(resolve_quality_tier(&[], None).is_none());
     }
 
     #[test]

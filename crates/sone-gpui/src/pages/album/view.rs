@@ -17,13 +17,14 @@ use crate::pages::detail::{
     render_cover_box, render_detail_skeleton, render_detail_title, render_load_failure,
 };
 use crate::pages::json::JsonExt;
-use crate::pages::links::{artist_refs, render_artist_links};
-use crate::pages::loading::Load;
+use crate::pages::links::{parse_artist_refs, render_artist_links};
+use crate::pages::loading::LoadState;
 use crate::pages::not_found::render_not_found_content;
 use crate::pages::page::{page_container, page_root};
 use crate::pages::text::{
-    format_track_count, quality_badge, release_date_long, release_year, QualityTier,
+    format_long_release_date, format_track_count, release_year, resolve_quality_tier,
 };
+use crate::player_bar::quality_badge::QualityTier;
 
 fn render_quality_pill(
     label: &'static str,
@@ -52,7 +53,7 @@ impl AlbumView {
         let album = &data.album;
         let title = self.title();
         let cover = album.text("cover").filter(|cover| !cover.is_empty());
-        let artists = artist_refs(album);
+        let artists = parse_artist_refs(album);
         let artist_picture = album
             .list("artists")
             .first()
@@ -82,7 +83,7 @@ impl AlbumView {
                     .collect()
             })
             .unwrap_or_default();
-        let badge = quality_badge(&tags, album.text("audioQuality"));
+        let badge = resolve_quality_tier(&tags, album.text("audioQuality"));
         let is_ai = album.flag("ai") == Some(true);
         page_container().relative().child(
             div()
@@ -167,8 +168,8 @@ impl AlbumView {
                                             theme,
                                         ))
                                     })
-                                    .when_some(badge, |this, (label, tier)| {
-                                        this.child(render_quality_pill(label, tier, theme))
+                                    .when_some(badge, |this, tier| {
+                                        this.child(render_quality_pill(tier.label(), tier, theme))
                                     }),
                             )
                         }),
@@ -278,7 +279,7 @@ impl AlbumView {
             .filter(|date| !date.is_empty());
         let mut line = String::new();
         if let Some(date) = release {
-            line.push_str(&format!("{} \u{2022} ", release_date_long(date)));
+            line.push_str(&format!("{} \u{2022} ", format_long_release_date(date)));
         }
         line.push_str(&format_track_count(data.tracks.len()));
         if total > 0 {
@@ -307,15 +308,15 @@ impl Render for AlbumView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
         match &self.state {
-            Load::Loading => render_detail_skeleton(&theme).into_any_element(),
-            Load::Failed(error) if error.is_not_found() => page_root(&theme)
+            LoadState::Loading => render_detail_skeleton(&theme).into_any_element(),
+            LoadState::Failed(error) if error.is_not_found() => page_root(&theme)
                 .h_full()
                 .child(render_not_found_content(
                     &theme,
                     cx.listener(|_, _, _, cx| cx.emit(ViewSelected(AppView::Home))),
                 ))
                 .into_any_element(),
-            Load::Failed(error) => {
+            LoadState::Failed(error) => {
                 let message = error.message.clone();
                 render_load_failure(
                     "icons/music.svg",
@@ -326,7 +327,7 @@ impl Render for AlbumView {
                 )
                 .into_any_element()
             }
-            Load::Ready(data) => {
+            LoadState::Ready(data) => {
                 let cover = data
                     .album
                     .text("cover")

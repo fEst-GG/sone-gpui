@@ -6,7 +6,7 @@ use super::api;
 use super::controls::shuffle_tracks;
 use super::json::JsonExt;
 use super::links::ArtistRef;
-use super::loading::{request, Load, PageError};
+use super::loading::{request, LoadState, PageError};
 use super::play::{parse_tracks, play_tracks};
 use crate::library::track_rows::track_artist_refs;
 use crate::navigation::{MixInfo, ViewSelected};
@@ -26,7 +26,7 @@ pub struct MixView {
     mix_id: String,
     info: MixInfo,
     player: Entity<Player>,
-    state: Load<MixData>,
+    state: LoadState<MixData>,
     _task: Option<Task<()>>,
 }
 
@@ -49,13 +49,13 @@ impl MixView {
             mix_id,
             info: info.unwrap_or_default(),
             player,
-            state: Load::Loading,
+            state: LoadState::Loading,
             _task: Some(task),
         }
     }
 
     fn apply(&mut self, result: Result<Value, PageError>, cx: &mut Context<Self>) {
-        self.state = Load::from_result(result.map(|mix| {
+        self.state = LoadState::from_result(result.map(|mix| {
             let text = |key: &str| {
                 mix.text(key)
                     .filter(|text| !text.is_empty())
@@ -74,7 +74,7 @@ impl MixView {
 
     fn mix_type(&self) -> Option<&str> {
         match &self.state {
-            Load::Ready(data) => data.mix_type.as_deref().or(self.info.mix_type.as_deref()),
+            LoadState::Ready(data) => data.mix_type.as_deref().or(self.info.mix_type.as_deref()),
             _ => self.info.mix_type.as_deref(),
         }
     }
@@ -88,7 +88,7 @@ impl MixView {
         read: impl Fn(&'a MixData) -> Option<&'a String>,
     ) -> Option<&'a str> {
         match &self.state {
-            Load::Ready(data) => read(data).map(String::as_str),
+            LoadState::Ready(data) => read(data).map(String::as_str),
             _ => None,
         }
     }
@@ -129,7 +129,7 @@ impl MixView {
     }
 
     fn play(&mut self, start_id: Option<u64>, is_shuffled: bool, cx: &mut Context<Self>) {
-        let Load::Ready(data) = &self.state else {
+        let LoadState::Ready(data) = &self.state else {
             return;
         };
         let tracks = if is_shuffled {

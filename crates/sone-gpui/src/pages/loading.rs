@@ -50,15 +50,15 @@ impl From<String> for PageError {
 }
 
 fn api_body_detail(body: &str) -> String {
-    let Ok(parsed) = serde_json::from_str::<Value>(body) else {
+    let Ok(body_json) = serde_json::from_str::<Value>(body) else {
         return body.to_string();
     };
-    if let Some(message) = parsed.get("userMessage").and_then(Value::as_str) {
+    if let Some(message) = body_json.get("userMessage").and_then(Value::as_str) {
         if !message.is_empty() {
             return message.to_string();
         }
     }
-    let details: Vec<&str> = parsed
+    let details: Vec<&str> = body_json
         .get("errors")
         .and_then(Value::as_array)
         .map(|errors| {
@@ -81,17 +81,17 @@ fn api_body_detail(body: &str) -> String {
     }
 }
 
-pub enum Load<T> {
+pub enum LoadState<T> {
     Loading,
     Ready(T),
     Failed(PageError),
 }
 
-impl<T> Load<T> {
+impl<T> LoadState<T> {
     pub fn from_result(result: Result<T, PageError>) -> Self {
         match result {
-            Ok(value) => Load::Ready(value),
-            Err(error) => Load::Failed(error),
+            Ok(value) => LoadState::Ready(value),
+            Err(error) => LoadState::Failed(error),
         }
     }
 }

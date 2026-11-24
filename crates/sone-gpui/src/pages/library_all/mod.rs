@@ -5,7 +5,7 @@ use serde_json::Value;
 use super::api;
 use super::item_grid::{render_grid_skeleton, ItemGrid};
 use super::json::JsonExt;
-use super::loading::{request, CurrentUser, Load, PageError};
+use super::loading::{request, CurrentUser, LoadState, PageError};
 use super::page::{page_container, page_root, render_empty, render_error};
 use crate::appearance::{render_tracked_text, DerivedTheme, TypeRole};
 use crate::navigation::{LibraryFilter, PlaylistFolder, ViewSelected};
@@ -13,7 +13,9 @@ use crate::playback::Player;
 
 const PAGE_SIZE: u32 = 50;
 
-fn config(filter: LibraryFilter) -> (&'static str, &'static str, &'static str, &'static str) {
+fn resolve_view_labels(
+    filter: LibraryFilter,
+) -> (&'static str, &'static str, &'static str, &'static str) {
     match filter {
         LibraryFilter::Playlists => (
             "Playlists",
@@ -39,12 +41,12 @@ fn config(filter: LibraryFilter) -> (&'static str, &'static str, &'static str, &
 
 mod items;
 
-pub use self::items::{folder_page_items, matches_filter};
+pub use self::items::{matches_filter, parse_folder_page_items};
 
 pub struct LibraryAllView {
     filter: LibraryFilter,
     folder: Option<PlaylistFolder>,
-    state: Load<()>,
+    state: LoadState<()>,
     items: Vec<Value>,
     is_complete: bool,
     query: String,
@@ -67,7 +69,7 @@ impl LibraryAllView {
         let grid = cx.new(|_| {
             ItemGrid::new(
                 "library-all",
-                config(filter).0,
+                resolve_view_labels(filter).0,
                 Vec::new(),
                 None,
                 player.clone(),
@@ -79,7 +81,7 @@ impl LibraryAllView {
         let mut view = Self {
             filter,
             folder,
-            state: Load::Loading,
+            state: LoadState::Loading,
             items: Vec::new(),
             is_complete: false,
             query: String::new(),
@@ -104,7 +106,8 @@ impl LibraryAllView {
             cx,
             move |client| async move {
                 if filter == LibraryFilter::Playlists {
-                    return api::folder_page(client, folder_id, offset, PAGE_SIZE, cursor).await;
+                    return api::fetch_folder_page(client, folder_id, offset, PAGE_SIZE, cursor)
+                        .await;
                 }
                 let user_id = match user_id {
                     Some(user_id) => user_id,
@@ -112,7 +115,7 @@ impl LibraryAllView {
                         .await
                         .ok_or_else(|| PageError::from("Not signed in".to_string()))?,
                 };
-                api::favorite_page(client, filter, user_id, offset, PAGE_SIZE).await
+                api::fetch_favorites_page(client, filter, user_id, offset, PAGE_SIZE).await
             },
             move |this, result, cx| this.apply(offset, result, cx),
         ));
@@ -126,7 +129,7 @@ impl LibraryAllView {
                     self.filter,
                     error.message
                 );
-                self.state = Load::Failed(error);
+                self.state = LoadState::Failed(error);
             }
             Err(error) => {
                 log::warn!("[library] more items failed: {}", error.message);
@@ -134,14 +137,14 @@ impl LibraryAllView {
             }
             Ok(body) => {
                 let (page, next_cursor) = if self.filter == LibraryFilter::Playlists {
-                    folder_page_items(&body)
+                    parse_folder_page_items(&body)
                 } else {
                     (body.list("items").to_vec(), None)
                 };
                 let total = body.count("totalNumberOfItems").unwrap_or(0) as usize;
                 let fetched = page.len();
                 self.items.extend(page);
-                self.state = Load::Ready(());
+                self.state = LoadState::Ready(());
                 self.refresh_grid(cx);
                 let has_more = match (self.filter, &next_cursor) {
                     (LibraryFilter::Playlists, Some(_)) => fetched > 0,
@@ -167,7 +170,7 @@ impl LibraryAllView {
             .cloned()
             .collect();
         let player = self.player.clone();
-        let title = config(self.filter).0;
+        let title = resolve_view_labels(self.filter).0;
         self.grid.update(cx, |grid, cx| {
             *grid = ItemGrid::new("library-all", title, filtered, None, player);
             cx.notify();
@@ -178,7 +181,7 @@ impl LibraryAllView {
         if let Some(input) = &self.input {
             return input.clone();
         }
-        let placeholder = config(self.filter).1;
+        let placeholder = resolve_view_labels(self.filter).1;
         let input = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder));
         self._subscriptions
             .push(cx.subscribe(&input, |this, input, event: &InputEvent, cx| {
@@ -197,7 +200,7 @@ impl Render for LibraryAllView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
         let input = self.ensure_input(window, cx);
-        let (title, _, singular, plural) = config(self.filter);
+        let (title, _, singular, plural) = resolve_view_labels(self.filter);
         let heading = self
             .folder
             .as_ref()
@@ -209,11 +212,11 @@ impl Render for LibraryAllView {
             plural
         };
         let body = match &self.state {
-            Load::Loading => render_grid_skeleton(1000., &theme).into_any_element(),
-            Load::Failed(error) => {
+            LoadState::Loading => render_grid_skeleton(1000., &theme).into_any_element(),
+            LoadState::Failed(error) => {
                 render_error(&theme, "Failed to load content", &error.message).into_any_element()
             }
-            Load::Ready(()) if visible == 0 => render_empty(
+            LoadState::Ready(()) if visible == 0 => render_empty(
                 &theme,
                 &if self.query.trim().is_empty() {
                     format!("No {plural} yet")
@@ -222,7 +225,7 @@ impl Render for LibraryAllView {
                 },
             )
             .into_any_element(),
-            Load::Ready(()) => self.grid.clone().into_any_element(),
+            LoadState::Ready(()) => self.grid.clone().into_any_element(),
         };
         page_root(&theme).child(
             page_container()

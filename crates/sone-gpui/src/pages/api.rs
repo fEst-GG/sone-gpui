@@ -102,7 +102,7 @@ pub async fn session_user_id(client: Client) -> Option<u64> {
     client.user_id()
 }
 
-pub async fn favorite_page(
+pub async fn fetch_favorites_page(
     client: Client,
     kind: crate::navigation::LibraryFilter,
     user_id: u64,
@@ -130,7 +130,7 @@ pub async fn favorite_page(
     }
 }
 
-pub async fn folder_page(
+pub async fn fetch_folder_page(
     client: Client,
     folder_id: String,
     offset: u32,

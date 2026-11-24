@@ -37,7 +37,7 @@ fn section_type_for(item_type: &str) -> String {
     .to_string()
 }
 
-fn owned(value: Option<&str>) -> Option<String> {
+fn to_owned_text(value: Option<&str>) -> Option<String> {
     value.map(str::to_string)
 }
 
@@ -49,18 +49,18 @@ fn parse_v2(page: &Value) -> ArtistData {
         .and_then(|header| header.get("biography"));
     let mut artist = ArtistData {
         name: field("name").unwrap_or_default().to_string(),
-        picture: owned(field("picture")),
-        bio: owned(biography.and_then(|bio| bio.text("text"))),
-        bio_source: owned(biography.and_then(|bio| bio.text("source"))),
+        picture: to_owned_text(field("picture")),
+        bio: to_owned_text(biography.and_then(|bio| bio.text("text"))),
+        bio_source: to_owned_text(biography.and_then(|bio| bio.text("source"))),
         followers: page
             .get("header")
             .and_then(|header| header.count("followersAmount")),
-        radio_mix_id: owned(
+        radio_mix_id: to_owned_text(
             data.and_then(|data| data.get("mixes"))
                 .and_then(|mixes| mixes.text("ARTIST_MIX")),
         ),
-        artwork_id: owned(field("artworkId")),
-        album_cover_fallback: owned(field("selectedAlbumCoverFallback")),
+        artwork_id: to_owned_text(field("artworkId")),
+        album_cover_fallback: to_owned_text(field("selectedAlbumCoverFallback")),
         ..Default::default()
     };
     for module in page.list("items") {
@@ -89,7 +89,7 @@ fn parse_v2(page: &Value) -> ArtistData {
             title: module.text("title").unwrap_or_default().to_string(),
             section_type,
             items,
-            api_path: owned(module.text("viewAll")),
+            api_path: to_owned_text(module.text("viewAll")),
         });
     }
     artist
@@ -104,18 +104,19 @@ fn parse_v1(page: &Value) -> ArtistData {
             if module_type == "ARTIST_HEADER" {
                 if let Some(header) = module.object("artist") {
                     artist.name = header.text("name").unwrap_or_default().to_string();
-                    artist.picture = owned(header.text("picture"));
-                    artist.radio_mix_id = owned(
+                    artist.picture = to_owned_text(header.text("picture"));
+                    artist.radio_mix_id = to_owned_text(
                         header
                             .get("mixes")
                             .and_then(|mixes| mixes.text("ARTIST_MIX")),
                     );
-                    artist.artwork_id = owned(header.text("artworkId"));
-                    artist.album_cover_fallback = owned(header.text("selectedAlbumCoverFallback"));
+                    artist.artwork_id = to_owned_text(header.text("artworkId"));
+                    artist.album_cover_fallback =
+                        to_owned_text(header.text("selectedAlbumCoverFallback"));
                 }
                 if let Some(bio) = module.object("bio") {
-                    artist.bio = owned(bio.text("text"));
-                    artist.bio_source = owned(bio.text("source"));
+                    artist.bio = to_owned_text(bio.text("text"));
+                    artist.bio_source = to_owned_text(bio.text("source"));
                 }
                 continue;
             }
@@ -126,7 +127,8 @@ fn parse_v1(page: &Value) -> ArtistData {
             if items.is_empty() {
                 continue;
             }
-            let api_path = owned(module.get("showMore").and_then(|more| more.text("apiPath")));
+            let api_path =
+                to_owned_text(module.get("showMore").and_then(|more| more.text("apiPath")));
             let is_tracks = module_type == "TRACK_LIST";
             if is_tracks && artist.top_tracks.is_empty() {
                 artist.top_tracks = items.to_vec();

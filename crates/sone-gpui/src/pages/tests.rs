@@ -82,7 +82,7 @@ fn sample_items() -> Vec<Value> {
     ]
 }
 
-fn row_spec(items: Vec<Value>, view_all: Option<AppView>) -> RowSpec {
+fn build_row_spec(items: Vec<Value>, view_all: Option<AppView>) -> RowSpec {
     RowSpec {
         title: "Sample".into(),
         header: None,
@@ -98,7 +98,7 @@ fn row_spec(items: Vec<Value>, view_all: Option<AppView>) -> RowSpec {
 #[gpui_kit::test]
 fn clicking_a_card_opens_the_view_that_matches_its_kind(cx: &mut TestAppContext) {
     let player = open_player(cx);
-    let row = cx.new(|_| CardRow::new("row", row_spec(sample_items(), None), player));
+    let row = cx.new(|_| CardRow::new("row", build_row_spec(sample_items(), None), player));
     let cx = open_page(cx, row.clone().into());
     let selected = collect_views(&row, cx);
 
@@ -133,7 +133,7 @@ fn the_view_all_button_opens_the_section_page(cx: &mut TestAppContext) {
         api_path: "pages/sample".into(),
         artist_id: None,
     };
-    let spec = row_spec(sample_items(), Some(target.clone()));
+    let spec = build_row_spec(sample_items(), Some(target.clone()));
     let row = cx.new(|_| CardRow::new("row", spec, player));
     let cx = open_page(cx, row.clone().into());
     let selected = collect_views(&row, cx);
@@ -146,10 +146,10 @@ fn the_view_all_button_opens_the_section_page(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_scroll_arrows_follow_whether_cards_overflow_the_row(cx: &mut TestAppContext) {
     let player = open_player(cx);
-    let many: Vec<Value> = (1..=20)
+    let albums: Vec<Value> = (1..=20)
         .map(|id| json!({ "id": id, "title": format!("Album {id}") }))
         .collect();
-    let row = cx.new(|_| CardRow::new("row", row_spec(many, None), player));
+    let row = cx.new(|_| CardRow::new("row", build_row_spec(albums, None), player));
     let cx = open_page(cx, row.clone().into());
     assert!(row.read_with(cx, |row, _| !row.can_scroll_left()
         && row.can_scroll_right()));
@@ -176,10 +176,10 @@ fn a_card_in_the_grid_opens_its_view(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_right_arrow_pages_the_row_forward(cx: &mut TestAppContext) {
     let player = open_player(cx);
-    let many: Vec<Value> = (1..=20)
+    let albums: Vec<Value> = (1..=20)
         .map(|id| json!({ "id": id, "title": format!("Album {id}") }))
         .collect();
-    let row = cx.new(|_| CardRow::new("row", row_spec(many, None), player));
+    let row = cx.new(|_| CardRow::new("row", build_row_spec(albums, None), player));
     let cx = open_page(cx, row.clone().into());
 
     click(cx, "row-right");

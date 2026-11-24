@@ -17,14 +17,14 @@ pub(super) enum Artwork {
     Unavailable { retry_at: Instant },
 }
 
-struct Slot {
+struct CachedArtwork {
     artwork: Artwork,
     size_bytes: usize,
     last_used: u64,
 }
 
 pub struct ArtworkCache {
-    entries: HashMap<SharedString, Slot>,
+    entries: HashMap<SharedString, CachedArtwork>,
     total_bytes: usize,
     max_bytes: usize,
     use_counter: u64,
@@ -59,12 +59,12 @@ impl ArtworkCache {
         if let Some(previous) = self.entries.remove(&url) {
             self.total_bytes -= previous.size_bytes;
         }
-        self.evict_for(size_bytes);
+        self.evict_to_fit(size_bytes);
         self.use_counter += 1;
         self.total_bytes += size_bytes;
         self.entries.insert(
             url,
-            Slot {
+            CachedArtwork {
                 artwork,
                 size_bytes,
                 last_used: self.use_counter,
@@ -72,7 +72,7 @@ impl ArtworkCache {
         );
     }
 
-    fn evict_for(&mut self, incoming_bytes: usize) {
+    fn evict_to_fit(&mut self, incoming_bytes: usize) {
         if self.total_bytes + incoming_bytes <= self.max_bytes {
             return;
         }

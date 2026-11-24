@@ -175,10 +175,10 @@ impl SearchBar {
     }
 
     fn fetch_suggestions(&mut self, query: String, cx: &mut Context<Self>) {
-        let requested = query.clone();
+        let trimmed_query = query.clone();
         self._request = Some(request(
             cx,
-            move |client| api::suggestions(client, requested, SUGGESTION_LIMIT),
+            move |client| api::suggestions(client, trimmed_query, SUGGESTION_LIMIT),
             move |this, result, cx| {
                 if this.query.trim() != query {
                     return;

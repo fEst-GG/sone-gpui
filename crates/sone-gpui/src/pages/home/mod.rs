@@ -10,7 +10,7 @@ use serde_json::Value;
 
 use super::item;
 use super::json::JsonExt;
-use super::loading::{request, Load, PageError};
+use super::loading::{request, LoadState, PageError};
 use super::page::{page_container, page_root, render_empty};
 use super::sections::{build_sections, SectionView};
 use super::{api, PageScroll};
@@ -47,7 +47,7 @@ pub struct Home {
     player: Entity<Player>,
     scroll: PageScroll,
     active_slug: String,
-    state: Load<()>,
+    state: LoadState<()>,
     is_loading_more: bool,
     failed_cursor: Option<String>,
     sections: Vec<SectionView>,
@@ -85,7 +85,7 @@ impl Home {
             player,
             scroll,
             active_slug: active_slug.clone(),
-            state: Load::Loading,
+            state: LoadState::Loading,
             is_loading_more: false,
             failed_cursor: None,
             sections: Vec::new(),
@@ -102,7 +102,7 @@ impl Home {
             .feeds
             .contains_key(&active_slug)
         {
-            home.state = Load::Ready(());
+            home.state = LoadState::Ready(());
             home.rebuild_sections(cx);
         } else {
             home.load_tab(&active_slug, cx);
@@ -146,7 +146,7 @@ impl Home {
                     has_paginated: false,
                 });
                 if is_active {
-                    self.state = Load::Ready(());
+                    self.state = LoadState::Ready(());
                     self.rebuild_sections(cx);
                 }
                 if first_load {
@@ -156,7 +156,7 @@ impl Home {
             Err(error) => {
                 log::warn!("[home] {slug} failed to load: {}", error.message);
                 if is_active {
-                    self.state = Load::Failed(error);
+                    self.state = LoadState::Failed(error);
                 }
             }
         }
@@ -185,10 +185,10 @@ impl Home {
         cx.global_mut::<HomeFeedCache>().last_slug = Some(slug.to_string());
         self.failed_cursor = None;
         if cx.global::<HomeFeedCache>().feeds.contains_key(slug) {
-            self.state = Load::Ready(());
+            self.state = LoadState::Ready(());
             self.rebuild_sections(cx);
         } else {
-            self.state = Load::Loading;
+            self.state = LoadState::Loading;
             self.rebuild_sections(cx);
             self.load_tab(slug, cx);
         }
@@ -196,7 +196,7 @@ impl Home {
     }
 
     fn retry(&mut self, cx: &mut Context<Self>) {
-        self.state = Load::Loading;
+        self.state = LoadState::Loading;
         let slug = self.active_slug.clone();
         self.load_tab(&slug, cx);
         cx.notify();
@@ -287,11 +287,11 @@ impl Render for Home {
         let has_content = !self.sections.is_empty() || self.has_shortcuts;
         let root = page_root(&theme);
         let body = match &self.state {
-            Load::Loading => skeleton::render_loading(&theme, &tabs, &self.active_slug, cx),
-            Load::Failed(error) if !has_content => {
+            LoadState::Loading => skeleton::render_loading(&theme, &tabs, &self.active_slug, cx),
+            LoadState::Failed(error) if !has_content => {
                 self.render_failure(Some(error.message.clone().into()), &tabs, &theme, cx)
             }
-            Load::Ready(()) if !has_content => self.render_failure(None, &tabs, &theme, cx),
+            LoadState::Ready(()) if !has_content => self.render_failure(None, &tabs, &theme, cx),
             _ => {
                 if self.scroll.is_near_bottom(LOAD_MORE_DISTANCE) && !self.is_loading_more {
                     cx.defer_in(window, |this, _, cx| this.load_more(cx));

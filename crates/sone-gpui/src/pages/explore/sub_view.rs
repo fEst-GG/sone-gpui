@@ -6,7 +6,7 @@ use crate::appearance::{render_tracked_text, DerivedTheme, TypeRole};
 use crate::navigation::{AppView, ViewSelected};
 use crate::pages::api;
 use crate::pages::json::JsonExt;
-use crate::pages::loading::{request, Load, PageError};
+use crate::pages::loading::{request, LoadState, PageError};
 use crate::pages::page::{page_container, page_root, render_empty, render_error};
 use crate::pages::sections::{build_sections, SectionView};
 use crate::pages::view_all::section_items;
@@ -14,7 +14,7 @@ use crate::playback::Player;
 
 pub struct ExploreSubView {
     title: String,
-    state: Load<()>,
+    state: LoadState<()>,
     nav_items: Vec<NavLink>,
     sections: Vec<SectionView>,
     _task: Option<Task<()>>,
@@ -38,7 +38,7 @@ impl ExploreSubView {
         );
         Self {
             title,
-            state: Load::Loading,
+            state: LoadState::Loading,
             nav_items: Vec::new(),
             sections: Vec::new(),
             _task: Some(task),
@@ -49,7 +49,7 @@ impl ExploreSubView {
 
     fn apply(&mut self, result: Result<Value, PageError>, cx: &mut Context<Self>) {
         match result {
-            Err(error) => self.state = Load::Failed(error),
+            Err(error) => self.state = LoadState::Failed(error),
             Ok(page) => {
                 let sections = page.list("sections");
                 let is_all_nav = !sections.is_empty() && sections.iter().all(is_nav_link_section);
@@ -62,7 +62,7 @@ impl ExploreSubView {
                     self.sections = views;
                     self._subscriptions = subscriptions;
                 }
-                self.state = Load::Ready(());
+                self.state = LoadState::Ready(());
             }
         }
         cx.notify();
@@ -74,16 +74,16 @@ impl Render for ExploreSubView {
         let theme = *DerivedTheme::global(cx);
         let hover_text = theme.text_primary;
         let body = match &self.state {
-            Load::Loading => {
+            LoadState::Loading => {
                 crate::pages::item_grid::render_grid_skeleton(1000., &theme).into_any_element()
             }
-            Load::Failed(error) => {
+            LoadState::Failed(error) => {
                 render_error(&theme, "Failed to load content", &error.message).into_any_element()
             }
-            Load::Ready(()) if self.nav_items.is_empty() && self.sections.is_empty() => {
+            LoadState::Ready(()) if self.nav_items.is_empty() && self.sections.is_empty() => {
                 render_empty(&theme, "No content found").into_any_element()
             }
-            Load::Ready(()) if !self.nav_items.is_empty() => div()
+            LoadState::Ready(()) if !self.nav_items.is_empty() => div()
                 .grid()
                 .grid_cols(4)
                 .gap_x_10()
@@ -106,7 +106,7 @@ impl Render for ExploreSubView {
                         }))
                 }))
                 .into_any_element(),
-            Load::Ready(()) => div()
+            LoadState::Ready(()) => div()
                 .children(self.sections.iter().map(SectionView::element))
                 .into_any_element(),
         };

@@ -12,7 +12,7 @@ pub struct ArtistRef {
     pub name: String,
 }
 
-pub fn artist_refs(item: &Value) -> Vec<ArtistRef> {
+pub fn parse_artist_refs(item: &Value) -> Vec<ArtistRef> {
     let read = |artist: &Value| {
         Some(ArtistRef {
             id: artist.count("id")?,
@@ -70,7 +70,7 @@ pub fn render_artist_links<V: EventEmitter<ViewSelected> + 'static>(
 mod tests {
     use serde_json::json;
 
-    use super::{artist_refs, ArtistRef};
+    use super::{parse_artist_refs, ArtistRef};
 
     #[test]
     fn the_artists_list_wins_over_the_single_artist() {
@@ -78,15 +78,15 @@ mod tests {
             "artist": { "id": 1, "name": "Main" },
             "artists": [{ "id": 1, "name": "Main" }, { "id": 2, "name": "Guest" }]
         });
-        assert_eq!(artist_refs(&item).len(), 2);
+        assert_eq!(parse_artist_refs(&item).len(), 2);
         let single = json!({ "artist": { "id": 3, "name": "Solo" } });
         assert_eq!(
-            artist_refs(&single),
+            parse_artist_refs(&single),
             vec![ArtistRef {
                 id: 3,
                 name: "Solo".into()
             }]
         );
-        assert!(artist_refs(&json!({})).is_empty());
+        assert!(parse_artist_refs(&json!({})).is_empty());
     }
 }

@@ -11,7 +11,7 @@ mod content;
 
 pub use self::content::{CardContent, CardShape};
 
-type Handler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+type OnClick = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 #[derive(IntoElement)]
 pub struct MediaCard {
@@ -19,8 +19,8 @@ pub struct MediaCard {
     content: CardContent,
     width: Option<f32>,
     selector: Option<String>,
-    on_click: Option<Handler>,
-    on_play: Option<Handler>,
+    on_click: Option<OnClick>,
+    on_play: Option<OnClick>,
 }
 
 impl MediaCard {

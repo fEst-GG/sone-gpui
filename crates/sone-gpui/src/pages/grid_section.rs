@@ -7,7 +7,7 @@ use serde_json::Value;
 use super::cards::media_target;
 use super::item::{self, ItemAction, ItemKind};
 use super::json::JsonExt;
-use super::links::{artist_refs, render_artist_links};
+use super::links::{parse_artist_refs, render_artist_links};
 use super::measure::MeasuredWidth;
 use super::play::{self, parse_tracks, play_media};
 use crate::appearance::{render_loved_icon, render_tracked_line, DerivedTheme, TypeRole};
@@ -20,7 +20,7 @@ const MIN_COLUMN_WIDTH: f32 = 288.;
 const COLUMN_GAP: f32 = 24.;
 const MAX_COLUMNS: usize = 3;
 const GRID_ROWS: usize = 3;
-const IDLE: Duration = Duration::from_millis(0);
+const IDLE_ROW_DELAY: Duration = Duration::from_millis(0);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum GridKind {
@@ -36,7 +36,7 @@ pub struct GridSpec {
     pub kind: GridKind,
 }
 
-pub fn columns_for(width: f32) -> usize {
+pub fn compute_column_count(width: f32) -> usize {
     if width <= 0. {
         return 1;
     }
@@ -137,10 +137,10 @@ impl GridSection {
         let play_target = item.clone();
         let secondary: AnyElement = if is_my_tracks {
             div().child("Collection").into_any_element()
-        } else if is_track && !artist_refs(item).is_empty() {
+        } else if is_track && !parse_artist_refs(item).is_empty() {
             render_artist_links(
                 ElementId::NamedInteger(group.clone(), 0),
-                &artist_refs(item),
+                &parse_artist_refs(item),
                 "",
                 theme,
                 cx,
@@ -245,10 +245,10 @@ impl GridSection {
 impl Render for GridSection {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
-        let _ = IDLE;
+        let _ = IDLE_ROW_DELAY;
         let width = self.width.get().unwrap_or(0.);
         let needed = self.spec.items.len().div_ceil(GRID_ROWS).max(1);
-        let columns = columns_for(width).min(needed);
+        let columns = compute_column_count(width).min(needed);
         let visible = self
             .spec
             .items
@@ -322,14 +322,14 @@ impl Render for GridSection {
 
 #[cfg(test)]
 mod tests {
-    use super::columns_for;
+    use super::compute_column_count;
 
     #[test]
     fn the_grid_drops_columns_as_the_width_shrinks() {
-        assert_eq!(columns_for(0.), 1);
-        assert_eq!(columns_for(300.), 1);
-        assert_eq!(columns_for(600.), 2);
-        assert_eq!(columns_for(1000.), 3);
-        assert_eq!(columns_for(3000.), 3);
+        assert_eq!(compute_column_count(0.), 1);
+        assert_eq!(compute_column_count(300.), 1);
+        assert_eq!(compute_column_count(600.), 2);
+        assert_eq!(compute_column_count(1000.), 3);
+        assert_eq!(compute_column_count(3000.), 3);
     }
 }

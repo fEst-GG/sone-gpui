@@ -12,8 +12,8 @@ impl ExploreView {
         cx: &mut Context<Self>,
     ) -> Div {
         let section = &self.pills[index];
-        let can_left = section.scroll.can_scroll_left();
-        let can_right = section.scroll.can_scroll_right();
+        let is_left_enabled = section.scroll.can_scroll_left();
+        let is_right_enabled = section.scroll.can_scroll_right();
         let hover = theme.bg_inset_hover;
         let arrow = |id: &'static str,
                      icon: &'static str,
@@ -90,14 +90,14 @@ impl ExploreView {
                             .child(arrow(
                                 "explore-left",
                                 "icons/chevron-left.svg",
-                                can_left,
+                                is_left_enabled,
                                 -1.,
                                 cx,
                             ))
                             .child(arrow(
                                 "explore-right",
                                 "icons/chevron-right.svg",
-                                can_right,
+                                is_right_enabled,
                                 1.,
                                 cx,
                             )),

@@ -41,12 +41,12 @@ fn strip_markup(text: &str) -> String {
 }
 
 fn parse_paragraph(paragraph: &str) -> BioParagraph {
-    const OPEN: &str = "[wimpLink artistId=\"";
+    const LINK_OPEN: &str = "[wimpLink artistId=\"";
     let mut result = BioParagraph::default();
     let mut rest = paragraph;
-    while let Some(start) = rest.find(OPEN) {
+    while let Some(start) = rest.find(LINK_OPEN) {
         result.text.push_str(&strip_markup(&rest[..start]));
-        let after_open = &rest[start + OPEN.len()..];
+        let after_open = &rest[start + LINK_OPEN.len()..];
         let parsed = after_open.split_once("\"]").and_then(|(id, tail)| {
             let artist_id = id.parse::<u64>().ok()?;
             let (name, remainder) = tail.split_once("[/wimpLink]")?;

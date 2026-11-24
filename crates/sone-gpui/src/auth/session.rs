@@ -67,8 +67,9 @@ pub fn sign_out(cx: &mut App) -> impl Future<Output = Result<(), String>> {
     let client = state.tidal_client.clone();
     let settings_path = state.settings_path.clone();
     let crypto = Arc::clone(&state.crypto);
-    let cleared = state.spawn(async move { clear_session(&client, &settings_path, &crypto).await });
-    async move { cleared.await.and_then(|result| result) }
+    let clear_task =
+        state.spawn(async move { clear_session(&client, &settings_path, &crypto).await });
+    async move { clear_task.await.and_then(|result| result) }
 }
 
 fn store_refreshed_tokens(path: &Path, crypto: &Crypto, tokens: &AuthTokens) {

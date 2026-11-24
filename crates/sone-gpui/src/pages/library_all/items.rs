@@ -3,7 +3,7 @@ use serde_json::{json, Value};
 use crate::navigation::LibraryFilter;
 use crate::pages::json::JsonExt;
 
-pub fn folder_page_items(body: &Value) -> (Vec<Value>, Option<String>) {
+pub fn parse_folder_page_items(body: &Value) -> (Vec<Value>, Option<String>) {
     let items = body
         .list("items")
         .iter()
@@ -65,7 +65,7 @@ pub fn matches_filter(filter: LibraryFilter, item: &Value, query: &str) -> bool 
 mod tests {
     use serde_json::json;
 
-    use super::{folder_page_items, matches_filter};
+    use super::{matches_filter, parse_folder_page_items};
     use crate::navigation::LibraryFilter;
 
     #[test]
@@ -79,7 +79,7 @@ mod tests {
                 { "itemType": "PLAYLIST", "data": { "title": "no uuid" } }
             ]
         });
-        let (items, cursor) = folder_page_items(&body);
+        let (items, cursor) = parse_folder_page_items(&body);
         assert_eq!(cursor.as_deref(), Some("next"));
         assert_eq!(items.len(), 2);
         assert_eq!(items[0]["id"], "abc");

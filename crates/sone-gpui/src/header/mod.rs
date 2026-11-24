@@ -12,12 +12,12 @@ use crate::appearance::{DerivedTheme, TypeRole};
 pub use search_bar::SearchBar;
 pub use user_menu::{EntryOpened, LogOutRequested, MenuEntry, UserMenu};
 
-type Handler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
+type OnClick = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 
 fn render_history_button(
     id: &'static str,
     icon: &'static str,
-    on_click: Handler,
+    on_click: OnClick,
     theme: &DerivedTheme,
 ) -> impl IntoElement {
     let hover_bg = theme.bg_inset_hover;
@@ -49,8 +49,8 @@ pub fn render_header(
     title: SharedString,
     search_bar: impl IntoElement,
     user_menu: impl IntoElement,
-    on_back: Handler,
-    on_forward: Handler,
+    on_back: OnClick,
+    on_forward: OnClick,
     theme: &DerivedTheme,
 ) -> Div {
     div()

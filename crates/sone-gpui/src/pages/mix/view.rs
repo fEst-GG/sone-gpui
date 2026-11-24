@@ -15,7 +15,7 @@ use crate::pages::detail::{
     render_go_back, render_load_failure,
 };
 use crate::pages::links::render_artist_links;
-use crate::pages::loading::Load;
+use crate::pages::loading::LoadState;
 use crate::pages::not_found::render_not_found_content;
 use crate::pages::page::{page_container, page_root};
 use crate::pages::text::format_track_count;
@@ -268,15 +268,15 @@ impl Render for MixView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
         match &self.state {
-            Load::Loading => render_detail_skeleton(&theme).into_any_element(),
-            Load::Failed(error) if error.is_not_found() => page_root(&theme)
+            LoadState::Loading => render_detail_skeleton(&theme).into_any_element(),
+            LoadState::Failed(error) if error.is_not_found() => page_root(&theme)
                 .h_full()
                 .child(render_not_found_content(
                     &theme,
                     cx.listener(|_, _, _, cx| cx.emit(ViewSelected(AppView::Home))),
                 ))
                 .into_any_element(),
-            Load::Failed(error) => {
+            LoadState::Failed(error) => {
                 let message = error.message.clone();
                 let (icon, title) = if self.is_track_radio() {
                     ("icons/radio.svg", "Couldn't load track radio")
@@ -285,7 +285,7 @@ impl Render for MixView {
                 };
                 render_load_failure(icon, title, &message, &theme, cx).into_any_element()
             }
-            Load::Ready(data) => page_root(&theme)
+            LoadState::Ready(data) => page_root(&theme)
                 .child(
                     div()
                         .relative()

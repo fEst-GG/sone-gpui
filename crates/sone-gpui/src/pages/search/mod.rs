@@ -7,7 +7,7 @@ use tidal_client::tidal_api::TidalTrack;
 
 use super::item_grid::{GridColumns, ItemGrid};
 use super::json::JsonExt;
-use super::loading::{request, Load, PageError};
+use super::loading::{request, LoadState, PageError};
 use super::play::{parse_tracks, play_tracks};
 use super::{api, PageScroll};
 use crate::header::suggestions::{read_hit, DirectHit};
@@ -51,7 +51,7 @@ pub struct SearchView {
     query: String,
     tab: SearchTab,
     player: Entity<Player>,
-    state: Load<SearchResults>,
+    state: LoadState<SearchResults>,
     _scroll: PageScroll,
     _task: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
@@ -74,17 +74,17 @@ impl SearchView {
         scroll: PageScroll,
         cx: &mut Context<Self>,
     ) -> Self {
-        let requested = query.trim().to_string();
+        let trimmed_query = query.trim().to_string();
         let task = request(
             cx,
-            move |client| api::search(client, requested, RESULT_LIMIT),
+            move |client| api::search(client, trimmed_query, RESULT_LIMIT),
             |this, result, cx| this.apply(result, cx),
         );
         Self {
             query,
             tab: tab.unwrap_or(SearchTab::All),
             player,
-            state: Load::Loading,
+            state: LoadState::Loading,
             _scroll: scroll,
             _task: Some(task),
             _subscriptions: Vec::new(),
@@ -115,7 +115,7 @@ impl SearchView {
         self.state = match result {
             Err(error) => {
                 log::warn!("[search] {:?} failed: {}", self.query, error.message);
-                Load::Failed(error)
+                LoadState::Failed(error)
             }
             Ok(results) => {
                 let take = |key: &str, count: usize| -> Vec<Value> {
@@ -159,7 +159,7 @@ impl SearchView {
                     artists: self.grid("search-artists", all("artists"), 6, cx),
                     counts,
                 };
-                Load::Ready(SearchResults {
+                LoadState::Ready(SearchResults {
                     tracks: parse_tracks(results.list("tracks")),
                     top_hits: results
                         .list("topHits")
@@ -187,7 +187,7 @@ impl SearchView {
     }
 
     pub(super) fn play_track(&mut self, track_id: u64, cx: &mut Context<Self>) {
-        let Load::Ready(results) = &self.state else {
+        let LoadState::Ready(results) = &self.state else {
             return;
         };
         let source = PlaybackSource {

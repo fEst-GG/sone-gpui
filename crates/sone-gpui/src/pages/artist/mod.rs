@@ -14,7 +14,7 @@ use self::data::{parse_artist_page, ArtistData};
 use self::hero::{hero_sources, resolve_hero_image, HeroSource};
 use super::card_row::{CardRow, RowSpec};
 use super::controls::shuffle_tracks;
-use super::loading::{request, Load, PageError};
+use super::loading::{request, LoadState, PageError};
 use super::measure::MeasuredWidth;
 use super::play::{parse_tracks, play_tracks};
 use super::{api, PageScroll};
@@ -43,7 +43,7 @@ pub struct ArtistView {
     artist_id: u64,
     name_hint: String,
     player: Entity<Player>,
-    state: Load<ArtistContent>,
+    state: LoadState<ArtistContent>,
     hero_index: usize,
     is_bio_open: bool,
     hero_width: MeasuredWidth,
@@ -81,7 +81,7 @@ impl ArtistView {
             artist_id,
             name_hint,
             player,
-            state: Load::Loading,
+            state: LoadState::Loading,
             hero_index: 0,
             is_bio_open: false,
             hero_width: MeasuredWidth::default(),
@@ -99,9 +99,9 @@ impl ArtistView {
                     self.artist_id,
                     error.message
                 );
-                Load::Failed(error)
+                LoadState::Failed(error)
             }
-            Ok(page) => Load::Ready(self.read_page(&page, cx)),
+            Ok(page) => LoadState::Ready(self.read_page(&page, cx)),
         };
         cx.notify();
     }
@@ -172,7 +172,7 @@ impl ArtistView {
 
     fn display_name(&self) -> String {
         match &self.state {
-            Load::Ready(content) if !content.data.name.is_empty() => content.data.name.clone(),
+            LoadState::Ready(content) if !content.data.name.is_empty() => content.data.name.clone(),
             _ => Some(self.name_hint.clone())
                 .filter(|name| !name.is_empty())
                 .unwrap_or_else(|| "Artist".to_string()),
@@ -187,7 +187,7 @@ impl ArtistView {
     }
 
     fn play_top_tracks(&mut self, is_shuffled: bool, cx: &mut Context<Self>) {
-        let Load::Ready(content) = &self.state else {
+        let LoadState::Ready(content) = &self.state else {
             return;
         };
         let tracks = if is_shuffled {
@@ -199,7 +199,7 @@ impl ArtistView {
     }
 
     fn play_section_track(&mut self, section: usize, track_id: u64, cx: &mut Context<Self>) {
-        let Load::Ready(content) = &self.state else {
+        let LoadState::Ready(content) = &self.state else {
             return;
         };
         let Some(SectionView::Tracks { tracks, .. }) = content.sections.get(section) else {
@@ -215,7 +215,7 @@ impl ArtistView {
     }
 
     fn open_radio(&mut self, cx: &mut Context<Self>) {
-        let Load::Ready(content) = &self.state else {
+        let LoadState::Ready(content) = &self.state else {
             return;
         };
         let Some(mix_id) = content.data.radio_mix_id.clone() else {
@@ -245,7 +245,7 @@ impl ArtistView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<hero::HeroImage> {
-        let Load::Ready(content) = &self.state else {
+        let LoadState::Ready(content) = &self.state else {
             return None;
         };
         let source = self.current_hero_source(content)?;

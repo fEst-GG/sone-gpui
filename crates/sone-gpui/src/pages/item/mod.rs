@@ -157,7 +157,7 @@ pub fn creator_name(item: &Value) -> Option<String> {
         .or_else(|| (creator.count("id") == Some(0)).then(|| "TIDAL".to_string()))
 }
 
-pub fn playlist_summary(item: &Value) -> Option<PlaylistSummary> {
+pub fn parse_playlist_summary(item: &Value) -> Option<PlaylistSummary> {
     let uuid = non_empty(item.text("uuid"))?.to_string();
     Some(PlaylistSummary {
         uuid,
@@ -218,7 +218,7 @@ pub fn folder_view(item: &Value) -> Option<AppView> {
 
 pub fn playlist_view(item: &Value) -> Option<AppView> {
     Some(AppView::Playlist {
-        playlist: playlist_summary(item)?,
+        playlist: parse_playlist_summary(item)?,
         is_user_playlist: false,
     })
 }
