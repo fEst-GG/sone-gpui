@@ -1,7 +1,7 @@
 use gpui_kit::{Keystroke, Modifiers, TestAppContext};
 use serde_json::json;
 
-use super::keystroke::combo_from_keystroke;
+use super::keystroke::parse_keystroke;
 use super::{ActionId, BindingError, Bindings, KeyCombo, Shortcuts, STORAGE_KEY};
 use crate::backend::AppState;
 use crate::collection::test_support::open_library;
@@ -22,7 +22,7 @@ fn ctrl() -> Modifiers {
 }
 
 #[test]
-fn the_physical_key_decides_whatever_the_layout() {
+fn the_resolve_physical_key_decides_whatever_the_layout() {
     let plain = Modifiers::default();
     let cases = [
         (stroke("m", Some("ь"), plain), KeyCombo::plain("KeyM")),
@@ -67,11 +67,7 @@ fn the_physical_key_decides_whatever_the_layout() {
         ),
     ];
     for (keystroke, expected) in cases {
-        assert_eq!(
-            combo_from_keystroke(&keystroke),
-            Some(expected),
-            "{keystroke:?}"
-        );
+        assert_eq!(parse_keystroke(&keystroke), Some(expected), "{keystroke:?}");
     }
 }
 

@@ -30,35 +30,35 @@ impl Default for Bindings {
 
 impl Bindings {
     pub fn from_json(value: Option<&Value>) -> Self {
-        let Some(stored) = value.and_then(Value::as_object) else {
+        let Some(stored_bindings) = value.and_then(Value::as_object) else {
             return Self::default();
         };
         let mut bindings = Self::default();
-        let mut claimed: HashSet<KeyCombo> = REGISTRY
+        let mut claimed_combos: HashSet<KeyCombo> = REGISTRY
             .iter()
             .filter(|meta| meta.is_fixed)
             .map(|meta| meta.default.clone())
             .collect();
-        let mut pending = Vec::new();
+        let mut pending_actions = Vec::new();
         for meta in REGISTRY.iter().filter(|meta| !meta.is_fixed) {
-            match stored.get(meta.key) {
+            match stored_bindings.get(meta.key) {
                 Some(Value::Null) => {
                     bindings.combos.insert(meta.id, None);
                 }
                 Some(value) => match parse_combo(value) {
-                    Some(combo) if !is_reserved(&combo) && claimed.insert(combo.clone()) => {
+                    Some(combo) if !is_reserved(&combo) && claimed_combos.insert(combo.clone()) => {
                         bindings.combos.insert(meta.id, Some(combo));
                     }
-                    _ => pending.push(meta),
+                    _ => pending_actions.push(meta),
                 },
-                None => pending.push(meta),
+                None => pending_actions.push(meta),
             }
         }
-        for meta in pending {
-            let is_free = !claimed.contains(&meta.default) && !is_reserved(&meta.default);
+        for meta in pending_actions {
+            let is_free = !claimed_combos.contains(&meta.default) && !is_reserved(&meta.default);
             let combo = is_free.then(|| meta.default.clone());
             if let Some(combo) = &combo {
-                claimed.insert(combo.clone());
+                claimed_combos.insert(combo.clone());
             }
             bindings.combos.insert(meta.id, combo);
         }
@@ -84,7 +84,7 @@ impl Bindings {
         self.combos.get(&action)?.as_ref()
     }
 
-    pub fn action_for(&self, combo: &KeyCombo) -> Option<ActionId> {
+    pub fn find_action(&self, combo: &KeyCombo) -> Option<ActionId> {
         REGISTRY
             .iter()
             .find(|meta| self.get(meta.id) == Some(combo))
@@ -99,7 +99,7 @@ impl Bindings {
             if is_reserved(combo) {
                 return Err(BindingError::Reserved);
             }
-            if let Some(owner) = self.action_for(combo).filter(|owner| *owner != action) {
+            if let Some(owner) = self.find_action(combo).filter(|owner| *owner != action) {
                 return Err(BindingError::Taken(owner));
             }
         }

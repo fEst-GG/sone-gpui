@@ -28,7 +28,7 @@ impl KeyCombo {
     }
 
     #[allow(dead_code)]
-    pub fn display(&self) -> String {
+    pub fn format_combo(&self) -> String {
         let mut parts = Vec::new();
         if self.has_mod {
             parts.push("Ctrl".to_string());
@@ -39,14 +39,14 @@ impl KeyCombo {
         if self.has_shift {
             parts.push("Shift".to_string());
         }
-        parts.push(display_code(&self.code));
+        parts.push(format_code(&self.code));
         parts.join(" + ")
     }
 }
 
 #[allow(dead_code)]
-fn display_code(code: &str) -> String {
-    let named = match code {
+fn format_code(code: &str) -> String {
+    let code_name = match code {
         "ArrowUp" => "↑",
         "ArrowDown" => "↓",
         "ArrowLeft" => "←",
@@ -68,8 +68,8 @@ fn display_code(code: &str) -> String {
         "Backquote" => "`",
         _ => "",
     };
-    if !named.is_empty() {
-        return named.to_string();
+    if !code_name.is_empty() {
+        return code_name.to_string();
     }
     if let Some(letter) = code.strip_prefix("Key") {
         return letter.to_string();

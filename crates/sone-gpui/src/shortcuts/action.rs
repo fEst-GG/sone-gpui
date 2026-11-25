@@ -33,7 +33,7 @@ pub struct ActionMeta {
     pub is_fixed: bool,
 }
 
-const fn meta(
+const fn make_action(
     id: ActionId,
     key: &'static str,
     default: KeyCombo,
@@ -48,7 +48,7 @@ const fn meta(
     }
 }
 
-const fn fixed(
+const fn make_fixed_action(
     id: ActionId,
     key: &'static str,
     default: KeyCombo,
@@ -64,127 +64,127 @@ const fn fixed(
 }
 
 pub static REGISTRY: [ActionMeta; 21] = [
-    meta(
+    make_action(
         ActionId::PlayPause,
         "playPause",
         KeyCombo::plain("Space"),
         true,
     ),
-    meta(
+    make_action(
         ActionId::NextTrack,
         "nextTrack",
         KeyCombo::with("ArrowRight", true, false, false),
         false,
     ),
-    meta(
+    make_action(
         ActionId::PreviousTrack,
         "prevTrack",
         KeyCombo::with("ArrowLeft", true, false, false),
         false,
     ),
-    meta(
+    make_action(
         ActionId::VolumeUp,
         "volumeUp",
         KeyCombo::with("ArrowUp", true, false, false),
         true,
     ),
-    meta(
+    make_action(
         ActionId::VolumeDown,
         "volumeDown",
         KeyCombo::with("ArrowDown", true, false, false),
         true,
     ),
-    meta(
+    make_action(
         ActionId::ToggleMute,
         "muteToggle",
         KeyCombo::plain("KeyM"),
         false,
     ),
-    meta(
+    make_action(
         ActionId::ToggleLike,
         "likeToggle",
         KeyCombo::plain("KeyL"),
         false,
     ),
-    meta(
+    make_action(
         ActionId::ToggleShuffle,
         "toggleShuffle",
         KeyCombo::with("KeyS", false, false, true),
         false,
     ),
-    meta(
+    make_action(
         ActionId::ToggleRepeat,
         "toggleRepeat",
         KeyCombo::with("KeyR", false, false, true),
         false,
     ),
-    meta(
+    make_action(
         ActionId::FocusSearch,
         "focusSearch",
         KeyCombo::with("KeyK", true, false, false),
         true,
     ),
-    fixed(
+    make_fixed_action(
         ActionId::RefreshData,
         "refreshData",
         KeyCombo::with("KeyR", true, true, false),
         false,
     ),
-    meta(
+    make_action(
         ActionId::ZoomIn,
         "zoomIn",
         KeyCombo::with("Equal", true, false, false),
         true,
     ),
-    meta(
+    make_action(
         ActionId::ZoomOut,
         "zoomOut",
         KeyCombo::with("Minus", true, false, false),
         true,
     ),
-    meta(
+    make_action(
         ActionId::ZoomReset,
         "zoomReset",
         KeyCombo::with("Digit0", true, false, false),
         true,
     ),
-    meta(
+    make_action(
         ActionId::ToggleExclusive,
         "toggleExclusive",
         KeyCombo::with("KeyE", true, false, false),
         false,
     ),
-    meta(
+    make_action(
         ActionId::ToggleBitPerfect,
         "toggleBitPerfect",
         KeyCombo::with("KeyB", true, false, false),
         false,
     ),
-    meta(
+    make_action(
         ActionId::ToggleShortcuts,
         "toggleShortcuts",
         KeyCombo::with("Slash", false, true, false),
         true,
     ),
-    meta(
+    make_action(
         ActionId::CloseWindow,
         "closeWindow",
         KeyCombo::with("KeyW", true, false, false),
         false,
     ),
-    meta(
+    make_action(
         ActionId::QuitApp,
         "quitApp",
         KeyCombo::with("KeyQ", true, false, false),
         false,
     ),
-    fixed(
+    make_fixed_action(
         ActionId::NavigateBack,
         "navigateBack",
         KeyCombo::with("ArrowLeft", false, false, true),
         true,
     ),
-    fixed(
+    make_fixed_action(
         ActionId::NavigateForward,
         "navigateForward",
         KeyCombo::with("ArrowRight", false, false, true),

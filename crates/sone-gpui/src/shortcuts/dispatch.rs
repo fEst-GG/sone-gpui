@@ -2,7 +2,7 @@ use gpui_kit::*;
 use sone_sync::SyncTrigger;
 
 use super::action::ActionId;
-use super::keystroke::combo_from_keystroke;
+use super::keystroke::parse_keystroke;
 use super::Shortcuts;
 use crate::collection::{HeartTarget, Library};
 use crate::main_window::MainWindow;
@@ -18,11 +18,11 @@ pub fn resolve(
     window: &Window,
     cx: &mut App,
 ) -> Option<ActionId> {
-    let combo = combo_from_keystroke(&event.keystroke)?;
+    let combo = parse_keystroke(&event.keystroke)?;
     let action = Shortcuts::global(cx)
         .read(cx)
         .bindings()
-        .action_for(&combo)?;
+        .find_action(&combo)?;
     if !action.has_target() || (event.is_held && !action.meta().is_repeatable) {
         return None;
     }

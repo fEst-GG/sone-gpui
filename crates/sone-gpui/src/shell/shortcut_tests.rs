@@ -10,7 +10,7 @@ use super::Layout;
 use crate::menu::{MenuHost, PlaylistDraft};
 use crate::shortcuts::{self, ActionId, KeyCombo, Shortcuts};
 
-fn volume(layout: &Entity<Layout>, cx: &VisualTestContext) -> f32 {
+fn read_volume(layout: &Entity<Layout>, cx: &VisualTestContext) -> f32 {
     layout.read_with(cx, |layout, cx| layout.player.read(cx).volume())
 }
 
@@ -22,7 +22,7 @@ fn press(cx: &mut VisualTestContext, keystroke: Keystroke) {
     });
 }
 
-fn russian_m() -> Keystroke {
+fn make_russian_m() -> Keystroke {
     Keystroke {
         modifiers: Default::default(),
         key: "m".into(),
@@ -36,7 +36,7 @@ fn a_bound_key_acts_on_the_player(cx: &mut TestAppContext) {
 
     cx.simulate_keystrokes("ctrl-down");
 
-    assert_eq!(volume(&layout, cx), 0.9);
+    assert_eq!(read_volume(&layout, cx), 0.9);
 }
 
 #[gpui_kit::test]
@@ -54,9 +54,9 @@ fn alt_arrows_walk_back_and_forward_through_the_history(cx: &mut TestAppContext)
 fn the_russian_layout_triggers_the_same_binding(cx: &mut TestAppContext) {
     let (layout, cx) = open_layout(cx);
 
-    press(cx, russian_m());
+    press(cx, make_russian_m());
 
-    assert_eq!(volume(&layout, cx), 0.);
+    assert_eq!(read_volume(&layout, cx), 0.);
 }
 
 #[gpui_kit::test]
@@ -71,9 +71,9 @@ fn a_rebound_key_replaces_the_default(cx: &mut TestAppContext) {
     });
 
     cx.simulate_keystrokes("m");
-    assert_eq!(volume(&layout, cx), 1.);
+    assert_eq!(read_volume(&layout, cx), 1.);
     cx.simulate_keystrokes("n");
-    assert_eq!(volume(&layout, cx), 0.);
+    assert_eq!(read_volume(&layout, cx), 0.);
 }
 
 #[gpui_kit::test]
@@ -83,7 +83,7 @@ fn plain_keys_are_ignored_while_typing_but_modified_ones_still_fire(cx: &mut Tes
     cx.update(|window, cx| window.draw(cx).clear(cx));
 
     cx.simulate_keystrokes("m");
-    assert_eq!(volume(&layout, cx), 1.);
+    assert_eq!(read_volume(&layout, cx), 1.);
 
     cx.update(|_, cx| {
         Shortcuts::global(cx).update(cx, |shortcuts, cx| {
@@ -94,7 +94,7 @@ fn plain_keys_are_ignored_while_typing_but_modified_ones_still_fire(cx: &mut Tes
         });
     });
     cx.simulate_keystrokes("ctrl-n");
-    assert_eq!(volume(&layout, cx), 0.);
+    assert_eq!(read_volume(&layout, cx), 0.);
 }
 
 #[gpui_kit::test]
@@ -136,9 +136,9 @@ fn a_held_key_repeats_volume_but_not_mute(cx: &mut TestAppContext) {
     };
 
     cx.simulate_event(held("m"));
-    assert_eq!(volume(&layout, cx), 1.);
+    assert_eq!(read_volume(&layout, cx), 1.);
     cx.simulate_event(held("ctrl-down"));
-    assert_eq!(volume(&layout, cx), 0.9);
+    assert_eq!(read_volume(&layout, cx), 0.9);
 }
 
 struct FocusProbe {

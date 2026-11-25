@@ -38,9 +38,9 @@ impl Shortcuts {
         if let Some(global) = cx.try_global::<GlobalShortcuts>() {
             return global.0.clone();
         }
-        let stored = load(cx);
+        let stored_bindings = load(cx);
         let shortcuts = cx.new(|_| Self {
-            bindings: Bindings::from_json(stored.as_ref()),
+            bindings: Bindings::from_json(stored_bindings.as_ref()),
         });
         cx.set_global(GlobalShortcuts(shortcuts.clone()));
         shortcuts

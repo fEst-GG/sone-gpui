@@ -34,18 +34,18 @@ const SHIFTED_SYMBOLS: [(char, &str); 21] = [
     (')', "0"),
 ];
 
-pub fn combo_from_keystroke(keystroke: &Keystroke) -> Option<KeyCombo> {
+pub fn parse_keystroke(keystroke: &Keystroke) -> Option<KeyCombo> {
     let modifiers = keystroke.modifiers;
-    let (key, is_shifted_symbol) = physical_key(&keystroke.key)?;
+    let (key, is_shifted_symbol) = resolve_physical_key(&keystroke.key)?;
     Some(KeyCombo {
-        code: code_for_key(&key)?,
+        code: find_code(&key)?,
         has_mod: modifiers.control || modifiers.platform,
         has_shift: modifiers.shift || is_shifted_symbol,
         has_alt: modifiers.alt,
     })
 }
 
-fn physical_key(key: &str) -> Option<(String, bool)> {
+fn resolve_physical_key(key: &str) -> Option<(String, bool)> {
     let mut chars = key.chars();
     let (Some(first), None) = (chars.next(), chars.next()) else {
         return Some((key.to_string(), false));
@@ -65,8 +65,8 @@ fn physical_key(key: &str) -> Option<(String, bool)> {
     Some((lower.to_string(), false))
 }
 
-fn code_for_key(key: &str) -> Option<Cow<'static, str>> {
-    let named = match key {
+fn find_code(key: &str) -> Option<Cow<'static, str>> {
+    let code_name = match key {
         "space" => "Space",
         "left" => "ArrowLeft",
         "right" => "ArrowRight",
@@ -95,8 +95,8 @@ fn code_for_key(key: &str) -> Option<Cow<'static, str>> {
         "`" => "Backquote",
         _ => "",
     };
-    if !named.is_empty() {
-        return Some(Cow::Borrowed(named));
+    if !code_name.is_empty() {
+        return Some(Cow::Borrowed(code_name));
     }
     let mut chars = key.chars();
     match (chars.next(), chars.next()) {
