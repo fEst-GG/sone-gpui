@@ -8,8 +8,8 @@ use crate::appearance::{DerivedTheme, TypeRole};
 
 const RED_200: u32 = 0xffc9c9;
 const RED_300: u32 = 0xffa2a2;
-const DISABLED_OPACITY: f32 = 0.4;
-const HOVER_OPACITY: f32 = 0.92;
+pub(super) const DISABLED_OPACITY: f32 = 0.4;
+pub(super) const HOVER_OPACITY: f32 = 0.92;
 pub(super) const RED_400: u32 = 0xff6467;
 const RED_700: u32 = 0xc10007;
 const RED_900: u32 = 0x82181a;
@@ -17,76 +17,6 @@ const AMBER_300: u32 = 0xffd230;
 const AMBER_400: u32 = 0xffb900;
 
 impl Login {
-    fn render_idle(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> Div {
-        div()
-            .child(
-                div()
-                    .mb_6()
-                    .text_size(px(18.))
-                    .line_height(px(28.))
-                    .font_weight(TypeRole::BodyLarge.weight())
-                    .text_color(theme.text_muted)
-                    .child("Connect your TIDAL account"),
-            )
-            .when_some(self.error.clone(), |this, error| {
-                this.child(render_error(error, true, self.has_credential_error, cx))
-            })
-            .child(match self.step {
-                Step::CodeRequest => {
-                    render_status_row("Starting device authorization...", px(24.), theme).py_6()
-                }
-                _ => div()
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .child(
-                        div()
-                            .mb_5()
-                            .text_size(px(12.))
-                            .line_height(px(16.))
-                            .font_weight(TypeRole::BodySmall.weight())
-                            .text_color(theme.text_faint)
-                            .child("Get a 6-character code and enter it on link.tidal.com."),
-                    )
-                    .child(
-                        render_primary_button("get-login-code", "Get Login Code", theme).on_click(
-                            cx.listener(|this, _, _, cx| this.start_embedded_login_code(cx)),
-                        ),
-                    )
-                    .child(div().mt_3().h(px(18.))),
-            })
-            .child(
-                div()
-                    .mt(px(28.))
-                    .pt_4()
-                    .border_t_1()
-                    .border_color(theme.border_subtle.alpha(0.4))
-                    .child(
-                        div()
-                            .id("login-custom-credentials")
-                            .debug_selector(|| "login-custom-credentials".into())
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .gap(px(4.))
-                            .text_size(px(12.))
-                            .text_color(theme.text_faint)
-                            .hover(|style| style.text_color(theme.text_muted))
-                            .cursor_pointer()
-                            .on_click(
-                                cx.listener(|this, _, _, cx| this.show_view(View::Advanced, cx)),
-                            )
-                            .child("Use custom credentials")
-                            .child(
-                                svg()
-                                    .path("icons/chevron-right.svg")
-                                    .size(px(13.))
-                                    .text_color(theme.text_faint),
-                            ),
-                    ),
-            )
-    }
-
     fn render_device_pending(
         &self,
         user_code: SharedString,
@@ -141,31 +71,13 @@ impl Login {
                             .child(verification_uri.clone()),
                     )
                     .child(
-                        div()
-                            .id("open-verification-uri")
-                            .debug_selector(|| "open-verification-uri".into())
-                            .w_full()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .gap_2()
-                            .px_4()
-                            .py(px(10.))
-                            .rounded_full()
-                            .bg(theme.hl_med)
-                            .hover(|style| style.bg(theme.bg_inset))
-                            .cursor_pointer()
-                            .text_size(px(13.))
-                            .font_weight(TypeRole::LabelLarge.weight())
-                            .text_color(theme.text_primary)
-                            .child(
-                                svg()
-                                    .path("icons/external-link.svg")
-                                    .size(px(14.))
-                                    .text_color(theme.text_primary),
-                            )
-                            .child(format!("Open {verification_uri}"))
-                            .on_click(move |_, _, cx| cx.open_url(&uri_to_open)),
+                        render_open_button(
+                            "open-verification-uri",
+                            format!("Open {verification_uri}"),
+                            theme,
+                        )
+                        .w_full()
+                        .on_click(move |_, _, cx| cx.open_url(&uri_to_open)),
                     ),
             )
             .child(
@@ -189,18 +101,7 @@ impl Login {
                             .child("Waiting for authorization..."),
                     ),
             )
-            .child(
-                div()
-                    .id("cancel-login")
-                    .debug_selector(|| "cancel-login".into())
-                    .text_size(px(12.))
-                    .font_weight(TypeRole::LabelMedium.weight())
-                    .text_color(theme.text_faint)
-                    .hover(|style| style.text_color(theme.text_muted))
-                    .cursor_pointer()
-                    .child("Cancel")
-                    .on_click(cx.listener(|this, _, _, cx| this.cancel(cx))),
-            )
+            .child(render_cancel(theme, cx))
     }
 }
 
@@ -212,7 +113,9 @@ impl Render for Login {
             Step::Idle | Step::CodeRequest if self.view == View::Advanced => {
                 self.render_advanced(&theme, cx)
             }
-            Step::Idle | Step::CodeRequest => self.render_idle(&theme, cx),
+            Step::Idle | Step::CodeRequest => self.render_simple(&theme, window, cx),
+            Step::PkcePending => self.render_redirect_form(&theme, cx),
+            Step::CodeExchange => render_status_row("Completing login...", px(32.), &theme).py_8(),
             Step::Importing => render_status_row("Importing session...", px(32.), &theme).py_8(),
             Step::DevicePending {
                 user_code,
@@ -323,7 +226,54 @@ pub(super) fn render_method_button(
         })
 }
 
-fn render_status_row(text: &'static str, spinner_size: Pixels, theme: &DerivedTheme) -> Div {
+pub(super) fn render_open_button(
+    id: &'static str,
+    label: impl Into<SharedString>,
+    theme: &DerivedTheme,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .debug_selector(move || id.to_string())
+        .flex()
+        .items_center()
+        .justify_center()
+        .gap_2()
+        .px_4()
+        .py(px(10.))
+        .rounded_full()
+        .bg(theme.hl_med)
+        .hover(|style| style.bg(theme.bg_inset))
+        .cursor_pointer()
+        .text_size(px(13.))
+        .font_weight(TypeRole::LabelLarge.weight())
+        .text_color(theme.text_primary)
+        .child(
+            svg()
+                .path("icons/external-link.svg")
+                .size(px(14.))
+                .text_color(theme.text_primary),
+        )
+        .child(label.into())
+}
+
+pub(super) fn render_cancel(theme: &DerivedTheme, cx: &mut Context<Login>) -> Stateful<Div> {
+    div()
+        .id("cancel-login")
+        .debug_selector(|| "cancel-login".into())
+        .text_size(px(12.))
+        .font_weight(TypeRole::LabelMedium.weight())
+        .text_color(theme.text_faint)
+        .hover(|style| style.text_color(theme.text_muted))
+        .cursor_pointer()
+        .child("Cancel")
+        .on_click(cx.listener(|this, _, window, cx| this.cancel(window, cx)))
+}
+
+pub(super) fn render_status_row(
+    text: &'static str,
+    spinner_size: Pixels,
+    theme: &DerivedTheme,
+) -> Div {
     div()
         .flex()
         .flex_col()

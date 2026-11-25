@@ -14,6 +14,8 @@ use crate::appearance::{apply_theme, DEFAULT_THEME};
 use crate::backend::AppState;
 use crate::collection::test_support::{connect_library, wait_until};
 
+mod pkce;
+
 struct Fixture {
     login: Entity<Login>,
     server: FakeTidal,
@@ -157,15 +159,15 @@ fn only_a_rejected_client_counts_as_a_credential_error() {
 #[gpui_kit::test]
 fn the_custom_credentials_open_from_the_simple_view_and_lead_back(cx: &mut TestAppContext) {
     let (_, cx) = open_login(cx);
-    assert!(is_shown(cx, "get-login-code"));
+    assert!(is_shown(cx, "sign-in-with-tidal"));
     assert!(!is_shown(cx, "login-client-id"));
 
     click(cx, "login-custom-credentials");
     assert!(is_shown(cx, "login-client-id"));
-    assert!(!is_shown(cx, "get-login-code"));
+    assert!(!is_shown(cx, "sign-in-with-tidal"));
 
     click(cx, "login-back");
-    assert!(is_shown(cx, "get-login-code"));
+    assert!(is_shown(cx, "sign-in-with-tidal"));
 }
 
 #[gpui_kit::test]
@@ -173,6 +175,7 @@ fn the_embedded_login_code_is_not_kept_in_the_settings(cx: &mut TestAppContext) 
     let (fixture, cx) = open_login(cx);
     script_device_login(&fixture.server);
 
+    click(cx, "login-tab-code");
     click(cx, "get-login-code");
     wait_until(cx, |cx| {
         fixture.login.read_with(cx, |login, _| {

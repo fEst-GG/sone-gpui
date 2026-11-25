@@ -5,7 +5,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::{is_ring_visible, render_focus_ring, use_focus_handle, Handler};
-use crate::appearance::{ease_standard, DerivedTheme};
+use crate::appearance::{blend_colors, ease_standard, DerivedTheme};
 
 const TRACK_WIDTH: f32 = 32.;
 const TRACK_HEIGHT: f32 = 18.;
@@ -46,16 +46,6 @@ impl Switch {
     pub fn on_toggle(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_toggle = Some(Rc::new(handler));
         self
-    }
-}
-
-fn blend_colors(from: Rgba, to: Rgba, progress: f32) -> Rgba {
-    let mix = |from: f32, to: f32| from + (to - from) * progress;
-    Rgba {
-        r: mix(from.r, to.r),
-        g: mix(from.g, to.g),
-        b: mix(from.b, to.b),
-        a: mix(from.a, to.a),
     }
 }
 

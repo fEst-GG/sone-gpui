@@ -1,7 +1,4 @@
-use base64::Engine;
-use rand::RngExt;
 use serde::Serialize;
-use sha2::{Digest, Sha256};
 use std::fs;
 use std::sync::Mutex;
 use std::sync::OnceLock;
@@ -11,6 +8,7 @@ use crate::tidal_api::{AuthTokens, DeviceAuthResponse};
 use crate::AppState;
 use crate::AuthMethod;
 use crate::SoneError;
+use tidal_client::pkce::{build_auth_params, PkceAuthParams, REDIRECT_URI};
 use tidal_client::settings::resolve_credentials;
 
 /// Check if the given credentials match the embedded device-code defaults.
@@ -80,16 +78,6 @@ pub struct ParsedTokens {
     client_secret: Option<String>,
     refresh_token: Option<String>,
     access_token: Option<String>,
-}
-
-const PKCE_REDIRECT_URI: &str = "https://tidal.com/android/login/auth";
-
-#[derive(Debug, Serialize, Clone)]
-#[serde(rename_all = "camelCase")]
-pub struct PkceAuthParams {
-    authorize_url: String,
-    code_verifier: String,
-    client_unique_key: String,
 }
 
 #[tauri::command]
@@ -315,39 +303,13 @@ pub async fn refresh_tidal_auth(state: State<'_, AppState>) -> Result<AuthTokens
     client.refresh_token().await
 }
 
-fn build_pkce_params(client_id: &str) -> PkceAuthParams {
-    let mut rng = rand::rng();
-    let random_bytes: [u8; 32] = rng.random();
-    let code_verifier = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(random_bytes);
-
-    let mut hasher = Sha256::new();
-    hasher.update(code_verifier.as_bytes());
-    let code_challenge = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(hasher.finalize());
-
-    let client_unique_key = format!("{:016x}", rng.random::<u64>());
-
-    let authorize_url = format!(
-        "https://login.tidal.com/authorize?response_type=code&redirect_uri={}&client_id={}&lang=EN&appMode=android&client_unique_key={}&code_challenge={}&code_challenge_method=S256&restrict_signup=true",
-        "https%3A%2F%2Ftidal.com%2Fandroid%2Flogin%2Fauth",
-        client_id,
-        client_unique_key,
-        code_challenge,
-    );
-
-    PkceAuthParams {
-        authorize_url,
-        code_verifier,
-        client_unique_key,
-    }
-}
-
 #[tauri::command(rename_all = "camelCase")]
 pub fn start_pkce_auth(client_id: String) -> Result<PkceAuthParams, SoneError> {
     log::debug!("[start_pkce_auth]");
     if client_id.is_empty() {
         return Err(SoneError::NotConfigured("Client ID is required".into()));
     }
-    Ok(build_pkce_params(&client_id))
+    Ok(build_auth_params(&client_id))
 }
 
 #[tauri::command(rename_all = "camelCase")]
@@ -364,7 +326,7 @@ pub async fn complete_pkce_auth(
     let client = state.tidal_client.lock().await;
     client.set_credentials(&client_id, &client_secret);
     let tokens = client
-        .exchange_pkce_code(&code, &code_verifier, PKCE_REDIRECT_URI, &client_unique_key)
+        .exchange_pkce_code(&code, &code_verifier, REDIRECT_URI, &client_unique_key)
         .await?;
 
     // Refresh the session country for the now-logged-in account.
@@ -610,7 +572,7 @@ async fn finish_embedded_pkce(
     let client = state.tidal_client.lock().await;
     client.set_credentials(&client_id, &client_secret);
     let tokens = client
-        .exchange_pkce_code(&code, &code_verifier, PKCE_REDIRECT_URI, &client_unique_key)
+        .exchange_pkce_code(&code, &code_verifier, REDIRECT_URI, &client_unique_key)
         .await?;
 
     // Refresh the session country for the now-logged-in account.
@@ -650,7 +612,7 @@ pub async fn start_pkce_login_window(app: AppHandle, zoom: Option<f64>) -> Resul
         ));
     }
     let client_id = crate::embedded_config::stream_key_c();
-    let params = build_pkce_params(&client_id);
+    let params = build_auth_params(&client_id);
 
     // Park the verifier+key for the navigation handler (and for the
     // close-event handler to detect cancellation).
@@ -812,7 +774,7 @@ pub fn start_pkce_browser_login() -> Result<PkceAuthParams, SoneError> {
         ));
     }
     let client_id = crate::embedded_config::stream_key_c();
-    Ok(build_pkce_params(&client_id))
+    Ok(build_auth_params(&client_id))
 }
 
 /// Failsafe completion: exchange a PKCE code obtained via the user's

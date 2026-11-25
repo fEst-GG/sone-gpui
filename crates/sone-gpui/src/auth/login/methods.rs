@@ -14,6 +14,7 @@ impl Login {
         &self,
         theme: &DerivedTheme,
         has_client: bool,
+        has_secret: bool,
         cx: &mut Context<Self>,
     ) -> Div {
         let login = cx.entity();
@@ -52,6 +53,7 @@ impl Login {
         };
         let body = match self.method {
             Method::DeviceCode => self.render_device_method(theme, has_client, cx),
+            Method::Pkce => self.render_pkce_method(theme, has_client && has_secret, cx),
             Method::TokenImport => self.render_import_method(theme, cx),
         };
         div()
@@ -74,6 +76,12 @@ impl Login {
                         Method::DeviceCode,
                     ))
                     .child(tab(
+                        "login-method-pkce",
+                        "icons/globe.svg",
+                        "PKCE",
+                        Method::Pkce,
+                    ))
+                    .child(tab(
                         "login-method-import",
                         "icons/import.svg",
                         "Token Import",
@@ -89,27 +97,45 @@ impl Login {
         has_client: bool,
         cx: &mut Context<Self>,
     ) -> Div {
-        div()
-            .child(
-                div()
-                    .mb_2()
-                    .text_size(px(12.))
-                    .text_color(theme.text_faint)
-                    .child("Get a code, visit link.tidal.com, and enter it to log in. No redirect URLs needed."),
+        render_method_notes(
+            "Get a code, visit link.tidal.com, and enter it to log in. No redirect URLs needed.",
+            "Requires a native app Client ID (Android/desktop). Web player client IDs do not \
+             support this flow -- use Token Import instead.",
+            theme,
+        )
+        .child(
+            render_method_button("login-custom-code", "Get Login Code", has_client, theme).when(
+                has_client,
+                |this| {
+                    this.on_click(cx.listener(|this, _, _, cx| this.start_custom_login_code(cx)))
+                },
+            ),
+        )
+    }
+
+    fn render_pkce_method(
+        &self,
+        theme: &DerivedTheme,
+        has_credentials: bool,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        render_method_notes(
+            "Opens TIDAL's login in your browser. After login, copy the redirect URL back here.",
+            "Requires both Client ID and Client Secret from a native app (Android redirect URI). \
+             Web player credentials will not work.",
+            theme,
+        )
+        .child(
+            render_method_button(
+                "login-custom-pkce",
+                "Login with TIDAL",
+                has_credentials,
+                theme,
             )
-            .child(
-                div()
-                    .mb_4()
-                    .text_size(px(11.))
-                    .text_color(rgb(AMBER).alpha(0.7))
-                    .child("Requires a native app Client ID (Android/desktop). Web player client IDs do not support this flow -- use Token Import instead."),
-            )
-            .child(
-                render_method_button("login-custom-code", "Get Login Code", has_client, theme)
-                    .when(has_client, |this| {
-                        this.on_click(cx.listener(|this, _, _, cx| this.start_custom_login_code(cx)))
-                    }),
-            )
+            .when(has_credentials, |this| {
+                this.on_click(cx.listener(|this, _, window, cx| this.start_custom_pkce(window, cx)))
+            }),
+        )
     }
 
     fn render_import_method(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> Div {
@@ -249,4 +275,26 @@ impl Login {
                     }),
             )
     }
+}
+
+fn render_method_notes(
+    description: &'static str,
+    requirement: &'static str,
+    theme: &DerivedTheme,
+) -> Div {
+    div()
+        .child(
+            div()
+                .mb_2()
+                .text_size(px(12.))
+                .text_color(theme.text_faint)
+                .child(description),
+        )
+        .child(
+            div()
+                .mb_4()
+                .text_size(px(11.))
+                .text_color(rgb(AMBER).alpha(0.7))
+                .child(requirement),
+        )
 }

@@ -3,13 +3,13 @@ use std::time::{Duration, Instant};
 use gpui_kit::*;
 
 use super::chrome::{render_edges, DRAG_STRIP, NARROW_DRAG_STRIP};
-use super::colors::{blend, VibrantColors};
+use super::colors::VibrantColors;
 use super::geometry::{Tier, SHADOW_PADDING};
 use super::layout::Metrics;
 use super::progress::MiniProgress;
 use super::volume::MiniVolume;
 use super::MiniPlayer;
-use crate::appearance::ease_standard;
+use crate::appearance::{blend_colors, ease_standard};
 use crate::artwork::ArtworkCache;
 use crate::collection::Library;
 use crate::now_playing::Transition;
@@ -135,12 +135,12 @@ impl MiniView {
 
     fn follow_tint(&mut self, target: Rgba, now: Instant) -> Rgba {
         if target != self.tint_to {
-            self.tint_from = blend(self.tint_from, self.tint_to, self.tint.value(now));
+            self.tint_from = blend_colors(self.tint_from, self.tint_to, self.tint.value(now));
             self.tint_to = target;
             self.tint = Transition::new(0., TINT_DURATION, ease_standard);
             self.tint.retarget(1., now);
         }
-        blend(self.tint_from, self.tint_to, self.tint.value(now))
+        blend_colors(self.tint_from, self.tint_to, self.tint.value(now))
     }
 
     fn handle_key(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {

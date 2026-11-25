@@ -1,3 +1,4 @@
+mod color;
 mod cover_glow;
 mod easing;
 mod loved_gradient;
@@ -13,6 +14,7 @@ use gpui_kit::component::scroll::ScrollbarMode;
 use gpui_kit::component::theme::{Theme as KitTheme, ThemeMode};
 use gpui_kit::{px, App, Global, SharedString};
 
+pub use color::blend_colors;
 pub use cover_glow::cover_glow;
 pub use easing::{ease_drawer, ease_emphasized, ease_in_out, ease_out, ease_standard};
 pub use loved_gradient::render_loved_icon;

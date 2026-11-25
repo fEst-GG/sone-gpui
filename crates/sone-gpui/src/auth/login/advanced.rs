@@ -1,6 +1,7 @@
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
+use tidal_client::pkce::REDIRECT_URI;
 
 use super::view::render_error;
 use super::{Login, View};
@@ -15,6 +16,7 @@ pub(super) struct Inputs {
     pub(super) client_secret: Entity<InputState>,
     pub(super) curl: Entity<InputState>,
     pub(super) response: Entity<InputState>,
+    pub(super) redirect_url: Entity<InputState>,
     pub(super) is_secret_shown: bool,
     pub(super) is_curl_masked: bool,
     pub(super) is_response_masked: bool,
@@ -44,9 +46,19 @@ impl Inputs {
         let response = cx.new(|cx| {
             InputState::new(window, cx).placeholder("Same request → Response tab → copy JSON")
         });
+        let redirect_url = cx
+            .new(|cx| InputState::new(window, cx).placeholder(format!("{REDIRECT_URI}?code=...")));
         let mut subscriptions = vec![
             cx.subscribe(&client_id, |_, _, _: &InputEvent, cx| cx.notify()),
             cx.subscribe(&client_secret, |_, _, _: &InputEvent, cx| cx.notify()),
+            cx.subscribe(&redirect_url, |this, _, event: &InputEvent, cx| {
+                match event {
+                    InputEvent::Change => this.error = None,
+                    InputEvent::PressEnter { .. } => this.submit_redirect_url(cx),
+                    _ => {}
+                }
+                cx.notify();
+            }),
         ];
         for paste_input in [&curl, &response] {
             subscriptions.push(cx.subscribe_in(
@@ -64,6 +76,7 @@ impl Inputs {
             client_secret,
             curl,
             response,
+            redirect_url,
             is_secret_shown: false,
             is_curl_masked: false,
             is_response_masked: false,
@@ -86,7 +99,7 @@ impl Inputs {
         self.response.read(cx).value().to_string()
     }
 
-    fn credentials(&self, cx: &App) -> ClientCredentials {
+    pub(super) fn credentials(&self, cx: &App) -> ClientCredentials {
         ClientCredentials {
             client_id: self.client_id.read(cx).value().trim().to_string(),
             client_secret: self.client_secret.read(cx).value().trim().to_string(),
@@ -191,7 +204,7 @@ impl Login {
         let has_secret = !inputs.client_secret.read(cx).value().trim().is_empty();
         let has_client = !client_id.is_empty();
         let credentials_card = self.render_credentials(theme, has_client, has_secret, cx);
-        let method_card = self.render_methods(theme, has_client, cx);
+        let method_card = self.render_methods(theme, has_client, has_secret, cx);
         div()
             .when(self.has_defaults, |this| {
                 this.child(

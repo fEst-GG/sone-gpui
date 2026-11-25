@@ -32,8 +32,11 @@ impl ClientCredentials {
         }
     }
 
-    fn is_embedded(&self) -> bool {
-        embedded_config::has_stream_keys() && *self == Self::from_embedded_config()
+    pub(super) fn from_embedded_pkce_config() -> Self {
+        Self {
+            client_id: embedded_config::stream_key_c(),
+            client_secret: embedded_config::stream_key_d(),
+        }
     }
 }
 
@@ -43,6 +46,14 @@ pub(super) fn store_login_tokens(
     credentials: &ClientCredentials,
 ) -> Result<Settings, String> {
     store_tokens(file, tokens, credentials, Some(AuthMethod::LoginCode))
+}
+
+pub(super) fn store_pkce_tokens(
+    file: &SettingsFile,
+    tokens: AuthTokens,
+    credentials: &ClientCredentials,
+) -> Result<Settings, String> {
+    store_tokens(file, tokens, credentials, Some(AuthMethod::Pkce))
 }
 
 pub(super) fn store_imported_tokens(
@@ -59,20 +70,23 @@ fn store_tokens(
     credentials: &ClientCredentials,
     auth_method: Option<AuthMethod>,
 ) -> Result<Settings, String> {
-    let (client_id, client_secret) = match credentials.is_embedded() {
-        true => Default::default(),
-        false => (
-            credentials.client_id.clone(),
-            credentials.client_secret.clone(),
-        ),
-    };
+    let credentials = (
+        credentials.client_id.clone(),
+        credentials.client_secret.clone(),
+    );
     file.update(|stored_settings| {
         stored_settings.auth_tokens = Some(tokens);
         if let Some(auth_method) = auth_method {
             stored_settings.auth_method = auth_method;
         }
-        stored_settings.client_id = client_id;
-        stored_settings.client_secret = client_secret;
+        if auth_method == Some(AuthMethod::Pkce) {
+            stored_settings.legacy_auth_notice_count = 0;
+        }
+        stored_settings.client_id.clear();
+        stored_settings.client_secret.clear();
+        if settings::resolve_credentials(stored_settings) != credentials {
+            (stored_settings.client_id, stored_settings.client_secret) = credentials;
+        }
     })
     .map(|change| change.settings)
 }
@@ -197,14 +211,14 @@ pub(crate) fn is_auth_rejection(error: &SoneError) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        clear_session, store_imported_tokens, store_login_tokens, store_refreshed_tokens,
-        ClientCredentials,
+        clear_session, store_imported_tokens, store_login_tokens, store_pkce_tokens,
+        store_refreshed_tokens, ClientCredentials,
     };
     use crate::settings::SettingsFile;
     use sone_core::crypto::Crypto;
     use std::fs;
     use std::sync::Arc;
-    use tidal_client::settings::{AuthMethod, Settings};
+    use tidal_client::settings::{resolve_credentials, AuthMethod, Settings};
     use tidal_client::tidal_api::AuthTokens;
 
     fn open_file(path: std::path::PathBuf, crypto: Crypto) -> SettingsFile {
@@ -282,6 +296,36 @@ mod tests {
             stored_settings.auth_tokens.unwrap().refresh_token,
             "refresh"
         );
+    }
+
+    #[test]
+    fn only_the_credentials_the_login_method_falls_back_to_are_left_out() {
+        type TokenWriter =
+            fn(&SettingsFile, AuthTokens, &ClientCredentials) -> Result<Settings, String>;
+        let code_credentials = ClientCredentials::from_embedded_config();
+        let pkce_credentials = ClientCredentials::from_embedded_pkce_config();
+        let cases: [(TokenWriter, &ClientCredentials, bool); 4] = [
+            (store_login_tokens, &code_credentials, false),
+            (store_login_tokens, &pkce_credentials, true),
+            (store_pkce_tokens, &pkce_credentials, false),
+            (store_pkce_tokens, &code_credentials, true),
+        ];
+        for (write, credentials, is_kept) in cases {
+            let dir = tempfile::tempdir().unwrap();
+            let file = open_file(dir.path().join("settings.json"), Crypto::for_tests());
+
+            let settings = write(&file, make_tokens(), credentials).unwrap();
+
+            assert_eq!(!settings.client_id.is_empty(), is_kept);
+            assert_eq!(!settings.client_secret.is_empty(), is_kept);
+            assert_eq!(
+                resolve_credentials(&settings),
+                (
+                    credentials.client_id.clone(),
+                    credentials.client_secret.clone()
+                )
+            );
+        }
     }
 
     #[test]

@@ -6,8 +6,8 @@ use tidal_client::tidal_api::AuthTokens;
 
 use super::{flatten, Login, SignedIn, Step};
 use crate::auth::session::{
-    check_session, configure_client, store_imported_tokens, store_login_tokens, ClientCredentials,
-    SessionStatus,
+    check_session, configure_client, store_imported_tokens, store_login_tokens, store_pkce_tokens,
+    ClientCredentials, SessionStatus,
 };
 use crate::backend::AppState;
 use sone_core::SoneError;
@@ -17,6 +17,7 @@ const MIN_POLL_INTERVAL_SECS: u64 = 5;
 #[derive(Clone, Copy)]
 pub(super) enum SessionOrigin {
     DeviceLogin,
+    PkceLogin,
     Import,
 }
 
@@ -128,6 +129,9 @@ impl Login {
         let store_result = match origin {
             SessionOrigin::DeviceLogin => {
                 store_login_tokens(&state.settings_file, tokens, &credentials)
+            }
+            SessionOrigin::PkceLogin => {
+                store_pkce_tokens(&state.settings_file, tokens, &credentials)
             }
             SessionOrigin::Import => {
                 store_imported_tokens(&state.settings_file, tokens, &credentials)

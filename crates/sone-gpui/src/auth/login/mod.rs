@@ -4,15 +4,21 @@ mod device;
 mod help;
 mod import;
 mod methods;
+mod pkce;
+mod redirect_form;
+mod simple_view;
 #[cfg(test)]
 mod tests;
 mod view;
 
 use gpui_kit::*;
 use sone_core::SoneError;
+use tidal_client::embedded_config;
 
 use super::session::ClientCredentials;
 use advanced::Inputs;
+use pkce::PkceAttempt;
+use simple_view::SimpleTabs;
 
 pub struct SignedIn {
     pub user_id: Option<u64>,
@@ -25,6 +31,8 @@ enum Step {
         user_code: SharedString,
         verification_uri: SharedString,
     },
+    PkcePending,
+    CodeExchange,
     Importing,
     TokenExchange,
 }
@@ -38,12 +46,14 @@ enum View {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Method {
     DeviceCode,
+    Pkce,
     TokenImport,
 }
 
 pub struct Login {
     step: Step,
     view: View,
+    simple_tabs: SimpleTabs,
     method: Method,
     has_defaults: bool,
     error: Option<SharedString>,
@@ -52,6 +62,7 @@ pub struct Login {
     is_help_open: bool,
     inputs: Option<Inputs>,
     credentials: Option<ClientCredentials>,
+    pkce_attempt: Option<PkceAttempt>,
     poll_task: Option<Task<()>>,
 }
 
@@ -59,13 +70,15 @@ impl EventEmitter<SignedIn> for Login {}
 
 impl Login {
     pub fn new() -> Self {
-        let has_defaults = tidal_client::embedded_config::has_stream_keys();
+        let has_pkce_keys = embedded_config::has_pkce_keys();
+        let has_defaults = has_pkce_keys || embedded_config::has_stream_keys();
         Self {
             step: Step::Idle,
             view: match has_defaults {
                 true => View::Simple,
                 false => View::Advanced,
             },
+            simple_tabs: SimpleTabs::new(has_pkce_keys),
             method: Method::DeviceCode,
             has_defaults,
             error: None,
@@ -74,6 +87,7 @@ impl Login {
             is_help_open: false,
             inputs: None,
             credentials: None,
+            pkce_attempt: None,
             poll_task: None,
         }
     }
@@ -87,15 +101,18 @@ impl Login {
     fn fail_with(&mut self, message: String, cx: &mut Context<Self>) {
         self.poll_task = None;
         self.credentials = None;
+        self.pkce_attempt = None;
         self.step = Step::Idle;
         self.has_credential_error = false;
         self.error = Some(message.into());
         cx.notify();
     }
 
-    fn cancel(&mut self, cx: &mut Context<Self>) {
+    fn cancel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.set_redirect_url(String::new(), window, cx);
         self.poll_task = None;
         self.credentials = None;
+        self.pkce_attempt = None;
         self.step = Step::Idle;
         self.error = None;
         self.has_credential_error = false;
