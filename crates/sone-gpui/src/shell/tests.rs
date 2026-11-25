@@ -11,7 +11,7 @@ use crate::collection::test_support::open_library;
 use crate::navigation::{AppView, ProfilePlaylistSummary};
 use crate::playback::Player;
 
-fn open_layout(cx: &mut TestAppContext) -> (Entity<Layout>, &mut VisualTestContext) {
+pub(super) fn open_layout(cx: &mut TestAppContext) -> (Entity<Layout>, &mut VisualTestContext) {
     cx.update(|cx| {
         gpui_kit::init(cx);
         apply_theme(DEFAULT_THEME, cx);
@@ -28,25 +28,25 @@ fn open_layout(cx: &mut TestAppContext) -> (Entity<Layout>, &mut VisualTestConte
     (layout, cx)
 }
 
-fn first_view() -> AppView {
+pub(super) fn first_view() -> AppView {
     AppView::ProfilePlaylists {
         playlists: Vec::new(),
         profile_name: "First".into(),
     }
 }
 
-fn make_second_view() -> AppView {
+pub(super) fn make_second_view() -> AppView {
     AppView::ProfilePlaylists {
         playlists: Vec::new(),
         profile_name: "Second".into(),
     }
 }
 
-fn current_view(layout: &Entity<Layout>, cx: &VisualTestContext) -> AppView {
+pub(super) fn current_view(layout: &Entity<Layout>, cx: &VisualTestContext) -> AppView {
     layout.read_with(cx, |layout, _| layout.current_view().clone())
 }
 
-fn visit(layout: &Entity<Layout>, cx: &mut VisualTestContext, views: &[AppView]) {
+pub(super) fn visit(layout: &Entity<Layout>, cx: &mut VisualTestContext, views: &[AppView]) {
     for view in views {
         layout.update(cx, |layout, cx| layout.navigate(view.clone(), cx));
     }

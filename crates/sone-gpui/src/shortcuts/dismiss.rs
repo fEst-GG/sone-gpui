@@ -1,0 +1,34 @@
+use gpui_kit::*;
+
+use crate::maximized_player::MaximizedPlayer;
+use crate::menu::MenuHost;
+use crate::now_playing::Drawer;
+use crate::signal_path::SignalPathPanel;
+
+pub fn dismiss_topmost(window: &mut Window, cx: &mut App) {
+    if cx.has_active_drag() {
+        cx.stop_active_drag(window);
+        return;
+    }
+    if MenuHost::global(cx).read(cx).is_open() {
+        return;
+    }
+    let signal_path = SignalPathPanel::global(cx);
+    if signal_path.read(cx).is_open() {
+        signal_path.update(cx, |panel, cx| panel.close(cx));
+        return;
+    }
+    let maximized = MaximizedPlayer::global(cx);
+    if maximized.read(cx).is_open() {
+        maximized.update(cx, |state, cx| state.set_open(false, cx));
+        return;
+    }
+    let drawer = Drawer::global(cx);
+    if drawer.read(cx).is_open() {
+        drawer.update(cx, |drawer, cx| drawer.close(cx));
+        return;
+    }
+    if window.is_fullscreen() {
+        window.toggle_fullscreen();
+    }
+}

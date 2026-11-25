@@ -21,6 +21,7 @@ mod source;
 mod start;
 #[cfg(test)]
 pub(crate) mod tests;
+mod volume;
 
 use std::time::Duration;
 
@@ -71,6 +72,7 @@ pub struct Player {
     position_generation: u64,
     position_secs: f32,
     volume: f32,
+    pre_mute_volume: f32,
     stream_info: Option<StreamInfo>,
     pending_stream_info: Option<StreamInfo>,
     start_error: Option<String>,
@@ -154,6 +156,7 @@ impl Player {
             position_generation: 0,
             position_secs: 0.,
             volume,
+            pre_mute_volume: 0.,
             stream_info: None,
             pending_stream_info: None,
             start_error: None,

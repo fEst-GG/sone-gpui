@@ -25,6 +25,7 @@ mod reports;
 mod settings;
 mod share;
 mod shell;
+mod shortcuts;
 mod signal_path;
 mod smooth_scroll;
 #[cfg(test)]
