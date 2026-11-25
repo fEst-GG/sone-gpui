@@ -12,11 +12,12 @@ mod keystroke;
 #[cfg(test)]
 mod tests;
 
-pub use action::ActionId;
+pub use action::{ActionId, ESCAPE, REGISTRY};
 pub use bindings::{BindingError, Bindings};
 pub use combo::KeyCombo;
 pub use dismiss::dismiss_topmost;
 pub use dispatch::{resolve, run};
+pub use keystroke::parse_keystroke;
 
 const STORAGE_KEY: &str = "sone.shortcuts.v2";
 
@@ -32,7 +33,6 @@ pub struct BindingsChanged;
 
 impl EventEmitter<BindingsChanged> for Shortcuts {}
 
-#[allow(dead_code)]
 impl Shortcuts {
     pub fn global(cx: &mut App) -> Entity<Self> {
         if let Some(global) = cx.try_global::<GlobalShortcuts>() {
@@ -61,6 +61,7 @@ impl Shortcuts {
         Ok(())
     }
 
+    #[allow(dead_code)]
     pub fn reset_binding(
         &mut self,
         action: ActionId,

@@ -5405,6 +5405,8 @@ dependencies = [
  "aes-gcm",
  "keyring",
  "log",
+ "notify",
+ "notify-debouncer-full",
  "reqwest 0.11.27",
  "serde",
  "serde_json",

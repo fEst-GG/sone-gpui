@@ -2,6 +2,8 @@ use gpui_kit::*;
 
 use super::TabId;
 
+pub struct RefreshRequested;
+
 pub struct SettingsHost {
     open_tab: Option<TabId>,
 }
@@ -9,6 +11,8 @@ pub struct SettingsHost {
 struct GlobalSettingsHost(Entity<SettingsHost>);
 
 impl Global for GlobalSettingsHost {}
+
+impl EventEmitter<RefreshRequested> for SettingsHost {}
 
 impl SettingsHost {
     pub fn init(cx: &mut App) {
@@ -31,6 +35,10 @@ impl SettingsHost {
     pub fn open(&mut self, tab: TabId, cx: &mut Context<Self>) {
         self.open_tab = Some(tab);
         cx.notify();
+    }
+
+    pub fn request_refresh(&mut self, cx: &mut Context<Self>) {
+        cx.emit(RefreshRequested);
     }
 
     pub fn close(&mut self, cx: &mut Context<Self>) {

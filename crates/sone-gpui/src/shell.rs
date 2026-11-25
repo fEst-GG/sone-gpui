@@ -15,6 +15,7 @@ use crate::playback::Player;
 use crate::player_bar::PlayerBar;
 use crate::settings_sheet::{SettingsHost, TabId};
 use crate::shortcuts::{self, ActionId};
+use crate::shortcuts_modal::ShortcutsModal;
 use crate::smooth_scroll::SmoothScroll;
 
 const PAGE_MAX_WIDTH: f32 = 1520.;
@@ -138,9 +139,12 @@ impl Layout {
         layout
     }
 
-    fn open_entry_view(&mut self, entry: MenuEntry, cx: &mut Context<Self>) {
+    pub(super) fn open_entry_view(&mut self, entry: MenuEntry, cx: &mut Context<Self>) {
         match entry {
             MenuEntry::Settings => self.open_settings(TabId::Playback, cx),
+            MenuEntry::Shortcuts => {
+                ShortcutsModal::global(cx).update(cx, |modal, cx| modal.open(cx))
+            }
             _ => self.open_entry = Some(entry),
         }
         cx.notify();
@@ -292,6 +296,10 @@ impl Render for Layout {
                 ActionId::FocusSearch => {
                     search_shortcut.update(cx, |search_bar, cx| search_bar.focus_input(window, cx));
                 }
+                ActionId::ToggleShortcuts => {
+                    this.user_menu.update(cx, |menu, cx| menu.close(cx));
+                    ShortcutsModal::global(cx).update(cx, |modal, cx| modal.toggle(cx));
+                }
                 ActionId::NavigateBack => this.go_back(cx),
                 ActionId::NavigateForward => this.go_forward(cx),
                 _ => shortcuts::run(action, &this.player, window, cx),
@@ -305,7 +313,9 @@ impl Render for Layout {
             MouseButton::Navigate(NavigationDirection::Forward),
             cx.listener(|this, _, _, cx| this.go_forward(cx)),
         );
-        layout = layout.child(self.drawer_view.clone());
+        layout = layout
+            .child(self.drawer_view.clone())
+            .child(ShortcutsModal::global(cx));
         if let Some(entry) = self.open_entry {
             layout = layout.child(self.render_overlay(entry, &theme, cx));
         }

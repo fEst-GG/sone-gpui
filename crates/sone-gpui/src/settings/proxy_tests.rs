@@ -3,7 +3,7 @@ use gpui_kit::{TestAppContext, VisualTestContext};
 use sone_net::proxy::ProxyStatus;
 use sone_net::{ProxySettings, ProxyType};
 
-use super::proxy::is_proxy_submittable;
+use super::is_proxy_submittable;
 use super::setter_tests::{open, open_connected, read_stored, Fixture};
 use crate::backend::AppState;
 use crate::collection::test_support::wait_until;

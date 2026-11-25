@@ -32,6 +32,10 @@ impl MeasuredWidth {
 pub struct MeasuredBounds(Rc<Cell<Bounds<Pixels>>>);
 
 impl MeasuredBounds {
+    pub fn get(&self) -> Bounds<Pixels> {
+        self.0.get()
+    }
+
     pub fn contains(&self, position: &Point<Pixels>) -> bool {
         self.0.get().contains(position)
     }

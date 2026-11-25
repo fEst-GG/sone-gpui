@@ -84,6 +84,17 @@ impl ImageDiskCache {
         Ok(())
     }
 
+    pub fn clear(&self) -> io::Result<()> {
+        let _guard = self.write_lock.lock().unwrap_or_else(|e| e.into_inner());
+        for key in self.store.image_cache_keys().map_err(io::Error::other)? {
+            let _ = fs::remove_file(self.directory.join(&key));
+            self.store
+                .remove_image_cache_entry(&key)
+                .map_err(io::Error::other)?;
+        }
+        Ok(())
+    }
+
     pub fn read(&self, url: &str, now_secs: u64) -> Option<CachedImage> {
         let key = hash_name(&[url]);
         let entry = self.store.image_cache_entry(&key).ok().flatten()?;

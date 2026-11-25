@@ -160,3 +160,19 @@ fn the_cache_survives_a_restart_and_clears_what_a_crash_left_behind() {
     assert_eq!(list_files(&fixture), std::slice::from_ref(&known));
     assert_eq!(fixture.store.image_cache_keys().unwrap(), [known].into());
 }
+
+#[test]
+fn clearing_removes_every_stored_image() {
+    let fixture = open_fixture(1 << 20);
+    fixture.cache.write(URL, b"one", NOW_SECS).unwrap();
+    fixture
+        .cache
+        .write("https://example/two.jpg", b"two", NOW_SECS)
+        .unwrap();
+
+    fixture.cache.clear().unwrap();
+
+    assert_eq!(fixture.cache.read(URL, NOW_SECS), None);
+    assert!(list_files(&fixture).is_empty());
+    assert!(fixture.store.image_cache_keys().unwrap().is_empty());
+}

@@ -118,6 +118,13 @@ impl UserMenu {
         self._tasks.push(avatar);
     }
 
+    pub fn close(&mut self, cx: &mut Context<Self>) {
+        if self.is_open {
+            self.is_open = false;
+            cx.notify();
+        }
+    }
+
     fn render_avatar(&self, size: f32, theme: &DerivedTheme) -> Div {
         div()
             .size(px(size))

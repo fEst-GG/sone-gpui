@@ -103,6 +103,11 @@ impl Layout {
         }
     }
 
+    pub(crate) fn refresh_page(&mut self, cx: &mut Context<Self>) {
+        self.show_current(cx);
+        cx.notify();
+    }
+
     pub(super) fn show_current(&mut self, cx: &mut Context<Self>) {
         let view = self.history.current().clone();
         self._page_subscription = None;

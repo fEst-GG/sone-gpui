@@ -8,6 +8,7 @@ mod format;
 mod header;
 mod idle_inhibition;
 mod library;
+mod logs;
 mod lyrics;
 mod main_window;
 mod maximized_player;
@@ -27,6 +28,7 @@ mod settings_sheet;
 mod share;
 mod shell;
 mod shortcuts;
+mod shortcuts_modal;
 mod signal_path;
 mod smooth_scroll;
 #[cfg(test)]
@@ -60,6 +62,7 @@ use privileges::Privileges;
 use reports::PlayReports;
 use settings::{AppSettings, GaplessSupport};
 use settings_sheet::SettingsHost;
+use shortcuts_modal::ShortcutsModal;
 use signal_path::{SignalPathPanel, SignalPathSource};
 use toast::Toaster;
 use tray::Tray;
@@ -69,18 +72,18 @@ fn main() {
     if std::env::var_os("SOUP_FORCE_HTTP1").is_none() {
         std::env::set_var("SOUP_FORCE_HTTP1", "1");
     }
-    if let Err(e) = flexi_logger::Logger::try_with_env_or_str("info").and_then(|l| l.start()) {
-        eprintln!("[sone-gpui] logger unavailable: {e}");
-    }
-
     let config_dir = dirs::config_dir()
         .unwrap_or_else(|| PathBuf::from("."))
         .join("sone");
-    if let Err(e) = std::fs::create_dir_all(&config_dir) {
-        log::warn!("could not create {}: {e}", config_dir.display());
+    let _ = std::fs::create_dir_all(&config_dir);
+    let log_settings = logs::LogSettings::new(&config_dir);
+    let _logger = log_settings.start();
+    if !config_dir.is_dir() {
+        log::warn!("could not create {}", config_dir.display());
     }
     let crypto = Arc::new(Crypto::new(&config_dir).expect("crypto initialization failed"));
     let settings_path = config_dir.join("settings.json");
+    let theme_path = config_dir.join("theme.json");
     let settings = tidal_client::settings::load(&settings_path, &crypto).unwrap_or_default();
     let host_caps = sone_audio::audio::probe_host_caps();
     let http = ProxiedHttp::from_settings(&settings.proxy, &host_caps);
@@ -110,7 +113,12 @@ fn main() {
             if let Err(e) = assets::register_fonts(cx) {
                 log::error!("the bundled UI font could not be loaded: {e}");
             }
-            appearance::apply_theme(appearance::DEFAULT_THEME, cx);
+            let theme_store = appearance::ThemeStore::new(theme_path);
+            let (accent, bg_base) = theme_store.load();
+            appearance::apply_colors(&accent, &bg_base, cx);
+            log_settings.init(cx);
+            theme_store.clone().init(cx);
+            appearance::ThemeWatcher::start(theme_store, cx);
             let state = AppState::new(
                 runtime,
                 http,
@@ -168,6 +176,7 @@ fn main() {
             IdleInhibition::init(Arc::new(NullIdleWindow), cx);
             SignalPathPanel::init(cx);
             SettingsHost::init(cx);
+            ShortcutsModal::init(cx);
             cx.set_global(SignalPathSource(refresh_signal_path));
             MaximizedPlayer::init(player.clone(), cx);
             AppSettings::init(player.clone(), cx);

@@ -20,6 +20,7 @@ use crate::now_playing::Drawer;
 use crate::offline::Downloads;
 use crate::playback::Player;
 use crate::settings_sheet::SettingsHost;
+use crate::shortcuts_modal::ShortcutsModal;
 use crate::signal_path::SignalPathPanel;
 use crate::toast::Toaster;
 
@@ -45,6 +46,7 @@ fn install(state: AppState, cx: &mut App, fill: impl FnOnce(&LibraryStore)) {
     IdleInhibition::init_without_backend(cx);
     SignalPathPanel::init(cx);
     SettingsHost::init(cx);
+    ShortcutsModal::init(cx);
     MaximizedPlayer::init(player.clone(), cx);
     MiniPlayer::init(player.clone(), cx);
     MenuHost::init(player, cx);
