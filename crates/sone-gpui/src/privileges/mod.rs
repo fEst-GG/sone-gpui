@@ -14,7 +14,6 @@ use crate::toast::{ToastKind, Toaster};
 
 pub struct Privileges {
     player: Entity<Player>,
-    is_local_play: bool,
     is_online: bool,
     _revoked_task: Task<()>,
     _subscriptions: [Subscription; 2],
@@ -53,8 +52,8 @@ impl Privileges {
         let is_online = !library.read(cx).is_unreachable();
         AppState::global(cx).privileges.set_online(is_online);
         let subscriptions = [
-            cx.subscribe(&player, |this, _, event: &PlayEvent, cx| {
-                this.handle_event(event, cx)
+            cx.subscribe(&player, |_, _, event: &PlayEvent, cx| {
+                Self::handle_event(event, cx)
             }),
             cx.observe(&library, |this, library, cx| {
                 let is_online = !library.read(cx).is_unreachable();
@@ -66,30 +65,24 @@ impl Privileges {
         ];
         Self {
             player,
-            is_local_play: false,
             is_online,
             _revoked_task: revoked_task,
             _subscriptions: subscriptions,
         }
     }
 
-    fn handle_event(&mut self, event: &PlayEvent, cx: &mut Context<Self>) {
+    fn handle_event(event: &PlayEvent, cx: &App) {
         let privileges = &AppState::global(cx).privileges;
         match event {
-            PlayEvent::Started(start) => {
-                self.is_local_play = start.is_local;
-                if start.is_chosen_by_user && !start.is_local {
-                    privileges.notify_user_action();
-                }
-            }
-            PlayEvent::Resumed { .. } if !self.is_local_play => privileges.notify_user_action(),
+            PlayEvent::Started(start) if start.is_chosen_by_user => privileges.notify_user_action(),
+            PlayEvent::Resumed { .. } => privileges.notify_user_action(),
             PlayEvent::SignedOut | PlayEvent::SessionEnded => privileges.disconnect(),
             _ => {}
         }
     }
 
     fn pause_for(&mut self, device: Option<String>, cx: &mut Context<Self>) {
-        if self.is_local_play || !self.player.read(cx).is_playing() {
+        if !self.player.read(cx).is_playing() {
             return;
         }
         self.player.update(cx, |player, cx| player.pause(cx));

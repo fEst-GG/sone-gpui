@@ -52,21 +52,29 @@ fn a_takeover_without_a_name_says_another_device(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn a_takeover_while_paused_or_playing_a_download_changes_nothing(cx: &mut TestAppContext) {
+fn a_takeover_while_paused_changes_nothing(cx: &mut TestAppContext) {
     let (fixture, cx) = open(cx);
     sign_in(&fixture, cx);
     play(&fixture, &[1], cx);
     fixture.player.update(cx, |player, cx| player.pause(cx));
+
     fixture
         .server
         .socket()
         .send(&make_notification("other-session", "Kitchen speaker"));
     fixture.server.socket().send(r#"{"type":"RECONNECT"}"#);
     wait_until(cx, |_| fixture.server.socket().connection_count() == 2);
-    assert!(read_toasts(cx).is_empty());
 
+    assert!(read_toasts(cx).is_empty());
+}
+
+#[gpui_kit::test]
+fn a_takeover_pauses_a_downloaded_track(cx: &mut TestAppContext) {
+    let (fixture, cx) = open(cx);
+    sign_in(&fixture, cx);
+    play(&fixture, &[1], cx);
     let track = make_tracks(&[1]).remove(0);
-    fixture.player.update(cx, |player, cx| {
+    fixture.player.update(cx, |_, cx| {
         cx.emit(PlayEvent::Started(Rc::new(PlayStart {
             track,
             source: None,
@@ -74,17 +82,16 @@ fn a_takeover_while_paused_or_playing_a_download_changes_nothing(cx: &mut TestAp
             stream_info: None,
             is_chosen_by_user: true,
         })));
-        player.resume(cx);
     });
+
     fixture
         .server
         .socket()
         .send(&make_notification("other-session", "Kitchen speaker"));
-    fixture.server.socket().send(r#"{"type":"RECONNECT"}"#);
-    wait_until(cx, |_| fixture.server.socket().connection_count() == 3);
 
-    assert!(read_toasts(cx).is_empty());
-    assert!(fixture
-        .player
-        .read_with(cx, |player, _| player.is_playing()));
+    wait_until(cx, |cx| {
+        !fixture
+            .player
+            .read_with(cx, |player, _| player.is_playing())
+    });
 }
