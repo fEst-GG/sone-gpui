@@ -10,6 +10,8 @@ const LINE_HEIGHT_RATIO: f32 = 1.375;
 pub const ROW_HEIGHT: f32 = ACTIVE_SIZE * LINE_HEIGHT_RATIO;
 pub const LINE_GAP: f32 = 12. + INACTIVE_SIZE * LINE_HEIGHT_RATIO - ROW_HEIGHT;
 const TRANSITION_DURATION: Duration = Duration::from_millis(500);
+// gpui never evicts a glyph, and it rasterizes one for every font size it is drawn at.
+const GROWTH_STEP_COUNT: f32 = 16.;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Look {
@@ -19,7 +21,8 @@ pub struct Look {
 
 impl Look {
     pub fn size(self) -> f32 {
-        INACTIVE_SIZE + (ACTIVE_SIZE - INACTIVE_SIZE) * self.growth
+        let growth = (self.growth * GROWTH_STEP_COUNT).round() / GROWTH_STEP_COUNT;
+        INACTIVE_SIZE + (ACTIVE_SIZE - INACTIVE_SIZE) * growth
     }
 
     fn blend(self, target: Self, progress: f32) -> Self {
@@ -80,11 +83,14 @@ impl LineAnimation {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashSet;
     use std::time::{Duration, Instant};
 
     use gpui_kit::Rgba;
 
-    use super::{LineAnimation, Look, ACTIVE_SIZE, INACTIVE_SIZE};
+    use super::{
+        LineAnimation, Look, ACTIVE_SIZE, GROWTH_STEP_COUNT, INACTIVE_SIZE, TRANSITION_DURATION,
+    };
 
     const FUTURE: Look = Look {
         growth: 0.,
@@ -125,5 +131,17 @@ mod tests {
             animation.look_at(end + Duration::from_secs(1)).size(),
             ACTIVE_SIZE
         );
+    }
+
+    #[test]
+    fn an_animation_goes_through_a_fixed_set_of_sizes() {
+        let start = Instant::now();
+        let mut animation = LineAnimation::new(FUTURE, start);
+        animation.retarget(ACTIVE, start);
+        let sizes: HashSet<u32> = (0..=1000)
+            .map(|step| start + TRANSITION_DURATION.mul_f32(step as f32 / 1000.))
+            .map(|now| animation.look_at(now).size().to_bits())
+            .collect();
+        assert_eq!(sizes.len(), GROWTH_STEP_COUNT as usize + 1);
     }
 }
