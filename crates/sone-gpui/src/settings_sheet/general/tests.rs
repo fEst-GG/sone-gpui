@@ -5,6 +5,7 @@ use tidal_client::settings::Settings;
 use crate::backend::AppState;
 use crate::collection::test_support::wait_until;
 use crate::main_window::MainWindow;
+use crate::settings::AppSettings;
 use crate::settings_sheet::tests::{click, draw, open_sheet, press};
 use crate::window_chrome::TitleBarMode;
 
@@ -134,8 +135,9 @@ fn close_to_tray_follows_the_switch_both_ways(cx: &mut TestAppContext) {
     assert!(!read_stored(cx).minimize_to_tray);
 
     click(cx, "close-to-tray-switch");
-    wait_until(cx, |cx| read_stored(cx).minimize_to_tray);
-    cx.run_until_parked();
+    wait_until(cx, |cx| {
+        cx.update(|_, cx| AppSettings::global(cx).read(cx).get().minimize_to_tray)
+    });
     draw(cx);
     click(cx, "close-to-tray-switch");
 

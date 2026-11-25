@@ -1,7 +1,7 @@
 use gpui_kit::*;
 use sone_sync::SyncTrigger;
 
-use crate::artwork::ArtworkCache;
+use crate::artwork::clear_images;
 use crate::backend::AppState;
 use crate::collection::Library;
 use crate::lyrics::LyricsCache;
@@ -19,7 +19,7 @@ pub fn refresh_app(cx: &mut App) {
             log::warn!("[refresh] the image cache was not cleared: {error}");
         }
         cx.update(|cx| {
-            cx.set_global(ArtworkCache::default());
+            clear_images(cx);
             cx.set_global(LyricsCache::default());
             reset_caches(cx);
             Library::request_sync(SyncTrigger::Manual, cx);

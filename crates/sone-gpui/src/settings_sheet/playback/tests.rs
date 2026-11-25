@@ -99,7 +99,9 @@ fn the_stored_quality_is_marked_and_a_tier_click_changes_it(cx: &mut TestAppCont
     assert!(!is_shown(cx, "quality-lossless-selected"));
 
     click(cx, "quality-lossless");
-    wait_until(cx, |cx| read_stored(cx).max_quality == "LOSSLESS");
+    wait_until(cx, |cx| {
+        cx.update(|_, cx| AppSettings::global(cx).read(cx).get().max_quality == "LOSSLESS")
+    });
     settle(cx);
 
     assert!(is_shown(cx, "quality-lossless-selected"));
