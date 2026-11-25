@@ -7,7 +7,7 @@ use gpui_kit::{px, size, AppContext, Entity, TestAppContext, VisualTestContext};
 use crate::appearance::{apply_theme, DEFAULT_THEME};
 use crate::backend::AppState;
 use crate::collection::test_support::{open_library, wait_until};
-use crate::logging::LogSettings;
+use crate::logs::LogSettings;
 use crate::lyrics::{Lyrics, LyricsCache};
 use crate::playback::Player;
 use crate::settings::AppSettings;

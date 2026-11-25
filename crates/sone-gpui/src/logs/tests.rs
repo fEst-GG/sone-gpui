@@ -1,4 +1,4 @@
-use super::redact::redact_urls;
+use super::redaction::redact_urls;
 use super::LogSettings;
 
 #[test]

@@ -22,7 +22,7 @@ impl EventEmitter<ThemeReloaded> for ThemeWatcher {}
 
 impl ThemeWatcher {
     pub fn start(store: ThemeStore, cx: &mut App) {
-        let (changes, mut incoming) = unbounded_channel::<Option<ThemeFile>>();
+        let (changes, mut receiver) = unbounded_channel::<Option<ThemeFile>>();
         let guard = match watch_theme_file(store.sync(), store.path().to_path_buf(), move |file| {
             let _ = changes.send(file);
         }) {
@@ -34,7 +34,7 @@ impl ThemeWatcher {
         };
         let watcher = cx.new(|cx| {
             let task = cx.spawn(async move |this: WeakEntity<Self>, cx| {
-                while let Some(file) = incoming.recv().await {
+                while let Some(file) = receiver.recv().await {
                     if this.update(cx, |this, cx| this.handle(file, cx)).is_err() {
                         break;
                     }

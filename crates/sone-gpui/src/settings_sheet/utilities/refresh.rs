@@ -11,11 +11,11 @@ use crate::settings_sheet::SettingsHost;
 pub fn refresh_app(cx: &mut App) {
     let images = AppState::global(cx).image_cache.clone();
     cx.spawn(async move |cx| {
-        let cleared = cx
+        let clear_result = cx
             .background_executor()
             .spawn(async move { images.clear() })
             .await;
-        if let Err(error) = cleared {
+        if let Err(error) = clear_result {
             log::warn!("[refresh] the image cache was not cleared: {error}");
         }
         cx.update(|cx| {

@@ -7,7 +7,7 @@ use gpui_kit::*;
 
 use super::controls::{render_section_header, ActionButton, ButtonKind, SettingRow, Switch};
 use crate::appearance::{DerivedTheme, TypeRole};
-use crate::logging::LogSettings;
+use crate::logs::LogSettings;
 use crate::signal_path::MONO;
 use refresh::refresh_app;
 

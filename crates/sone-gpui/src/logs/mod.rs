@@ -1,4 +1,4 @@
-mod redact;
+mod redaction;
 #[cfg(test)]
 mod tests;
 
@@ -58,7 +58,7 @@ impl LogSettings {
     pub fn start(&self) -> Option<LoggerHandle> {
         let base = Logger::try_with_env_or_str(DEFAULT_SPEC).ok()?;
         let to_file = self.is_enabled() && self.prepare_directory().is_ok();
-        let started = match to_file {
+        let start_result = match to_file {
             true => base
                 .log_to_file(
                     FileSpec::default()
@@ -79,7 +79,7 @@ impl LogSettings {
                 .write_mode(WriteMode::BufferAndFlush)
                 .start(),
         };
-        match started {
+        match start_result {
             Ok(handle) => Some(handle),
             Err(e) => {
                 eprintln!("[sone-gpui] logger unavailable: {e}");
@@ -96,5 +96,5 @@ fn format_redacted(
 ) -> std::io::Result<()> {
     let mut line = Vec::new();
     detailed_format(&mut line, now, record)?;
-    writer.write_all(redact::redact_urls(&String::from_utf8_lossy(&line)).as_bytes())
+    writer.write_all(redaction::redact_urls(&String::from_utf8_lossy(&line)).as_bytes())
 }

@@ -8,7 +8,7 @@ mod format;
 mod header;
 mod idle_inhibition;
 mod library;
-mod logging;
+mod logs;
 mod lyrics;
 mod main_window;
 mod maximized_player;
@@ -76,7 +76,7 @@ fn main() {
         .unwrap_or_else(|| PathBuf::from("."))
         .join("sone");
     let _ = std::fs::create_dir_all(&config_dir);
-    let log_settings = logging::LogSettings::new(&config_dir);
+    let log_settings = logs::LogSettings::new(&config_dir);
     let _logger = log_settings.start();
     if !config_dir.is_dir() {
         log::warn!("could not create {}", config_dir.display());
