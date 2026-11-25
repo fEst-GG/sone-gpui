@@ -97,6 +97,16 @@ impl RootView {
         ]
     }
 
+    #[cfg(test)]
+    pub fn title_bar_mode(&self) -> TitleBarMode {
+        self.title_bar_mode
+    }
+
+    pub fn set_title_bar_mode(&mut self, title_bar_mode: TitleBarMode, cx: &mut Context<Self>) {
+        self.title_bar_mode = title_bar_mode;
+        cx.notify();
+    }
+
     pub fn attach_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.window_handle = window.window_handle();
         self._window_subscriptions = Self::observe_window(window, cx);

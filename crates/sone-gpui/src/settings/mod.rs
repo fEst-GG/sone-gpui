@@ -28,6 +28,7 @@ mod setters;
 mod support;
 #[cfg(test)]
 mod tests;
+mod title_bar;
 #[cfg(test)]
 mod tray_tests;
 mod volume;

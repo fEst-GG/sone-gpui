@@ -4,7 +4,7 @@ mod title_bar;
 use std::path::Path;
 
 use serde_json::json;
-use sone_store::LibraryStore;
+use sone_store::{LibraryStore, StoreError};
 
 pub use resize_edges::render_resize_edges;
 pub use title_bar::render_title_bar;
@@ -48,6 +48,10 @@ pub fn is_title_bar_hidden(store: &LibraryStore, config_dir: &Path) -> bool {
             false
         }
     }
+}
+
+pub fn set_title_bar_hidden(store: &LibraryStore, is_hidden: bool) -> Result<(), StoreError> {
+    store.set_preference(HIDE_TITLE_BAR_PREFERENCE, &json!(is_hidden))
 }
 
 fn migrate_marker_file(store: &LibraryStore, config_dir: &Path) -> bool {

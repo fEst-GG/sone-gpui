@@ -1,4 +1,5 @@
 mod controls;
+mod general;
 mod header;
 mod nav;
 mod playback;
@@ -13,6 +14,7 @@ use crate::appearance::{ease_out, has_overflow, render_scrollbar, DerivedTheme, 
 use crate::playback::Player;
 use crate::smooth_scroll::SmoothScroll;
 use controls::render_section_header;
+use general::GeneralTab;
 use header::render_header;
 use nav::{render_group_label, NavTab, GROUPS};
 use playback::PlaybackTab;
@@ -32,6 +34,7 @@ pub struct SheetClosed;
 
 enum TabView {
     Playback(Entity<PlaybackTab>),
+    General(Entity<GeneralTab>),
     TitleOnly,
 }
 
@@ -67,6 +70,7 @@ impl SettingsSheet {
                 let player = player.clone();
                 TabView::Playback(cx.new(|cx| PlaybackTab::new(player, cx)))
             }
+            TabId::General => TabView::General(cx.new(GeneralTab::new)),
             _ => TabView::TitleOnly,
         }
     }
@@ -153,6 +157,7 @@ impl SettingsSheet {
                         div().w_full().max_w(px(CONTENT_MAX_WIDTH)).mx_auto().child(
                             match &self.tab_view {
                                 TabView::Playback(tab) => tab.clone().into_any_element(),
+                                TabView::General(tab) => tab.clone().into_any_element(),
                                 TabView::TitleOnly => {
                                     render_section_header(self.active_tab.label(), true, theme)
                                         .into_any_element()
@@ -174,7 +179,7 @@ impl Render for SettingsSheet {
         }
         let prompt = match &self.tab_view {
             TabView::Playback(tab) => tab.read(cx).render_prompt(tab),
-            TabView::TitleOnly => None,
+            TabView::General(_) | TabView::TitleOnly => None,
         };
         let panel = div()
             .id("settings-panel")

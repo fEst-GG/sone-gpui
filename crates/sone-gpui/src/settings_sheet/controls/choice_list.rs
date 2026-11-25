@@ -22,6 +22,7 @@ pub struct Choice {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChoiceStyle {
     Tiers,
+    Modes,
 }
 
 type SelectHandler = Rc<dyn Fn(&'static str, &mut Window, &mut App)>;
@@ -75,6 +76,10 @@ impl RenderOnce for ChoiceRow {
             ChoiceStyle::Tiers => {
                 render_tracked_line(&choice.label.to_uppercase(), 12.5, 0.064).into_any_element()
             }
+            ChoiceStyle::Modes => div()
+                .text_size(px(13.5))
+                .child(choice.label)
+                .into_any_element(),
         };
         div()
             .id(id)
@@ -163,6 +168,7 @@ impl RenderOnce for ChoiceList {
         let theme = *DerivedTheme::global(cx);
         let radius = match self.style {
             ChoiceStyle::Tiers => 15.,
+            ChoiceStyle::Modes => 14.,
         };
         let (prefix, selected, style) = (self.prefix, self.selected, self.style);
         div()

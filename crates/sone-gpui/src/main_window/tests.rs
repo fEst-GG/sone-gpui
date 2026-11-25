@@ -63,3 +63,30 @@ fn showing_an_open_window_opens_no_second_one(cx: &mut TestAppContext) {
 
     assert_eq!(cx.update(|cx| cx.windows().len()), 1);
 }
+
+#[gpui_kit::test]
+fn a_new_title_bar_mode_reaches_the_open_window_and_the_next_one(cx: &mut TestAppContext) {
+    open_main_window(cx);
+    let view = cx.update(|cx| cx.global::<MainWindow>().view.clone().unwrap());
+    assert_eq!(
+        view.read_with(cx, |view, _| view.title_bar_mode()),
+        TitleBarMode::Native
+    );
+
+    cx.update(|cx| MainWindow::apply_title_bar_mode(TitleBarMode::Hidden, cx));
+
+    assert_eq!(
+        view.read_with(cx, |view, _| view.title_bar_mode()),
+        TitleBarMode::Hidden
+    );
+    assert_eq!(
+        cx.update(|cx| MainWindow::title_bar_mode(cx)),
+        TitleBarMode::Hidden
+    );
+    close_window(cx);
+    cx.update(MainWindow::show);
+    assert_eq!(
+        view.read_with(cx, |view, _| view.title_bar_mode()),
+        TitleBarMode::Hidden
+    );
+}

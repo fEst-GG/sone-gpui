@@ -26,7 +26,6 @@ impl AppSettings {
         Ok(())
     }
 
-    #[allow(dead_code)]
     pub fn set_minimize_to_tray(&mut self, is_enabled: bool, cx: &mut Context<Self>) {
         self.persist_then(
             move |settings| settings.minimize_to_tray = is_enabled,

@@ -36,6 +36,33 @@ impl MainWindow {
         });
     }
 
+    fn decorations_for(title_bar_mode: TitleBarMode) -> WindowDecorations {
+        match title_bar_mode {
+            TitleBarMode::Native => WindowDecorations::Server,
+            _ => WindowDecorations::Client,
+        }
+    }
+
+    pub fn title_bar_mode(cx: &App) -> TitleBarMode {
+        cx.try_global::<Self>()
+            .map_or(TitleBarMode::Custom, |state| state.title_bar_mode)
+    }
+
+    pub fn apply_title_bar_mode(title_bar_mode: TitleBarMode, cx: &mut App) {
+        let state = cx.global_mut::<Self>();
+        state.title_bar_mode = title_bar_mode;
+        let (handle, view) = (state.handle, state.view.clone());
+        if let Some(view) = view {
+            view.update(cx, |root, cx| root.set_title_bar_mode(title_bar_mode, cx));
+        }
+        if let Some(handle) = handle {
+            let decorations = Self::decorations_for(title_bar_mode);
+            handle
+                .update(cx, |_, window, _| window.request_decorations(decorations))
+                .ok();
+        }
+    }
+
     pub fn show(cx: &mut App) {
         let handle = cx.global::<Self>().handle;
         let is_open = handle.is_some_and(|handle| {
@@ -68,10 +95,7 @@ impl MainWindow {
             state.is_signed_in,
         );
         let view = state.view.clone();
-        let decorations = match title_bar_mode {
-            TitleBarMode::Native => WindowDecorations::Server,
-            _ => WindowDecorations::Client,
-        };
+        let decorations = Self::decorations_for(title_bar_mode);
         let bounds = match state.bounds {
             Some(bounds) => bounds,
             None => {
