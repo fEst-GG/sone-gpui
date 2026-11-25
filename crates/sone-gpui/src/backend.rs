@@ -14,6 +14,7 @@ use tokio::runtime::Runtime;
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::AbortHandle;
 
+use crate::artwork::ImageDiskCache;
 use crate::playback::AudioCommandQueue;
 
 pub struct AppState {
@@ -23,6 +24,7 @@ pub struct AppState {
     pub collection: Collection,
     collection_events: Mutex<Option<mpsc::UnboundedReceiver<CollectionEvent>>>,
     pub offline: OfflineLibrary,
+    pub image_cache: Arc<ImageDiskCache>,
     offline_events: Mutex<Option<mpsc::UnboundedReceiver<OfflineEvent>>>,
     pub settings_path: PathBuf,
     pub crypto: Arc<Crypto>,
@@ -79,6 +81,17 @@ impl AppState {
         let (offline, download_queue, offline_events) =
             OfflineLibrary::new(collection.clone(), http.clone(), crypto.clone(), options);
         runtime.spawn(download_queue.run());
+        let image_cache = Arc::new(ImageDiskCache::new(
+            collection.store().clone(),
+            crypto.clone(),
+            settings_path.with_file_name("cache").join("covers"),
+        ));
+        let sweeping_cache = image_cache.clone();
+        runtime.spawn_blocking(move || {
+            if let Err(e) = sweeping_cache.sweep() {
+                log::warn!("[artwork] the image cache is unavailable: {e}");
+            }
+        });
         Self {
             runtime,
             http,
@@ -86,6 +99,7 @@ impl AppState {
             collection,
             collection_events: Mutex::new(Some(events)),
             offline,
+            image_cache,
             offline_events: Mutex::new(Some(offline_events)),
             settings_path,
             crypto,

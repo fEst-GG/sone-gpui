@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 
 use gpui_kit::*;
 
+use super::loader::ImageLoader;
 use crate::backend::AppState;
 
 const RETRY_DELAY: Duration = Duration::from_secs(30);
@@ -113,41 +114,58 @@ impl ArtworkCache {
         cx.global_mut::<Self>()
             .insert(url.clone(), Artwork::Pending, 0);
         let state = AppState::global(cx);
-        let http = state.http.clone();
-        let request_url = url.to_string();
-        let bytes = state.spawn(async move {
-            let client = http.client().map_err(|e| e.cause)?;
-            let response = client
-                .get(&request_url)
-                .send()
-                .await
-                .and_then(|response| response.error_for_status())
-                .map_err(|e| e.to_string())?;
-            let bytes = response.bytes().await.map_err(|e| e.to_string())?;
-            Ok::<_, String>(bytes.to_vec())
-        });
+        let loader = ImageLoader {
+            offline: state.offline.clone(),
+            disk_cache: state.image_cache.clone(),
+            http: state.http.clone(),
+        };
+        let load_url = url.to_string();
+        let load_loader = loader.clone();
+        let loaded = state.spawn(async move { load_loader.load(&load_url).await });
         let url = url.clone();
         cx.spawn(async move |cx| {
-            let (artwork, size_bytes) = match bytes.await.and_then(|result| result) {
-                Ok(bytes) => {
-                    let size_bytes = bytes.len();
-                    let image = Image::from_bytes(detect_image_format(&bytes), bytes);
-                    (Artwork::Ready(Arc::new(image)), size_bytes)
-                }
+            let loaded = loaded.await.and_then(|result| result);
+            let is_stale = loaded.as_ref().is_ok_and(|loaded| loaded.is_stale);
+            let (artwork, size_bytes) = match loaded {
+                Ok(loaded) => make_ready(loaded.bytes),
                 Err(message) => {
                     log::warn!("[artwork] {url}: {message}");
                     let retry_at = Instant::now() + RETRY_DELAY;
                     (Artwork::Unavailable { retry_at }, 0)
                 }
             };
-            cx.update(|cx| {
-                cx.global_mut::<Self>().insert(url, artwork, size_bytes);
+            let refresh = cx.update(|cx| {
+                cx.global_mut::<Self>()
+                    .insert(url.clone(), artwork, size_bytes);
                 cx.refresh_windows();
+                let refresh_url = url.to_string();
+                is_stale.then(|| {
+                    AppState::global(cx).spawn(async move { loader.refresh(&refresh_url).await })
+                })
             });
+            let Some(refresh) = refresh else {
+                return;
+            };
+            match refresh.await.and_then(|result| result) {
+                Ok(bytes) => {
+                    let (artwork, size_bytes) = make_ready(bytes);
+                    cx.update(|cx| {
+                        cx.global_mut::<Self>().insert(url, artwork, size_bytes);
+                        cx.refresh_windows();
+                    });
+                }
+                Err(message) => log::warn!("[artwork] {url} was not refreshed: {message}"),
+            }
         })
         .detach();
         Artwork::Pending
     }
+}
+
+fn make_ready(bytes: Vec<u8>) -> (Artwork, usize) {
+    let size_bytes = bytes.len();
+    let image = Image::from_bytes(detect_image_format(&bytes), bytes);
+    (Artwork::Ready(Arc::new(image)), size_bytes)
 }
 
 pub(super) fn detect_image_format(bytes: &[u8]) -> ImageFormat {

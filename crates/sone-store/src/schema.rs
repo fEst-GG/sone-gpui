@@ -143,6 +143,15 @@ CREATE TABLE offline_covers (
     PRIMARY KEY (cover_id, size)
 ) WITHOUT ROWID;
 ",
+    "
+CREATE TABLE image_cache (
+    key TEXT PRIMARY KEY,
+    size_bytes INTEGER NOT NULL,
+    stored_at_secs INTEGER NOT NULL,
+    last_used_secs INTEGER NOT NULL
+) WITHOUT ROWID;
+CREATE INDEX image_cache_by_use ON image_cache (last_used_secs);
+",
 ];
 
 pub(crate) fn migrate(connection: &mut Connection) -> Result<(), StoreError> {
@@ -243,6 +252,31 @@ mod tests {
         assert!(gaps
             .collections
             .contains(&OfflineCollection::Playlist("p".into())));
+    }
+
+    #[test]
+    fn a_database_of_the_version_before_the_image_cache_keeps_its_rows() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("library.sqlite");
+        let mut connection = Connection::open(&path).unwrap();
+        migrate_to(&mut connection, 4).unwrap();
+        connection
+            .execute_batch(
+                "INSERT INTO account VALUES (1, 7, 'DE', 55);
+                 INSERT INTO offline_covers (cover_id, size, file_id) VALUES ('a-b', 160, 'file');
+                 INSERT INTO preferences VALUES ('recent', '[]');",
+            )
+            .unwrap();
+        drop(connection);
+
+        let store = LibraryStore::open(&path).unwrap();
+
+        assert_eq!(store.offline_cover_file_ids().unwrap().len(), 1);
+        assert!(store.preference("recent").unwrap().is_some());
+        assert_eq!(store.session_verified_at_secs().unwrap(), 55);
+        assert!(store.image_cache_keys().unwrap().is_empty());
+        store.put_image_cache_entry("key", 10, 100, 1000).unwrap();
+        assert_eq!(store.image_cache_keys().unwrap().len(), 1);
     }
 
     #[test]
