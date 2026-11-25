@@ -49,6 +49,7 @@ fn render_header_action(
         .child(
             div()
                 .text_size(px(11.))
+                .line_height(px(16.5))
                 .font_weight(TypeRole::LabelSmall.emphasized_weight())
                 .child(label),
         )
@@ -83,7 +84,7 @@ impl ArtistView {
         let follow = self.follow_target(&content.data);
         let is_followed = follow.is_favorite(cx);
         let controls = div()
-            .mt_6()
+            .mt(px(28.))
             .flex()
             .items_end()
             .justify_between()
@@ -159,7 +160,7 @@ impl ArtistView {
             .overflow_hidden()
             .flex()
             .items_end()
-            .mb_8()
+            .mb(px(34.))
             .child(render_hero_background(
                 hero.and_then(|hero| hero.image),
                 &self.hero_width,
@@ -169,14 +170,14 @@ impl ArtistView {
                 render_page_container().relative().w_full().child(
                     div()
                         .px_8()
-                        .pb_6()
+                        .pb(px(23.))
                         .child(
                             div()
                                 .max_w(px(820.))
                                 .min_w_0()
                                 .child(
                                     div()
-                                        .pb_1()
+                                        .pb(px(6.))
                                         .text_size(px(56.))
                                         .line_height(px(61.6))
                                         .font_weight(TypeRole::DisplayLarge.emphasized_weight())
@@ -189,6 +190,7 @@ impl ArtistView {
                                         div()
                                             .mt_4()
                                             .text_size(px(14.))
+                                            .line_height(px(21.))
                                             .font_weight(TypeRole::LabelLarge.emphasized_weight())
                                             .text_color(theme.text_secondary)
                                             .child(fans),
@@ -201,7 +203,7 @@ impl ArtistView {
                                             .child(
                                                 div()
                                                     .text_size(px(14.))
-                                                    .line_height(px(20.))
+                                                    .line_height(px(21.))
                                                     .text_color(theme.text_muted)
                                                     .line_clamp(2)
                                                     .child(preview),
@@ -209,8 +211,10 @@ impl ArtistView {
                                             .child(
                                                 div()
                                                     .id("artist-read-more")
-                                                    .mt_1()
+                                                    .debug_selector(|| "artist-read-more".into())
+                                                    .mt(px(3.))
                                                     .text_size(px(13.))
+                                                    .line_height(px(19.5))
                                                     .font_weight(
                                                         TypeRole::LabelLarge.emphasized_weight(),
                                                     )
@@ -284,7 +288,7 @@ impl ArtistView {
                     .flex()
                     .items_center()
                     .justify_between()
-                    .mb_4()
+                    .mb(px(17.))
                     .child(
                         div()
                             .text_size(px(22.))

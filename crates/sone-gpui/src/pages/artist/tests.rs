@@ -111,3 +111,33 @@ fn an_artist_without_content_gets_an_icon_and_a_hint(cx: &mut TestAppContext) {
         gpui_kit::px(248.)
     );
 }
+
+#[gpui_kit::test]
+fn the_hero_text_stacks_like_the_web_header(cx: &mut TestAppContext) {
+    connect_library(cx, |_| {});
+    let player = open_player(cx);
+    let view = cx.new(|cx| {
+        ArtistView::new(
+            9,
+            "Daft Punk".into(),
+            player,
+            PageScroll(ScrollHandle::new()),
+            cx,
+        )
+    });
+    let cx = open_page(cx, view.clone().into());
+    wait_until(cx, |cx| {
+        view.read_with(cx, |view, _| !matches!(view.state, LoadState::Loading))
+    });
+    let page = json!({
+        "item": { "data": { "name": "Daft Punk" } },
+        "header": { "biography": { "text": "Bio", "source": "TiVo" }, "followersAmount": 12345 },
+        "items": [],
+    });
+    view.update(cx, |view, cx| view.apply(Ok(page), cx));
+
+    let read_more = read_bounds(cx, "artist-read-more");
+    let follow = read_bounds(cx, "artist-follow");
+
+    assert_eq!(f32::from(follow.origin.y - read_more.bottom()), 28.);
+}
