@@ -65,8 +65,8 @@ impl RenderOnce for Select {
             .map_or_else(|| SharedString::from(self.placeholder), |o| o.label.clone());
         let is_ringed = is_ring_visible(&trigger_focus, window);
         let accent_border = theme.accent.alpha(0.5);
-        let toggle = is_open_state.clone();
-        let close = is_open_state.clone();
+        let trigger_state = is_open_state.clone();
+        let list_state = is_open_state.clone();
         let escape_focus = trigger_focus.clone();
         let trigger = div()
             .id(id)
@@ -88,7 +88,12 @@ impl RenderOnce for Select {
             .text_color(theme.text_secondary)
             .hover(move |style| style.border_color(accent_border))
             .track_focus(&trigger_focus)
-            .on_click(move |_, _, cx| toggle.update(cx, |is_open, _| *is_open = !*is_open))
+            .on_click(move |_, _, cx| {
+                trigger_state.update(cx, |is_open, cx| {
+                    *is_open = !*is_open;
+                    cx.notify()
+                })
+            })
             .child(trigger_bounds.probe())
             .child(div().flex_1().min_w_0().truncate().child(label))
             .child(
@@ -122,17 +127,20 @@ impl RenderOnce for Select {
             .shadow_xl()
             .occlude()
             .on_mouse_down_out({
-                let close = close.clone();
+                let list_state = list_state.clone();
                 move |event, _, cx| {
                     if !trigger_bounds.contains(&event.position) {
-                        close.update(cx, |is_open, _| *is_open = false)
+                        list_state.update(cx, |is_open, cx| {
+                            *is_open = false;
+                            cx.notify()
+                        })
                     }
                 }
             })
             .children(self.options.iter().enumerate().map(|(index, option)| {
                 let is_selected = self.selected.as_ref() == Some(&option.id);
-                let (on_select, close, option) =
-                    (self.on_select.clone(), close.clone(), option.clone());
+                let (on_select, list_state, option) =
+                    (self.on_select.clone(), list_state.clone(), option.clone());
                 let hover_bg = theme.border_subtle;
                 let option_id = SharedString::from(format!("{id}-option-{index}"));
                 let key = option_id.clone();
@@ -155,16 +163,22 @@ impl RenderOnce for Select {
                     .child(option.label.clone())
                     .on_click(move |_, window, cx| {
                         on_select(&option.id, window, cx);
-                        close.update(cx, |is_open, _| *is_open = false);
+                        list_state.update(cx, |is_open, cx| {
+                            *is_open = false;
+                            cx.notify()
+                        });
                     })
             }));
         div()
             .relative()
             .w_full()
             .on_key_down(move |event, window, cx| {
-                if event.keystroke.key == "escape" && *close.read(cx) {
+                if event.keystroke.key == "escape" && *list_state.read(cx) {
                     cx.stop_propagation();
-                    close.update(cx, |is_open, _| *is_open = false);
+                    list_state.update(cx, |is_open, cx| {
+                        *is_open = false;
+                        cx.notify()
+                    });
                     window.focus(&escape_focus, cx);
                 }
             })

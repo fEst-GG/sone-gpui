@@ -307,6 +307,17 @@ fn escape_closes_an_open_select_before_anything_behind_it(cx: &mut TestAppContex
 }
 
 #[gpui_kit::test]
+fn escape_repaints_the_closed_select_without_a_forced_draw(cx: &mut TestAppContext) {
+    let (_, cx) = open_harness(cx);
+    click(cx, "test-select");
+
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+
+    assert!(cx.debug_bounds("test-select-list").is_none());
+}
+
+#[gpui_kit::test]
 fn clicking_the_trigger_of_an_open_select_closes_it(cx: &mut TestAppContext) {
     let (_, cx) = open_harness(cx);
     click(cx, "test-select");
