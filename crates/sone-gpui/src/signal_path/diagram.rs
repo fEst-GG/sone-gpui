@@ -224,7 +224,7 @@ fn render_track_header(
         .child(
             div()
                 .pr_10()
-                .truncate()
+                .flex()
                 .text_size(px(13.))
                 .text_color(theme.text_primary)
                 .map(|this| match &flow.track_title {
@@ -232,11 +232,16 @@ fn render_track_header(
                         .child(
                             div()
                                 .debug_selector(|| "signal-path-track".to_string())
+                                .min_w_0()
+                                .truncate()
                                 .child(title.clone()),
                         )
                         .when_some(flow.track_artist.clone(), |this, artist| {
                             this.child(
                                 div()
+                                    .debug_selector(|| "signal-path-artist".to_string())
+                                    .min_w_0()
+                                    .truncate()
                                     .text_color(theme.text_muted)
                                     .child(format!(" \u{2014} {artist}")),
                             )

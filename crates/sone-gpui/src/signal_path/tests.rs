@@ -257,3 +257,16 @@ fn the_cable_captions_stand_clear_of_the_nodes_and_the_legend(cx: &mut TestAppCo
         );
     }
 }
+
+#[gpui_kit::test]
+fn the_artist_stands_on_the_line_of_the_title(cx: &mut TestAppContext) {
+    let (_fixture, cx) = open_root(cx);
+    click(cx, "quality-badge");
+    click(cx, "signal-path-expand");
+
+    let title = cx.debug_bounds("signal-path-track").unwrap();
+    let artist = cx.debug_bounds("signal-path-artist").unwrap();
+
+    assert_eq!(artist.top(), title.top());
+    assert_eq!(artist.left(), title.right());
+}
