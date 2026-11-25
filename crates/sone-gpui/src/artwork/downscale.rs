@@ -23,28 +23,20 @@ fn compute_spans(source_length: usize, target_length: usize) -> Vec<SourceSpan> 
         .collect()
 }
 
-fn downscale_lines(
-    source: &[f32],
-    spans: &[SourceSpan],
-    line_count: usize,
-    pixel_stride: usize,
-    line_stride: usize,
-) -> Vec<f32> {
-    let mut target = Vec::with_capacity(spans.len() * line_count * CHANNEL_COUNT);
-    for line in 0..line_count {
-        for span in spans {
-            let mut sum = [0.; CHANNEL_COUNT];
-            for (offset, weight) in span.weights.iter().enumerate() {
-                let first = line * line_stride + (span.start + offset) * pixel_stride;
-                let pixel = &source[first..first + CHANNEL_COUNT];
-                for (total, value) in sum.iter_mut().zip(pixel) {
-                    *total += value * weight;
-                }
-            }
-            target.extend(sum);
+fn downscale_row(bgra_row: &[u8], column_spans: &[SourceSpan], target_row: &mut [f32]) {
+    let source_pixels = bgra_row.as_chunks::<CHANNEL_COUNT>().0;
+    let target_pixels = target_row.as_chunks_mut::<CHANNEL_COUNT>().0;
+    for (span, target_pixel) in column_spans.iter().zip(target_pixels) {
+        *target_pixel = [0.; CHANNEL_COUNT];
+        for (weight, pixel) in span.weights.iter().zip(&source_pixels[span.start..]) {
+            let [blue, green, red, alpha] = pixel.map(f32::from);
+            let opacity_weight = alpha / 255. * weight;
+            target_pixel[0] += red * opacity_weight;
+            target_pixel[1] += green * opacity_weight;
+            target_pixel[2] += blue * opacity_weight;
+            target_pixel[3] += alpha * weight;
         }
     }
-    target
 }
 
 pub(super) fn downscale_bgra_to_rgba(
@@ -52,44 +44,34 @@ pub(super) fn downscale_bgra_to_rgba(
     (width, height): (usize, usize),
     (target_width, target_height): (usize, usize),
 ) -> Vec<u8> {
-    let premultiplied_pixels: Vec<f32> = bgra
-        .as_chunks::<CHANNEL_COUNT>()
-        .0
-        .iter()
-        .flat_map(|[blue, green, red, alpha]| {
-            let opacity = f32::from(*alpha) / 255.;
-            [
-                f32::from(*red) * opacity,
-                f32::from(*green) * opacity,
-                f32::from(*blue) * opacity,
-                f32::from(*alpha),
-            ]
-        })
-        .collect();
-    let columns = downscale_lines(
-        &premultiplied_pixels,
-        &compute_spans(height, target_height),
-        width,
-        width * CHANNEL_COUNT,
-        CHANNEL_COUNT,
-    );
-    let pixels = downscale_lines(
-        &columns,
-        &compute_spans(width, target_width),
-        target_height,
-        target_height * CHANNEL_COUNT,
-        CHANNEL_COUNT,
-    );
-    pixels
-        .as_chunks::<CHANNEL_COUNT>()
-        .0
-        .iter()
-        .flat_map(|[red, green, blue, alpha]| {
-            let opacity = if *alpha > 0. { alpha / 255. } else { 1. };
-            [red / opacity, green / opacity, blue / opacity, *alpha]
-                .map(|value| value.round() as u8)
-        })
-        .collect()
+    let column_spans = compute_spans(width, target_width);
+    let row_length = target_width * CHANNEL_COUNT;
+    let mut rgba = Vec::with_capacity(target_height * row_length);
+    let mut narrow_row = vec![0.; row_length];
+    let mut narrow_row_index = None;
+    let mut sums = vec![0.; row_length];
+    for span in compute_spans(height, target_height) {
+        sums.fill(0.);
+        for (index, weight) in (span.start..).zip(&span.weights) {
+            if narrow_row_index != Some(index) {
+                let first = index * width * CHANNEL_COUNT;
+                let bgra_row = &bgra[first..first + width * CHANNEL_COUNT];
+                downscale_row(bgra_row, &column_spans, &mut narrow_row);
+                narrow_row_index = Some(index);
+            }
+            for (sum, value) in sums.iter_mut().zip(&narrow_row) {
+                *sum += value * weight;
+            }
+        }
+        rgba.extend(sums.as_chunks::<CHANNEL_COUNT>().0.iter().flat_map(
+            |[red, green, blue, alpha]| {
+                let opacity = if *alpha > 0. { alpha / 255. } else { 1. };
+                [red / opacity, green / opacity, blue / opacity, *alpha]
+                    .map(|value| value.round() as u8)
+            },
+        ));
+    }
+    rgba
 }
 
 #[cfg(test)]
@@ -121,7 +103,7 @@ mod tests {
             .collect()
     }
 
-    fn downscale_row(bgra: &[u8]) -> Vec<f32> {
+    fn downscale_first_row(bgra: &[u8]) -> Vec<f32> {
         let rgba = downscale_bgra_to_rgba(bgra, (SIDE, SIDE), (TARGET_SIDE, TARGET_SIDE));
         rgba.chunks(4)
             .take(TARGET_SIDE)
@@ -138,7 +120,7 @@ mod tests {
     #[test]
     fn detail_finer_than_the_target_fades_instead_of_aliasing_like_the_gpu_minification() {
         let stripes = make_stripes(2);
-        let downscaled_contrast = compute_contrast(&downscale_row(&stripes));
+        let downscaled_contrast = compute_contrast(&downscale_first_row(&stripes));
         let sampled_contrast = compute_contrast(&sample_bilinear(&stripes));
         assert!(
             downscaled_contrast < 0.5 * sampled_contrast,
@@ -149,7 +131,7 @@ mod tests {
     #[test]
     fn detail_the_target_can_hold_stays_as_sharp_as_with_the_gpu_minification() {
         let stripes = make_stripes(20);
-        let downscaled_contrast = compute_contrast(&downscale_row(&stripes));
+        let downscaled_contrast = compute_contrast(&downscale_first_row(&stripes));
         let sampled_contrast = compute_contrast(&sample_bilinear(&stripes));
         assert!(
             downscaled_contrast > 0.95 * sampled_contrast,
