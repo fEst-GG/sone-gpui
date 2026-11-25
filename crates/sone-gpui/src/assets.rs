@@ -82,10 +82,13 @@ const APP_ICONS: [(&str, &[u8]); 19] = [
     ),
 ];
 
-const UI_FONTS: [&[u8]; 3] = [
+const UI_FONTS: [&[u8]; 6] = [
     include_bytes!("../assets/fonts/GoogleSans-Regular.ttf"),
     include_bytes!("../assets/fonts/GoogleSans-Medium.ttf"),
     include_bytes!("../assets/fonts/GoogleSans-Bold.ttf"),
+    include_bytes!("../assets/fonts/SONESymbols-Regular.ttf"),
+    include_bytes!("../assets/fonts/SONEEmoji-Regular.ttf"),
+    include_bytes!("../assets/fonts/NotoSansSymbols-Regular.ttf"),
 ];
 
 pub fn register_fonts(cx: &mut App) -> Result<()> {
