@@ -53,12 +53,12 @@ mod tests {
         let mut transition = Transition::new(0., Duration::from_millis(100), linear);
         transition.retarget(1., start);
         assert_eq!(transition.value(start), 0.);
-        let halfway = start + Duration::from_millis(50);
-        assert!((transition.value(halfway) - 0.5).abs() < 0.001);
-        transition.retarget(0., halfway);
-        assert!((transition.value(halfway) - 0.5).abs() < 0.001);
-        assert_eq!(transition.value(halfway + Duration::from_millis(100)), 0.);
-        assert!(transition.is_running(halfway + Duration::from_millis(10)));
-        assert!(!transition.is_running(halfway + Duration::from_millis(100)));
+        let midpoint = start + Duration::from_millis(50);
+        assert!((transition.value(midpoint) - 0.5).abs() < 0.001);
+        transition.retarget(0., midpoint);
+        assert!((transition.value(midpoint) - 0.5).abs() < 0.001);
+        assert_eq!(transition.value(midpoint + Duration::from_millis(100)), 0.);
+        assert!(transition.is_running(midpoint + Duration::from_millis(10)));
+        assert!(!transition.is_running(midpoint + Duration::from_millis(100)));
     }
 }

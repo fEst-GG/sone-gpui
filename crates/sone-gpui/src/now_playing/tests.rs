@@ -214,11 +214,11 @@ fn the_panel_slides_in_and_is_removed_after_it_slid_out(cx: &mut TestAppContext)
     assert!(cx.debug_bounds("drawer-panel").is_none());
     cx.update(|_, cx| Drawer::global(cx).update(cx, |drawer, cx| drawer.set_open(true, cx)));
     draw(cx);
-    let started = cx.debug_bounds("drawer-panel").unwrap().origin.y;
+    let initial_top = cx.debug_bounds("drawer-panel").unwrap().origin.y;
     settle(cx);
-    let settled = cx.debug_bounds("drawer-panel").unwrap().origin.y;
-    assert!(started > settled);
-    assert!(settled.abs() < px(1.));
+    let final_top = cx.debug_bounds("drawer-panel").unwrap().origin.y;
+    assert!(initial_top > final_top);
+    assert!(final_top.abs() < px(1.));
 
     cx.update(|_, cx| Drawer::global(cx).update(cx, |drawer, cx| drawer.close(cx)));
     wait_until(cx, |cx| {

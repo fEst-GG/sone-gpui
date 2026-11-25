@@ -30,12 +30,12 @@ impl Player {
 
     pub fn play_track(&mut self, track: TidalTrack, cx: &mut Context<Self>) {
         let entry = self.model.adopt(track);
-        let pending = PendingPlay {
+        let pending_play = PendingPlay {
             entry,
             is_chosen_by_user: true,
             has_skipped: false,
         };
-        self.begin_pending(pending, cx);
+        self.begin_pending(pending_play, cx);
     }
 
     pub fn play_queue_entry(&mut self, index: usize, cx: &mut Context<Self>) {

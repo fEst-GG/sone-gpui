@@ -1,22 +1,27 @@
-pub struct Reordered {
+pub struct QueueOrder {
     pub order: Vec<u64>,
     pub manual_count: usize,
 }
 
-pub fn move_entry(order: &[u64], manual_count: usize, from: usize, to: usize) -> Option<Reordered> {
-    if from == to || from >= order.len() || to >= order.len() {
+pub fn move_entry(
+    order: &[u64],
+    manual_count: usize,
+    source_index: usize,
+    target_index: usize,
+) -> Option<QueueOrder> {
+    if source_index == target_index || source_index >= order.len() || target_index >= order.len() {
         return None;
     }
-    let mut moved = order.to_vec();
-    let entry = moved.remove(from);
-    moved.insert(to, entry);
-    let manual_count = match (from < manual_count, to < manual_count) {
+    let mut queue_order = order.to_vec();
+    let entry = queue_order.remove(source_index);
+    queue_order.insert(target_index, entry);
+    let manual_count = match (source_index < manual_count, target_index < manual_count) {
         (true, false) => manual_count - 1,
         (false, true) => manual_count + 1,
         _ => manual_count,
     };
-    Some(Reordered {
-        order: moved,
+    Some(QueueOrder {
+        order: queue_order,
         manual_count,
     })
 }
@@ -27,22 +32,22 @@ mod tests {
 
     #[test]
     fn a_move_inside_a_section_keeps_the_boundary() {
-        let moved = move_entry(&[1, 2, 3, 4, 5], 2, 0, 1).unwrap();
-        assert_eq!(moved.order, [2, 1, 3, 4, 5]);
-        assert_eq!(moved.manual_count, 2);
-        let moved = move_entry(&[1, 2, 3, 4, 5], 2, 4, 2).unwrap();
-        assert_eq!(moved.order, [1, 2, 5, 3, 4]);
-        assert_eq!(moved.manual_count, 2);
+        let queue_order = move_entry(&[1, 2, 3, 4, 5], 2, 0, 1).unwrap();
+        assert_eq!(queue_order.order, [2, 1, 3, 4, 5]);
+        assert_eq!(queue_order.manual_count, 2);
+        let queue_order = move_entry(&[1, 2, 3, 4, 5], 2, 4, 2).unwrap();
+        assert_eq!(queue_order.order, [1, 2, 5, 3, 4]);
+        assert_eq!(queue_order.manual_count, 2);
     }
 
     #[test]
     fn a_move_across_the_boundary_moves_the_boundary_with_it() {
-        let into_context = move_entry(&[1, 2, 3, 4, 5], 2, 0, 3).unwrap();
-        assert_eq!(into_context.order, [2, 3, 4, 1, 5]);
-        assert_eq!(into_context.manual_count, 1);
-        let into_manual = move_entry(&[1, 2, 3, 4, 5], 2, 3, 0).unwrap();
-        assert_eq!(into_manual.order, [4, 1, 2, 3, 5]);
-        assert_eq!(into_manual.manual_count, 3);
+        let context_order = move_entry(&[1, 2, 3, 4, 5], 2, 0, 3).unwrap();
+        assert_eq!(context_order.order, [2, 3, 4, 1, 5]);
+        assert_eq!(context_order.manual_count, 1);
+        let manual_order = move_entry(&[1, 2, 3, 4, 5], 2, 3, 0).unwrap();
+        assert_eq!(manual_order.order, [4, 1, 2, 3, 5]);
+        assert_eq!(manual_order.manual_count, 3);
     }
 
     #[test]

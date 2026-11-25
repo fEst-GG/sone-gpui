@@ -14,7 +14,7 @@ use super::QueueView;
 use crate::appearance::DerivedTheme;
 use crate::library::format_display_title;
 use crate::now_playing::row::{render_drawer_row, DrawerRow, RowAction, RowState};
-use crate::now_playing::source_link::source_view;
+use crate::now_playing::source_link::resolve_source_view;
 
 const GRIP_WIDTH: f32 = 24.;
 const GHOST_WIDTH: f32 = 320.;
@@ -37,10 +37,10 @@ impl QueueView {
         theme: &DerivedTheme,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let lead = if index == 0 { 16. } else { 24. };
+        let top_padding = if index == 0 { 16. } else { 24. };
         let content = match self.items[index] {
-            QueueItem::HistoryHeading => render_heading("History", lead, theme),
-            QueueItem::NowPlayingHeading => render_heading("Now playing", lead, theme),
+            QueueItem::HistoryHeading => render_heading("History", top_padding, theme),
+            QueueItem::NowPlayingHeading => render_heading("Now playing", top_padding, theme),
             QueueItem::HistoryRow(position) => {
                 let history = self.player.read(cx).recent_history();
                 let is_last = position + 1 == history.len();
@@ -94,25 +94,29 @@ impl QueueView {
                 let player = self.player.read(cx);
                 let has_manual = !player.manual_queue().is_empty();
                 let source = player.source().cloned();
-                let link = source.as_ref().and_then(|source| source_view(source, cx));
+                let link = source
+                    .as_ref()
+                    .and_then(|source| resolve_source_view(source, cx));
                 let label = match has_manual {
                     true => render_label("Next in queue", theme),
                     false => {
                         render_source_label("queue-next-source", source.as_ref(), link, theme, cx)
                     }
                 };
-                render_next_heading(label, lead, theme, cx)
+                render_next_heading(label, top_padding, theme, cx)
             }
             QueueItem::Divider => {
                 let player = self.player.read(cx);
                 let source = player.context_source().or_else(|| player.source()).cloned();
-                let link = source.as_ref().and_then(|source| source_view(source, cx));
+                let link = source
+                    .as_ref()
+                    .and_then(|source| resolve_source_view(source, cx));
                 render_divider(
                     render_source_label("queue-divider-source", source.as_ref(), link, theme, cx),
                     DIVIDER_HEIGHT,
                 )
             }
-            QueueItem::Empty => render_empty(theme, lead),
+            QueueItem::Empty => render_empty(theme, top_padding),
             QueueItem::Footer => div().h(px(16.)),
             QueueItem::Row(position) => return self.render_queue_row(position, theme, cx),
         };
@@ -129,16 +133,16 @@ impl QueueView {
             return div().into_any_element();
         };
         let drag = self.drag.as_ref();
-        let is_dragged = drag.is_some_and(|drag| drag.from == position);
-        let is_above = drag.is_some_and(|drag| drag.indicator_above(position));
-        let is_below = drag.is_some_and(|drag| drag.indicator_below(position));
+        let is_dragged = drag.is_some_and(|drag| drag.source_index == position);
+        let is_above = drag.is_some_and(|drag| drag.has_indicator_above(position));
+        let is_below = drag.is_some_and(|drag| drag.has_indicator_below(position));
         let view = cx.entity();
-        let dragged = DraggedRow {
+        let dragged_row = DraggedRow {
             qid,
             title: format_display_title(&track).into(),
             width: px(GHOST_WIDTH),
         };
-        let theme_copy = *theme;
+        let ghost_theme = *theme;
         let on_click: RowAction<Self> = Rc::new(move |this, _, cx| {
             this.player
                 .update(cx, |player, cx| player.play_queue_entry(position, cx));
@@ -166,7 +170,7 @@ impl QueueView {
         );
         let hover_color = theme.text_muted;
         let group = SharedString::from(format!("queue-grip-{position}"));
-        let inner = div()
+        let row_element = div()
             .id(("queue-item", position))
             .debug_selector(|| format!("queue-item-{position}"))
             .relative()
@@ -176,9 +180,9 @@ impl QueueView {
             .gap_1()
             .rounded_md()
             .when(is_dragged, |this| this.opacity(0.3))
-            .on_drag(dragged, move |dragged, _, _, cx| {
-                view.update(cx, |this, cx| this.begin_drag(dragged.qid, cx));
-                cx.new(|_| DragGhost::new(dragged.clone(), theme_copy))
+            .on_drag(dragged_row, move |dragged_row, _, _, cx| {
+                view.update(cx, |this, cx| this.begin_drag(dragged_row.qid, cx));
+                cx.new(|_| DragGhost::new(dragged_row.clone(), ghost_theme))
             })
             .when(is_above, |this| this.child(render_drop_line(true, theme)))
             .child(
@@ -200,7 +204,7 @@ impl QueueView {
             )
             .child(div().flex_1().min_w_0().child(row))
             .when(is_below, |this| this.child(render_drop_line(false, theme)));
-        div().px_6().child(inner).into_any_element()
+        div().px_6().child(row_element).into_any_element()
     }
 }
 

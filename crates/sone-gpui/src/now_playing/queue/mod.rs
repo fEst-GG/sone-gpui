@@ -21,7 +21,7 @@ use crate::offline::Downloads;
 use crate::playback::Player;
 use crate::smooth_scroll::SmoothScroll;
 use drag::{edge_scroll_speed, DragState, DraggedRow};
-use items::{build_items, item_heights, locate, QueueCounts, QueueItem};
+use items::{build_items, find_item_at, measure_items, QueueCounts, QueueItem};
 use reorder::move_entry;
 
 const MAX_TICK: Duration = Duration::from_millis(50);
@@ -66,7 +66,7 @@ impl QueueView {
         }
     }
 
-    fn locate_entry(&self, qid: u64, cx: &App) -> Option<usize> {
+    fn find_entry_index(&self, qid: u64, cx: &App) -> Option<usize> {
         let player = self.player.read(cx);
         let entries = player.manual_queue().iter().chain(player.context_queue());
         entries
@@ -76,7 +76,7 @@ impl QueueView {
 
     fn begin_drag(&mut self, qid: u64, cx: &mut Context<Self>) {
         self.drag = self
-            .locate_entry(qid, cx)
+            .find_entry_index(qid, cx)
             .map(|from| DragState::new(qid, from));
         cx.notify();
     }
@@ -101,9 +101,9 @@ impl QueueView {
             return;
         };
         drag.target = drag.pointer.and_then(|pointer| {
-            let scrolled = f32::from(self.scroll_handle.base_handle().offset().y);
-            let offset = f32::from(pointer.y - drag.viewport.top()) - scrolled;
-            let item = locate(&self.heights, offset)?;
+            let scroll_offset = f32::from(self.scroll_handle.base_handle().offset().y);
+            let offset = f32::from(pointer.y - drag.viewport.top()) - scroll_offset;
+            let item = find_item_at(&self.heights, offset)?;
             match self.items.get(item)? {
                 QueueItem::Row(position) => Some(*position),
                 _ => None,
@@ -115,7 +115,7 @@ impl QueueView {
         let Some(drag) = self.drag.take() else {
             return;
         };
-        let Some(to) = drag.target else {
+        let Some(target_index) = drag.target else {
             cx.notify();
             return;
         };
@@ -127,11 +127,12 @@ impl QueueView {
                 player.manual_queue().len(),
             )
         };
-        let from = order.iter().position(|qid| *qid == drag.qid);
-        let moved = from.and_then(|from| move_entry(&order, manual_count, from, to));
-        if let Some(moved) = moved {
+        let source_index = order.iter().position(|qid| *qid == drag.qid);
+        let queue_order = source_index
+            .and_then(|source_index| move_entry(&order, manual_count, source_index, target_index));
+        if let Some(queue_order) = queue_order {
             self.player.update(cx, |player, cx| {
-                player.reorder_queue(&moved.order, moved.manual_count, cx)
+                player.reorder_queue(&queue_order.order, queue_order.manual_count, cx)
             });
         }
         cx.notify();
@@ -145,14 +146,14 @@ impl QueueView {
         let Some(qid) = self.drag.as_ref().map(|drag| drag.qid) else {
             return;
         };
-        let Some(from) = self.locate_entry(qid, cx) else {
+        let Some(source_index) = self.find_entry_index(qid, cx) else {
             self.drag = None;
             return;
         };
         let Some(drag) = self.drag.as_mut() else {
             return;
         };
-        drag.from = from;
+        drag.source_index = source_index;
         let now = Instant::now();
         let elapsed = now.saturating_duration_since(drag.last_tick).min(MAX_TICK);
         drag.last_tick = now;
@@ -178,7 +179,7 @@ impl Render for QueueView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
         self.items = build_items(&self.count_items(cx));
-        self.heights = item_heights(&self.items);
+        self.heights = measure_items(&self.items);
         self.sync_drag(window, cx);
         let sizes = Rc::new(
             self.heights

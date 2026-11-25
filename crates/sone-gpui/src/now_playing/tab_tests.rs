@@ -7,7 +7,7 @@ use super::{Drawer, DrawerTab};
 use crate::collection::test_support::wait_until;
 use crate::toast::{ToastKind, Toaster};
 
-fn mix_response(ids: &[u64]) -> String {
+fn make_mix_response(ids: &[u64]) -> String {
     let items: Vec<_> = ids
         .iter()
         .map(|id| {
@@ -21,7 +21,7 @@ fn mix_response(ids: &[u64]) -> String {
     json!({ "items": items }).to_string()
 }
 
-fn mixed_track() -> tidal_client::tidal_api::TidalTrack {
+fn make_track_with_mix() -> tidal_client::tidal_api::TidalTrack {
     let mut track = make_tracks(&[1]).remove(0);
     track.mixes = Some(json!({ "TRACK_MIX": "m1" }));
     track
@@ -62,7 +62,7 @@ fn serve_mix(server: &fake_tidal::FakeTidal, ids: &[u64]) {
     server.fail_next(
         "GET",
         "/mixes/m1/items",
-        Fault::Status(200, mix_response(ids)),
+        Fault::Status(200, make_mix_response(ids)),
     );
 }
 
@@ -81,7 +81,7 @@ fn wait_for(cx: &mut VisualTestContext, selector: &'static str) {
     });
 }
 
-fn queued_ids(fixture: &Fixture, cx: &VisualTestContext) -> Vec<u64> {
+fn read_queued_ids(fixture: &Fixture, cx: &VisualTestContext) -> Vec<u64> {
     fixture.player.read_with(cx, |player, _| {
         let manual = player.manual_queue().iter();
         manual
@@ -96,7 +96,7 @@ fn the_suggested_tab_shows_a_skeleton_and_then_the_tracks_of_the_track_mix(
     cx: &mut TestAppContext,
 ) {
     let mut held = None;
-    let (fixture, cx) = open_tab(cx, mixed_track(), DrawerTab::Suggested, |server| {
+    let (fixture, cx) = open_tab(cx, make_track_with_mix(), DrawerTab::Suggested, |server| {
         serve_mix(server, &[21, 22]);
         held = Some(server.hold_next("GET", "/mixes/m1/items"));
     });
@@ -133,7 +133,7 @@ fn a_track_without_a_mix_shows_the_empty_state_without_a_request(cx: &mut TestAp
 
 #[gpui_kit::test]
 fn a_failed_mix_request_shows_the_empty_state(cx: &mut TestAppContext) {
-    let (_fixture, cx) = open_tab(cx, mixed_track(), DrawerTab::Suggested, |server| {
+    let (_fixture, cx) = open_tab(cx, make_track_with_mix(), DrawerTab::Suggested, |server| {
         server.fail_next("GET", "/pages/mix", Fault::Status(404, "{}".into()));
         server.fail_next("GET", "/mixes/m1/items", Fault::Status(500, "{}".into()));
     });
@@ -145,7 +145,7 @@ fn a_failed_mix_request_shows_the_empty_state(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn a_click_on_a_suggested_row_or_its_add_button_queues_the_track(cx: &mut TestAppContext) {
-    let (fixture, cx) = open_tab(cx, mixed_track(), DrawerTab::Suggested, |server| {
+    let (fixture, cx) = open_tab(cx, make_track_with_mix(), DrawerTab::Suggested, |server| {
         serve_mix(server, &[21, 22]);
     });
     wait_for(cx, "suggested-row-1");
@@ -153,7 +153,7 @@ fn a_click_on_a_suggested_row_or_its_add_button_queues_the_track(cx: &mut TestAp
     click(cx, "suggested-row-0");
     click(cx, "suggested-add-1");
 
-    assert_eq!(queued_ids(&fixture, cx), [21, 22]);
+    assert_eq!(read_queued_ids(&fixture, cx), [21, 22]);
     cx.update(|_, cx| {
         let messages = Toaster::global(cx).read(cx).messages();
         assert_eq!(
@@ -172,7 +172,7 @@ fn a_click_on_a_suggested_row_or_its_add_button_queues_the_track(cx: &mut TestAp
 
 #[gpui_kit::test]
 fn a_click_on_the_cover_plays_the_suggested_track_without_queueing_it(cx: &mut TestAppContext) {
-    let (fixture, cx) = open_tab(cx, mixed_track(), DrawerTab::Suggested, |server| {
+    let (fixture, cx) = open_tab(cx, make_track_with_mix(), DrawerTab::Suggested, |server| {
         serve_mix(server, &[21, 22]);
         crate::collection::test_support::serve_next_stream(server);
     });
@@ -186,12 +186,12 @@ fn a_click_on_the_cover_plays_the_suggested_track_without_queueing_it(cx: &mut T
             .read_with(cx, |player, _| player.current_track().map(|t| t.id))
             == Some(22)
     });
-    assert!(queued_ids(&fixture, cx).is_empty());
+    assert!(read_queued_ids(&fixture, cx).is_empty());
 }
 
 #[gpui_kit::test]
 fn a_long_title_is_cut_in_the_queued_notice(cx: &mut TestAppContext) {
-    let (_fixture, cx) = open_tab(cx, mixed_track(), DrawerTab::Suggested, |server| {
+    let (_fixture, cx) = open_tab(cx, make_track_with_mix(), DrawerTab::Suggested, |server| {
         let long = "A very long song title that goes on and on";
         let body = json!({ "items": [{ "item": {
             "id": 31, "title": long, "duration": 100,
@@ -217,7 +217,7 @@ fn a_long_title_is_cut_in_the_queued_notice(cx: &mut TestAppContext) {
     });
 }
 
-fn credits_json() -> String {
+fn make_credits_json() -> String {
     json!([
         { "type": "Producer", "contributors": [{ "name": "Ann", "id": 9 }, { "name": "Bob" }] },
         { "type": "Mixer", "contributors": [{ "name": "Cy" }] }
@@ -236,7 +236,7 @@ fn the_credits_tab_lists_the_details_roles_and_the_bio(cx: &mut TestAppContext) 
             server.fail_next(
                 "GET",
                 "/tracks/1/credits",
-                Fault::Status(200, credits_json()),
+                Fault::Status(200, make_credits_json()),
             );
             server.fail_next(
                 "GET",
@@ -273,7 +273,7 @@ fn the_credits_tab_shows_released_and_label_when_the_track_has_them(cx: &mut Tes
         server.fail_next(
             "GET",
             "/tracks/1/credits",
-            Fault::Status(200, credits_json()),
+            Fault::Status(200, make_credits_json()),
         );
     });
     wait_for(cx, "credit-row-Producer");

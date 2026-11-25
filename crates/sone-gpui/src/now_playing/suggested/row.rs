@@ -19,7 +19,7 @@ use crate::toast::{ToastKind, Toaster};
 const TITLE_LIMIT: usize = 30;
 const TITLE_CUT: usize = 28;
 
-fn describe_queued(track: &TidalTrack) -> String {
+fn format_queued_notice(track: &TidalTrack) -> String {
     let title = format_display_title(track);
     let label = if title.chars().count() > TITLE_LIMIT {
         let head: String = title.chars().take(TITLE_CUT).collect();
@@ -42,7 +42,7 @@ impl SuggestedView {
             Some(source) => player.add_to_queue_from(tracks, source, cx),
             None => player.add_to_queue(tracks, cx),
         });
-        Toaster::show(describe_queued(track), ToastKind::Success, cx);
+        Toaster::show(format_queued_notice(track), ToastKind::Success, cx);
     }
 
     pub(super) fn render_rows(

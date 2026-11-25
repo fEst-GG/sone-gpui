@@ -29,9 +29,9 @@ pub fn render_label(text: &str, theme: &DerivedTheme) -> Div {
     ))
 }
 
-pub fn render_heading(text: &str, lead: f32, theme: &DerivedTheme) -> Div {
+pub fn render_heading(text: &str, top_padding: f32, theme: &DerivedTheme) -> Div {
     div()
-        .pt(px(lead))
+        .pt(px(top_padding))
         .pb(px(12.))
         .child(render_label(text, theme))
 }
@@ -81,13 +81,13 @@ pub fn render_source_label(
 
 pub fn render_next_heading(
     label: Div,
-    lead: f32,
+    top_padding: f32,
     theme: &DerivedTheme,
     cx: &mut Context<QueueView>,
 ) -> Div {
     let hover_text = theme.text_primary;
     div()
-        .pt(px(lead))
+        .pt(px(top_padding))
         .pb(px(12.))
         .flex()
         .items_center()
@@ -113,8 +113,8 @@ pub fn render_divider(label: Div, height: f32) -> Div {
     div().h(px(height)).flex().items_end().pb_3().child(label)
 }
 
-pub fn render_empty(theme: &DerivedTheme, lead: f32) -> Div {
-    div().pt(px(lead)).child(render_empty_state(
+pub fn render_empty(theme: &DerivedTheme, top_padding: f32) -> Div {
+    div().pt(px(top_padding)).child(render_empty_state(
         "icons/music.svg",
         "Queue is empty",
         theme,

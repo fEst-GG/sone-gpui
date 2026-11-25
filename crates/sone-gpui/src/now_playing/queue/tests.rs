@@ -60,16 +60,20 @@ pub(super) fn click(cx: &mut VisualTestContext, selector: &'static str) {
     draw(cx);
 }
 
-pub(super) fn press_and_move(cx: &mut VisualTestContext, from: &'static str, to: Point<Pixels>) {
-    let from = center(cx, from);
-    cx.simulate_mouse_move(from, None, Modifiers::default());
-    cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
+pub(super) fn press_and_move(
+    cx: &mut VisualTestContext,
+    source: &'static str,
+    target: Point<Pixels>,
+) {
+    let start = center(cx, source);
+    cx.simulate_mouse_move(start, None, Modifiers::default());
+    cx.simulate_mouse_down(start, MouseButton::Left, Modifiers::default());
     cx.simulate_mouse_move(
-        point(from.x, from.y + px(6.)),
+        point(start.x, start.y + px(6.)),
         MouseButton::Left,
         Modifiers::default(),
     );
-    cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(target, MouseButton::Left, Modifiers::default());
     draw(cx);
 }
 
@@ -297,10 +301,10 @@ fn the_scroll_position_survives_a_change_of_the_queue(cx: &mut TestAppContext) {
         ..Default::default()
     });
     draw(cx);
-    let scrolled = cx
+    let scroll_offset = cx
         .debug_bounds("queue-item-19")
         .map(|bounds| bounds.origin.y);
-    assert!(scrolled.is_some_and(|y| y < px(800.)));
+    assert!(scroll_offset.is_some_and(|y| y < px(800.)));
 
     fixture
         .player
@@ -310,5 +314,5 @@ fn the_scroll_position_survives_a_change_of_the_queue(cx: &mut TestAppContext) {
     let after = cx
         .debug_bounds("queue-item-19")
         .map(|bounds| bounds.origin.y);
-    assert!(after.is_some_and(|y| (y - scrolled.unwrap()).abs() < px(1.)));
+    assert!(after.is_some_and(|y| (y - scroll_offset.unwrap()).abs() < px(1.)));
 }

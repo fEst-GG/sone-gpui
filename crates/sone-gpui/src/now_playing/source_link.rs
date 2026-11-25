@@ -5,7 +5,7 @@ use crate::navigation::{AppView, MixInfo, PlaylistSummary};
 use crate::pages::CurrentUser;
 use crate::playback::PlaybackSource;
 
-pub fn source_view(source: &PlaybackSource, cx: &App) -> Option<AppView> {
+pub fn resolve_source_view(source: &PlaybackSource, cx: &App) -> Option<AppView> {
     let name = source.name.clone();
     match source.kind.as_str() {
         "album" => Some(AppView::Album {

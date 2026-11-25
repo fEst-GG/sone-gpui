@@ -45,7 +45,7 @@ impl Render for DragGhost {
 
 pub struct DragState {
     pub qid: u64,
-    pub from: usize,
+    pub source_index: usize,
     pub target: Option<usize>,
     pub pointer: Option<Point<Pixels>>,
     pub viewport: Bounds<Pixels>,
@@ -53,10 +53,10 @@ pub struct DragState {
 }
 
 impl DragState {
-    pub fn new(qid: u64, from: usize) -> Self {
+    pub fn new(qid: u64, source_index: usize) -> Self {
         Self {
             qid,
-            from,
+            source_index,
             target: None,
             pointer: None,
             viewport: Bounds::default(),
@@ -64,12 +64,12 @@ impl DragState {
         }
     }
 
-    pub fn indicator_above(&self, index: usize) -> bool {
-        self.target == Some(index) && self.from > index
+    pub fn has_indicator_above(&self, index: usize) -> bool {
+        self.target == Some(index) && self.source_index > index
     }
 
-    pub fn indicator_below(&self, index: usize) -> bool {
-        self.target == Some(index) && self.from < index
+    pub fn has_indicator_below(&self, index: usize) -> bool {
+        self.target == Some(index) && self.source_index < index
     }
 }
 

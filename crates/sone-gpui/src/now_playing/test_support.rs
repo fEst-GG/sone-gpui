@@ -121,10 +121,10 @@ pub(in crate::now_playing) fn open_root(
     });
     cx.simulate_resize(size(px(1200.), px(800.)));
     draw(cx);
-    cx.update(|_, cx| cx.set_global(KeepAlive(server)));
+    cx.update(|_, cx| cx.set_global(FakeServerGuard(server)));
     cx
 }
 
-struct KeepAlive(#[allow(dead_code)] FakeTidal);
+struct FakeServerGuard(#[allow(dead_code)] FakeTidal);
 
-impl gpui_kit::Global for KeepAlive {}
+impl gpui_kit::Global for FakeServerGuard {}

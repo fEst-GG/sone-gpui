@@ -72,11 +72,11 @@ fn escape_cancels_a_drag(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_drop_outside_the_list_changes_nothing(cx: &mut TestAppContext) {
     let (fixture, cx) = open_queue(cx, &[1, 2, 3, 4], &[]);
-    let outside = point(px(100.), px(300.));
+    let outside_point = point(px(100.), px(300.));
 
-    press_and_move(cx, "queue-item-0", outside);
+    press_and_move(cx, "queue-item-0", outside_point);
     assert!(cx.debug_bounds("drop-line-below").is_none());
-    release(cx, outside);
+    release(cx, outside_point);
 
     assert_eq!(queue_ids(&fixture, cx).0, [2, 3, 4]);
     assert_eq!(
