@@ -23,7 +23,7 @@ use crate::library::filter_input::FILTER_HEIGHT;
 use crate::library::track_list::{COLUMN_HEADER_HEIGHT, HEADER_HEIGHT};
 use crate::navigation::{AppView, PlaylistSummary, ViewSelected};
 use crate::playback::Player;
-use crate::shell::{render_layout, render_page_area};
+use crate::shell::render_layout;
 use crate::toast::{ToastKind, Toaster};
 
 const TRACK_COUNT: usize = 200;
@@ -38,7 +38,11 @@ impl Render for Harness {
         div().size_full().child(render_layout(
             &theme,
             div().w(px(280.)),
-            render_page_area(self.playlist_view.clone()),
+            div()
+                .flex_1()
+                .min_h_0()
+                .child(self.playlist_view.clone())
+                .into_any_element(),
             div().h(px(90.)),
         ))
     }

@@ -18,7 +18,7 @@ use crate::appearance::DerivedTheme;
 use crate::collection::test_support::{open_library, sync_library};
 use crate::collection::Library;
 use crate::navigation::{AppView, FeedUnseen, LibraryFilter, ViewSelected};
-use crate::shell::{render_layout, render_page_area};
+use crate::shell::render_layout;
 
 const PLAYLIST_COUNT: usize = 60;
 
@@ -32,7 +32,7 @@ impl Render for Harness {
         div().size_full().child(render_layout(
             &theme,
             self.sidebar.clone(),
-            render_page_area(div()),
+            div().flex_1().into_any_element(),
             div().h(px(90.)),
         ))
     }

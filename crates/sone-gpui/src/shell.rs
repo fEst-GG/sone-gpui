@@ -1,32 +1,28 @@
-use std::time::{Duration, Instant};
-
 use gpui_kit::*;
 
 use crate::about_modal::AboutModal;
-use crate::appearance::{render_scrollbar, DerivedTheme, ScrollGutter, TypeRole};
+use crate::appearance::DerivedTheme;
 use crate::collection::Library;
 use crate::header::{render_header, EntryOpened, LogOutRequested, MenuEntry, SearchBar, UserMenu};
 use crate::library::{FavoritesView, PlaylistView};
 use crate::menu::MenuHost;
 use crate::navigation::{AppView, NavigationHistory, Sidebar, ViewSelected};
 use crate::now_playing::DrawerView;
-use crate::pages::{CurrentUser, Page, PageScroll};
+use crate::pages::{CurrentUser, Page};
 use crate::playback::Player;
 use crate::player_bar::PlayerBar;
 use crate::settings_sheet::{SettingsHost, TabId};
 use crate::shortcuts::{self, ActionId};
 use crate::shortcuts_modal::ShortcutsModal;
-use crate::smooth_scroll::SmoothScroll;
-
-const PAGE_MAX_WIDTH: f32 = 1520.;
-const SCROLL_RESTORE_TIMEOUT: Duration = Duration::from_secs(15);
 
 mod deep_link;
 mod navigation;
+mod page_area;
 pub(crate) mod pointer_exit;
 mod root;
 mod session_retry;
 
+use page_area::PageArea;
 pub use root::RootView;
 
 pub struct LoggedOut;
@@ -40,10 +36,7 @@ pub struct Layout {
     favorites_view: Option<Entity<FavoritesView>>,
     is_favorites_pending: bool,
     page: Option<Page>,
-    scroll: PageScroll,
-    smooth_scroll: SmoothScroll,
-    pending_restore: Option<(f32, Instant)>,
-    gutter: ScrollGutter,
+    page_area: Entity<PageArea>,
     search_bar: Option<Entity<SearchBar>>,
     user_menu: Entity<UserMenu>,
     about_modal: Entity<AboutModal>,
@@ -108,7 +101,6 @@ impl Layout {
                 cx.emit(LoggedOut);
             }),
         ];
-        let scroll = PageScroll(ScrollHandle::new());
         let mut layout = Self {
             history: NavigationHistory::new(current_view.clone()),
             sidebar,
@@ -118,10 +110,7 @@ impl Layout {
             favorites_view: None,
             is_favorites_pending: false,
             page: None,
-            smooth_scroll: SmoothScroll::new(&scroll.0),
-            scroll,
-            pending_restore: None,
-            gutter: ScrollGutter::default(),
+            page_area: cx.new(|_| PageArea::new()),
             search_bar: None,
             user_menu,
             about_modal: cx.new(AboutModal::new),
@@ -193,23 +182,6 @@ impl Layout {
         self.search_bar = Some(search_bar.clone());
         search_bar
     }
-
-    fn render_placeholder(&self, theme: &DerivedTheme) -> impl IntoElement {
-        div()
-            .mx_auto()
-            .w_full()
-            .max_w(px(PAGE_MAX_WIDTH))
-            .px_6()
-            .pt_6()
-            .child(
-                div()
-                    .text_size(px(30.))
-                    .line_height(px(36.))
-                    .font_weight(TypeRole::HeadlineLarge.emphasized_weight())
-                    .text_color(theme.text_primary)
-                    .child(self.history.current().title()),
-            )
-    }
 }
 
 impl Render for Layout {
@@ -223,7 +195,6 @@ impl Render for Layout {
             window.focus(&self.focus_handle, cx);
         }
         let search_shortcut = search_bar.clone();
-        self.restore_scroll(window, cx);
         let title: SharedString = match self.history.current() {
             view @ AppView::Search { .. } => view.title(),
             _ => SharedString::default(),
@@ -236,37 +207,13 @@ impl Render for Layout {
             Box::new(cx.listener(|this, _, _, cx| this.go_forward(cx))),
             &theme,
         );
-        let page_content = match (&self.playlist_view, &self.favorites_view, &self.page) {
-            (Some(playlist_view), _, _) => render_page_area(playlist_view.clone()),
-            (_, Some(favorites_view), _) => render_page_area(favorites_view.clone()),
-            (None, None, page) => div()
-                .relative()
-                .flex_1()
-                .min_h_0()
-                .child(
-                    div()
-                        .id("main-scroll")
-                        .size_full()
-                        .pr(px(self.gutter.width()))
-                        .overflow_y_scroll()
-                        .track_scroll(&self.scroll.0)
-                        .on_scroll(cx.listener(|this, _, _, _| this.pending_restore = None))
-                        .child(match page {
-                            Some(page) => page.view.clone().into_any_element(),
-                            None => self.render_placeholder(&theme).into_any_element(),
-                        }),
-                )
-                .child(self.gutter.probe(&self.scroll.0))
-                .child(self.smooth_scroll.render_listener())
-                .child(render_scrollbar(&self.scroll.0, &theme))
-                .into_any_element(),
-        };
+        let page_area = div().child(self.page_area.clone());
         let content = div()
             .size_full()
             .flex()
             .flex_col()
             .child(header)
-            .child(page_content)
+            .child(page_area.flex_1().min_h_0())
             .into_any_element();
         let layout = render_layout(
             &theme,
@@ -318,10 +265,6 @@ impl Render for Layout {
 mod shortcut_tests;
 #[cfg(test)]
 mod tests;
-
-pub fn render_page_area(page: impl IntoElement) -> AnyElement {
-    div().flex_1().min_h_0().child(page).into_any_element()
-}
 
 pub fn render_layout(
     theme: &DerivedTheme,

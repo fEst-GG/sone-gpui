@@ -143,7 +143,10 @@ fn tall_view() -> AppView {
 
 fn draw_frames(cx: &mut VisualTestContext) {
     for _ in 0..4 {
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| {
+            window.simulate_next_frame(cx);
+            window.draw(cx).clear(cx);
+        });
     }
 }
 
@@ -158,7 +161,7 @@ fn going_back_restores_the_scroll_position_of_the_page(cx: &mut TestAppContext) 
         ..Default::default()
     });
     draw_frames(cx);
-    let scrolled_offset = layout.read_with(cx, |layout, _| layout.scroll_offset());
+    let scrolled_offset = layout.read_with(cx, |layout, cx| layout.scroll_offset(cx));
     assert!(
         scrolled_offset > 300.,
         "the page did not scroll: {scrolled_offset}"
@@ -166,11 +169,11 @@ fn going_back_restores_the_scroll_position_of_the_page(cx: &mut TestAppContext) 
 
     visit(&layout, cx, &[make_second_view()]);
     draw_frames(cx);
-    assert_eq!(layout.read_with(cx, |layout, _| layout.scroll_offset()), 0.);
+    assert_eq!(layout.read_with(cx, |layout, cx| layout.scroll_offset(cx)), 0.);
     click(cx, "header-back");
     draw_frames(cx);
 
-    let restored_offset = layout.read_with(cx, |layout, _| layout.scroll_offset());
+    let restored_offset = layout.read_with(cx, |layout, cx| layout.scroll_offset(cx));
     assert!(
         (restored_offset - scrolled_offset).abs() < 1.,
         "restored {restored_offset}, left at {scrolled_offset}"
@@ -188,12 +191,12 @@ fn refreshing_the_page_keeps_its_scroll_position(cx: &mut TestAppContext) {
         ..Default::default()
     });
     draw_frames(cx);
-    let scrolled_offset = layout.read_with(cx, |layout, _| layout.scroll_offset());
+    let scrolled_offset = layout.read_with(cx, |layout, cx| layout.scroll_offset(cx));
 
     layout.update(cx, |layout, cx| layout.refresh_page(cx));
     draw_frames(cx);
 
-    let refreshed_offset = layout.read_with(cx, |layout, _| layout.scroll_offset());
+    let refreshed_offset = layout.read_with(cx, |layout, cx| layout.scroll_offset(cx));
     assert!(
         (refreshed_offset - scrolled_offset).abs() < 1.,
         "refreshed {refreshed_offset}, left at {scrolled_offset}"

@@ -1,9 +1,8 @@
-use std::time::Instant;
-
 use gpui_kit::*;
 use sone_sync::{CollectionChanged, CollectionKind};
 
-use super::{Layout, SCROLL_RESTORE_TIMEOUT};
+use super::page_area::PageContent;
+use super::Layout;
 use crate::allocator;
 use crate::library::{FavoritesView, PlaylistView};
 use crate::maximized_player::MaximizedPlayer;
@@ -48,8 +47,8 @@ impl Layout {
     }
 
     #[cfg(test)]
-    pub fn scroll_offset(&self) -> f32 {
-        -f32::from(self.scroll.0.offset().y)
+    pub fn scroll_offset(&self, cx: &App) -> f32 {
+        -f32::from(self.current_scroll_handle(cx).offset().y)
     }
 
     #[cfg(test)]
@@ -84,21 +83,21 @@ impl Layout {
                 this.navigate(view.clone(), cx);
             },
         ));
+        let content = PageContent::SelfScrolled {
+            scroll_handle: favorites_view.read(cx).scroll_handle().clone(),
+            view: favorites_view.clone().into(),
+        };
+        self.page_area
+            .update(cx, |page_area, cx| page_area.show(Some(content), cx));
         self.favorites_view = Some(favorites_view);
     }
 
     pub(super) fn current_scroll_handle(&self, cx: &App) -> ScrollHandle {
-        if let Some(playlist_view) = &self.playlist_view {
-            return playlist_view.read(cx).scroll_handle().clone();
-        }
-        if let Some(favorites_view) = &self.favorites_view {
-            return favorites_view.read(cx).scroll_handle().clone();
-        }
-        self.scroll.0.clone()
+        self.page_area.read(cx).scroll_handle().clone()
     }
 
     pub(super) fn remember_scroll_offset(&mut self, cx: &App) {
-        if self.pending_restore.is_none() && !self.is_favorites_pending {
+        if !self.page_area.read(cx).is_restoring_scroll() && !self.is_favorites_pending {
             let offset = -f32::from(self.current_scroll_handle(cx).offset().y);
             self.history.record_scroll_offset(offset.max(0.));
         }
@@ -141,12 +140,24 @@ impl Layout {
             _ => None,
         };
         if self.playlist_view.is_none() && !self.is_favorites_pending {
-            self.page = pages::build_page(&view, &self.player, &self.scroll, cx);
-            self.scroll.0.set_offset(point(px(0.), px(0.)));
-            self.gutter.unpin();
+            let scroll = self.page_area.read(cx).page_scroll().clone();
+            self.page = pages::build_page(&view, &self.player, &scroll, cx);
         }
-        let target = self.history.scroll_offset();
-        self.pending_restore = (target > 0.).then(|| (target, Instant::now()));
+        let playlist_content = self.playlist_view.as_ref().map(|playlist_view| {
+            let scroll_handle = playlist_view.read(cx).scroll_handle().clone();
+            PageContent::SelfScrolled {
+                view: playlist_view.clone().into(),
+                scroll_handle,
+            }
+        });
+        let page = self.page.as_ref();
+        let content =
+            playlist_content.or_else(|| page.map(|page| PageContent::Scrolled(page.view.clone())));
+        let offset = self.history.scroll_offset();
+        self.page_area.update(cx, |page_area, cx| {
+            page_area.show(content, cx);
+            page_area.restore_scroll_to(offset, cx);
+        });
         if let (AppView::Search { query, .. }, Some(search_bar)) = (&view, &self.search_bar) {
             search_bar.update(cx, |search_bar, cx| search_bar.set_query(query, cx));
         }
@@ -154,26 +165,5 @@ impl Layout {
             .update(cx, |sidebar, cx| sidebar.set_current_view(view, cx));
         allocator::trim_soon(cx);
         cx.notify();
-    }
-
-    pub(super) fn restore_scroll(&mut self, window: &mut Window, cx: &App) {
-        let Some((target, since)) = self.pending_restore else {
-            return;
-        };
-        let handle = self.current_scroll_handle(cx);
-        let is_scrolled = handle.offset().y != px(0.);
-        if is_scrolled {
-            self.pending_restore = None;
-            return;
-        }
-        let is_reachable = f32::from(handle.max_offset().y) >= target;
-        if is_reachable {
-            handle.set_offset(point(px(0.), px(-target)));
-            self.pending_restore = None;
-        } else if since.elapsed() > SCROLL_RESTORE_TIMEOUT {
-            self.pending_restore = None;
-        } else {
-            window.request_animation_frame();
-        }
     }
 }
