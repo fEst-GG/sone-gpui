@@ -139,6 +139,7 @@ impl ExploreView {
                             .on_click(cx.listener(move |this, _, _, cx| this.open(&target, cx)))
                     })),
             )
+            .child(self.pills[index].scroll.probe())
     }
 
     pub(super) fn render_icon_grid(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> Div {
