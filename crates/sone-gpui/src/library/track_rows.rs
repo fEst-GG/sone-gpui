@@ -14,7 +14,7 @@ use crate::menu::{MenuAnchor, MenuHost, MenuTarget, TrackTarget};
 use crate::navigation::{AppView, ViewSelected};
 use crate::offline::{render_row_badge, Downloads};
 use crate::pages::links::{render_artist_links, ArtistRef};
-use crate::playback::{is_video, ContentPrefs};
+use crate::playback::{is_video, ContentPrefs, Player};
 
 const UNPLAYABLE_OPACITY: f32 = 0.4;
 
@@ -55,8 +55,8 @@ impl TrackColumns {
     };
 }
 
-#[derive(Clone, Copy)]
 pub struct RowPlayback {
+    pub player: Entity<Player>,
     pub is_active: bool,
     pub is_playing_here: bool,
 }
@@ -173,9 +173,14 @@ pub fn render_track_row<V: EventEmitter<ViewSelected> + 'static>(
     let badge = render_row_badge(track.id, theme, cx);
     let menu_target = target.clone();
     let hover_bg = theme.hl_faint;
+    let RowPlayback {
+        player,
+        is_active,
+        is_playing_here,
+    } = playback;
     let group = SharedString::from(format!("track-row-{index}"));
     let is_video = is_video(track);
-    let title_color = if playback.is_active {
+    let title_color = if is_active {
         theme.accent
     } else {
         theme.text_primary
@@ -199,12 +204,18 @@ pub fn render_track_row<V: EventEmitter<ViewSelected> + 'static>(
         .py(px(10.))
         .when_some(columns.row_height, |this, height| this.h(px(height)))
         .rounded_md()
-        .when(playback.is_active, |this| this.bg(hover_bg))
+        .when(is_active, |this| this.bg(hover_bg))
         .map(|this| match is_playable {
             true => this
                 .cursor_pointer()
                 .hover(move |style| style.bg(hover_bg))
-                .on_click(cx.listener(move |this, _, window, cx| on_play(this, index, window, cx))),
+                .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                    if !is_active {
+                        on_play(this, index, window, cx);
+                    } else if event.click_count() == 1 {
+                        player.update(cx, |player, cx| player.toggle_play(cx));
+                    }
+                })),
             false => this.cursor_default().opacity(UNPLAYABLE_OPACITY),
         })
         .when(!is_blocked, |this| {
@@ -219,8 +230,8 @@ pub fn render_track_row<V: EventEmitter<ViewSelected> + 'static>(
         })
         .child(render_cell(Column::Number).child(render_track_number(
             number,
-            playback.is_active,
-            playback.is_playing_here,
+            is_active,
+            is_playing_here,
             is_playable.then(|| group.clone()),
             theme,
         )))
@@ -281,7 +292,7 @@ pub fn render_track_row<V: EventEmitter<ViewSelected> + 'static>(
                                     div()
                                         .text_size(px(15.))
                                         .line_height(px(20.6))
-                                        .font_weight(if playback.is_active {
+                                        .font_weight(if is_active {
                                             TypeRole::TitleSmall.emphasized_weight()
                                         } else {
                                             TypeRole::TitleSmall.weight()
