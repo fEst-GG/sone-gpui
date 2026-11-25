@@ -15,4 +15,9 @@ impl AppSettings {
     pub fn is_output_switching(&self) -> bool {
         self.is_output_switching
     }
+
+    #[cfg(test)]
+    pub(crate) fn mark_output_switching(&mut self, is_switching: bool) {
+        self.is_output_switching = is_switching;
+    }
 }

@@ -10,7 +10,10 @@ use gpui_kit::{
 use super::{EntryOpened, LogOutRequested, MenuEntry, UserMenu};
 use crate::appearance::{apply_theme, DEFAULT_THEME};
 use crate::artwork::ArtworkCache;
+use crate::collection::test_support::open_library;
 use crate::navigation::{AppView, ViewSelected};
+use crate::playback::Player;
+use crate::settings::AppSettings;
 
 struct Harness {
     menu: Entity<UserMenu>,
@@ -34,11 +37,14 @@ struct Events {
 }
 
 fn open_menu(cx: &mut TestAppContext) -> (Rc<RefCell<Events>>, &mut VisualTestContext) {
+    open_library(cx, |_| {});
     cx.update(|cx| {
-        gpui_kit::init(cx);
         apply_theme(DEFAULT_THEME, cx);
         cx.set_global(ArtworkCache::default());
     });
+    let (_, player_events) = tokio::sync::mpsc::unbounded_channel();
+    let player = cx.new(|cx| Player::new(player_events, 1., "LOSSLESS".into(), false, cx));
+    cx.update(|cx| AppSettings::init(player, cx));
     let menu = cx.new(|_| UserMenu::new());
     let events = Rc::new(RefCell::new(Events::default()));
     let log = events.clone();
@@ -112,10 +118,8 @@ fn clicking_the_avatar_again_closes_the_menu(cx: &mut TestAppContext) {
 fn the_settings_entry_is_reported_for_the_placeholder_overlay(cx: &mut TestAppContext) {
     let (events, cx) = open_menu(cx);
     click(cx, "user-menu-button");
-    let bounds = cx.debug_bounds("user-menu-profile").unwrap();
-    let settings = gpui_kit::point(bounds.center().x, bounds.center().y + px(48.));
 
-    cx.simulate_click(settings, Modifiers::default());
+    click(cx, "user-menu-Settings");
 
     assert_eq!(events.borrow().entries, vec![MenuEntry::Settings]);
 }

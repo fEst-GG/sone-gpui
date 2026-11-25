@@ -1,9 +1,6 @@
-use std::sync::atomic::{AtomicBool, Ordering};
-
 use gpui_kit::base::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext};
 use serde_json::json;
-use sone_audio::audio::AudioDevice;
 use tidal_client::settings::Settings;
 
 use super::content::ContentKind;
@@ -17,7 +14,6 @@ use crate::playback::{AudioCall, ContentPrefs, Player};
 use crate::settings::{AppSettings, GaplessSupport};
 use crate::settings_sheet::tests::{click, draw, press};
 use crate::settings_sheet::{SettingsSheet, SheetClosed, TabId, TabView};
-use crate::toast::Toaster;
 
 pub(super) struct Fixture {
     pub(super) player: Entity<Player>,
@@ -26,18 +22,8 @@ pub(super) struct Fixture {
     pub(super) close_count: std::rc::Rc<std::cell::Cell<usize>>,
 }
 
-pub(super) type DeviceSource = fn() -> Result<Vec<AudioDevice>, String>;
-
 pub(super) fn open(
     cx: &mut TestAppContext,
-    edit: impl FnOnce(&mut Settings) + Send + 'static,
-) -> (Fixture, &mut VisualTestContext) {
-    open_with_devices(cx, list_two, edit)
-}
-
-pub(super) fn open_with_devices(
-    cx: &mut TestAppContext,
-    source: DeviceSource,
     edit: impl FnOnce(&mut Settings) + Send + 'static,
 ) -> (Fixture, &mut VisualTestContext) {
     open_library(cx, |_| {});
@@ -58,7 +44,6 @@ pub(super) fn open_with_devices(
     });
     cx.update(|cx| AppSettings::init(player.clone(), cx));
     let settings = cx.update(|cx| AppSettings::global(cx));
-    settings.update(cx, |settings, _| settings.use_test_devices(source));
     let sheet = cx.new(|cx| SettingsSheet::new(TabId::Playback, player.clone(), cx));
     let close_count = std::rc::Rc::new(std::cell::Cell::new(0));
     let counter = close_count.clone();
@@ -91,13 +76,6 @@ pub(super) fn is_shown(cx: &mut VisualTestContext, selector: &'static str) -> bo
     cx.debug_bounds(selector).is_some()
 }
 
-pub(super) fn toasts(cx: &mut VisualTestContext) -> Vec<String> {
-    cx.update(|_, cx| Toaster::global(cx).read(cx).messages())
-        .into_iter()
-        .map(|(_, message)| message)
-        .collect()
-}
-
 fn play_two_tracks(fixture: &Fixture, cx: &mut VisualTestContext) {
     fixture.player.update(cx, |player, cx| {
         player.play_queue(
@@ -107,16 +85,6 @@ fn play_two_tracks(fixture: &Fixture, cx: &mut VisualTestContext) {
             cx,
         )
     });
-}
-
-pub(super) fn scroll_to_end(fixture: &Fixture, cx: &mut VisualTestContext) {
-    fixture.sheet.update(cx, |sheet, _| {
-        let max = sheet.content_scroll.max_offset();
-        sheet
-            .content_scroll
-            .set_offset(gpui_kit::point(gpui_kit::px(0.), -max.y));
-    });
-    draw(cx);
 }
 
 pub(super) fn settle(cx: &mut VisualTestContext) {
@@ -354,32 +322,4 @@ fn with_nothing_loaded_content_turns_off_at_once(cx: &mut TestAppContext) {
 
     assert!(!is_shown(cx, "content-off"));
     assert!(!cx.update(|_, cx| ContentPrefs::current(cx)).allow_explicit);
-}
-
-pub(super) fn make_device(id: &str) -> AudioDevice {
-    AudioDevice {
-        id: id.into(),
-        name: format!("Device {id}"),
-    }
-}
-
-pub(super) fn list_two() -> Result<Vec<AudioDevice>, String> {
-    Ok(vec![make_device("hw:0"), make_device("hw:1")])
-}
-
-pub(super) fn list_none() -> Result<Vec<AudioDevice>, String> {
-    Ok(Vec::new())
-}
-
-pub(super) fn fail_listing() -> Result<Vec<AudioDevice>, String> {
-    Err("no ALSA".into())
-}
-
-pub(super) static IS_RELEASED: AtomicBool = AtomicBool::new(false);
-
-pub(super) fn list_when_released() -> Result<Vec<AudioDevice>, String> {
-    while !IS_RELEASED.load(Ordering::SeqCst) {
-        std::thread::yield_now();
-    }
-    list_two()
 }

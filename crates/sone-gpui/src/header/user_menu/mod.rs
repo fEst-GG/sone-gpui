@@ -1,6 +1,8 @@
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
+use sone_audio::audio::AudioDevice;
+
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::artwork::{ImageKind, TidalImage};
 use crate::navigation::{AppView, ViewSelected};
@@ -58,6 +60,10 @@ pub struct UserMenu {
     button_bounds: MeasuredBounds,
     name: SharedString,
     avatar: Option<SharedString>,
+    devices: Vec<AudioDevice>,
+    is_listing_requested: bool,
+    _listing_task: Option<Task<()>>,
+    _settings_subscription: Option<Subscription>,
     _tasks: Vec<Task<()>>,
 }
 
@@ -72,6 +78,10 @@ impl UserMenu {
             button_bounds: MeasuredBounds::default(),
             name: DEFAULT_NAME.into(),
             avatar: None,
+            devices: Vec::new(),
+            is_listing_requested: false,
+            _listing_task: None,
+            _settings_subscription: None,
             _tasks: Vec::new(),
         }
     }
@@ -128,6 +138,7 @@ impl UserMenu {
         let hover = (theme.text_primary, theme.border_subtle);
         div()
             .id(entry.label())
+            .debug_selector(move || format!("user-menu-{}", entry.label()))
             .w_full()
             .flex()
             .items_center()
@@ -207,6 +218,8 @@ impl UserMenu {
                         cx.notify();
                     })),
             )
+            .children(self.render_output_rows(theme, cx))
+            .child(separator())
             .child(self.render_entry(MenuEntry::Settings, theme, cx))
             .child(separator())
             .child(self.render_entry(MenuEntry::Shortcuts, theme, cx))
@@ -246,6 +259,9 @@ impl UserMenu {
 
 impl Render for UserMenu {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.is_open {
+            self.sync_output(cx);
+        }
         let theme = *DerivedTheme::global(cx);
         let hover_bg = theme.bg_button_hover;
         div()
@@ -274,5 +290,8 @@ impl Render for UserMenu {
     }
 }
 
+mod output;
+#[cfg(test)]
+mod output_tests;
 #[cfg(test)]
 mod tests;

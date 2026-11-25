@@ -1,4 +1,4 @@
-mod controls;
+pub(crate) mod controls;
 mod discord;
 mod general;
 mod header;
