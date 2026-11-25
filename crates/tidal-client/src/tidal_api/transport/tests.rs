@@ -1,9 +1,9 @@
 use std::sync::{Arc, Mutex};
 
 use fake_tidal::{FakeTidal, Fault};
-use sone_core::{now_secs, ErrorKind};
+use sone_core::{now_secs, ErrorKind, SoneError};
 
-use super::super::test_support::{connect, make_tokens, USER_ID};
+use super::super::test_support::{connect, connect_to, make_tokens, USER_ID};
 use super::AuthTokens;
 
 const CONCURRENT_REQUESTS: usize = 8;
@@ -257,4 +257,19 @@ async fn a_long_cyrillic_body_is_cut_between_its_characters() {
     let error = client.get_album_detail(7).await.map(|_| ()).unwrap_err();
 
     assert!(error.to_string().ends_with('П'), "{error}");
+}
+
+#[tokio::test]
+async fn a_network_failure_does_not_name_the_user_in_its_message() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let origin = format!("http://{}", listener.local_addr().unwrap());
+    drop(listener);
+    let client = connect_to(&origin, "token-0");
+
+    let error = client.add_favorite_track(4242, 7).await.unwrap_err();
+
+    let message = format!("{error} {error:?}");
+    assert!(matches!(error, SoneError::Network(_)));
+    assert!(!message.contains("4242"), "{message}");
+    assert!(!message.contains("127.0.0.1"), "{message}");
 }

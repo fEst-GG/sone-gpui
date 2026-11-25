@@ -1,4 +1,4 @@
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use sone_core::SoneError;
 use sone_store::{Account, ItemChanges, LibraryStore};
@@ -17,6 +17,7 @@ pub struct Collection {
     pub(crate) pending_edits: Arc<PendingEdits>,
     pub(crate) sync_lock: Arc<tokio::sync::Mutex<()>>,
     pub(crate) library_lock: Arc<tokio::sync::Mutex<()>>,
+    pub(crate) account_lock: Arc<std::sync::Mutex<()>>,
     pub(crate) requester: SyncRequester,
     event_senders: Arc<Mutex<Vec<mpsc::UnboundedSender<CollectionEvent>>>>,
 }
@@ -33,6 +34,7 @@ impl Collection {
             pending_edits: Arc::default(),
             sync_lock: Arc::default(),
             library_lock: Arc::default(),
+            account_lock: Arc::default(),
             requester,
             event_senders: Arc::default(),
         };
@@ -57,6 +59,21 @@ impl Collection {
 
     pub fn requester(&self) -> &SyncRequester {
         &self.requester
+    }
+
+    pub async fn sign_out(&self) -> Result<(), CollectionError> {
+        self.client.set_tokens(None);
+        self.pending_edits.discard_all();
+        let _sync = self.sync_lock.lock().await;
+        let _library = self.library_lock.lock().await;
+        let _account = self.lock_account();
+        self.store.clear_library()?;
+        self.emit(CollectionEvent::AccountChanged);
+        Ok(())
+    }
+
+    pub(crate) fn lock_account(&self) -> MutexGuard<'_, ()> {
+        self.account_lock.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     pub(crate) fn user_id(&self) -> Result<u64, CollectionError> {
@@ -108,3 +125,6 @@ pub(crate) fn folder_collection(folder_id: &str) -> String {
 }
 
 pub(crate) const FAVORITES_COLLECTION: &str = "favorites";
+
+#[cfg(test)]
+mod tests;

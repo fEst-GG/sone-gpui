@@ -1,21 +1,19 @@
 use std::rc::Rc;
 
 use gpui_kit::base::ElementExt;
-use gpui_kit::component::scroll::Scrollbar;
 use gpui_kit::component::v_virtual_list;
 use gpui_kit::*;
 use tidal_client::tidal_api::FavoriteKind;
 
-use super::header::{HEADER_HEIGHT, TABS_HEIGHT};
+use super::header::{COLUMN_HEADER_HEIGHT, HEADER_HEIGHT, TABS_HEIGHT};
 use super::{FavoritesTab, FavoritesView, TrackMatch};
-use crate::appearance::{DerivedTheme, TypeRole};
+use crate::appearance::{render_scrollbar, DerivedTheme, TypeRole, SCROLLBAR_WIDTH};
 use crate::collection::{describe_failure, Library};
-use crate::library::track_list::{
-    render_page_column, render_skeleton_row, COLUMN_HEADER_HEIGHT, ROW_HEIGHT,
-};
-use crate::library::track_row::TrackRow;
+use crate::library::track_list::{render_page_column, render_skeleton_row, ROW_HEIGHT};
+use crate::library::track_rows::{render_track_row, RowContent, RowPlayback, TrackColumns};
 use crate::menu::TrackTarget;
 use crate::navigation::{AppView, ViewSelected};
+use crate::pages::page::render_list_backdrop;
 
 const SKELETON_ROW_COUNT: usize = 10;
 const FOOTER_HEIGHT: f32 = 68.;
@@ -86,11 +84,10 @@ impl FavoritesView {
         index: usize,
         item: &ListItem,
         theme: &DerivedTheme,
-        window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         match item {
-            ListItem::Header => self.render_header(theme, window, cx),
+            ListItem::Header => self.render_header(theme, cx),
             ListItem::Tabs => self.render_tabs(theme, cx),
             ListItem::ColumnHeader => self.render_column_header(theme, cx),
             ListItem::Skeleton => render_page_column()
@@ -119,13 +116,27 @@ impl FavoritesView {
             playlist: None,
         };
         let track_id = track.id;
-        let row = TrackRow {
-            number: track_match.number,
-            ..TrackRow::new(index, target, self.player.read(cx))
+        let player = self.player.read(cx);
+        let is_active = player.current_track().map(|current| current.id) == Some(track_id);
+        let playback = RowPlayback {
+            is_active,
+            is_playing_here: is_active && player.is_playing(),
+        };
+        let content = RowContent {
+            index,
+            number: Some(track_match.number),
+            target,
         };
         render_page_column()
             .px_8()
-            .child(row.render(theme, cx, move |this, _, cx| this.play_track(track_id, cx)))
+            .child(render_track_row(
+                content,
+                TrackColumns::FAVORITES,
+                playback,
+                theme,
+                cx,
+                move |this, _, _, cx| this.play_track(track_id, cx),
+            ))
             .into_any_element()
     }
 
@@ -155,7 +166,10 @@ impl FavoritesView {
             (FavoritesTab::Videos, true) => (
                 None,
                 "No results",
-                format!("No videos match “{}”.", self.query),
+                format!(
+                    "No videos match “{}”.",
+                    self.filter.read(cx).text(cx).trim()
+                ),
             ),
         };
         let has_link = kind == FavoriteKind::Video && !is_filtered && error.is_none();
@@ -207,6 +221,10 @@ impl FavoritesView {
     }
 }
 
+fn pad_for_scrollbar(item: AnyElement) -> AnyElement {
+    div().pr(px(SCROLLBAR_WIDTH)).child(item).into_any_element()
+}
+
 fn render_footer(count: usize, theme: &DerivedTheme) -> AnyElement {
     let plural = if count == 1 { "" } else { "S" };
     div()
@@ -222,43 +240,55 @@ impl Render for FavoritesView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
         let items = Rc::new(self.list_items(cx));
-        let sizes = items
+        let sizes: Vec<_> = items
             .iter()
             .map(|item| size(px(0.), px(self.item_height(item))))
             .collect();
+        let content_height = sizes.iter().map(|size| size.height).sum();
         let content_width = self.content_width.clone();
         let view = cx.entity();
         let view_id = view.entity_id();
         div()
             .relative()
             .size_full()
-            .bg(linear_gradient(
-                180.,
-                linear_color_stop(theme.bg_surface, 0.),
-                linear_color_stop(theme.bg_base, 1.),
-            ))
             .on_prepaint(move |bounds, _, cx| {
                 if content_width.replace(bounds.size.width) != bounds.size.width {
                     cx.defer(move |cx| cx.notify(view_id));
                 }
             })
+            .child(render_list_backdrop(
+                &theme,
+                self.scroll_handle.base_handle().offset().y,
+                content_height,
+            ))
             .child(
-                v_virtual_list(
-                    view,
-                    "favorites",
-                    Rc::new(sizes),
-                    move |this, range, window, cx| {
-                        range
-                            .filter_map(|index| {
-                                let item = items.get(index)?;
-                                Some(this.render_item(index, item, &theme, window, cx))
-                            })
-                            .collect()
-                    },
-                )
-                .track_scroll(&self.scroll_handle)
-                .size_full(),
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .bottom_0()
+                    .right_0()
+                    .child(
+                        v_virtual_list(
+                            view,
+                            "favorites",
+                            Rc::new(sizes),
+                            move |this, range, _, cx| {
+                                range
+                                    .filter_map(|index| {
+                                        let item = items.get(index)?;
+                                        Some(pad_for_scrollbar(
+                                            this.render_item(index, item, &theme, cx),
+                                        ))
+                                    })
+                                    .collect()
+                            },
+                        )
+                        .track_scroll(&self.scroll_handle)
+                        .size_full(),
+                    ),
             )
-            .child(Scrollbar::vertical(&self.scroll_handle))
+            .child(self.smooth_scroll.render_listener())
+            .child(render_scrollbar(&self.scroll_handle, &theme))
     }
 }

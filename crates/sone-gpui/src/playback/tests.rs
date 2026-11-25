@@ -325,3 +325,17 @@ fn previous_on_a_stopped_player_goes_back_whatever_the_old_position(cx: &mut Tes
 
     assert_eq!(current_id(&player, cx), Some(1));
 }
+
+#[gpui_kit::test]
+fn signing_out_drops_the_queue_so_another_account_cannot_resume_it(cx: &mut TestAppContext) {
+    let player = open_player(cx);
+    play(&player, &[1, 2], cx);
+
+    player.update(cx, |player, cx| player.sign_out(cx));
+
+    player.read_with(cx, |player, _| {
+        assert!(player.current_track().is_none());
+        assert!(player.source().is_none());
+        assert_eq!(player.queue_len(), 0);
+    });
+}

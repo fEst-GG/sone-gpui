@@ -1,5 +1,6 @@
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::time::Duration;
 
 use gpui_kit::base::Root;
 use gpui_kit::{
@@ -15,7 +16,8 @@ use tidal_client::tidal_api::FavoriteKind;
 use super::Sidebar;
 use crate::appearance::DerivedTheme;
 use crate::collection::test_support::{open_library, sync_library};
-use crate::navigation::{AppView, LibraryFilter, ViewSelected};
+use crate::collection::Library;
+use crate::navigation::{AppView, FeedUnseen, LibraryFilter, ViewSelected};
 use crate::shell::{render_layout, render_page_area};
 
 const PLAYLIST_COUNT: usize = 60;
@@ -151,4 +153,98 @@ fn the_pills_list_the_favorites_of_their_kind(cx: &mut TestAppContext) {
     }
 
     assert_eq!(*views.borrow(), ["Album", "Artist", "Mix"]);
+}
+
+fn measure_sidebar_width(cx: &mut VisualTestContext) -> f32 {
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.debug_bounds("sidebar")
+        .map(|bounds| f32::from(bounds.size.width))
+        .expect("the home button")
+}
+
+#[gpui_kit::test]
+fn the_library_button_collapses_the_sidebar_over_300_ms_and_remembers_it(cx: &mut TestAppContext) {
+    let (sidebar, cx) = open_sidebar(cx, |_| {});
+    assert_eq!(measure_sidebar_width(cx), 280.);
+
+    let toggle = cx.debug_bounds("library-toggle").expect("library toggle");
+    cx.simulate_click(toggle.center(), Modifiers::default());
+    cx.executor().advance_clock(Duration::from_millis(150));
+    let halfway = measure_sidebar_width(cx);
+    assert!(halfway < 280. && halfway > 60., "halfway width {halfway}");
+    cx.executor().advance_clock(Duration::from_millis(200));
+    cx.run_until_parked();
+    assert_eq!(measure_sidebar_width(cx), 60.);
+
+    cx.update(|_, cx| {
+        let collection = Library::global(cx).read(cx).collection().clone();
+        let stored_value = collection.store().preference("sidebar-collapsed").unwrap();
+        assert_eq!(stored_value, Some(json!(true)));
+    });
+    let restored_sidebar = cx.new(|cx| Sidebar::new(AppView::Home, cx));
+    cx.run_until_parked();
+    assert!(restored_sidebar.read_with(cx, |sidebar, _| sidebar.is_collapsed));
+    drop(sidebar);
+}
+
+#[gpui_kit::test]
+fn the_feed_shows_a_dot_while_it_has_unseen_activity(cx: &mut TestAppContext) {
+    let (_, cx) = open_sidebar(cx, |_| {});
+    assert!(cx.debug_bounds("feed-unseen-dot").is_none());
+
+    cx.update(|_, cx| {
+        FeedUnseen::global(cx).update(cx, |feed_unseen, cx| feed_unseen.set_count(3, cx));
+    });
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    assert!(cx.debug_bounds("feed-unseen-dot").is_some());
+
+    cx.update(|_, cx| {
+        FeedUnseen::global(cx).update(cx, |feed_unseen, cx| feed_unseen.mark_seen(cx));
+    });
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    assert!(cx.debug_bounds("feed-unseen-dot").is_none());
+}
+
+#[gpui_kit::test]
+fn the_sort_dropdown_reorders_the_playlists_and_remembers_the_order(cx: &mut TestAppContext) {
+    let titles: Vec<String> = ["b-two", "a-one", "c-three"].map(String::from).to_vec();
+    let (_, cx) = open_sidebar(cx, |store| store_playlists(store, &titles));
+    cx.run_until_parked();
+    let top = |cx: &mut VisualTestContext, selector: &'static str| {
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        f32::from(cx.debug_bounds(selector).expect(selector).origin.y)
+    };
+
+    let dropdown = cx.debug_bounds("library-sort").expect("sort button");
+    cx.simulate_click(dropdown.center(), Modifiers::default());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    let option = cx.debug_bounds("sort-option-NAME").expect("name option");
+    cx.simulate_click(option.center(), Modifiers::default());
+    cx.run_until_parked();
+
+    assert!(top(cx, "sidebar-playlist-p1") < top(cx, "sidebar-playlist-p0"));
+    assert!(top(cx, "sidebar-playlist-p0") < top(cx, "sidebar-playlist-p2"));
+    cx.update(|_, cx| {
+        let collection = Library::global(cx).read(cx).collection().clone();
+        let stored_value = collection
+            .store()
+            .preference("library-sort-playlists")
+            .unwrap();
+        assert_eq!(
+            stored_value,
+            Some(json!({ "order": "NAME", "direction": "ASC" }))
+        );
+    });
+}
+
+#[gpui_kit::test]
+fn an_unsynced_library_shows_five_rows_one_pixel_apart(cx: &mut TestAppContext) {
+    let (_, cx) = open_sidebar(cx, |_| {});
+
+    let first = cx.debug_bounds("sidebar-skeleton-0").unwrap();
+    let second = cx.debug_bounds("sidebar-skeleton-1").unwrap();
+
+    assert_eq!(second.origin.y - first.origin.y, first.size.height + px(1.));
+    assert!(cx.debug_bounds("sidebar-skeleton-4").is_some());
+    assert!(cx.debug_bounds("sidebar-skeleton-5").is_none());
 }

@@ -4,20 +4,46 @@ use gpui_kit::*;
 
 use super::Sidebar;
 use crate::appearance::{DerivedTheme, TypeRole};
+use crate::pages::page::animate_pulse;
+
+pub(super) struct RowLabels {
+    title: SharedString,
+    subtitle: SharedString,
+    is_compact: bool,
+}
+
+impl RowLabels {
+    pub(super) fn new(title: impl Into<SharedString>, subtitle: impl Into<SharedString>) -> Self {
+        Self {
+            title: title.into(),
+            subtitle: subtitle.into(),
+            is_compact: false,
+        }
+    }
+
+    pub(super) fn compact(mut self) -> Self {
+        self.is_compact = true;
+        self
+    }
+}
 
 impl Sidebar {
     pub(super) fn render_row(
         &self,
         id: ElementId,
         thumbnail: AnyElement,
-        title: SharedString,
-        subtitle: SharedString,
+        labels: RowLabels,
         is_active: bool,
         theme: &DerivedTheme,
     ) -> Stateful<Div> {
+        let (title_size, subtitle_size, title_leading, subtitle_leading) = if labels.is_compact {
+            (13., 11., 16.25, 13.75)
+        } else {
+            (14., 12., 19.25, 16.5)
+        };
         let hover_bg = theme.border_subtle;
         let selector = format!("sidebar-{id}");
-        let tooltip_text = title.clone();
+        let tooltip_text = labels.title.clone();
         div()
             .id(id)
             .debug_selector(|| selector)
@@ -53,49 +79,59 @@ impl Sidebar {
                         .min_w_0()
                         .child(
                             div()
-                                .text_size(px(14.))
-                                .line_height(px(19.25))
+                                .text_size(px(title_size))
+                                .line_height(px(title_leading))
                                 .font_weight(TypeRole::TitleSmall.weight())
                                 .text_color(theme.text_primary)
                                 .truncate()
-                                .child(title),
+                                .child(labels.title),
                         )
                         .child(
                             div()
                                 .mt(px(2.))
-                                .text_size(px(12.))
-                                .line_height(px(16.5))
+                                .text_size(px(subtitle_size))
+                                .line_height(px(subtitle_leading))
                                 .font_weight(TypeRole::BodySmall.weight())
                                 .text_color(theme.text_faint)
                                 .truncate()
-                                .child(subtitle),
+                                .child(labels.subtitle),
                         ),
                 )
             })
     }
 }
 
-pub(super) fn render_skeleton_row(theme: &DerivedTheme) -> impl IntoElement {
+pub(super) fn render_skeleton_row(index: usize, theme: &DerivedTheme) -> impl IntoElement {
+    let bar = |width: DefiniteLength, height: f32| {
+        animate_pulse(
+            div()
+                .h(px(height))
+                .w(width)
+                .rounded(px(4.))
+                .bg(theme.hl_med),
+        )
+    };
     div()
+        .debug_selector(move || format!("sidebar-skeleton-{index}"))
         .flex()
         .items_center()
         .gap(px(10.))
         .px(px(6.))
         .py_2()
-        .child(
+        .child(animate_pulse(
             div()
                 .size(px(40.))
                 .flex_shrink_0()
                 .rounded(px(4.))
                 .bg(theme.hl_med),
-        )
+        ))
         .child(
             div()
                 .flex_1()
                 .flex()
                 .flex_col()
                 .gap(px(6.))
-                .child(div().h(px(14.)).w_3_4().rounded(px(4.)).bg(theme.hl_med))
-                .child(div().h(px(12.)).w_1_2().rounded(px(4.)).bg(theme.hl_med)),
+                .child(bar(relative(0.75), 14.))
+                .child(bar(relative(0.5), 12.)),
         )
 }

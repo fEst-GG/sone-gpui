@@ -184,9 +184,17 @@ fn a_list_that_is_not_loaded_is_not_called_downloaded(cx: &mut TestAppContext) {
     let cx = open_page(cx, Box::new(move || page.clone().into_any_element()));
     enable(cx, OfflineCollection::Playlist("p".into()));
     wait_until_ready(cx, &[1]);
-    assert!(is_shown(cx, "playlist-Downloading"));
-
+    let held_pages = [
+        server.hold_next("GET", "/playlists/p/items"),
+        server.hold_next("GET", "/playlists/p/items"),
+    ];
     view.update(cx, |view, cx| view.load_tracks(cx));
+    wait_until(cx, |_| server.held_count() >= 1);
+    assert!(!is_shown(cx, "playlist-Downloaded"));
+
+    for page in held_pages {
+        page.release();
+    }
 
     wait_until_shown(cx, "playlist-Downloaded");
 }

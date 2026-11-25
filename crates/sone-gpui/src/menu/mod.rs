@@ -9,6 +9,7 @@ mod target;
 #[cfg(test)]
 mod tests;
 mod track_loading;
+mod triggers;
 mod view;
 
 use std::cell::{Cell, RefCell};
@@ -28,6 +29,7 @@ use dialogs::{FolderDialog, FolderDraft, PlaylistDialog};
 
 pub use dialogs::{DeletionTarget, PlaylistDraft};
 pub use target::{MediaTarget, MenuTarget, PlaylistContext, TrackTarget};
+pub use triggers::{open_on_click, open_on_right_click, render_hover_more_button};
 
 pub type AnchorBounds = Rc<Cell<Bounds<Pixels>>>;
 
@@ -40,7 +42,7 @@ pub enum MenuAnchor {
 struct OpenMenu {
     target: MenuTarget,
     anchor: MenuAnchor,
-    highlighted: Option<usize>,
+    highlighted_index: Option<usize>,
     busy_action: Option<MenuAction>,
     bounds: AnchorBounds,
     _load_task: Option<Task<()>>,
@@ -103,7 +105,7 @@ impl MenuHost {
             this.menu = Some(OpenMenu {
                 target,
                 anchor,
-                highlighted: None,
+                highlighted_index: None,
                 busy_action: None,
                 bounds: AnchorBounds::default(),
                 _load_task: None,
@@ -165,7 +167,7 @@ impl MenuHost {
         }
     }
 
-    fn is_open(&self) -> bool {
+    pub fn is_open(&self) -> bool {
         self.menu.is_some() || self.picker.is_some() || self.dialog.is_some()
     }
 
@@ -184,6 +186,15 @@ impl MenuHost {
             Some(previous_focus) => window.focus(&previous_focus, cx),
             None => window.blur(cx),
         }
+        cx.notify();
+    }
+
+    pub fn dismiss(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.menu = None;
+        self.picker = None;
+        self.dialog = None;
+        self.previous_focus = None;
+        window.blur(cx);
         cx.notify();
     }
 

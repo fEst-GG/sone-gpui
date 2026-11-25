@@ -43,7 +43,7 @@ impl MenuHost {
                 item_index += 1;
                 let is_panel_open =
                     self.picker.is_some() && layer.panel_action == Some(item.action);
-                let is_highlighted = layer.highlighted == Some(index) || is_panel_open;
+                let is_highlighted = layer.highlighted_index == Some(index) || is_panel_open;
                 let is_busy = layer.busy_action == Some(item.action);
                 let anchors = layer.panel_anchors.clone();
                 let action = item.action;
@@ -155,7 +155,7 @@ impl MenuHost {
 
     fn handle_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let items = self.list_items(cx);
-        let highlighted = self.menu.as_ref().and_then(|layer| layer.highlighted);
+        let highlighted_index = self.menu.as_ref().and_then(|layer| layer.highlighted_index);
         match event.keystroke.key.as_str() {
             "escape" => self.close(window, cx),
             "down" => self.move_highlight(1, cx),
@@ -169,7 +169,7 @@ impl MenuHost {
                 self.move_highlight(items.len().saturating_sub(1), cx);
             }
             "enter" | "space" | "right" => {
-                let item = highlighted.and_then(|index| items.get(index));
+                let item = highlighted_index.and_then(|index| items.get(index));
                 let is_submenu_key = event.keystroke.key == "right";
                 if let Some(item) = item.filter(|item| !is_submenu_key || item.has_panel()) {
                     if !item.is_disabled {
@@ -188,7 +188,7 @@ impl MenuHost {
         let Some(layer) = self.menu.as_mut().filter(|_| !items.is_empty()) else {
             return;
         };
-        let mut index = match layer.highlighted {
+        let mut index = match layer.highlighted_index {
             Some(index) => (index + step) % items.len(),
             None if step == 1 => 0,
             None => items.len() - 1,
@@ -204,7 +204,7 @@ impl MenuHost {
 
     fn set_highlight(&mut self, index: Option<usize>, cx: &mut Context<Self>) {
         if let Some(layer) = self.menu.as_mut() {
-            layer.highlighted = index;
+            layer.highlighted_index = index;
             cx.notify();
         }
     }

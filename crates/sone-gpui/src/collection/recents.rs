@@ -56,6 +56,24 @@ impl Library {
         }));
     }
 
+    pub(super) fn clear_recents(&mut self, cx: &mut Context<Self>) {
+        self.recent_ids.clear();
+        self._recents_task = None;
+        let collection = self.collection.clone();
+        cx.background_executor()
+            .spawn(async move {
+                for kind in RecentKind::ALL {
+                    let result = collection
+                        .store()
+                        .set_preference(kind.preference_key(), &json!([]));
+                    if let Err(e) = result {
+                        log::warn!("[library] {e}");
+                    }
+                }
+            })
+            .detach();
+    }
+
     pub fn push_recent(&mut self, kind: RecentKind, id: &str, cx: &mut Context<Self>) {
         let ids = self.recent_ids.entry(kind).or_default();
         ids.retain(|recent_id| recent_id != id);

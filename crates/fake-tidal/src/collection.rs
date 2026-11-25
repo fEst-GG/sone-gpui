@@ -93,6 +93,7 @@ pub struct FakeState {
     pub unlisted_kind: Option<String>,
     pub video_ids: Vec<u64>,
     pub mixes: Vec<(String, u64)>,
+    pub album_tracks: BTreeMap<u64, Vec<u64>>,
     pub playlists: BTreeMap<String, FakePlaylist>,
     pub folders: BTreeMap<String, FakeFolder>,
     pub albums: BTreeMap<u64, FakeAlbum>,
@@ -113,6 +114,7 @@ impl Default for FakeState {
             unlisted_kind: None,
             video_ids: Vec::new(),
             mixes: Vec::new(),
+            album_tracks: BTreeMap::new(),
             playlists: BTreeMap::new(),
             folders: BTreeMap::new(),
             albums: BTreeMap::new(),
@@ -237,6 +239,22 @@ impl FakeState {
             fields.remove(kind);
         }
         Reply::tagged_by_content(body)
+    }
+
+    pub(crate) fn list_album_tracks(&self, ids: &[u64], request: &FakeRequest) -> Reply {
+        let limit = request.number("limit", 100);
+        let items: Vec<Value> = ids
+            .iter()
+            .skip(request.number("offset", 0))
+            .take(limit)
+            .map(|id| self.describe("tracks", &id.to_string()))
+            .collect();
+        Reply::tagged_by_content(json!({
+            "items": items,
+            "totalNumberOfItems": ids.len(),
+            "offset": request.number("offset", 0),
+            "limit": limit,
+        }))
     }
 
     fn list_favorites(&self, kind: &str, request: &FakeRequest) -> Reply {

@@ -5,7 +5,8 @@ use gpui_kit::base::slider::SliderEvent;
 use gpui_kit::base::Root;
 use gpui_kit::{
     div, point, px, size, AppContext, Context, Entity, IntoElement, Modifiers, MouseButton,
-    ParentElement, Render, Styled, TestAppContext, VisualTestContext, Window,
+    ParentElement, Render, ScrollDelta, ScrollEvent, Styled, TestAppContext, VisualTestContext,
+    Window,
 };
 
 use super::PlayerBar;
@@ -53,7 +54,7 @@ fn click_at_fraction(cx: &mut VisualTestContext, selector: &'static str, fractio
 }
 
 #[gpui_kit::test]
-fn the_volume_under_the_pointer_is_its_share_of_the_bar(cx: &mut TestAppContext) {
+fn the_volume_under_the_pointer_is_its_fraction_of_the_bar(cx: &mut TestAppContext) {
     let (player, _, cx) = open_player_bar(cx);
     for fraction in POINTER_FRACTIONS {
         click_at_fraction(cx, "volume-bar", fraction);
@@ -66,7 +67,7 @@ fn the_volume_under_the_pointer_is_its_share_of_the_bar(cx: &mut TestAppContext)
 }
 
 #[gpui_kit::test]
-fn the_seek_position_under_the_pointer_is_its_share_of_the_bar(cx: &mut TestAppContext) {
+fn the_seek_position_under_the_pointer_is_its_fraction_of_the_bar(cx: &mut TestAppContext) {
     let (_, player_bar, cx) = open_player_bar(cx);
     let released_ratios = Rc::new(RefCell::new(Vec::new()));
     let seek_slider = player_bar.read_with(cx, |player_bar, _| player_bar.seek_slider.clone());
@@ -107,4 +108,61 @@ fn the_volume_knob_stays_visible_while_dragging_outside_the_slider(cx: &mut Test
     cx.simulate_mouse_up(outside_point, MouseButton::Left, Modifiers::default());
     cx.update(|window, cx| window.draw(cx).clear(cx));
     assert!(cx.debug_bounds("volume-knob").is_none());
+}
+
+#[gpui_kit::test]
+fn the_volume_knob_stays_visible_when_a_drag_is_released_over_the_bar(cx: &mut TestAppContext) {
+    let (_, _, cx) = open_player_bar(cx);
+    let bar = cx.debug_bounds("volume-bar").unwrap();
+    let on_bar = point(bar.origin.x + bar.size.width * 0.5, bar.center().y);
+    let outside = point(bar.origin.x - px(300.), bar.origin.y - px(200.));
+
+    cx.simulate_mouse_move(on_bar, None, Modifiers::default());
+    cx.simulate_mouse_down(on_bar, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(outside, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(on_bar, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_up(on_bar, MouseButton::Left, Modifiers::default());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+
+    assert!(cx.debug_bounds("volume-knob").is_some());
+}
+
+#[gpui_kit::test]
+fn the_slider_value_follows_the_player_volume(cx: &mut TestAppContext) {
+    let (player, player_bar, cx) = open_player_bar(cx);
+    player.update(cx, |player, cx| player.set_volume(0.3, cx));
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+
+    let slider = player_bar.read_with(cx, |player_bar, cx| {
+        player_bar.volume_slider.read(cx).slider_value(cx)
+    });
+    assert!((slider - 0.3).abs() < 0.001);
+}
+
+#[gpui_kit::test]
+fn a_wheel_change_during_a_drag_survives_the_release(cx: &mut TestAppContext) {
+    let (player, _, cx) = open_player_bar(cx);
+    let bar = cx.debug_bounds("volume-bar").unwrap();
+    let on_bar = point(bar.origin.x + bar.size.width * 0.5, bar.center().y);
+    let outside = point(bar.origin.x - px(300.), bar.origin.y - px(200.));
+
+    cx.simulate_mouse_move(on_bar, None, Modifiers::default());
+    cx.simulate_mouse_down(on_bar, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(on_bar, MouseButton::Left, Modifiers::default());
+    let dragged_volume = player.read_with(cx, |player, _| player.volume());
+    cx.simulate_event(ScrollEvent {
+        position: on_bar,
+        delta: ScrollDelta::Pixels(point(px(0.), px(10.))),
+        ..Default::default()
+    });
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    let scrolled_volume = player.read_with(cx, |player, _| player.volume());
+    cx.simulate_mouse_up(outside, MouseButton::Left, Modifiers::default());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+
+    assert_ne!(scrolled_volume, dragged_volume);
+    assert_eq!(
+        player.read_with(cx, |player, _| player.volume()),
+        scrolled_volume
+    );
 }

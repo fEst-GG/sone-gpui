@@ -6,18 +6,25 @@ use tidal_client::tidal_api::FavoriteKind;
 use crate::collection::FAVORITES_COLLECTION;
 use crate::event::CollectionKind;
 use crate::pass::SyncScope;
-use crate::pending_edits::{FavoriteKey, RowEdit};
+use crate::pending_edits::{FavoriteKey, PendingFavoriteEdit, RowEdit};
 use crate::schedule::SyncTrigger;
 use crate::{Collection, CollectionError};
 
 struct FavoriteEdit<'a> {
     collection: &'a Collection,
     key: &'a FavoriteKey,
+    generation: u64,
 }
 
 impl Drop for FavoriteEdit<'_> {
     fn drop(&mut self) {
-        self.collection.pending_edits.settle_favorite(self.key);
+        let is_current = self
+            .collection
+            .pending_edits
+            .settle_favorite(self.key, self.generation);
+        if !is_current {
+            return;
+        }
         let scope = match self.key.0 {
             FavoriteKind::Playlist => SyncScope::All,
             _ => SyncScope::Favorites,
@@ -74,16 +81,14 @@ impl Collection {
         } = change;
         let user_id = self.user_id()?;
         let key = (kind, id);
-        self.ensure_account(user_id)?;
-        let pending_edit = self
-            .pending_edits
-            .begin_favorite(&key, ticket, || self.edit_row(&key, item, is_favorite))?;
+        let pending_edit = self.begin_favorite_edit(user_id, &key, ticket, item, is_favorite)?;
         let Some(pending_edit) = pending_edit else {
             return Ok(());
         };
         let _edit = FavoriteEdit {
             collection: self,
             key: &key,
+            generation: pending_edit.generation,
         };
         let _request = pending_edit.request_lock.lock().await;
         if !self.pending_edits.is_latest(&key, ticket) {
@@ -96,18 +101,39 @@ impl Collection {
         match result {
             Ok(()) => {
                 self.pending_edits
-                    .set_server_row(&key, pending_edit.edited_row);
+                    .set_server_row(&key, pending_edit.generation, pending_edit.edited_row);
                 Ok(())
             }
             Err(error) => {
                 let is_rejected = error.kind() != ErrorKind::Interrupted;
-                if is_rejected && self.pending_edits.is_latest(&key, ticket) {
-                    let server_row = self.pending_edits.server_row(&key);
-                    self.put_favorite_row(&key, server_row.as_ref())?;
+                if is_rejected {
+                    let _account = self.lock_account();
+                    if self.check_account(user_id).is_ok()
+                        && self.pending_edits.is_latest(&key, ticket)
+                    {
+                        let server_row = self.pending_edits.server_row(&key);
+                        self.put_favorite_row(&key, server_row.as_ref())?;
+                    }
                 }
                 Err(error.into())
             }
         }
+    }
+
+    pub(crate) fn begin_favorite_edit(
+        &self,
+        user_id: u64,
+        key: &FavoriteKey,
+        ticket: u64,
+        item: Option<Value>,
+        is_favorite: bool,
+    ) -> Result<Option<PendingFavoriteEdit>, CollectionError> {
+        let _account = self.lock_account();
+        self.check_account(user_id)?;
+        self.ensure_account(user_id)?;
+        Ok(self
+            .pending_edits
+            .begin_favorite(key, ticket, || self.edit_row(key, item, is_favorite))?)
     }
 
     fn edit_row(
@@ -120,6 +146,10 @@ impl Collection {
         let stored_row = self.store.find_favorite(*kind, id)?;
         let edited_row = match (is_favorite, &stored_row) {
             (false, _) => None,
+            (true, Some(row)) if row.item.is_null() && item.is_some() => Some(Favorite {
+                item: item.unwrap_or_default(),
+                ..row.clone()
+            }),
             (true, Some(row)) => Some(row.clone()),
             (true, None) => Some(Favorite {
                 id: id.clone(),

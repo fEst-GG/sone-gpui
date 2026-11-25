@@ -146,7 +146,11 @@ impl FakeState {
     }
 
     pub(crate) fn apply_album(&self, id: &str, rest: &[&str], request: &FakeRequest) -> Reply {
-        let Some(album) = self.albums.get(&id.parse().unwrap_or_default()) else {
+        let key = id.parse().unwrap_or_default();
+        if let (["tracks"], Some(ids)) = (rest, self.album_tracks.get(&key)) {
+            return self.list_album_tracks(ids, request);
+        }
+        let Some(album) = self.albums.get(&key) else {
             return Reply::not_found();
         };
         match rest {

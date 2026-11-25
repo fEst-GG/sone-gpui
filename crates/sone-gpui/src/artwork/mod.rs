@@ -1,86 +1,18 @@
-use std::collections::HashMap;
-use std::sync::Arc;
-use std::time::{Duration, Instant};
+mod backdrop;
+mod cache;
+mod png;
+
+use std::time::Instant;
 
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use crate::appearance::DerivedTheme;
-use crate::backend::AppState;
 
-const RETRY_DELAY: Duration = Duration::from_secs(30);
-
-#[derive(Clone)]
-enum Artwork {
-    Pending,
-    Ready(Arc<Image>),
-    Unavailable { retry_at: Instant },
-}
-
-#[derive(Default)]
-pub struct ArtworkCache {
-    entries: HashMap<SharedString, Artwork>,
-}
-
-impl Global for ArtworkCache {}
-
-impl ArtworkCache {
-    fn lookup(url: &SharedString, cx: &mut App) -> Artwork {
-        match cx.global::<Self>().entries.get(url) {
-            Some(Artwork::Unavailable { retry_at }) if Instant::now() >= *retry_at => {}
-            Some(artwork) => return artwork.clone(),
-            None => {}
-        }
-        cx.global_mut::<Self>()
-            .entries
-            .insert(url.clone(), Artwork::Pending);
-        let state = AppState::global(cx);
-        let http = state.http.clone();
-        let request_url = url.to_string();
-        let bytes = state.spawn(async move {
-            let client = http.client().map_err(|e| e.cause)?;
-            let response = client
-                .get(&request_url)
-                .send()
-                .await
-                .and_then(|response| response.error_for_status())
-                .map_err(|e| e.to_string())?;
-            let bytes = response.bytes().await.map_err(|e| e.to_string())?;
-            Ok::<_, String>(bytes.to_vec())
-        });
-        let url = url.clone();
-        cx.spawn(async move |cx| {
-            let artwork = match bytes.await.and_then(|result| result) {
-                Ok(bytes) => Artwork::Ready(Arc::new(Image::from_bytes(
-                    detect_image_format(&bytes),
-                    bytes,
-                ))),
-                Err(message) => {
-                    log::warn!("[artwork] {url}: {message}");
-                    Artwork::Unavailable {
-                        retry_at: Instant::now() + RETRY_DELAY,
-                    }
-                }
-            };
-            cx.update(|cx| {
-                cx.global_mut::<Self>().entries.insert(url, artwork);
-                cx.refresh_windows();
-            });
-        })
-        .detach();
-        Artwork::Pending
-    }
-}
-
-fn detect_image_format(bytes: &[u8]) -> ImageFormat {
-    if bytes.starts_with(b"\x89PNG") {
-        ImageFormat::Png
-    } else if bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
-        ImageFormat::Webp
-    } else {
-        ImageFormat::Jpeg
-    }
-}
+pub use backdrop::lookup_backdrop;
+use cache::Artwork;
+pub use cache::ArtworkCache;
+pub use png::encode_rgba_png;
 
 pub fn to_tidal_image_url(id: &str, size: u32) -> Option<SharedString> {
     if id.is_empty() {
@@ -102,18 +34,80 @@ pub fn to_tidal_image_url(id: &str, size: u32) -> Option<SharedString> {
     )
 }
 
+pub fn to_tidal_artist_image_url(id: &str, size: u32) -> Option<SharedString> {
+    if id.is_empty() {
+        return None;
+    }
+    if id.starts_with("http") {
+        return Some(id.to_string().into());
+    }
+    let snapped_size = match size {
+        0..=160 => 160,
+        161..=480 => 320,
+        _ => 750,
+    };
+    let path = id.replace('-', "/");
+    Some(
+        format!("https://resources.tidal.com/images/{path}/{snapped_size}x{snapped_size}.jpg")
+            .into(),
+    )
+}
+
+pub fn to_tidal_promo_image_url(id: &str) -> Option<SharedString> {
+    if id.is_empty() {
+        return None;
+    }
+    if id.starts_with("http") {
+        return Some(id.to_string().into());
+    }
+    let path = id.replace('-', "/");
+    Some(format!("https://resources.tidal.com/images/{path}/550x400.jpg").into())
+}
+
+pub enum ImageStatus {
+    Pending,
+    Ready(std::sync::Arc<Image>),
+    Failed,
+}
+
+pub fn read_image_status(url: &SharedString, cx: &mut App) -> ImageStatus {
+    match ArtworkCache::lookup(url, cx) {
+        Artwork::Pending => ImageStatus::Pending,
+        Artwork::Ready(image) => ImageStatus::Ready(image),
+        Artwork::Unavailable { .. } => ImageStatus::Failed,
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum ImageKind {
     Album,
     Playlist,
     Artist,
+    Folder,
 }
 
 #[derive(IntoElement)]
 pub struct TidalImage {
     url: Option<SharedString>,
     kind: ImageKind,
-    radius: Option<Pixels>,
+    corners: Option<Corners<Pixels>>,
+}
+
+pub fn left_corners(radius: Pixels) -> Corners<Pixels> {
+    Corners {
+        top_left: radius,
+        top_right: px(0.),
+        bottom_left: radius,
+        bottom_right: px(0.),
+    }
+}
+
+pub fn round_corners<E: Styled>(element: E, corners: Corners<Pixels>) -> E {
+    element
+        .rounded_tl(corners.top_left)
+        .rounded_tr(corners.top_right)
+        .rounded_bl(corners.bottom_left)
+        .rounded_br(corners.bottom_right)
 }
 
 impl TidalImage {
@@ -121,12 +115,17 @@ impl TidalImage {
         Self {
             url,
             kind,
-            radius: None,
+            corners: None,
         }
     }
 
     pub fn rounded(mut self, radius: Pixels) -> Self {
-        self.radius = Some(radius);
+        self.corners = Some(Corners::all(radius));
+        self
+    }
+
+    pub fn rounded_left(mut self, radius: Pixels) -> Self {
+        self.corners = Some(left_corners(radius));
         self
     }
 
@@ -144,17 +143,23 @@ impl RenderOnce for TidalImage {
                 retry_at: Instant::now(),
             },
         };
-        let radius = self.radius;
+        let corners = self.corners;
         let frame = div()
             .size_full()
             .overflow_hidden()
-            .when_some(radius, |this, radius| this.rounded(radius));
+            .map(|this| match corners {
+                Some(corners) => round_corners(this, corners),
+                None => this,
+            });
         match artwork {
             Artwork::Ready(image) => frame.child(
                 img(image)
                     .size_full()
                     .object_fit(ObjectFit::Cover)
-                    .when_some(radius, |this, radius| this.rounded(radius)),
+                    .map(|this| match corners {
+                        Some(corners) => round_corners(this, corners),
+                        None => this,
+                    }),
             ),
             Artwork::Pending => frame.bg(theme.bg_surface_hover),
             Artwork::Unavailable { .. } => {
@@ -162,6 +167,7 @@ impl RenderOnce for TidalImage {
                     ImageKind::Album => "icons/list-music.svg",
                     ImageKind::Playlist => "icons/play.svg",
                     ImageKind::Artist => "icons/user.svg",
+                    ImageKind::Folder => "icons/folder-open.svg",
                 };
                 frame
                     .flex()
@@ -182,8 +188,7 @@ const GRAY_600: u32 = 0x4a5565;
 
 #[cfg(test)]
 mod tests {
-    use super::{detect_image_format, to_tidal_image_url};
-    use gpui_kit::ImageFormat;
+    use super::to_tidal_image_url;
 
     #[test]
     fn cover_ids_become_resource_urls_at_the_nearest_size() {
@@ -210,18 +215,5 @@ mod tests {
             "https://example.com/a.jpg"
         );
         assert!(to_tidal_image_url("", 160).is_none());
-    }
-
-    #[test]
-    fn the_image_format_comes_from_the_bytes() {
-        assert_eq!(detect_image_format(b"\x89PNG\r\n\x1a\n"), ImageFormat::Png);
-        assert_eq!(
-            detect_image_format(b"RIFF\0\0\0\0WEBPVP8 "),
-            ImageFormat::Webp
-        );
-        assert_eq!(
-            detect_image_format(&[0xff, 0xd8, 0xff, 0xe0]),
-            ImageFormat::Jpeg
-        );
     }
 }

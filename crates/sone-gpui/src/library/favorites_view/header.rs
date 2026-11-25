@@ -1,27 +1,18 @@
-use gpui_kit::component::input::Input;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use sone_store::OfflineCollection;
 
 use super::{FavoritesTab, FavoritesView, TRACKS_SOURCE_ID, VIDEOS_SOURCE_ID};
-use crate::appearance::{DerivedTheme, TypeRole};
+use crate::appearance::{render_loved_icon, render_tracked_text, DerivedTheme, TypeRole};
 use crate::library::track_list::render_page_column;
 use crate::offline::DownloadToggle;
 
-pub(super) const HEADER_HEIGHT: f32 = 433.;
-pub(super) const TABS_HEIGHT: f32 = 48.;
-const GRADIENT_START: u32 = 0x450af5;
-const GRADIENT_MIDDLE: u32 = 0x8e2de2;
-const GRADIENT_END: u32 = 0x00d2ff;
+pub(super) const HEADER_HEIGHT: f32 = 430.;
+pub(super) const TABS_HEIGHT: f32 = 47.;
+pub(super) const COLUMN_HEADER_HEIGHT: f32 = 51.;
 
 impl FavoritesView {
-    pub(super) fn render_header(
-        &self,
-        theme: &DerivedTheme,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let filter = self.render_filter(theme, window, cx);
+    pub(super) fn render_header(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> AnyElement {
         div()
             .relative()
             .h(px(HEADER_HEIGHT))
@@ -31,7 +22,7 @@ impl FavoritesView {
                     .relative()
                     .child(self.render_summary(theme))
                     .child(self.render_controls(theme, cx))
-                    .child(filter),
+                    .child(div().px_8().pb_4().child(self.filter.clone())),
             )
             .into_any_element()
     }
@@ -52,42 +43,26 @@ impl FavoritesView {
                     .rounded_lg()
                     .overflow_hidden()
                     .shadow_2xl()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .bg(linear_gradient(
-                        135.,
-                        linear_color_stop(rgb(GRADIENT_MIDDLE), 0.5),
-                        linear_color_stop(rgb(GRADIENT_END), 1.),
-                    ))
-                    .child(div().absolute().inset_0().rounded_lg().bg(linear_gradient(
-                        135.,
-                        linear_color_stop(rgb(GRADIENT_START), 0.),
-                        linear_color_stop(rgb(GRADIENT_MIDDLE).alpha(0.), 0.5),
-                    )))
-                    .child(
-                        svg()
-                            .path("icons/heart-filled.svg")
-                            .size(px(80.))
-                            .text_color(white()),
-                    ),
+                    .child(render_loved_icon(80., Corners::all(px(8.)))),
             )
             .child(
                 div()
                     .flex()
                     .flex_col()
                     .gap_2()
-                    .pb_1()
+                    .pb(px(2.))
                     .min_w_0()
                     .child(
                         div()
                             .text_size(px(12.))
                             .font_weight(TypeRole::LabelMedium.emphasized_weight())
                             .text_color(theme.text_secondary)
-                            .child("COLLECTION"),
+                            .line_height(px(18.))
+                            .child(render_tracked_text("COLLECTION", 12., 0.1)),
                     )
                     .child(
                         div()
+                            .mt(px(-1.))
                             .text_size(px(42.))
                             .line_height(px(42.))
                             .font_weight(TypeRole::DisplayMedium.emphasized_weight())
@@ -96,11 +71,16 @@ impl FavoritesView {
                     )
                     .child(
                         div()
-                            .mt_2()
+                            .mt(px(9.))
                             .text_size(px(12.))
                             .font_weight(TypeRole::LabelMedium.weight())
                             .text_color(theme.text_muted)
-                            .child(format!("{count} TRACK{plural}")),
+                            .line_height(px(18.))
+                            .child(render_tracked_text(
+                                &format!("{count} TRACK{plural}"),
+                                12.,
+                                0.025,
+                            )),
                     ),
             )
     }
@@ -111,7 +91,9 @@ impl FavoritesView {
             FavoritesTab::Videos => VIDEOS_SOURCE_ID,
         };
         let player = self.player.read(cx);
-        let is_this_source = player.source().is_some_and(|source| source.id == source_id);
+        let is_this_source = player
+            .source()
+            .is_some_and(|source| source.is_from("favorites", source_id));
         let (icon, label) = match (is_this_source, player.is_playing()) {
             (true, true) => ("icons/pause-filled.svg", "Pause"),
             (true, false) => ("icons/play-filled.svg", "Resume"),
@@ -136,7 +118,8 @@ impl FavoritesView {
         };
         div()
             .px_8()
-            .py_5()
+            .pt_5()
+            .pb(px(19.))
             .flex()
             .items_center()
             .gap_3()
@@ -180,47 +163,6 @@ impl FavoritesView {
                 }),
             )
         })
-    }
-
-    fn render_filter(&self, theme: &DerivedTheme, window: &Window, cx: &App) -> Div {
-        let is_focused = self.filter.read(cx).focus_handle(cx).is_focused(window);
-        div().px_8().pb_4().child(
-            div()
-                .px(px(14.))
-                .py(px(5.))
-                .flex()
-                .items_center()
-                .gap_2()
-                .rounded_md()
-                .border_1()
-                .border_color(if is_focused {
-                    theme.border_subtle
-                } else {
-                    rgba(0x00000000)
-                })
-                .bg(theme.bg_surface_hover.alpha(0.6))
-                .child(
-                    svg()
-                        .path("icons/search.svg")
-                        .size(px(16.))
-                        .flex_shrink_0()
-                        .text_color(theme.text_disabled),
-                )
-                .child(
-                    div()
-                        .debug_selector(|| "favorites-filter".into())
-                        .flex_1()
-                        .min_w_0()
-                        .text_size(px(13.))
-                        .text_color(theme.text_primary)
-                        .child(
-                            Input::new(&self.filter)
-                                .appearance(false)
-                                .bordered(false)
-                                .focus_bordered(false),
-                        ),
-                ),
-        )
     }
 
     pub(super) fn render_tabs(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> AnyElement {

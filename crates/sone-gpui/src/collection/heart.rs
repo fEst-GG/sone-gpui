@@ -32,13 +32,46 @@ impl HeartTarget {
     }
 }
 
+impl HeartTarget {
+    pub fn is_favorite(&self, cx: &App) -> bool {
+        Library::global(cx)
+            .read(cx)
+            .is_favorite(self.kind, &self.id)
+    }
+
+    pub fn toggle(&self, cx: &mut App) {
+        toggle_favorite(
+            self.kind,
+            &self.id,
+            self.item.clone(),
+            describe_heart_failure(self.kind),
+            cx,
+        );
+    }
+}
+
+fn describe_heart_failure(kind: FavoriteKind) -> &'static str {
+    match kind {
+        FavoriteKind::Track => "Failed to update Loved tracks",
+        FavoriteKind::Video => "Failed to update favorite videos",
+        _ => "Failed to update library",
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum HeartStyle {
+    Row,
+    PlayerBar,
+    Card,
+}
+
 #[derive(IntoElement)]
 pub struct HeartButton {
     id: ElementId,
     target: HeartTarget,
     icon_size: f32,
     padding: f32,
-    is_in_player_bar: bool,
+    style: HeartStyle,
 }
 
 impl HeartButton {
@@ -48,7 +81,7 @@ impl HeartButton {
             target,
             icon_size: 18.,
             padding: 6.,
-            is_in_player_bar: false,
+            style: HeartStyle::Row,
         }
     }
 
@@ -58,7 +91,17 @@ impl HeartButton {
             target,
             icon_size: 16.,
             padding: 0.,
-            is_in_player_bar: true,
+            style: HeartStyle::PlayerBar,
+        }
+    }
+
+    pub fn for_card(id: impl Into<ElementId>, target: HeartTarget) -> Self {
+        Self {
+            id: id.into(),
+            target,
+            icon_size: 16.,
+            padding: 8.,
+            style: HeartStyle::Card,
         }
     }
 }
@@ -66,20 +109,18 @@ impl HeartButton {
 impl RenderOnce for HeartButton {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
-        let is_favorite = Library::global(cx)
-            .read(cx)
-            .is_favorite(self.target.kind, &self.target.id);
+        let is_favorite = self.target.is_favorite(cx);
         let is_pressed = window.use_keyed_state(self.id.clone(), cx, |_, _| false);
-        let is_shrunk = self.is_in_player_bar && *is_pressed.read(cx);
+        let is_shrunk = self.style == HeartStyle::PlayerBar && *is_pressed.read(cx);
         let icon_size = if is_shrunk {
             self.icon_size * PRESSED_SCALE
         } else {
             self.icon_size
         };
-        let idle_color = if self.is_in_player_bar {
-            theme.text_faint
-        } else {
-            theme.text_muted
+        let idle_color = match self.style {
+            HeartStyle::PlayerBar => theme.text_faint,
+            HeartStyle::Card => rgb(0xffffff),
+            HeartStyle::Row => theme.text_muted,
         };
         let (icon, color, title) = if is_favorite {
             (
@@ -103,7 +144,11 @@ impl RenderOnce for HeartButton {
             .flex_shrink_0()
             .rounded_full()
             .cursor_pointer()
-            .when(!self.is_in_player_bar, |this| {
+            .when(self.style == HeartStyle::Card, |this| {
+                this.bg(rgba(0x00000080))
+                    .hover(|style| style.bg(rgba(0x000000b3)))
+            })
+            .when(self.style == HeartStyle::Row, |this| {
                 this.tooltip(move |window, cx| Tooltip::new(title).build(window, cx))
             })
             .on_mouse_down(MouseButton::Left, move |_, _, cx| {
@@ -128,13 +173,7 @@ impl RenderOnce for HeartButton {
             })
             .on_click(move |_, _, cx| {
                 cx.stop_propagation();
-                toggle_favorite(
-                    target.kind,
-                    &target.id,
-                    target.item.clone(),
-                    "Failed to update Loved tracks",
-                    cx,
-                );
+                target.toggle(cx);
             })
             .child(
                 div()
@@ -144,12 +183,35 @@ impl RenderOnce for HeartButton {
                     .justify_center()
                     .child(
                         svg().path(icon).size(px(icon_size)).text_color(color).when(
-                            !is_favorite,
+                            !is_favorite && self.style != HeartStyle::Card,
                             |this| {
                                 this.group_hover(group, move |style| style.text_color(hover_color))
                             },
                         ),
                     ),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use tidal_client::tidal_api::FavoriteKind;
+
+    use super::describe_heart_failure;
+
+    #[test]
+    fn a_failed_heart_names_what_it_tried_to_change() {
+        assert_eq!(
+            describe_heart_failure(FavoriteKind::Track),
+            "Failed to update Loved tracks"
+        );
+        assert_eq!(
+            describe_heart_failure(FavoriteKind::Video),
+            "Failed to update favorite videos"
+        );
+        assert_eq!(
+            describe_heart_failure(FavoriteKind::Album),
+            "Failed to update library"
+        );
     }
 }

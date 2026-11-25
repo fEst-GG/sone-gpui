@@ -1,4 +1,4 @@
-mod quality_badge;
+pub(crate) mod quality_badge;
 #[cfg(test)]
 mod tests;
 mod track_info;

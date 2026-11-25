@@ -1,13 +1,15 @@
+mod failure;
 mod header;
 mod header_actions;
 mod loading;
+mod queue_feed;
 mod rows;
+mod sort;
 
 pub(crate) use header_actions::HeaderAction;
 
 use std::rc::Rc;
 
-use gpui_kit::component::scroll::Scrollbar;
 use gpui_kit::component::{v_virtual_list, VirtualListScrollHandle};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -15,34 +17,48 @@ use sone_sync::PlaylistItemRef;
 use tidal_client::tidal_api::TidalTrack;
 
 use super::track_list::{COLUMN_HEADER_HEIGHT, HEADER_HEIGHT, ROW_HEIGHT};
-use crate::appearance::{DerivedTheme, TypeRole};
+use crate::appearance::{render_scrollbar, DerivedTheme, TypeRole, SCROLLBAR_WIDTH};
 use crate::collection::Library;
+use crate::library::filter_input::{is_match, FilterChanged, FilterInput, FILTER_HEIGHT};
+use crate::library::track_sort::TrackSort;
 use crate::menu::{PlaylistContext, TrackTarget};
 use crate::navigation::{PlaylistSummary, ViewSelected};
 use crate::offline::Downloads;
+use crate::pages::loading::PageError;
+use crate::pages::page::render_list_backdrop;
+use crate::pages::skeleton::{render_detail_skeleton, DetailKind};
 use crate::playback::{is_video, PlaybackSource, Player};
+use crate::smooth_scroll::SmoothScroll;
 
-const SKELETON_ROW_COUNT: usize = 10;
-const LEADING_ITEM_COUNT: usize = 2;
+const LEADING_ITEM_COUNT: usize = 3;
+const FILTER_ROW_HEIGHT: f32 = FILTER_HEIGHT + 16.;
 
 pub struct PlaylistView {
     playlist: PlaylistSummary,
     is_user_playlist: bool,
     tracks: Vec<TidalTrack>,
+    filter: Entity<FilterInput>,
+    query: String,
+    matches: Vec<usize>,
+    sort: Option<TrackSort>,
     server_indices: Vec<u32>,
     etag: Option<String>,
     is_loading: bool,
     is_from_store: bool,
     sync_count: usize,
-    error: Option<SharedString>,
+    queued_offset: u32,
+    error: Option<PageError>,
     player: Entity<Player>,
     scroll_handle: VirtualListScrollHandle,
+    smooth_scroll: SmoothScroll,
     _load_task: Option<Task<()>>,
     _summary_task: Option<Task<()>>,
+    _sort_task: Option<Task<()>>,
     _player_observation: Subscription,
     _library_observation: Subscription,
     _downloads_observation: Subscription,
     _library_subscriptions: [Subscription; 2],
+    _filter_subscription: Subscription,
 }
 
 impl EventEmitter<ViewSelected> for PlaylistView {}
@@ -69,28 +85,47 @@ impl PlaylistView {
                 this.handle_removal(removal, cx);
             }),
         ];
-        Self {
+        let scroll_handle = VirtualListScrollHandle::new();
+        let filter = cx.new(|_| FilterInput::new("Filter playlist on title, artist or album"));
+        let filter_subscription = cx.subscribe(&filter, |this, filter, _: &FilterChanged, cx| {
+            this.query = filter.read(cx).query().to_string();
+            this.refresh_matches();
+            cx.notify();
+        });
+        let mut view = Self {
             playlist,
             is_user_playlist,
             tracks: Vec::new(),
+            filter,
+            query: String::new(),
+            matches: Vec::new(),
+            sort: None,
             server_indices: Vec::new(),
             etag: None,
             is_loading: true,
             is_from_store: false,
             sync_count: library.read(cx).sync_count(),
+            queued_offset: 0,
             error: None,
             player,
-            scroll_handle: VirtualListScrollHandle::new(),
+            smooth_scroll: SmoothScroll::new(scroll_handle.base_handle()),
+            scroll_handle,
             _load_task: None,
             _summary_task: None,
+            _sort_task: None,
             _player_observation: player_observation,
             _library_observation: library_observation,
             _downloads_observation: cx.observe(&Downloads::global(cx), |_, _, cx| cx.notify()),
             _library_subscriptions: library_subscriptions,
-        }
+            _filter_subscription: filter_subscription,
+        };
+        view.restore_sort(cx);
+        cx.on_release(|this, cx| this.feed_queue_after_release(cx))
+            .detach();
+        view
     }
 
-    fn menu_target(&self, index: usize, track: &TidalTrack) -> TrackTarget {
+    fn build_menu_target(&self, index: usize, track: &TidalTrack) -> TrackTarget {
         let item = self
             .server_indices
             .get(index)
@@ -110,17 +145,36 @@ impl PlaylistView {
         }
     }
 
-    fn row_count(&self) -> usize {
-        if self.tracks.is_empty() && self.is_loading {
-            SKELETON_ROW_COUNT
+    fn refresh_matches(&mut self) {
+        self.matches = if self.query.is_empty() {
+            Vec::new()
         } else {
+            (0..self.tracks.len())
+                .filter(|position| is_match(&self.tracks[*position], &self.query))
+                .collect()
+        };
+    }
+
+    fn row_count(&self) -> usize {
+        if self.query.is_empty() {
             self.tracks.len()
+        } else {
+            self.matches.len()
+        }
+    }
+
+    fn resolve_position(&self, row: usize) -> usize {
+        if self.query.is_empty() {
+            row
+        } else {
+            self.matches.get(row).copied().unwrap_or(usize::MAX)
         }
     }
 
     fn item_sizes(&self) -> Rc<Vec<Size<Pixels>>> {
         let mut sizes = vec![
             size(px(0.), px(HEADER_HEIGHT)),
+            size(px(0.), px(FILTER_ROW_HEIGHT)),
             size(px(0.), px(COLUMN_HEADER_HEIGHT)),
         ];
         sizes.extend((0..self.row_count()).map(|_| size(px(0.), px(ROW_HEIGHT))));
@@ -171,34 +225,60 @@ impl PlaylistView {
 impl Render for PlaylistView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
+        if self.tracks.is_empty() {
+            if self.is_loading {
+                return render_detail_skeleton(DetailKind::Playlist, &theme).into_any_element();
+            }
+            if let Some(error) = &self.error {
+                return self.render_failure(error, &theme, cx);
+            }
+        }
         let view = cx.entity();
         div()
             .relative()
             .size_full()
-            .bg(linear_gradient(
-                180.,
-                linear_color_stop(theme.bg_surface, 0.),
-                linear_color_stop(theme.bg_base, 1.),
+            .child(render_list_backdrop(
+                &theme,
+                self.scroll_handle.base_handle().offset().y,
+                self.item_sizes().iter().map(|size| size.height).sum(),
             ))
             .child(
-                v_virtual_list(
-                    view,
-                    "playlist-tracks",
-                    self.item_sizes(),
-                    move |this, range, _, cx| {
-                        range
-                            .map(|item| match item {
-                                0 => this.render_header(&theme, cx),
-                                1 => this.render_column_header(&theme),
-                                row => this.render_row(row - LEADING_ITEM_COUNT, &theme, cx),
-                            })
-                            .collect()
-                    },
-                )
-                .track_scroll(&self.scroll_handle)
-                .size_full(),
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .bottom_0()
+                    .right_0()
+                    .child(
+                        v_virtual_list(
+                            view,
+                            "playlist-tracks",
+                            self.item_sizes(),
+                            move |this, range, _, cx| {
+                                range
+                                    .map(|item| match item {
+                                        0 => this.render_header(&theme, cx),
+                                        1 => this.render_filter(),
+                                        2 => this.render_column_header(&theme, cx),
+                                        row => {
+                                            this.render_row(row - LEADING_ITEM_COUNT, &theme, cx)
+                                        }
+                                    })
+                                    .map(|element| {
+                                        div()
+                                            .pr(px(SCROLLBAR_WIDTH))
+                                            .child(element)
+                                            .into_any_element()
+                                    })
+                                    .collect()
+                            },
+                        )
+                        .track_scroll(&self.scroll_handle)
+                        .size_full(),
+                    ),
             )
-            .child(Scrollbar::vertical(&self.scroll_handle))
+            .child(self.smooth_scroll.render_listener())
+            .child(render_scrollbar(&self.scroll_handle, &theme))
             .when_some(self.error.clone(), |this, error| {
                 this.child(
                     div()
@@ -212,11 +292,16 @@ impl Render for PlaylistView {
                         .text_size(px(14.))
                         .font_weight(TypeRole::BodyMedium.weight())
                         .text_color(theme.text_muted)
-                        .child(error),
+                        .child(error.message.clone()),
                 )
             })
+            .into_any_element()
     }
 }
 
+#[cfg(test)]
+mod sort_tests;
+#[cfg(test)]
+mod state_tests;
 #[cfg(test)]
 mod tests;

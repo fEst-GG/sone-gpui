@@ -3,7 +3,6 @@ mod blobs;
 mod columns;
 mod header;
 mod sort_preference;
-mod sorting;
 #[cfg(test)]
 mod tests;
 mod videos;
@@ -12,9 +11,7 @@ mod view;
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Duration;
 
-use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::VirtualListScrollHandle;
 use gpui_kit::*;
 use sone_store::Favorite;
@@ -22,13 +19,14 @@ use tidal_client::tidal_api::{FavoriteKind, TidalTrack};
 use tokio::sync::oneshot;
 
 use crate::collection::Library;
+use crate::library::filter_input::{is_match, FilterChanged, FilterInput};
+use crate::library::track_sort::TrackSort;
 use crate::navigation::ViewSelected;
 use crate::offline::Downloads;
 use crate::playback::{is_video, PlaybackSource, Player};
+use crate::smooth_scroll::SmoothScroll;
 use banner::Banner;
-use sorting::{is_match, TrackSort};
 
-const FILTER_DELAY: Duration = Duration::from_millis(300);
 pub(super) const TRACKS_SOURCE_ID: &str = "favorites";
 pub(super) const VIDEOS_SOURCE_ID: &str = "favorites-videos";
 
@@ -78,12 +76,12 @@ pub struct FavoritesView {
     videos: FavoriteTracks,
     sort: TrackSort,
     query: String,
-    filter: Entity<InputState>,
+    filter: Entity<FilterInput>,
     banner: Entity<Banner>,
     player: Entity<Player>,
     scroll_handle: VirtualListScrollHandle,
+    smooth_scroll: SmoothScroll,
     content_width: Rc<Cell<Pixels>>,
-    _filter_task: Option<Task<()>>,
     _sort_task: Option<Task<()>>,
     last_sort_save: Option<oneshot::Receiver<()>>,
     _subscriptions: [Subscription; 4],
@@ -111,8 +109,7 @@ fn parse_rows(rows: &[Favorite], item_type: &str) -> Vec<TidalTrack> {
 impl FavoritesView {
     pub fn new(player: Entity<Player>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let library = Library::global(cx);
-        let filter = cx
-            .new(|cx| InputState::new(window, cx).placeholder("Filter on title, artist or album"));
+        let filter = cx.new(|_| FilterInput::new("Filter on title, artist or album"));
         let subscriptions = [
             cx.observe(&library, |this, _, cx| {
                 this.read_library(cx);
@@ -120,11 +117,9 @@ impl FavoritesView {
             }),
             cx.observe(&player, |_, _, cx| cx.notify()),
             cx.observe(&Downloads::global(cx), |_, _, cx| cx.notify()),
-            cx.subscribe(&filter, |this, _, event, cx| {
-                if matches!(event, InputEvent::Change) {
-                    this.schedule_filter(cx);
-                }
-                cx.notify();
+            cx.subscribe(&filter, |this, filter, _: &FilterChanged, cx| {
+                this.query = filter.read(cx).query().to_string();
+                this.update_matches(cx);
             }),
         ];
         let scroll_handle = VirtualListScrollHandle::new();
@@ -137,9 +132,9 @@ impl FavoritesView {
             filter,
             banner: cx.new(|cx| Banner::new(scroll_handle.clone(), window, cx)),
             player,
+            smooth_scroll: SmoothScroll::new(scroll_handle.base_handle()),
             scroll_handle,
             content_width: Rc::default(),
-            _filter_task: None,
             _sort_task: None,
             last_sort_save: None,
             _subscriptions: subscriptions,
@@ -201,7 +196,7 @@ impl FavoritesView {
     fn update_matches(&mut self, cx: &mut Context<Self>) {
         let library = Library::global(cx).read(cx);
         for kind in [FavoriteKind::Track, FavoriteKind::Video] {
-            let query = self.query.to_lowercase();
+            let query = self.query.clone();
             let collection = match kind {
                 FavoriteKind::Video => &mut self.videos,
                 _ => &mut self.tracks,
@@ -222,17 +217,6 @@ impl FavoritesView {
                 .collect();
         }
         cx.notify();
-    }
-
-    fn schedule_filter(&mut self, cx: &mut Context<Self>) {
-        self._filter_task = Some(cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(FILTER_DELAY).await;
-            this.update(cx, |this, cx| {
-                this.query = this.filter.read(cx).value().trim().to_string();
-                this.update_matches(cx);
-            })
-            .ok();
-        }));
     }
 
     fn select_tab(&mut self, tab: FavoritesTab, cx: &mut Context<Self>) {

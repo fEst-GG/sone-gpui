@@ -243,7 +243,11 @@ impl Library {
             CollectionEvent::AccountChanged => {
                 self.has_synced = false;
                 self.sync_error = None;
-                self.restore(cx);
+                self.clear_recents(cx);
+                for kind in FavoriteKind::ALL {
+                    self.reload(CollectionKind::Favorites(kind), cx);
+                }
+                self.reload(CollectionKind::Library, cx);
             }
             CollectionEvent::Synced => self.mark_synced(cx),
             CollectionEvent::SyncFailed(kind) => {

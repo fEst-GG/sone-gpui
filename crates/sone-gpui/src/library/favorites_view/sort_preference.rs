@@ -1,9 +1,9 @@
 use gpui_kit::*;
 use tokio::sync::oneshot;
 
-use super::sorting::{SortColumn, TrackSort};
 use super::FavoritesView;
 use crate::collection::Library;
+use crate::library::track_sort::{SortColumn, TrackSort};
 
 const SORT_PREFERENCE: &str = "track-sort-favorites";
 

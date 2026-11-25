@@ -1,0 +1,241 @@
+use gpui_kit::prelude::FluentBuilder;
+use gpui_kit::*;
+use serde_json::Value;
+
+use super::api;
+use super::horizontal_scroll::HorizontalScroll;
+use super::item;
+use super::json::JsonExt;
+use super::loading::{request, LoadState, PageError};
+use super::page::{
+    animate_pulse, render_empty, render_error, render_page_container, render_page_root,
+};
+use crate::appearance::{render_tracked_text, DerivedTheme, TypeRole};
+use crate::navigation::{AppView, ViewSelected};
+
+mod pills;
+mod sub_view;
+
+pub use sub_view::ExploreSubView;
+
+const EXPLORE_PATH: &str = "pages/explore";
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct NavLink {
+    pub title: String,
+    pub api_path: String,
+    pub icon: Option<String>,
+}
+
+fn parse_nav_links(items: &[Value]) -> Vec<NavLink> {
+    items
+        .iter()
+        .filter_map(|link| {
+            Some(NavLink {
+                title: item::title(link),
+                api_path: link.text("apiPath")?.to_string(),
+                icon: link.text("icon").map(str::to_string),
+            })
+        })
+        .collect()
+}
+
+pub fn is_nav_link_section(section: &Value) -> bool {
+    let section_type = section.text("sectionType");
+    if matches!(section_type, Some("PAGE_LINKS_CLOUD" | "PAGE_LINKS")) {
+        return true;
+    }
+    section.list("items").first().is_some_and(|first| {
+        first.get("apiPath").is_some() && first.get("uuid").is_none() && first.get("id").is_none()
+    })
+}
+
+fn pick_icon(title: &str) -> &'static str {
+    match title {
+        "New" => "icons/calendar.svg",
+        "Top" => "icons/trophy.svg",
+        "Videos" => "icons/square-play.svg",
+        "HiRes" => "icons/chart-no-axes-column.svg",
+        "Clean Content" => "icons/shield-check.svg",
+        "Staff Picks" => "icons/star.svg",
+        "Creator Hub" => "icons/users.svg",
+        _ => "icons/music.svg",
+    }
+}
+
+struct PillSection {
+    title: String,
+    api_path: Option<String>,
+    links: Vec<NavLink>,
+    scroll: HorizontalScroll,
+}
+
+pub struct ExploreView {
+    state: LoadState<()>,
+    pills: Vec<PillSection>,
+    icons: Vec<NavLink>,
+    _task: Option<Task<()>>,
+}
+
+impl EventEmitter<ViewSelected> for ExploreView {}
+
+impl ExploreView {
+    pub fn new(cx: &mut Context<Self>) -> Self {
+        let task = request(
+            cx,
+            |client| api::fetch_page(client, EXPLORE_PATH.to_string()),
+            |this, result, cx| this.apply(result, cx),
+        );
+        Self {
+            state: LoadState::Loading,
+            pills: Vec::new(),
+            icons: Vec::new(),
+            _task: Some(task),
+        }
+    }
+
+    fn apply(&mut self, result: Result<Value, PageError>, cx: &mut Context<Self>) {
+        match result {
+            Err(error) => self.state = LoadState::Failed(error),
+            Ok(page) => {
+                let sections = page.list("sections");
+                let has_items = |section: &Value| !section.list("items").is_empty();
+                for section in sections {
+                    let title = section.text("title").unwrap_or_default();
+                    let section_type = section.text("sectionType");
+                    if !has_items(section) {
+                        continue;
+                    }
+                    let links = parse_nav_links(section.list("items"));
+                    let is_icon = section
+                        .list("items")
+                        .iter()
+                        .any(|link| link.get("icon").is_some());
+                    if section_type == Some("PAGE_LINKS") && is_icon && self.icons.is_empty() {
+                        self.icons = links;
+                    } else if (section_type == Some("PAGE_LINKS_CLOUD") && !title.is_empty())
+                        || (title.is_empty() && !is_icon)
+                    {
+                        self.pills.push(PillSection {
+                            title: title.to_string(),
+                            api_path: section.text("apiPath").map(str::to_string),
+                            links,
+                            scroll: HorizontalScroll::new(),
+                        });
+                    }
+                }
+                self.state = LoadState::Ready(());
+            }
+        }
+        cx.notify();
+    }
+
+    fn open(&mut self, link: &NavLink, cx: &mut Context<Self>) {
+        cx.emit(ViewSelected(AppView::ExplorePage {
+            api_path: link.api_path.clone(),
+            title: link.title.clone(),
+        }));
+    }
+}
+
+fn render_skeleton(theme: &DerivedTheme) -> Div {
+    div().flex().flex_col().gap_10().children((0..3).map(|_| {
+        div()
+            .child(animate_pulse(
+                div()
+                    .w(px(128.))
+                    .h(px(28.))
+                    .rounded(px(4.))
+                    .mb_4()
+                    .bg(theme.bg_surface_hover),
+            ))
+            .child(div().flex().gap_3().children((0..8).map(|_| {
+                animate_pulse(
+                    div()
+                        .w(px(128.))
+                        .h(px(44.))
+                        .flex_shrink_0()
+                        .rounded_lg()
+                        .bg(theme.bg_surface_hover),
+                )
+            })))
+    }))
+}
+
+impl Render for ExploreView {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = *DerivedTheme::global(cx);
+        let body = match &self.state {
+            LoadState::Loading => render_skeleton(&theme).into_any_element(),
+            LoadState::Failed(error) => {
+                render_error(&theme, "Failed to load content", &error.message).into_any_element()
+            }
+            LoadState::Ready(()) if self.pills.is_empty() && self.icons.is_empty() => {
+                render_empty(&theme, "No categories found").into_any_element()
+            }
+            LoadState::Ready(()) => {
+                let sections: Vec<AnyElement> = (0..self.pills.len())
+                    .map(|index| {
+                        self.render_pill_section(index, &theme, cx)
+                            .into_any_element()
+                    })
+                    .collect();
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_10()
+                    .children(sections)
+                    .when(!self.icons.is_empty(), |this| {
+                        this.child(self.render_icon_grid(&theme, cx))
+                    })
+                    .into_any_element()
+            }
+        };
+        render_page_root(&theme).child(
+            render_page_container().px_8().py_10().child(
+                div()
+                    .child(
+                        div()
+                            .mb_10()
+                            .font_weight(TypeRole::HeadlineLarge.emphasized_weight())
+                            .text_color(theme.text_primary)
+                            .child(render_tracked_text("Explore", 32., -0.025)),
+                    )
+                    .child(body),
+            ),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::{is_nav_link_section, parse_nav_links};
+
+    #[test]
+    fn navigation_sections_are_told_apart_from_media_sections() {
+        assert!(is_nav_link_section(
+            &json!({ "sectionType": "PAGE_LINKS_CLOUD", "items": [] })
+        ));
+        assert!(is_nav_link_section(
+            &json!({ "items": [{ "apiPath": "pages/x", "title": "Pop" }] })
+        ));
+        assert!(!is_nav_link_section(
+            &json!({ "items": [{ "apiPath": "x", "id": 4 }] })
+        ));
+        assert!(!is_nav_link_section(
+            &json!({ "sectionType": "ALBUM_LIST", "items": [{ "id": 1 }] })
+        ));
+    }
+
+    #[test]
+    fn nav_links_need_an_api_path() {
+        let links = parse_nav_links(&[
+            json!({ "title": "Pop", "apiPath": "pages/pop", "icon": "i" }),
+            json!({ "title": "Dead" }),
+        ]);
+        assert_eq!(links.len(), 1);
+        assert_eq!(links[0].api_path, "pages/pop");
+    }
+}

@@ -11,7 +11,7 @@ use sone_sync::{SyncMode, SyncScope};
 use tidal_client::tidal_api::{FavoriteKind, TidalTrack};
 
 use super::test_support::{connect_library, open_library, wait_until};
-use super::{HeartButton, HeartTarget, Library, SessionRejected};
+use super::{HeartButton, HeartTarget, Library, RecentKind, SessionRejected};
 use crate::backend::AppState;
 use crate::toast::{ToastKind, Toaster};
 
@@ -184,4 +184,32 @@ fn favorites_count_as_loading_until_their_rows_are_read(cx: &mut TestAppContext)
     assert!(library.read_with(cx, |library, _| is_loading(library)));
     cx.run_until_parked();
     assert!(!library.read_with(cx, |library, _| is_loading(library)));
+}
+
+#[gpui_kit::test]
+fn signing_out_empties_the_hearts_and_the_recents(cx: &mut TestAppContext) {
+    let server = connect_library(cx, |_| {});
+    server.state().like("tracks", 7);
+    let cx = open_heart(cx);
+    let collection = cx.update(|_, cx| AppState::global(cx).collection.clone());
+    cx.update(|_, cx| {
+        Library::global(cx).update(cx, |library, cx| {
+            library.push_recent(RecentKind::Playlists, "a", cx)
+        })
+    });
+    cx.update(|_, cx| Library::request_sync(sone_sync::SyncTrigger::Manual, cx));
+    wait_until(cx, is_heart_filled);
+
+    cx.update(|_, cx| {
+        AppState::global(cx)
+            .block_on(async move { collection.sign_out().await })
+            .unwrap()
+    });
+    wait_until(cx, |cx| !is_heart_filled(cx));
+
+    cx.update(|_, cx| {
+        let library = Library::global(cx).read(cx);
+        assert!(library.recent_ids(RecentKind::Playlists).is_empty());
+        assert!(library.favorites(FavoriteKind::Track).is_empty());
+    });
 }

@@ -7,8 +7,29 @@ use super::PlaylistView;
 use crate::backend::AppState;
 use crate::collection::{Library, PlaylistItemRemoved};
 use crate::navigation::PlaylistSummary;
+use crate::pages::loading::PageError;
 
 const PAGE_SIZE: u32 = 100;
+
+pub(super) fn request_page(
+    uuid: String,
+    offset: u32,
+    cx: &App,
+) -> impl std::future::Future<Output = Result<PlaylistItemsPage, PageError>> {
+    let state = AppState::global(cx);
+    let client = state.tidal_client.clone();
+    let request = state.spawn(async move {
+        client
+            .get_playlist_items_page(&uuid, offset, PAGE_SIZE)
+            .await
+    });
+    async move {
+        request
+            .await
+            .map_err(PageError::from)
+            .and_then(|result| result.map_err(PageError::from))
+    }
+}
 
 #[derive(Default)]
 struct ItemList {
@@ -39,14 +60,16 @@ impl PlaylistView {
             let mut list = ItemList::default();
             let mut offset = 0;
             loop {
-                let Ok(request) = this.update(cx, |this, cx| this.request_page(offset, cx)) else {
+                let Ok(request) = this.update(cx, |this, cx| {
+                    request_page(this.playlist.uuid.clone(), offset, cx)
+                }) else {
                     return;
                 };
                 let page = match request.await {
                     Ok(page) => page,
-                    Err(message) => {
-                        log::warn!("[playlist] tracks failed to load: {message}");
-                        this.update(cx, |this, cx| this.fail_loading(message, is_first_load, cx))
+                    Err(error) => {
+                        log::warn!("[playlist] tracks failed to load: {}", error.message);
+                        this.update(cx, |this, cx| this.fail_loading(error, is_first_load, cx))
                             .ok();
                         return;
                     }
@@ -59,7 +82,7 @@ impl PlaylistView {
                 let is_alive = this
                     .update(cx, |this, cx| {
                         if is_shown {
-                            this.show_items(&list, is_done, is_first_load, cx);
+                            this.show_items(&list, offset, is_done, is_first_load, cx);
                         }
                     })
                     .is_ok();
@@ -70,42 +93,26 @@ impl PlaylistView {
         }));
     }
 
-    fn request_page(
-        &self,
-        offset: u32,
-        cx: &App,
-    ) -> impl std::future::Future<Output = Result<PlaylistItemsPage, String>> {
-        let state = AppState::global(cx);
-        let client = state.tidal_client.clone();
-        let playlist_id = self.playlist.uuid.clone();
-        let request = state.spawn(async move {
-            client
-                .get_playlist_items_page(&playlist_id, offset, PAGE_SIZE)
-                .await
-        });
-        async move {
-            request
-                .await
-                .and_then(|result| result.map_err(|e| e.to_string()))
-        }
-    }
-
     fn show_items(
         &mut self,
         list: &ItemList,
+        end_offset: u32,
         is_done: bool,
         is_first_load: bool,
         cx: &mut Context<Self>,
     ) {
-        if is_first_load {
-            let source_id = self.playlist.uuid.clone();
-            self.player.update(cx, |player, cx| {
-                player.extend_source(&source_id, &list.tracks, cx)
-            });
-        }
         self.tracks = list.tracks.clone();
         self.server_indices = list.server_indices.clone();
         self.etag = list.etag.clone();
+        self.arrange();
+        if is_first_load {
+            self.queued_offset = self.queued_offset.max(end_offset);
+            let source_id = self.playlist.uuid.clone();
+            let tracks = self.tracks.clone();
+            self.player.update(cx, |player, cx| {
+                player.extend_source(&source_id, &tracks, cx)
+            });
+        }
         self.error = None;
         self.is_from_store = false;
         if is_done {
@@ -123,7 +130,7 @@ impl PlaylistView {
         cx.notify();
     }
 
-    fn fail_loading(&mut self, message: String, is_first_load: bool, cx: &mut Context<Self>) {
+    fn fail_loading(&mut self, error: PageError, is_first_load: bool, cx: &mut Context<Self>) {
         if !is_first_load {
             self.is_loading = false;
             cx.notify();
@@ -143,8 +150,9 @@ impl PlaylistView {
                 this.is_loading = false;
                 match list {
                     Some(list) => this.show_stored_list(&list),
-                    None => this.error = Some(message.into()),
+                    None => this.error = Some(error),
                 }
+                this.arrange();
                 cx.notify();
             })
             .ok();
@@ -189,13 +197,16 @@ impl PlaylistView {
         };
         self.tracks.remove(position);
         self.server_indices.remove(position);
-        for index in &mut self.server_indices[position..] {
-            *index -= 1;
+        for index in &mut self.server_indices {
+            if *index > removal.index {
+                *index -= 1;
+            }
         }
         self.etag = None;
         if self.is_loading {
             self.load_tracks(cx);
         }
+        self.refresh_matches();
         cx.notify();
     }
 

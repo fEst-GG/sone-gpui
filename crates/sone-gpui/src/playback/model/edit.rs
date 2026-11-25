@@ -147,6 +147,28 @@ impl QueueModel {
         self.append_to_context(new_tracks, random);
     }
 
+    pub fn source_track_count(&self, source_id: &str) -> Option<usize> {
+        let source = self.source.as_ref().filter(|s| s.source.id == source_id)?;
+        Some(source.tracks.len())
+    }
+
+    pub fn append_to_source(
+        &mut self,
+        source_id: &str,
+        queued_count: usize,
+        tracks: Vec<TidalTrack>,
+        random: &mut impl Random,
+    ) -> bool {
+        if self.source_track_count(source_id) != Some(queued_count) {
+            return false;
+        }
+        let queued = self.source.iter().flat_map(|source| source.tracks.iter());
+        let mut all_tracks: Vec<TidalTrack> = queued.map(|entry| entry.track.clone()).collect();
+        all_tracks.extend(tracks);
+        self.extend_source(source_id, &all_tracks, random);
+        true
+    }
+
     pub fn remove_at(&mut self, index: usize) {
         if index < self.manual.len() {
             self.manual.remove(index);

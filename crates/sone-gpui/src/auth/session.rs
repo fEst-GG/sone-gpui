@@ -50,6 +50,41 @@ pub(super) fn store_login_tokens(
     })
 }
 
+async fn clear_session(client: &TidalClient, path: &Path, crypto: &Crypto) -> Result<(), String> {
+    client.set_tokens(None);
+    client.set_country_code("US");
+    let _ = std::fs::remove_file(crate::header::resolve_history_path(path));
+    update_settings(path, crypto, |stored_settings| {
+        stored_settings.auth_tokens = None;
+        stored_settings.last_track_id = None;
+        stored_settings.scrobble = Default::default();
+    })
+    .map(|_| ())
+}
+
+pub fn sign_out(cx: &mut App) -> impl Future<Output = Result<(), String>> {
+    let state = AppState::global(cx);
+    let client = state.tidal_client.clone();
+    let collection = state.collection.clone();
+    let settings_path = state.settings_path.clone();
+    let crypto = Arc::clone(&state.crypto);
+    let clear_task = state.spawn(async move {
+        let session_result = clear_session(&client, &settings_path, &crypto).await;
+        if let Err(e) = collection.sign_out().await {
+            log::error!("[auth] the library was not cleared: {e}");
+        }
+        session_result
+    });
+    async move { clear_task.await.and_then(|result| result) }
+}
+
+pub fn clear_library(cx: &mut App) -> impl Future<Output = Result<(), String>> {
+    let collection = AppState::global(cx).collection.clone();
+    let clear_task = AppState::global(cx)
+        .spawn(async move { collection.sign_out().await.map_err(|e| e.to_string()) });
+    async move { clear_task.await.and_then(|result| result) }
+}
+
 fn store_refreshed_tokens(path: &Path, crypto: &Crypto, tokens: &AuthTokens) {
     if let Err(message) = update_settings(path, crypto, |stored_settings| {
         stored_settings.auth_tokens = Some(tokens.clone());
@@ -113,7 +148,7 @@ fn is_auth_rejection(error: &SoneError) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{store_login_tokens, store_refreshed_tokens};
+    use super::{clear_session, store_login_tokens, store_refreshed_tokens};
     use sone_core::crypto::Crypto;
     use std::fs;
     use tidal_client::settings::{self, AuthMethod, Settings};
@@ -141,7 +176,7 @@ mod tests {
             port: 3128,
             ..Default::default()
         };
-        let existing = Settings {
+        let existing_settings = Settings {
             volume: 0.25,
             max_quality: "LOSSLESS".into(),
             proxy,
@@ -149,7 +184,7 @@ mod tests {
             client_id: "custom".into(),
             ..Settings::default()
         };
-        settings::save(&path, &crypto, &existing).unwrap();
+        settings::save(&path, &crypto, &existing_settings).unwrap();
 
         store_login_tokens(&path, &crypto, make_tokens()).unwrap();
 
@@ -202,5 +237,31 @@ mod tests {
         store_refreshed_tokens(&path, &Crypto::for_tests(), &make_tokens());
 
         assert_eq!(fs::read(&path).unwrap(), foreign_bytes);
+    }
+
+    #[tokio::test]
+    async fn signing_out_drops_the_tokens_but_keeps_the_other_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let crypto = Crypto::for_tests();
+        let existing_settings = Settings {
+            volume: 0.25,
+            auth_tokens: Some(make_tokens()),
+            last_track_id: Some(7),
+            ..Settings::default()
+        };
+        settings::save(&path, &crypto, &existing_settings).unwrap();
+        let client = tidal_client::tidal_api::TidalClient::new(
+            sone_net::proxy_http::ProxiedHttp::blocked("tests send no requests"),
+        );
+        client.set_tokens(Some(make_tokens()));
+
+        clear_session(&client, &path, &crypto).await.unwrap();
+
+        assert!(client.tokens().is_none());
+        let stored_settings = settings::load(&path, &crypto).unwrap();
+        assert!(stored_settings.auth_tokens.is_none());
+        assert_eq!(stored_settings.last_track_id, None);
+        assert_eq!(stored_settings.volume, 0.25);
     }
 }

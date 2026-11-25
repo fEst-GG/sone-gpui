@@ -10,6 +10,12 @@ pub struct PlaybackSource {
     pub name: String,
 }
 
+impl PlaybackSource {
+    pub fn is_from(&self, kind: &str, id: &str) -> bool {
+        self.kind == kind && self.id == id
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct QueueEntry {
     pub qid: u64,

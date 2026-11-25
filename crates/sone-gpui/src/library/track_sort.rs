@@ -76,43 +76,35 @@ impl TrackSort {
 
     pub fn apply(self, tracks: &mut [TidalTrack]) {
         tracks.sort_by_cached_key(|track| (Reverse(track.date_added.clone()), track.id));
+        self.apply_by(tracks, |track| track);
+    }
+
+    pub fn apply_by<T>(self, items: &mut [T], track: impl Fn(&T) -> &TidalTrack) {
         match self.column {
-            SortColumn::Name => self.sort_by_key(tracks, |track| track.title.to_lowercase()),
-            SortColumn::Artist => {
-                self.sort_by_key(tracks, |track| format_artist_names(track).to_lowercase())
-            }
-            SortColumn::Album => self.sort_by_key(tracks, |track| {
-                let album = track.album.as_ref();
+            SortColumn::Name => self.sort_by_key(items, |item| track(item).title.to_lowercase()),
+            SortColumn::Artist => self.sort_by_key(items, |item| {
+                format_artist_names(track(item)).to_lowercase()
+            }),
+            SortColumn::Album => self.sort_by_key(items, |item| {
+                let album = track(item).album.as_ref();
                 album.map(|album| album.title.to_lowercase())
             }),
-            SortColumn::Date => self.sort_by_key(tracks, |track| track.date_added.clone()),
-            SortColumn::Length => self.sort_by_key(tracks, |track| track.duration),
+            SortColumn::Date => self.sort_by_key(items, |item| track(item).date_added.clone()),
+            SortColumn::Length => self.sort_by_key(items, |item| track(item).duration),
         }
     }
 
-    fn sort_by_key<K: Ord>(self, tracks: &mut [TidalTrack], key: impl Fn(&TidalTrack) -> K) {
+    fn sort_by_key<T, K: Ord>(self, items: &mut [T], key: impl Fn(&T) -> K) {
         match self.is_ascending {
-            true => tracks.sort_by_cached_key(key),
-            false => tracks.sort_by_cached_key(|track| Reverse(key(track))),
+            true => items.sort_by_cached_key(key),
+            false => items.sort_by_cached_key(|item| Reverse(key(item))),
         }
     }
-}
-
-pub fn is_match(track: &TidalTrack, query: &str) -> bool {
-    let contains = |text: &str| text.to_lowercase().contains(query);
-    contains(&track.title)
-        || track.artist.as_ref().is_some_and(|a| contains(&a.name))
-        || track
-            .artists
-            .iter()
-            .flatten()
-            .any(|artist| contains(&artist.name))
-        || track.album.as_ref().is_some_and(|a| contains(&a.title))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{is_match, SortColumn, TrackSort};
+    use super::{SortColumn, TrackSort};
     use tidal_client::tidal_api::TidalTrack;
 
     fn make_tracks() -> Vec<TidalTrack> {
@@ -188,20 +180,5 @@ mod tests {
         assert!(!sort.toggle(SortColumn::Name).is_ascending);
         assert!(TrackSort::default().toggle(SortColumn::Date).is_ascending);
         assert_eq!(TrackSort::from_value(&sort.to_value()), Some(sort));
-    }
-
-    #[test]
-    fn the_filter_looks_at_title_artists_and_album() {
-        let tracks = make_tracks();
-        let matches = |query: &str| -> Vec<u64> {
-            tracks
-                .iter()
-                .filter(|track| is_match(track, query))
-                .map(|track| track.id)
-                .collect()
-        };
-        assert_eq!(matches("вер"), [3]);
-        assert_eq!(matches("adam"), [2]);
-        assert_eq!(matches("one"), [1]);
     }
 }

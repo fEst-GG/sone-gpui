@@ -1,7 +1,16 @@
+mod feed_unseen;
+mod history;
 mod library_items;
+mod library_sort;
 mod sidebar;
+mod sort_dropdown;
 
 use gpui_kit::SharedString;
+
+pub use feed_unseen::FeedUnseen;
+pub use history::NavigationHistory;
+pub use library_sort::LibrarySort;
+pub use sort_dropdown::{SortChanged, SortDropdown};
 
 pub use library_items::{
     format_folder_subtitle, format_playlist_count, resolve_creator_name, PlaylistFolder,
@@ -18,7 +27,7 @@ pub enum LibraryFilter {
 }
 
 impl LibraryFilter {
-    const ALL: [LibraryFilter; 4] = [
+    pub(crate) const ALL: [LibraryFilter; 4] = [
         LibraryFilter::Playlists,
         LibraryFilter::Albums,
         LibraryFilter::Artists,
@@ -55,10 +64,44 @@ pub enum AppView {
         artist_id: u64,
         name: String,
     },
+    Search {
+        query: String,
+        tab: Option<SearchTab>,
+    },
+    ViewAll {
+        title: String,
+        api_path: String,
+        artist_id: Option<u64>,
+    },
     Mix {
         mix_id: String,
         info: Option<MixInfo>,
     },
+    ExplorePage {
+        api_path: String,
+        title: String,
+    },
+    ArtistTracks {
+        artist_id: u64,
+        artist_name: String,
+    },
+    Profile,
+    NotFound,
+    ProfilePlaylists {
+        playlists: Vec<ProfilePlaylistSummary>,
+        profile_name: String,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SearchTab {
+    All,
+    TopHits,
+    Tracks,
+    Videos,
+    Playlists,
+    Albums,
+    Artists,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -70,6 +113,15 @@ pub struct MixInfo {
     pub artist_id: Option<u64>,
     pub artist_name: Option<String>,
     pub artist_picture: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProfilePlaylistSummary {
+    pub id: String,
+    pub title: String,
+    pub access_type: Option<String>,
+    pub number_of_tracks: Option<u32>,
+    pub cover_url: Option<String>,
 }
 
 impl AppView {
@@ -84,13 +136,23 @@ impl AppView {
             AppView::LibraryViewAll(filter) => filter.label().into(),
             AppView::Album { title, .. } => title.clone().into(),
             AppView::Artist { name, .. } => name.clone().into(),
+            AppView::Search { query, .. } => format!("Results for \"{query}\"").into(),
+            AppView::ViewAll { title, .. } | AppView::ExplorePage { title, .. } => {
+                title.clone().into()
+            }
             AppView::Mix { info, .. } => info
                 .as_ref()
                 .map(|info| info.title.clone())
                 .unwrap_or_default()
                 .into(),
+            AppView::ArtistTracks { artist_name, .. } => artist_name.clone().into(),
+            AppView::Profile => "Profile".into(),
+            AppView::NotFound => "Page not found".into(),
+            AppView::ProfilePlaylists { profile_name, .. } => profile_name.clone().into(),
         }
     }
 }
 
 pub struct ViewSelected(pub AppView);
+
+pub struct ViewReplaced(pub AppView);

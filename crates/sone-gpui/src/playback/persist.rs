@@ -172,7 +172,6 @@ impl Player {
         cx.notify();
     }
 
-    #[cfg_attr(not(test), expect(dead_code))]
     pub fn sign_out(&mut self, cx: &mut Context<Self>) {
         self.report_signed_out(cx);
         self.stop(cx);

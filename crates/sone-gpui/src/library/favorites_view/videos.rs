@@ -2,7 +2,7 @@ use gpui_kit::*;
 use tidal_client::tidal_api::{FavoriteKind, TidalTrack};
 
 use super::{FavoritesView, TrackMatch};
-use crate::appearance::{DerivedTheme, TypeRole};
+use crate::appearance::{DerivedTheme, TypeRole, SCROLLBAR_WIDTH};
 use crate::artwork::{to_tidal_image_url, ImageKind, TidalImage};
 use crate::collection::toggle_favorite;
 use crate::library::track_list::{format_artist_names, render_page_column, PAGE_MAX_WIDTH};
@@ -24,20 +24,21 @@ fn count_columns(width: f32) -> usize {
 
 impl FavoritesView {
     fn grid_width(&self) -> f32 {
-        f32::from(self.content_width.get()).min(PAGE_MAX_WIDTH) - 2. * PAGE_PADDING
+        (f32::from(self.content_width.get()) - SCROLLBAR_WIDTH).min(PAGE_MAX_WIDTH)
+            - 2. * PAGE_PADDING
     }
 
     pub(super) fn video_column_count(&self) -> usize {
         count_columns(self.grid_width())
     }
 
-    fn card_width(&self) -> f32 {
+    fn measure_card_width(&self) -> f32 {
         let count = self.video_column_count() as f32;
         ((self.grid_width() - CARD_GAP * (count - 1.)) / count).max(0.)
     }
 
     fn image_height(&self) -> f32 {
-        (self.card_width() - 2. * CARD_PADDING).max(0.) * 9. / 16.
+        (self.measure_card_width() - 2. * CARD_PADDING).max(0.) * 9. / 16.
     }
 
     pub(super) fn video_row_height(&self) -> f32 {
@@ -81,7 +82,7 @@ impl FavoritesView {
             .id(group.clone())
             .debug_selector(|| format!("video-card-{}", video.id))
             .group(group.clone())
-            .w(px(self.card_width()))
+            .w(px(self.measure_card_width()))
             .p(px(CARD_PADDING))
             .rounded_lg()
             .bg(theme.bg_elevated)

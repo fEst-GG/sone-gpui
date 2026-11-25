@@ -5,10 +5,29 @@ use tidal_client::tidal_api::StreamInfo;
 use crate::appearance::{DerivedTheme, TypeRole};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum QualityTier {
+pub(crate) enum QualityTier {
     Max,
     HiFi,
     High,
+}
+
+impl QualityTier {
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            QualityTier::Max => "HI-RES LOSSLESS",
+            QualityTier::HiFi => "LOSSLESS",
+            QualityTier::High => "HIGH",
+        }
+    }
+
+    pub(crate) fn parse(quality: &str) -> Option<Self> {
+        match quality {
+            "HI_RES_LOSSLESS" | "HI_RES" => Some(QualityTier::Max),
+            "LOSSLESS" => Some(QualityTier::HiFi),
+            "HIGH" => Some(QualityTier::High),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,16 +45,8 @@ pub(super) fn resolve_quality_badge(
         .and_then(|info| info.audio_quality.as_deref())
         .filter(|quality| !quality.is_empty())
         .or(track_quality)?;
-    let tier = match quality {
-        "HI_RES_LOSSLESS" | "HI_RES" => QualityTier::Max,
-        "LOSSLESS" => QualityTier::HiFi,
-        _ => QualityTier::High,
-    };
-    let label = match tier {
-        QualityTier::Max => "HI-RES LOSSLESS",
-        QualityTier::HiFi => "LOSSLESS",
-        QualityTier::High => "HIGH",
-    };
+    let tier = QualityTier::parse(quality).unwrap_or(QualityTier::High);
+    let label = tier.label();
     let mut parts = Vec::new();
     if let Some(info) = stream_info {
         if let Some(bit_depth) = info.bit_depth.filter(|depth| *depth > 0) {

@@ -1,8 +1,10 @@
 mod favorites_view;
+pub(crate) mod filter_input;
 mod playlist_view;
-mod track_links;
-mod track_list;
-mod track_row;
+pub(crate) mod sort_label;
+pub(crate) mod track_list;
+pub(crate) mod track_rows;
+pub(crate) mod track_sort;
 
 pub use favorites_view::FavoritesView;
 pub(crate) use playlist_view::HeaderAction;

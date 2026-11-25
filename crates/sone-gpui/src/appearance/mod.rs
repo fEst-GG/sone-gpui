@@ -1,13 +1,23 @@
+mod cover_glow;
+mod easing;
+mod loved_gradient;
 mod palette;
 mod presets;
+mod scrollbar;
+mod tracked_text;
 mod typescale;
 
 use gpui_kit::component::scroll::ScrollbarMode;
 use gpui_kit::component::theme::{Theme as KitTheme, ThemeMode};
 use gpui_kit::{px, App, SharedString};
 
+pub use cover_glow::cover_glow;
+pub use easing::ease_in_out;
+pub use loved_gradient::render_loved_icon;
 pub use palette::DerivedTheme;
 pub use presets::{Theme, DEFAULT_THEME};
+pub use scrollbar::{has_overflow, render_scrollbar, SCROLLBAR_WIDTH};
+pub use tracked_text::{render_tracked_line, render_tracked_text};
 pub use typescale::TypeRole;
 
 pub const UI_FONT_FAMILY: &str = "Google Sans";
@@ -44,7 +54,7 @@ pub fn apply_theme(theme: Theme, cx: &mut App) {
         colors.accent = derived.hl_med.into();
         colors.accent_foreground = derived.text_primary.into();
         colors.muted = derived.bg_surface.into();
-        colors.muted_foreground = derived.text_muted.into();
+        colors.muted_foreground = derived.text_faint.into();
         colors.popover = derived.bg_elevated.into();
         colors.popover_foreground = derived.text_primary.into();
         colors.sidebar = derived.bg_sidebar.into();

@@ -5,19 +5,23 @@ mod auth;
 mod backend;
 mod collection;
 mod format;
+mod header;
 mod idle_inhibition;
 mod library;
 mod media_session;
 mod menu;
 mod navigation;
 mod offline;
+mod pages;
 mod playback;
 mod player_bar;
 mod reports;
 mod share;
 mod shell;
+mod smooth_scroll;
 mod toast;
 mod tray;
+mod window_chrome;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -41,6 +45,7 @@ use reports::PlayReports;
 use shell::RootView;
 use toast::Toaster;
 use tray::Tray;
+use window_chrome::TitleBarMode;
 
 fn main() {
     if std::env::var_os("SOUP_FORCE_HTTP1").is_none() {
@@ -107,7 +112,20 @@ fn main() {
                 AppState::global(cx).offline.clone(),
             )));
             cx.set_global(ArtworkCache::default());
+            let title_bar_mode = TitleBarMode::resolve(
+                settings.decorations && settings.titlebar_migration_v1,
+                window_chrome::is_title_bar_hidden(
+                    AppState::global(cx).collection.store(),
+                    &config_dir,
+                ),
+            );
+            let decorations = if title_bar_mode == TitleBarMode::Native {
+                WindowDecorations::Server
+            } else {
+                WindowDecorations::Client
+            };
             let options = WindowOptions {
+                window_decorations: Some(decorations),
                 window_bounds: Some(WindowBounds::centered(None, size(px(1200.), px(800.)), cx)),
                 titlebar: Some(TitlebarOptions {
                     title: Some("SONE".into()),
@@ -159,7 +177,7 @@ fn main() {
                         );
                     })
                     .detach();
-                    RootView::new(is_signed_in, player, cx)
+                    RootView::new(is_signed_in, title_bar_mode, player, window, cx)
                 })
             })
             .expect("failed to open window");

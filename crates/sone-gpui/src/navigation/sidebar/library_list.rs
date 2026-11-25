@@ -2,9 +2,9 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use sone_store::FolderItem;
 
-use super::row::render_skeleton_row;
+use super::row::{render_skeleton_row, RowLabels};
 use super::Sidebar;
-use crate::appearance::{DerivedTheme, TypeRole};
+use crate::appearance::{render_loved_icon, DerivedTheme, TypeRole};
 use crate::artwork::{to_tidal_image_url, ImageKind, TidalImage};
 use crate::collection::Library;
 use crate::menu::{MediaTarget, MenuAnchor, MenuHost, MenuTarget, PlaylistDraft};
@@ -13,14 +13,10 @@ use crate::navigation::library_items::{
 };
 use crate::navigation::{AppView, LibraryFilter, PlaylistFolder, PlaylistSummary};
 
-const LOVED_TRACKS_GRADIENT_START: u32 = 0x450af5;
-const LOVED_TRACKS_GRADIENT_MIDDLE: u32 = 0x8e2de2;
-const LOVED_TRACKS_GRADIENT_END: u32 = 0x00d2ff;
-
 impl Sidebar {
     pub(super) fn render_library_items(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> Div {
         if Library::global(cx).read(cx).is_loading() {
-            return render_list().children((0..5).map(|_| render_skeleton_row(theme)));
+            return render_list().children((0..5).map(|index| render_skeleton_row(index, theme)));
         }
         match self.active_filter {
             LibraryFilter::Playlists => self.render_playlists(theme, cx),
@@ -78,39 +74,18 @@ impl Sidebar {
     }
 
     fn render_playlists(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> Div {
-        let entries = Library::global(cx).read(cx).root_entries();
+        let mut entries = Library::global(cx).read(cx).root_entries().to_vec();
         if entries.is_empty() {
             return self.render_create_prompt(theme);
         }
 
+        self.sort_of(LibraryFilter::Playlists, cx)
+            .sort_entries(&mut entries);
         let loved_tracks = self
             .render_row(
                 "loved-tracks".into(),
-                div()
-                    .relative()
-                    .size_full()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .bg(linear_gradient(
-                        135.,
-                        linear_color_stop(rgb(LOVED_TRACKS_GRADIENT_MIDDLE), 0.5),
-                        linear_color_stop(rgb(LOVED_TRACKS_GRADIENT_END), 1.),
-                    ))
-                    .child(div().absolute().inset_0().bg(linear_gradient(
-                        135.,
-                        linear_color_stop(rgb(LOVED_TRACKS_GRADIENT_START), 0.),
-                        linear_color_stop(rgb(LOVED_TRACKS_GRADIENT_MIDDLE).alpha(0.), 0.5),
-                    )))
-                    .child(
-                        svg()
-                            .path("icons/heart-filled.svg")
-                            .size(px(15.))
-                            .text_color(white()),
-                    )
-                    .into_any_element(),
-                "Loved Tracks".into(),
-                "Collection".into(),
+                render_loved_icon(15., Corners::all(px(4.))).into_any_element(),
+                RowLabels::new("Loved Tracks", "Collection").compact(),
                 self.current_view == AppView::Favorites,
                 theme,
             )
@@ -144,6 +119,7 @@ impl Sidebar {
                 .flex()
                 .items_center()
                 .justify_center()
+                .rounded(px(4.))
                 .bg(theme.bg_surface_hover)
                 .child(
                     svg()
@@ -152,8 +128,10 @@ impl Sidebar {
                         .text_color(theme.text_faint),
                 )
                 .into_any_element(),
-            folder.name.clone().into(),
-            format_folder_subtitle(folder.total_number_of_items).into(),
+            RowLabels::new(
+                folder.name.clone(),
+                format_folder_subtitle(folder.total_number_of_items),
+            ),
             is_active,
             theme,
         )
@@ -182,17 +160,23 @@ impl Sidebar {
             SharedString::from(format!("playlist-{}", playlist.uuid)).into(),
             div()
                 .size_full()
+                .rounded(px(4.))
                 .bg(theme.bg_surface_hover)
-                .child(TidalImage::new(
-                    playlist
-                        .image
-                        .as_deref()
-                        .and_then(|id| to_tidal_image_url(id, 80)),
-                    ImageKind::Playlist,
-                ))
+                .child(
+                    TidalImage::new(
+                        playlist
+                            .image
+                            .as_deref()
+                            .and_then(|id| to_tidal_image_url(id, 80)),
+                        ImageKind::Playlist,
+                    )
+                    .rounded(px(4.)),
+                )
                 .into_any_element(),
-            playlist.title.clone().into(),
-            format_playlist_subtitle(playlist, self.user_id).into(),
+            RowLabels::new(
+                playlist.title.clone(),
+                format_playlist_subtitle(playlist, self.user_id),
+            ),
             is_active,
             theme,
         )

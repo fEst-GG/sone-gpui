@@ -8,14 +8,14 @@ use crate::appearance::{DerivedTheme, TypeRole};
 use crate::collection::{HeartButton, HeartTarget};
 use crate::menu::{AnchorButton, MenuAnchor, MenuHost, MenuTarget, TrackTarget};
 
-pub(super) const PAGE_MAX_WIDTH: f32 = 1520.;
-pub(super) const HEADER_HEIGHT: f32 = 376.;
-pub(super) const COLUMN_HEADER_HEIGHT: f32 = 48.;
-pub(super) const ROW_HEIGHT: f32 = 60.;
-pub(super) const UNKNOWN_ARTIST: &str = "Unknown Artist";
+pub(crate) const PAGE_MAX_WIDTH: f32 = 1520.;
+pub(crate) const HEADER_HEIGHT: f32 = 381.;
+pub(crate) const COLUMN_HEADER_HEIGHT: f32 = 51.;
+pub(crate) const ROW_HEIGHT: f32 = 60.;
+pub(crate) const UNKNOWN_ARTIST: &str = "Unknown Artist";
 
 #[derive(Clone, Copy)]
-pub(super) enum Column {
+pub(crate) enum Column {
     Number,
     Title,
     Artist,
@@ -25,7 +25,7 @@ pub(super) enum Column {
     Actions,
 }
 
-pub(super) fn render_cell(kind: Column) -> Div {
+pub(crate) fn render_cell(kind: Column) -> Div {
     let cell = div().flex().items_center().min_w_0();
     match kind {
         Column::Number => cell.w(px(36.)).flex_shrink_0().justify_end(),
@@ -37,15 +37,15 @@ pub(super) fn render_cell(kind: Column) -> Div {
     }
 }
 
-pub(super) fn render_track_grid() -> Div {
+pub(crate) fn render_track_grid() -> Div {
     div().w_full().flex().items_center().gap_4().px_4()
 }
 
-pub(super) fn render_page_column() -> Div {
+pub(crate) fn render_page_column() -> Div {
     div().mx_auto().w_full().max_w(px(PAGE_MAX_WIDTH))
 }
 
-pub(super) fn render_track_number(
+pub(crate) fn render_track_number(
     index: usize,
     is_active: bool,
     is_playing_here: bool,
@@ -111,7 +111,7 @@ pub(super) fn render_track_number(
         .into_any_element()
 }
 
-pub(super) fn render_explicit_badge(theme: &DerivedTheme) -> impl IntoElement {
+pub(crate) fn render_explicit_badge(theme: &DerivedTheme) -> impl IntoElement {
     div()
         .flex_shrink_0()
         .size(px(15.))
@@ -127,7 +127,24 @@ pub(super) fn render_explicit_badge(theme: &DerivedTheme) -> impl IntoElement {
         .child("E")
 }
 
-pub(super) fn render_skeleton_row(has_date_column: bool, theme: &DerivedTheme) -> impl IntoElement {
+pub(crate) fn render_ai_badge(theme: &DerivedTheme) -> impl IntoElement {
+    div()
+        .flex_shrink_0()
+        .h(px(15.))
+        .px_1()
+        .rounded(px(3.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .bg(theme.text_faint.alpha(0.15))
+        .text_color(theme.text_muted)
+        .text_size(px(9.))
+        .line_height(px(9.))
+        .font_weight(TypeRole::LabelSmall.emphasized_weight())
+        .child("AI")
+}
+
+pub(crate) fn render_skeleton_row(has_date_column: bool, theme: &DerivedTheme) -> impl IntoElement {
     let render_bar = |width: DefiniteLength, height: f32, color: Rgba| {
         div().w(width).h(px(height)).rounded(px(4.)).bg(color)
     };

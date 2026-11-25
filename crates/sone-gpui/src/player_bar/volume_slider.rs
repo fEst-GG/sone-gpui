@@ -4,6 +4,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use crate::appearance::DerivedTheme;
+use crate::pages::measure::MeasuredBounds;
 use crate::playback::Player;
 
 const WHEEL_STEP: f32 = 0.05;
@@ -12,7 +13,7 @@ const KNOB_SIZE: f32 = 10.;
 pub struct VolumeSlider {
     player: Entity<Player>,
     pre_mute_volume: f32,
-    is_hovered: bool,
+    bounds: MeasuredBounds,
     is_dragging: bool,
     slider: Entity<SliderState>,
     _slider_subscription: Subscription,
@@ -32,12 +33,17 @@ impl VolumeSlider {
         Self {
             player,
             pre_mute_volume: 0.,
-            is_hovered: false,
+            bounds: MeasuredBounds::default(),
             is_dragging: false,
             slider,
             _slider_subscription: slider_subscription,
             _player_observation: player_observation,
         }
+    }
+
+    #[cfg(test)]
+    pub fn slider_value(&self, cx: &App) -> f32 {
+        self.slider.read(cx).value().end()
     }
 
     fn volume(&self, cx: &App) -> f32 {
@@ -61,9 +67,13 @@ impl VolumeSlider {
 }
 
 impl Render for VolumeSlider {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
         let volume = self.volume(cx);
+        if self.slider.read(cx).value().end() != volume {
+            self.slider
+                .update(cx, |slider, cx| slider.set_value(volume, window, cx));
+        }
         let icon = if volume == 0. {
             "icons/volume-x.svg"
         } else if volume < 0.5 {
@@ -73,15 +83,13 @@ impl Render for VolumeSlider {
         };
         let fill = relative(volume);
         let hover_text = theme.text_primary;
-        let is_active = self.is_hovered || self.is_dragging;
+        let is_active = self.is_dragging || self.bounds.contains(&window.mouse_position());
         let bar_height = if is_active { 4. } else { 3. };
         div()
             .id("volume-slider")
             .w(px(120.))
-            .on_hover(cx.listener(|this, is_hovered: &bool, _, cx| {
-                this.is_hovered = *is_hovered;
-                cx.notify();
-            }))
+            .on_hover(cx.listener(|_, _: &bool, _, cx| cx.notify()))
+            .child(self.bounds.probe())
             .flex()
             .items_center()
             .gap_2()

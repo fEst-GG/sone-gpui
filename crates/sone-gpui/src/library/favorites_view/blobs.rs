@@ -1,3 +1,5 @@
+use crate::appearance::ease_in_out;
+
 pub struct Blob {
     pub color: u32,
     pub size: [f32; 2],
@@ -99,10 +101,6 @@ pub const BLOBS: [Blob; 3] = [
         },
     },
 ];
-
-fn ease_in_out(progress: f32) -> f32 {
-    progress * progress * (3. - 2. * progress)
-}
 
 impl<const N: usize> Track<N> {
     fn sample(&self, time_secs: f32) -> [f32; N] {

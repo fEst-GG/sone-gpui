@@ -13,7 +13,7 @@ use super::{
 use crate::backend::AppState;
 use crate::collection::test_support::{connect_library, open_library, wait_until};
 use crate::collection::Library;
-use crate::library::favorites_view::sorting::SortColumn;
+use crate::library::track_sort::SortColumn;
 
 #[gpui_kit::test]
 fn the_video_grid_follows_the_window_width(cx: &mut TestAppContext) {

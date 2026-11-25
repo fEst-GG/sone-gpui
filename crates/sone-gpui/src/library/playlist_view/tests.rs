@@ -2,6 +2,7 @@ mod loading;
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::time::Duration;
 
 use fake_tidal::{FakeTidal, Fault};
 use gpui_kit::base::Root;
@@ -17,6 +18,8 @@ use crate::appearance::DerivedTheme;
 use crate::backend::AppState;
 use crate::collection::test_support::{connect_library, open_library, wait_until};
 use crate::collection::{Library, PlaylistItemRemoved};
+use crate::library::filter_input::FILTER_HEIGHT;
+use crate::library::track_list::{COLUMN_HEADER_HEIGHT, HEADER_HEIGHT};
 use crate::navigation::{AppView, PlaylistSummary, ViewSelected};
 use crate::playback::Player;
 use crate::shell::{render_layout, render_page_area};
@@ -24,8 +27,8 @@ use crate::toast::{ToastKind, Toaster};
 
 const TRACK_COUNT: usize = 200;
 
-struct Harness {
-    playlist_view: Entity<PlaylistView>,
+pub(super) struct Harness {
+    pub(super) playlist_view: Entity<PlaylistView>,
 }
 
 impl Render for Harness {
@@ -40,7 +43,7 @@ impl Render for Harness {
     }
 }
 
-fn make_tracks() -> Vec<TidalTrack> {
+pub(super) fn make_tracks() -> Vec<TidalTrack> {
     (0..TRACK_COUNT)
         .map(|id| {
             serde_json::from_value(serde_json::json!({
@@ -81,6 +84,36 @@ fn open_playlist(cx: &mut TestAppContext) -> (Entity<PlaylistView>, &mut VisualT
 }
 
 #[gpui_kit::test]
+fn the_first_row_starts_101_and_a_half_pixels_below_the_filter_text(cx: &mut TestAppContext) {
+    let (_, cx) = open_playlist(cx);
+
+    let filter = cx.debug_bounds("filter-input").unwrap();
+    let row = cx.debug_bounds("track-row-0").unwrap();
+
+    assert_eq!(f32::from(row.origin.y - filter.origin.y), 101.5);
+}
+
+#[gpui_kit::test]
+fn the_page_gradient_spans_the_whole_list_and_scrolls_with_it(cx: &mut TestAppContext) {
+    let (playlist_view, cx) = open_playlist(cx);
+    let top = cx.debug_bounds("list-backdrop").unwrap();
+    let list_height = HEADER_HEIGHT + FILTER_HEIGHT + 16. + COLUMN_HEADER_HEIGHT + 60. * 200.;
+    assert_eq!(f32::from(top.size.height), list_height);
+
+    cx.simulate_event(ScrollEvent {
+        position: point(px(700.), px(500.)),
+        delta: ScrollDelta::Pixels(point(px(0.), px(-600.))),
+        ..Default::default()
+    });
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    playlist_view.update(cx, |_, cx| cx.notify());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+
+    let scrolled = cx.debug_bounds("list-backdrop").unwrap();
+    assert_eq!(f32::from(top.origin.y - scrolled.origin.y), 600.);
+}
+
+#[gpui_kit::test]
 fn a_wheel_over_the_track_list_scrolls_the_playlist(cx: &mut TestAppContext) {
     let (playlist_view, cx) = open_playlist(cx);
     assert!(cx.debug_bounds("track-row-0").is_some());
@@ -99,6 +132,20 @@ fn a_wheel_over_the_track_list_scrolls_the_playlist(cx: &mut TestAppContext) {
         cx.debug_bounds("track-row-12").is_some(),
         "row 12 is still outside the viewport after scrolling"
     );
+}
+
+#[gpui_kit::test]
+fn a_wheel_notch_over_the_playlist_moves_it_186_pixels(cx: &mut TestAppContext) {
+    let (playlist_view, cx) = open_playlist(cx);
+
+    cx.simulate_event(ScrollEvent {
+        position: point(px(700.), px(500.)),
+        delta: ScrollDelta::Lines(point(0., -3.)),
+        ..Default::default()
+    });
+
+    let target = playlist_view.read_with(cx, |view, _| view.smooth_scroll.target_offset());
+    assert_eq!(target, -186.);
 }
 
 #[gpui_kit::test]
@@ -124,7 +171,27 @@ fn a_click_on_an_artist_opens_the_artist_instead_of_playing(cx: &mut TestAppCont
     );
 }
 
-fn open_server_playlist<'a>(
+#[gpui_kit::test]
+fn the_filter_keeps_the_original_numbers_and_targets_of_the_matching_rows(cx: &mut TestAppContext) {
+    let (playlist_view, cx) = open_playlist(cx);
+    let filter_bounds = cx.debug_bounds("filter-input").expect("filter input");
+    cx.simulate_click(filter_bounds.center(), Modifiers::default());
+    cx.simulate_input("track 17");
+    cx.executor().advance_clock(Duration::from_millis(400));
+    cx.run_until_parked();
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+
+    assert!(cx.debug_bounds("track-row-17").is_some());
+    assert!(cx.debug_bounds("track-row-18").is_none());
+    playlist_view.read_with(cx, |view, _| {
+        assert_eq!(view.row_count(), 11);
+        assert_eq!(view.resolve_position(0), 17);
+        assert_eq!(view.resolve_position(1), 170);
+        assert_eq!(view.tracks[view.resolve_position(1)].id, 170);
+    });
+}
+
+pub(super) fn open_server_playlist<'a>(
     cx: &'a mut TestAppContext,
     server: &FakeTidal,
     is_user_playlist: bool,
@@ -154,11 +221,11 @@ fn open_server_playlist<'a>(
     (playlist_view, cx)
 }
 
-fn redraw(cx: &mut VisualTestContext) {
+pub(super) fn redraw(cx: &mut VisualTestContext) {
     cx.update(|window, cx| window.draw(cx).clear(cx));
 }
 
-fn list_track_ids(view: &Entity<PlaylistView>, cx: &mut VisualTestContext) -> Vec<u64> {
+pub(super) fn list_track_ids(view: &Entity<PlaylistView>, cx: &mut VisualTestContext) -> Vec<u64> {
     view.read_with(cx, |view, _| view.tracks.iter().map(|t| t.id).collect())
 }
 
