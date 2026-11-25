@@ -2,8 +2,6 @@ mod host;
 #[cfg(test)]
 mod tests;
 
-use std::cell::Cell;
-use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
 
 use gpui_kit::*;
@@ -12,6 +10,7 @@ use tidal_client::settings::Settings;
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 
 use crate::backend::AppState;
+use crate::main_window::MainWindow;
 use crate::media_session::build_metadata;
 use crate::playback::Player;
 use host::ChannelTrayHost;
@@ -64,18 +63,15 @@ impl TraySink for RuntimeTray {
     }
 }
 
-struct MainWindow(Rc<Cell<Option<AnyWindowHandle>>>);
+struct MainWindowControl;
 
-impl AppControl for MainWindow {
+impl AppControl for MainWindowControl {
     fn quit(&self, cx: &mut App) {
         cx.quit();
     }
 
     fn restore_window(&self, cx: &mut App) {
-        let Some(handle) = self.0.get() else {
-            return;
-        };
-        let _ = cx.update_window(handle, |_, window, _| window.activate_window());
+        MainWindow::show(cx);
     }
 }
 
@@ -92,7 +88,6 @@ pub struct Tray {
 
 struct ActiveTray {
     tray: Entity<Tray>,
-    window: Rc<Cell<Option<AnyWindowHandle>>>,
 }
 
 impl Global for ActiveTray {}
@@ -104,16 +99,15 @@ impl Tray {
         let state = AppState::global(cx);
         let sink = RuntimeTray::start(handle.clone(), &state.runtime_handle());
         register(events, handle, state);
-        let window = Rc::new(Cell::new(None));
         let tray = Self::with_parts(
             Box::new(sink),
-            Box::new(MainWindow(window.clone())),
+            Box::new(MainWindowControl),
             receiver,
             settings.minimize_to_tray,
             player,
             cx,
         );
-        cx.set_global(ActiveTray { tray, window });
+        cx.set_global(ActiveTray { tray });
     }
 
     pub(crate) fn with_parts(
@@ -150,21 +144,21 @@ impl Tray {
         })
     }
 
-    pub fn attach_window(handle: AnyWindowHandle, cx: &App) {
-        if let Some(active) = cx.try_global::<ActiveTray>() {
-            active.window.set(Some(handle));
-        }
+    pub fn keeps_app_alive(cx: &App) -> bool {
+        cx.try_global::<ActiveTray>()
+            .is_some_and(|active| active.tray.read(cx).keeps_app_alive_without_window())
     }
 
-    pub fn may_close(cx: &mut App) -> bool {
-        let Some(tray) = cx
-            .try_global::<ActiveTray>()
-            .map(|active| active.tray.clone())
-        else {
-            return true;
+    fn keeps_app_alive_without_window(&self) -> bool {
+        self.is_minimize_enabled && self.is_registered
+    }
+
+    fn update_quit_mode(&self, cx: &mut Context<Self>) {
+        let mode = match self.keeps_app_alive_without_window() {
+            true => QuitMode::Explicit,
+            false => QuitMode::LastWindowClosed,
         };
-        let tray = tray.read(cx);
-        !(tray.is_minimize_enabled && tray.is_registered)
+        cx.set_quit_mode(mode);
     }
 
     fn handle_event(&mut self, event: TrayEvent, cx: &mut Context<Self>) {
@@ -172,10 +166,17 @@ impl Tray {
         match event {
             TrayEvent::Registered => {
                 self.is_registered = true;
+                self.update_quit_mode(cx);
                 self.tooltip.clear();
                 self.publish_tooltip(cx);
             }
-            TrayEvent::Failed => self.is_registered = false,
+            TrayEvent::Failed => {
+                self.is_registered = false;
+                self.update_quit_mode(cx);
+                if cx.windows().is_empty() {
+                    self.app.restore_window(cx);
+                }
+            }
             TrayEvent::Request(TrayRequest::Show) => self.app.restore_window(cx),
             TrayEvent::Request(TrayRequest::TogglePlay) => {
                 player.update(cx, |player, cx| player.toggle_play(cx))

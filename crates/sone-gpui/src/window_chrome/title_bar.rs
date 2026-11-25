@@ -1,6 +1,7 @@
 use gpui_kit::*;
 
 use crate::appearance::{render_tracked_text, DerivedTheme, TypeRole};
+use crate::main_window::MainWindow;
 
 pub const TITLE_BAR_HEIGHT: f32 = 32.;
 const INACTIVE_OPACITY: f32 = 0.5;
@@ -141,7 +142,7 @@ pub fn render_title_bar(window: &Window, theme: &DerivedTheme) -> impl IntoEleme
                     close_hover_bg,
                     rgba(0xffffffff),
                     theme,
-                    |_, cx| cx.quit(),
+                    MainWindow::close,
                 )),
         )
 }

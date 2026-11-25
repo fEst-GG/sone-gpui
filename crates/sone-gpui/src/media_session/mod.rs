@@ -12,6 +12,7 @@ use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver};
 
 use crate::backend::AppState;
 use crate::collection::Library;
+use crate::main_window::MainWindow;
 use crate::playback::{Player, Repeat, Seeked};
 use host::ChannelMprisHost;
 pub(crate) use metadata::build_metadata;
@@ -185,7 +186,10 @@ impl MediaSession {
             MprisRequest::SetLoopMode { mode } => player.update(cx, |player, cx| {
                 player.set_repeat(Repeat::from_index(u64::from(mode)), cx)
             }),
-            MprisRequest::Raise => cx.activate(true),
+            MprisRequest::Raise => {
+                MainWindow::show(cx);
+                cx.activate(true);
+            }
             MprisRequest::Quit => cx.quit(),
             MprisRequest::SetFullscreen { .. } | MprisRequest::OpenUri { .. } => {
                 log::debug!("[mpris] ignored {request:?}");

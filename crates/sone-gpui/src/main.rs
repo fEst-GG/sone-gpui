@@ -8,6 +8,7 @@ mod format;
 mod header;
 mod idle_inhibition;
 mod library;
+mod main_window;
 mod media_session;
 mod menu;
 mod navigation;
@@ -30,19 +31,18 @@ use gpui_kit::*;
 use sone_core::crypto::Crypto;
 use sone_net::proxy_http::ProxiedHttp;
 use sone_store::LibraryStore;
-use sone_sync::SyncTrigger;
 
 use artwork::ArtworkCache;
 use assets::AppAssets;
 use backend::AppState;
 use collection::Library;
 use idle_inhibition::{IdleInhibition, NullIdleWindow};
+use main_window::MainWindow;
 use media_session::MediaSession;
 use menu::MenuHost;
 use offline::{Downloads, OfflineOpener};
 use playback::Player;
 use reports::PlayReports;
-use shell::RootView;
 use toast::Toaster;
 use tray::Tray;
 use window_chrome::TitleBarMode;
@@ -119,21 +119,6 @@ fn main() {
                     &config_dir,
                 ),
             );
-            let decorations = if title_bar_mode == TitleBarMode::Native {
-                WindowDecorations::Server
-            } else {
-                WindowDecorations::Client
-            };
-            let options = WindowOptions {
-                window_decorations: Some(decorations),
-                window_bounds: Some(WindowBounds::centered(None, size(px(1200.), px(800.)), cx)),
-                titlebar: Some(TitlebarOptions {
-                    title: Some("SONE".into()),
-                    ..Default::default()
-                }),
-                app_id: Some("sone-gpui".into()),
-                ..Default::default()
-            };
             let player = cx.new(|cx| {
                 Player::new(
                     audio_engine.events,
@@ -152,36 +137,13 @@ fn main() {
                 player.apply_gapless_settings(gapless, cx);
                 player.restore(cx);
             });
+            MainWindow::init(player.clone(), title_bar_mode, is_signed_in, cx);
             MenuHost::init(player.clone(), cx);
             MediaSession::init(player.clone(), cx);
             PlayReports::init(player.clone(), &settings, cx);
             Tray::init(player.clone(), &settings, cx);
             IdleInhibition::init(Arc::new(NullIdleWindow), cx);
-            let (window_handle, _) = gpui_kit::open_window(options, cx, |window, cx| {
-                window.on_window_should_close(cx, |window, cx| {
-                    let may_close = Tray::may_close(cx);
-                    if !may_close {
-                        window.minimize_window();
-                    }
-                    may_close
-                });
-                cx.new(|cx| {
-                    cx.observe_window_activation(window, |_, window, cx| {
-                        Library::request_sync(
-                            if window.is_window_active() {
-                                SyncTrigger::WindowActivated
-                            } else {
-                                SyncTrigger::WindowDeactivated
-                            },
-                            cx,
-                        );
-                    })
-                    .detach();
-                    RootView::new(is_signed_in, title_bar_mode, player, window, cx)
-                })
-            })
-            .expect("failed to open window");
-            Tray::attach_window(window_handle, cx);
+            MainWindow::show(cx);
         });
 }
 

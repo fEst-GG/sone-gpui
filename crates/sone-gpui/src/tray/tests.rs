@@ -107,15 +107,12 @@ fn current_id(fixture: &Fixture, cx: &mut TestAppContext) -> Option<u64> {
         .read_with(cx, |player, _| player.current_track().map(|track| track.id))
 }
 
-fn can_close(fixture: &Fixture, cx: &mut TestAppContext) -> bool {
-    let _ = &fixture.tray;
+fn keeps_app_alive(fixture: &Fixture, cx: &mut TestAppContext) -> bool {
     cx.update(|cx| {
-        let window = Rc::new(Cell::new(None));
         cx.set_global(super::ActiveTray {
             tray: fixture.tray.clone(),
-            window,
         });
-        Tray::may_close(cx)
+        Tray::keeps_app_alive(cx)
     })
 }
 
@@ -159,20 +156,33 @@ fn the_quit_item_quits_the_app(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn closing_hides_the_window_only_with_the_setting_and_a_registered_tray(cx: &mut TestAppContext) {
+fn the_app_outlives_its_window_only_with_the_setting_and_a_registered_tray(
+    cx: &mut TestAppContext,
+) {
     let enabled = open(true, cx);
-    assert!(can_close(&enabled, cx));
+    assert!(!keeps_app_alive(&enabled, cx));
     send(&enabled, TrayEvent::Registered, cx);
-    assert!(!can_close(&enabled, cx));
+    assert!(keeps_app_alive(&enabled, cx));
     send(&enabled, TrayEvent::Failed, cx);
-    assert!(can_close(&enabled, cx));
+    assert!(!keeps_app_alive(&enabled, cx));
 
     let disabled = open(false, cx);
     send(&disabled, TrayEvent::Registered, cx);
-    assert!(can_close(&disabled, cx));
+    assert!(!keeps_app_alive(&disabled, cx));
 }
 
 #[test]
 fn the_bundled_icon_decodes() {
     assert!(sone_services::tray::TrayIcon::from_png(super::ICON).is_ok());
+}
+
+#[gpui_kit::test]
+fn a_tray_that_fails_with_no_window_open_brings_the_window_back(cx: &mut TestAppContext) {
+    let fixture = open(true, cx);
+    send(&fixture, TrayEvent::Registered, cx);
+    assert_eq!(fixture.app.restores.get(), 0);
+
+    send(&fixture, TrayEvent::Failed, cx);
+
+    assert_eq!(fixture.app.restores.get(), 1);
 }

@@ -144,6 +144,12 @@ impl FavoritesView {
         view
     }
 
+    pub fn attach_window(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let scroll_handle = self.scroll_handle.clone();
+        self.banner = cx.new(|cx| Banner::new(scroll_handle, window, cx));
+        cx.notify();
+    }
+
     fn read_library(&mut self, cx: &mut Context<Self>) {
         self.read_kind(FavoriteKind::Track, cx);
         self.read_kind(FavoriteKind::Video, cx);

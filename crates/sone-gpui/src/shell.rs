@@ -129,6 +129,14 @@ impl Layout {
             .update(cx, |menu, cx| menu.load_user(user_id, cx));
     }
 
+    pub fn attach_window(&mut self, window: &Window, cx: &mut Context<Self>) {
+        self.search_bar = None;
+        if let Some(favorites_view) = &self.favorites_view {
+            favorites_view.update(cx, |view, cx| view.attach_window(window, cx));
+        }
+        cx.notify();
+    }
+
     fn ensure_search_bar(
         &mut self,
         window: &mut Window,

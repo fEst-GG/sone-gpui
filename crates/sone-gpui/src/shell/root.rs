@@ -60,10 +60,7 @@ impl RootView {
             title_bar_mode,
             session_retry: SessionRetry::default(),
             _library_subscription: library_subscription,
-            _window_subscriptions: vec![
-                cx.observe_window_bounds(window, |_, _, cx| cx.notify()),
-                cx.observe_window_activation(window, |_, _, cx| cx.notify()),
-            ],
+            _window_subscriptions: Self::observe_window(window, cx),
             _login_subscription: None,
             _logout_subscription: None,
         };
@@ -73,6 +70,34 @@ impl RootView {
             root.show_login(cx);
         }
         root
+    }
+
+    fn observe_window(window: &mut Window, cx: &mut Context<Self>) -> Vec<Subscription> {
+        vec![
+            cx.observe_window_bounds(window, |_, _, cx| cx.notify()),
+            cx.observe_window_activation(window, |_, window, cx| {
+                let trigger = match window.is_window_active() {
+                    true => SyncTrigger::WindowActivated,
+                    false => SyncTrigger::WindowDeactivated,
+                };
+                Library::request_sync(trigger, cx);
+                cx.notify();
+            }),
+        ]
+    }
+
+    pub fn attach_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.window_handle = window.window_handle();
+        self._window_subscriptions = Self::observe_window(window, cx);
+        if let Screen::Library(layout) = &self.screen {
+            layout.update(cx, |layout, cx| layout.attach_window(window, cx));
+        }
+        cx.notify();
+    }
+
+    #[cfg(test)]
+    pub fn window_handle(&self) -> AnyWindowHandle {
+        self.window_handle
     }
 
     fn show_library(&mut self, cx: &mut Context<Self>) {
