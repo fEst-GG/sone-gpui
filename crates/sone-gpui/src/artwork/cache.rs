@@ -6,7 +6,7 @@ use gpui_kit::*;
 use super::cached_artwork::{Artwork, CachedArtwork};
 use super::cover_side::CoverSide;
 use super::decode::DecodedImage;
-use super::usage::{UsageRegistry, UsageToken};
+use super::usage::{ShownKeys, UsageRegistry, UsageToken};
 
 const MAX_DECODED_BYTES: usize = 32 * 1024 * 1024;
 
@@ -15,7 +15,7 @@ pub struct ArtworkCache {
     total_bytes: usize,
     max_bytes: usize,
     use_counter: u64,
-    shown_keys: UsageRegistry<SharedString>,
+    shown_keys: ShownKeys,
     shown_images: UsageRegistry<ImageId>,
     is_eviction_pending: bool,
     painted_images: HashMap<ImageId, Arc<RenderImage>>,
@@ -36,7 +36,7 @@ impl ArtworkCache {
             total_bytes: 0,
             max_bytes,
             use_counter: 0,
-            shown_keys: UsageRegistry::default(),
+            shown_keys: ShownKeys::default(),
             shown_images: UsageRegistry::default(),
             is_eviction_pending: false,
             painted_images: HashMap::new(),
@@ -65,10 +65,6 @@ impl ArtworkCache {
         self.entries
             .get(key)
             .map_or(CoverSide::FULL, CachedArtwork::wanted_side)
-    }
-
-    pub(super) fn is_shown(&self, key: &SharedString) -> bool {
-        self.shown_keys.contains(key)
     }
 
     pub(super) fn awaits_retry(&self, key: &SharedString) -> bool {
@@ -144,7 +140,7 @@ impl ArtworkCache {
             .collect()
     }
 
-    fn finish_frame(cx: &mut App) {
+    fn evict(cx: &mut App) {
         let cache = cx.global_mut::<Self>();
         cache.is_eviction_pending = false;
         cache.shown_images.take_released();
@@ -158,15 +154,16 @@ impl ArtworkCache {
     }
 
     pub(super) fn mark_key(key: &SharedString, window: &mut Window, cx: &mut App) {
-        Self::begin_frame(cx);
+        Self::schedule_eviction(cx);
         let cache = cx.global_mut::<Self>();
+        let view_id = window.current_view();
         hold_token(key.clone().into(), window, || {
-            cache.shown_keys.acquire(key.clone())
+            cache.shown_keys.acquire(key, view_id)
         });
     }
 
     pub(super) fn mark_painted(image: &Arc<RenderImage>, window: &mut Window, cx: &mut App) {
-        Self::begin_frame(cx);
+        Self::schedule_eviction(cx);
         let cache = cx.global_mut::<Self>();
         cache.painted_images.insert(image.id, image.clone());
         hold_token(
@@ -176,10 +173,17 @@ impl ArtworkCache {
         );
     }
 
-    pub fn begin_frame(cx: &mut App) {
+    pub(super) fn notify_views(key: &SharedString, cx: &mut App) {
+        Self::schedule_eviction(cx);
+        for view_id in cx.global::<Self>().shown_keys.view_ids(key) {
+            cx.notify(view_id);
+        }
+    }
+
+    pub fn schedule_eviction(cx: &mut App) {
         let cache = cx.default_global::<Self>();
         if !std::mem::replace(&mut cache.is_eviction_pending, true) {
-            cx.defer(Self::finish_frame);
+            cx.defer(Self::evict);
         }
     }
 

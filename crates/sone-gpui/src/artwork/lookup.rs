@@ -38,11 +38,7 @@ impl ArtworkCache {
         let key = key.clone();
         cx.spawn(async move |cx| {
             cx.background_executor().timer(RETRY_DELAY).await;
-            cx.update(|cx| {
-                if cx.global::<Self>().is_shown(&key) {
-                    cx.refresh_windows();
-                }
-            });
+            cx.update(|cx| Self::notify_views(&key, cx));
         })
         .detach();
     }
@@ -71,7 +67,7 @@ impl ArtworkCache {
             }
             let is_shown = cx.update(|cx| {
                 let is_shown = cx.global_mut::<Self>().finish_load(&url, decode_result);
-                cx.refresh_windows();
+                Self::notify_views(&url, cx);
                 allocator::trim_soon(cx);
                 Self::schedule_retry(&url, cx);
                 is_shown
@@ -90,7 +86,7 @@ impl ArtworkCache {
             match refresh_result {
                 Ok(image) => cx.update(|cx| {
                     if cx.global_mut::<Self>().refresh(&url, image) {
-                        cx.refresh_windows();
+                        Self::notify_views(&url, cx);
                     }
                 }),
                 Err(message) => log::warn!("[artwork] {url} was not refreshed: {message}"),

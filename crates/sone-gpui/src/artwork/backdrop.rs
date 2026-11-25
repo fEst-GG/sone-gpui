@@ -63,7 +63,7 @@ pub(super) fn lookup_baked(
         cx.update(|cx| {
             let cache = cx.global_mut::<ArtworkCache>();
             cache.finish_load(&key, decode_result);
-            cx.refresh_windows();
+            ArtworkCache::notify_views(&key, cx);
         });
     })
     .detach();

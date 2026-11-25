@@ -32,7 +32,7 @@ struct CoverList {
 
 impl Render for CoverList {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        ArtworkCache::begin_frame(cx);
+        ArtworkCache::schedule_eviction(cx);
         self.render_count += 1;
         div()
             .id("covers")
@@ -222,7 +222,7 @@ fn a_replaced_cover_is_released_once_it_is_no_longer_drawn(cx: &mut TestAppConte
     cx.update(|_, cx| {
         let cache = cx.global_mut::<ArtworkCache>();
         assert!(cache.refresh(&make_url(0), DecodedImage::full(replacement)));
-        cx.refresh_windows();
+        ArtworkCache::notify_views(&make_url(0), cx);
     });
     draw(cx);
 

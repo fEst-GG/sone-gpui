@@ -5,7 +5,8 @@ use gpui_kit::{
 };
 
 use super::{
-    connect, count_decoded, find_image, is_in_atlas, show, wait_for, ArtworkCache, CoverList,
+    connect, count_decoded, find_image, is_in_atlas, show, wait_for, wait_until, ArtworkCache,
+    CoverList,
 };
 
 struct Panels {
@@ -15,7 +16,7 @@ struct Panels {
 
 impl Render for Panels {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        ArtworkCache::begin_frame(cx);
+        ArtworkCache::schedule_eviction(cx);
         let style = StyleRefinement::default().size_full();
         div()
             .size_full()
@@ -104,4 +105,51 @@ fn the_covers_of_a_reused_view_count_as_used_until_it_leaves(cx: &mut TestAppCon
     wait_for(40..42, cx);
 
     assert!((0..3).all(|index| find_image(index, cx).is_some()));
+}
+
+#[gpui_kit::test]
+fn a_loaded_cover_redraws_only_the_views_that_show_it(cx: &mut TestAppContext) {
+    let _server = connect(cx, 100);
+    let (panels, cx) = open_panels(cx);
+    let (list, cached_list) = panels.read_with(cx, |panels, _| {
+        (panels.list.clone(), panels.cached_list.clone().unwrap())
+    });
+    let count_renders = |list: &Entity<CoverList>, cx: &VisualTestContext| {
+        list.read_with(cx, |list, _| list.render_count)
+    };
+    let previous_count = count_renders(&cached_list, cx);
+
+    list.update(cx, |list, cx| {
+        list.range = 20..25;
+        cx.notify();
+    });
+    let requested_count = count_renders(&list, cx);
+    wait_until(cx, |cx| {
+        (20..25).all(|index| find_image(index, cx).is_some())
+    });
+
+    assert!(count_renders(&list, cx) > requested_count);
+    assert_eq!(count_renders(&cached_list, cx), previous_count);
+}
+
+#[gpui_kit::test]
+fn a_cover_that_loads_after_it_left_the_screen_is_evicted_without_a_frame(cx: &mut TestAppContext) {
+    let server = connect(cx, 2);
+    let held_reply = server.hold_next("GET", "/images/c9/160x160.jpg");
+    let (panels, cx) = open_panels(cx);
+    let list = panels.read_with(cx, |panels, _| panels.list.clone());
+    show(&list, 9..10, cx);
+    wait_until(cx, |_| server.held_count() == 0);
+    show(&list, 0..0, cx);
+    let has_loaded = std::rc::Rc::new(std::cell::Cell::new(false));
+    let _subscription = cx.update(|_, cx| {
+        let has_loaded = has_loaded.clone();
+        cx.observe_global::<ArtworkCache>(move |_| has_loaded.set(true))
+    });
+    has_loaded.set(false);
+
+    held_reply.release();
+    wait_until(cx, |_| has_loaded.get());
+
+    assert!(find_image(9, cx).is_none());
 }

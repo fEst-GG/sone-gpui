@@ -159,7 +159,7 @@ impl MiniView {
 
 impl Render for MiniView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        ArtworkCache::begin_frame(cx);
+        ArtworkCache::schedule_eviction(cx);
         let now = Instant::now();
         let viewport = window.viewport_size();
         let inset = 2. * SHADOW_PADDING;
