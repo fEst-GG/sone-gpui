@@ -21,6 +21,7 @@ mod tests;
 mod transition;
 mod view;
 
+pub(crate) use cover_column::parse_vibrant_color;
 pub(crate) use lyrics::{LineAnimation, Look};
 pub use state::{Drawer, DrawerTab};
 pub(crate) use transition::Transition;

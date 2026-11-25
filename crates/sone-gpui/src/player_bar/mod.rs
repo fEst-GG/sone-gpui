@@ -17,6 +17,7 @@ use crate::appearance::{ease_standard, DerivedTheme};
 use crate::collection::{HeartButton, HeartTarget, Library};
 use crate::maximized_player::MaximizedPlayer;
 use crate::menu::{AnchorButton, MenuAnchor, MenuHost, MenuTarget, TrackTarget};
+use crate::mini_player::MiniPlayer;
 use crate::now_playing::{Drawer, DrawerTab, Transition};
 use crate::playback::Player;
 use drawer_buttons::render_drawer_button;
@@ -35,6 +36,7 @@ pub struct PlayerBar {
     _player_observation: Subscription,
     _library_observation: Subscription,
     _drawer_observation: Subscription,
+    _mini_player_observation: Subscription,
 }
 
 impl PlayerBar {
@@ -42,6 +44,7 @@ impl PlayerBar {
         let player_observation = cx.observe(&player, |_, _, cx| cx.notify());
         let library_observation = cx.observe(&Library::global(cx), |_, _, cx| cx.notify());
         let drawer_observation = cx.observe(&Drawer::global(cx), |_, _, cx| cx.notify());
+        let mini_player_observation = cx.observe(&MiniPlayer::global(cx), |_, _, cx| cx.notify());
         Self {
             volume_slider: cx.new(|cx| VolumeSlider::new(player.clone(), 120., cx)),
             transport: cx
@@ -51,6 +54,7 @@ impl PlayerBar {
             _player_observation: player_observation,
             _library_observation: library_observation,
             _drawer_observation: drawer_observation,
+            _mini_player_observation: mini_player_observation,
         }
     }
 }
@@ -60,6 +64,7 @@ impl Render for PlayerBar {
         let theme = *DerivedTheme::global(cx);
         let player = self.player.read(cx);
         let has_track = player.current_track().is_some();
+        let is_mini_player_open = MiniPlayer::global(cx).read(cx).is_open();
         let heart_target = player.current_track().map(HeartTarget::for_track);
         let menu_target = player.current_track().map(|track| TrackTarget {
             track: track.clone(),
@@ -126,7 +131,14 @@ impl Render for PlayerBar {
                         cx,
                     ))
                     .when(has_track, |this| {
-                        this.child(render_mini_player_button(false, &theme))
+                        this.child(
+                            render_mini_player_button(is_mini_player_open, &theme).on_click(
+                                |_, _, cx| {
+                                    MiniPlayer::global(cx)
+                                        .update(cx, |mini_player, cx| mini_player.toggle(cx));
+                                },
+                            ),
+                        )
                     })
                     .when(has_track, |this| {
                         this.child(

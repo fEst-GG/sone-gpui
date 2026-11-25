@@ -15,6 +15,7 @@ use crate::backend::AppState;
 use crate::idle_inhibition::IdleInhibition;
 use crate::maximized_player::MaximizedPlayer;
 use crate::menu::MenuHost;
+use crate::mini_player::MiniPlayer;
 use crate::now_playing::Drawer;
 use crate::offline::Downloads;
 use crate::playback::Player;
@@ -43,6 +44,7 @@ fn install(state: AppState, cx: &mut App, fill: impl FnOnce(&LibraryStore)) {
     IdleInhibition::init_without_backend(cx);
     SignalPathPanel::init(cx);
     MaximizedPlayer::init(player.clone(), cx);
+    MiniPlayer::init(player.clone(), cx);
     MenuHost::init(player, cx);
 }
 

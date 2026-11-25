@@ -12,6 +12,7 @@ use gpui_kit::{
 use super::PlayerBar;
 use crate::collection::test_support::{connect_library, open_library, serve_next_stream};
 use crate::maximized_player::MaximizedPlayer;
+use crate::mini_player::MiniPlayer;
 use crate::now_playing::Drawer;
 use crate::playback::Player;
 
@@ -44,6 +45,7 @@ fn build_player_bar(
 ) -> (Entity<Player>, Entity<PlayerBar>, &mut VisualTestContext) {
     let (_, events) = tokio::sync::mpsc::unbounded_channel();
     let player = cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx));
+    cx.update(|cx| MiniPlayer::init(player.clone(), cx));
     let player_bar = cx.new(|cx| PlayerBar::new(player.clone(), cx));
     let harness = cx.new(|_| Harness {
         player_bar: player_bar.clone(),
@@ -255,18 +257,28 @@ fn hovering_the_cover_grows_its_image_by_ten_percent_and_leaving_shrinks_it_back
 }
 
 #[gpui_kit::test]
-fn the_mini_player_button_has_no_action_yet(cx: &mut TestAppContext) {
+fn the_mini_player_button_opens_and_closes_the_window_and_shows_the_open_state(
+    cx: &mut TestAppContext,
+) {
     let server = connect_library(cx, |_| {});
     serve_next_stream(&server);
     let (player, _bar, cx) = build_player_bar(cx);
     play_one_track(&player, cx);
+    assert!(cx.debug_bounds("mini-player-icon-false").is_some());
+    let windows = cx.update(|_, cx| cx.windows().len());
+
     let button = cx.debug_bounds("mini-player").unwrap();
+    cx.simulate_click(button.center(), Modifiers::default());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    assert_eq!(cx.update(|_, cx| cx.windows().len()), windows + 1);
+    assert!(cx.debug_bounds("mini-player-icon-true").is_some());
+    assert!(!cx.update(|_, cx| Drawer::global(cx).read(cx).is_open()));
+    assert!(!cx.update(|_, cx| MaximizedPlayer::global(cx).read(cx).is_open()));
 
     cx.simulate_click(button.center(), Modifiers::default());
     cx.update(|window, cx| window.draw(cx).clear(cx));
-
-    assert!(!cx.update(|_, cx| Drawer::global(cx).read(cx).is_open()));
-    assert!(!cx.update(|_, cx| MaximizedPlayer::global(cx).read(cx).is_open()));
+    assert_eq!(cx.update(|_, cx| cx.windows().len()), windows);
+    assert!(cx.debug_bounds("mini-player-icon-false").is_some());
 }
 
 #[gpui_kit::test]

@@ -22,7 +22,7 @@ const SCROLL_RESTORE_TIMEOUT: Duration = Duration::from_secs(15);
 
 mod menu_overlay;
 mod navigation;
-mod pointer_exit;
+pub(crate) mod pointer_exit;
 mod root;
 mod session_retry;
 
