@@ -96,7 +96,10 @@ fn a_refused_page_is_not_asked_for_again(cx: &mut TestAppContext) {
     server.clear_requests();
     server.fail_next("GET", "/favorites/albums", Fault::Status(403, "{}".into()));
 
-    view.update(cx, |view, cx| view.apply(0, Ok(album_page(0..50, 120)), cx));
+    view.update(cx, |view, cx| {
+        view.is_complete = false;
+        view.apply(0, Ok(album_page(0..50, 120)), cx)
+    });
     wait_until(cx, |cx| view.read_with(cx, |view, _| view.is_complete));
     cx.executor().advance_clock(Duration::from_secs(60));
     cx.run_until_parked();
