@@ -1,0 +1,176 @@
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use gpui_kit::prelude::FluentBuilder;
+use gpui_kit::*;
+
+use crate::appearance::{ease_out, DerivedTheme};
+use crate::artwork::{read_image_status, to_tidal_image_url, ImageKind, ImageStatus, TidalImage};
+
+const FADE_DURATION: Duration = Duration::from_millis(700);
+const SHADOW_ALPHA: f32 = 0.6;
+
+#[derive(Default)]
+pub struct CoverLayers {
+    cover_id: Option<String>,
+    low: Option<Arc<Image>>,
+    high: Option<(Arc<Image>, Instant)>,
+}
+
+impl CoverLayers {
+    pub fn update(
+        &mut self,
+        cover_id: Option<&str>,
+        low: Option<Arc<Image>>,
+        high: Option<Arc<Image>>,
+        now: Instant,
+    ) {
+        if self.cover_id.as_deref() != cover_id {
+            self.cover_id = cover_id.map(str::to_string);
+            self.high = None;
+        }
+        match (cover_id, low) {
+            (None, _) => self.low = None,
+            (Some(_), Some(low)) => self.low = Some(low),
+            (Some(_), None) => {}
+        }
+        if self.high.is_none() {
+            self.high = high.map(|high| (high, now));
+        }
+    }
+
+    pub fn is_high_shown(&self) -> bool {
+        self.high.is_some()
+    }
+
+    pub fn high_opacity(&self, now: Instant) -> f32 {
+        let Some((_, shown_at)) = &self.high else {
+            return 0.;
+        };
+        let elapsed = now.saturating_duration_since(*shown_at);
+        ease_out((elapsed.as_secs_f32() / FADE_DURATION.as_secs_f32()).min(1.))
+    }
+
+    pub fn is_fading(&self, now: Instant) -> bool {
+        self.high
+            .as_ref()
+            .is_some_and(|(_, shown_at)| now.saturating_duration_since(*shown_at) < FADE_DURATION)
+    }
+
+    pub fn reset(&mut self) {
+        *self = Self::default();
+    }
+}
+
+pub fn read_layers(layers: &mut CoverLayers, cover_id: Option<&str>, now: Instant, cx: &mut App) {
+    let mut read = |size: u32| {
+        let url = cover_id.and_then(|id| to_tidal_image_url(id, size))?;
+        match read_image_status(&url, cx) {
+            ImageStatus::Ready(image) => Some(image),
+            ImageStatus::Pending | ImageStatus::Failed => None,
+        }
+    };
+    let (low, high) = (read(160), read(1280));
+    layers.update(cover_id, low, high, now);
+}
+
+pub fn render_cover(
+    layers: &CoverLayers,
+    size: f32,
+    theme: &DerivedTheme,
+    now: Instant,
+) -> impl IntoElement {
+    let high_opacity = layers.high_opacity(now);
+    let low = match &layers.low {
+        Some(image) => img(image.clone())
+            .size_full()
+            .object_fit(ObjectFit::Cover)
+            .into_any_element(),
+        None => TidalImage::new(None, ImageKind::Album)
+            .rounded(px(8.))
+            .into_any_element(),
+    };
+    let shadow = BoxShadow {
+        color: hsla(0., 0., 0., SHADOW_ALPHA),
+        offset: point(px(0.), px(25.)),
+        blur_radius: px(50.),
+        spread_radius: px(-12.),
+        inset: false,
+    };
+    div()
+        .debug_selector(|| "maximized-cover".to_string())
+        .size(px(size))
+        .flex_shrink_0()
+        .rounded_lg()
+        .bg(theme.bg_surface_hover)
+        .when(!layers.is_high_shown(), |this| this.shadow(vec![shadow]))
+        .child(
+            div()
+                .relative()
+                .size_full()
+                .rounded_lg()
+                .overflow_hidden()
+                .child(low)
+                .children(layers.high.as_ref().map(|(image, _)| {
+                    img(image.clone())
+                        .absolute()
+                        .inset_0()
+                        .size_full()
+                        .object_fit(ObjectFit::Cover)
+                        .opacity(high_opacity)
+                })),
+        )
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
+
+    use gpui_kit::{Image, ImageFormat};
+
+    use super::CoverLayers;
+
+    fn make_image(tag: u8) -> Arc<Image> {
+        Arc::new(Image::from_bytes(ImageFormat::Png, vec![tag]))
+    }
+
+    #[test]
+    fn the_previous_low_cover_stays_until_the_next_one_is_ready() {
+        let (old, new) = (make_image(1), make_image(2));
+        let mut layers = CoverLayers::default();
+        let now = Instant::now();
+        layers.update(Some("a"), Some(old.clone()), None, now);
+        layers.update(Some("b"), None, None, now);
+        assert!(Arc::ptr_eq(layers.low.as_ref().unwrap(), &old));
+        layers.update(Some("b"), Some(new.clone()), None, now);
+        assert!(Arc::ptr_eq(layers.low.as_ref().unwrap(), &new));
+    }
+
+    #[test]
+    fn a_cover_change_drops_the_high_cover_and_the_next_one_fades_in_over_700_ms() {
+        let mut layers = CoverLayers::default();
+        let start = Instant::now();
+        layers.update(Some("a"), Some(make_image(1)), Some(make_image(2)), start);
+        assert!(layers.is_high_shown());
+        assert!(layers.high_opacity(start) < 0.001);
+        assert!(layers.is_fading(start));
+        let done = start + Duration::from_millis(700);
+        assert!(layers.high_opacity(done) > 0.999);
+        assert!(!layers.is_fading(done));
+
+        layers.update(Some("b"), Some(make_image(3)), None, done);
+        assert!(!layers.is_high_shown());
+        assert_eq!(layers.high_opacity(done), 0.);
+    }
+
+    #[test]
+    fn a_track_without_a_cover_shows_no_cover() {
+        let mut layers = CoverLayers::default();
+        let now = Instant::now();
+        layers.update(Some("a"), Some(make_image(1)), Some(make_image(2)), now);
+        layers.update(None, None, None, now);
+        assert!(layers.low.is_none());
+        assert!(!layers.is_high_shown());
+    }
+}

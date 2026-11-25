@@ -8,6 +8,7 @@ use tokio::sync::mpsc::unbounded_channel;
 
 use super::{MediaSession, MprisSink};
 use crate::collection::test_support::open_library;
+use crate::maximized_player::MaximizedPlayer;
 use crate::playback::{PlaybackSource, Player, Seeked};
 
 #[derive(Clone, Default)]
@@ -48,6 +49,7 @@ fn open_session(cx: &mut TestAppContext) -> Fixture {
     let player = cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx));
     let sink = RecordingSink::default();
     let (_requests, receiver) = unbounded_channel();
+    cx.update(|cx| MaximizedPlayer::init(player.clone(), cx));
     let session = cx
         .update(|cx| MediaSession::with_sink(Box::new(sink.clone()), receiver, player.clone(), cx));
     Fixture {
@@ -86,6 +88,7 @@ fn the_initial_state_is_published_once(cx: &mut TestAppContext) {
             MprisCommand::SetVolume { volume: 1. },
             MprisCommand::SetShuffle { enabled: false },
             MprisCommand::SetLoopStatus { mode: 0 },
+            MprisCommand::SetFullscreen { fullscreen: false },
         ]
     );
     setup.player.update(cx, |_, cx| cx.notify());
@@ -141,5 +144,25 @@ fn mode_volume_and_seek_changes_are_published(cx: &mut TestAppContext) {
                 position_secs: 12.5
             },
         ]
+    );
+}
+
+#[gpui_kit::test]
+fn opening_and_closing_the_maximized_player_is_published_as_fullscreen(cx: &mut TestAppContext) {
+    let setup = open_session(cx);
+    play(&setup, &[1], cx);
+    setup.sink.take();
+    let state = cx.update(|cx| MaximizedPlayer::global(cx));
+
+    state.update(cx, |state, cx| state.set_open(true, cx));
+    assert_eq!(
+        setup.sink.take(),
+        [MprisCommand::SetFullscreen { fullscreen: true }]
+    );
+
+    state.update(cx, |state, cx| state.set_open(false, cx));
+    assert_eq!(
+        setup.sink.take(),
+        [MprisCommand::SetFullscreen { fullscreen: false }]
     );
 }

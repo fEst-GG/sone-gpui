@@ -31,13 +31,13 @@ impl QualityTier {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct QualityBadge {
+pub(crate) struct QualityBadge {
     tier: QualityTier,
     label: &'static str,
     detail: String,
 }
 
-pub(super) fn resolve_quality_badge(
+pub(crate) fn resolve_quality_badge(
     stream_info: Option<&StreamInfo>,
     track_quality: Option<&str>,
 ) -> Option<QualityBadge> {
@@ -77,7 +77,7 @@ fn format_sample_rate(sample_rate: u32) -> String {
     }
 }
 
-pub(super) fn render_quality_badge(badge: &QualityBadge, theme: &DerivedTheme) -> impl IntoElement {
+pub(crate) fn render_quality_badge(badge: &QualityBadge, theme: &DerivedTheme) -> impl IntoElement {
     let (background, foreground) = match badge.tier {
         QualityTier::Max => (theme.accent, theme.on_accent),
         QualityTier::HiFi => (theme.accent.alpha(0.7), theme.on_accent),

@@ -1,5 +1,6 @@
 use gpui_kit::base::ElementExt;
 use gpui_kit::component::tooltip::Tooltip;
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::AnchorBounds;
@@ -10,7 +11,7 @@ pub struct AnchorButton {
     pub icon: &'static str,
     pub icon_size: f32,
     pub padding: f32,
-    pub tooltip: &'static str,
+    pub tooltip: Option<&'static str>,
     pub color: Rgba,
 }
 
@@ -32,7 +33,9 @@ impl AnchorButton {
             .p(px(self.padding))
             .rounded_full()
             .cursor_pointer()
-            .tooltip(move |window, cx| Tooltip::new(tooltip).build(window, cx))
+            .when_some(tooltip, |this, tooltip| {
+                this.tooltip(move |window, cx| Tooltip::new(tooltip).build(window, cx))
+            })
             .child(
                 svg()
                     .path(self.icon)

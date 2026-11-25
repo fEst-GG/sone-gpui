@@ -1,0 +1,63 @@
+use gpui_kit::*;
+
+use crate::idle_inhibition::IdleInhibition;
+use crate::playback::Player;
+
+const IDLE_HOLDER: &str = "default";
+
+pub struct MaximizedPlayer {
+    player: Entity<Player>,
+    is_open: bool,
+    is_lyrics_shown: bool,
+    _player_observation: Subscription,
+}
+
+struct GlobalMaximizedPlayer(Entity<MaximizedPlayer>);
+
+impl Global for GlobalMaximizedPlayer {}
+
+impl MaximizedPlayer {
+    pub fn init(player: Entity<Player>, cx: &mut App) {
+        let state = cx.new(|cx| Self {
+            _player_observation: cx.observe(&player, |this: &mut Self, player, cx| {
+                if this.is_open && player.read(cx).current_track().is_none() {
+                    this.set_open(false, cx);
+                }
+            }),
+            player,
+            is_open: false,
+            is_lyrics_shown: false,
+        });
+        cx.set_global(GlobalMaximizedPlayer(state));
+    }
+
+    pub fn global(cx: &App) -> Entity<Self> {
+        cx.global::<GlobalMaximizedPlayer>().0.clone()
+    }
+
+    pub fn is_open(&self) -> bool {
+        self.is_open
+    }
+
+    pub fn is_lyrics_shown(&self) -> bool {
+        self.is_lyrics_shown
+    }
+
+    pub fn set_open(&mut self, is_open: bool, cx: &mut Context<Self>) {
+        let has_track = self.player.read(cx).current_track().is_some();
+        if self.is_open == is_open || (is_open && !has_track) {
+            return;
+        }
+        self.is_open = is_open;
+        match is_open {
+            true => IdleInhibition::acquire(IDLE_HOLDER, cx),
+            false => IdleInhibition::release(IDLE_HOLDER, cx),
+        }
+        cx.notify();
+    }
+
+    pub fn toggle_lyrics(&mut self, cx: &mut Context<Self>) {
+        self.is_lyrics_shown = !self.is_lyrics_shown;
+        cx.notify();
+    }
+}

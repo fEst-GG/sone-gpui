@@ -70,7 +70,9 @@ fn the_volume_under_the_pointer_is_its_fraction_of_the_bar(cx: &mut TestAppConte
 fn the_seek_position_under_the_pointer_is_its_fraction_of_the_bar(cx: &mut TestAppContext) {
     let (_, player_bar, cx) = open_player_bar(cx);
     let released_ratios = Rc::new(RefCell::new(Vec::new()));
-    let seek_slider = player_bar.read_with(cx, |player_bar, _| player_bar.seek_slider.clone());
+    let seek_slider = player_bar.read_with(cx, |player_bar, cx| {
+        player_bar.transport.read(cx).seek_slider().clone()
+    });
     let _subscription = cx.update(|_, cx| {
         let released_ratios = released_ratios.clone();
         cx.subscribe(&seek_slider, move |_, event: &SliderEvent, _| {

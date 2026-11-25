@@ -13,6 +13,7 @@ use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver};
 use crate::backend::AppState;
 use crate::collection::Library;
 use crate::main_window::MainWindow;
+use crate::maximized_player::MaximizedPlayer;
 use crate::playback::{Player, Repeat, Seeked};
 use host::ChannelMprisHost;
 pub(crate) use metadata::build_metadata;
@@ -35,6 +36,7 @@ struct PublishedState {
     volume: f32,
     is_shuffled: bool,
     repeat: Repeat,
+    is_fullscreen: bool,
 }
 
 pub struct MediaSession {
@@ -42,7 +44,7 @@ pub struct MediaSession {
     player: Entity<Player>,
     published: Option<PublishedState>,
     _request_task: Task<()>,
-    _subscriptions: [Subscription; 3],
+    _subscriptions: [Subscription; 4],
 }
 
 struct ActiveSession(#[allow(dead_code)] Entity<MediaSession>);
@@ -80,6 +82,7 @@ impl MediaSession {
             let subscriptions = [
                 cx.observe(&player, |this, _, cx| this.publish(cx)),
                 cx.observe(&Library::global(cx), |this, _, cx| this.publish(cx)),
+                cx.observe(&MaximizedPlayer::global(cx), |this, _, cx| this.publish(cx)),
                 cx.subscribe(&player, |this, _, event: &Seeked, _| {
                     let position_secs = f64::from(event.position_secs);
                     this.sink.send(MprisCommand::Seeked { position_secs });
@@ -112,6 +115,7 @@ impl MediaSession {
             volume: player.volume(),
             is_shuffled: player.is_shuffled(),
             repeat: player.repeat(),
+            is_fullscreen: MaximizedPlayer::global(cx).read(cx).is_open(),
         }
     }
 
@@ -157,6 +161,10 @@ impl MediaSession {
             let mode = state.repeat.to_index();
             self.sink.send(MprisCommand::SetLoopStatus { mode });
         }
+        if has_changed(|old, new| old.is_fullscreen != new.is_fullscreen) {
+            let fullscreen = state.is_fullscreen;
+            self.sink.send(MprisCommand::SetFullscreen { fullscreen });
+        }
     }
 
     fn handle_request(&mut self, request: MprisRequest, cx: &mut Context<Self>) {
@@ -191,7 +199,10 @@ impl MediaSession {
                 cx.activate(true);
             }
             MprisRequest::Quit => cx.quit(),
-            MprisRequest::SetFullscreen { .. } | MprisRequest::OpenUri { .. } => {
+            MprisRequest::SetFullscreen { fullscreen } => {
+                MaximizedPlayer::global(cx).update(cx, |state, cx| state.set_open(fullscreen, cx));
+            }
+            MprisRequest::OpenUri { .. } => {
                 log::debug!("[mpris] ignored {request:?}");
             }
         }

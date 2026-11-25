@@ -1,0 +1,208 @@
+use std::time::{Duration, Instant};
+
+use gpui_kit::prelude::FluentBuilder;
+use gpui_kit::*;
+
+use super::layout::{mask_alpha, RowLayout};
+use super::{Content, MaximizedLyrics, SCROLL_DURATION};
+use crate::appearance::{ease_in_out, DerivedTheme, TypeRole};
+use crate::now_playing::{LineAnimation, Transition};
+
+const SKELETON_WIDTHS: [f32; 7] = [72., 55., 85., 40., 68., 90., 50.];
+const SKELETON_DELAY: f32 = 0.08;
+const SKELETON_HEIGHT_EM: f32 = 0.75;
+const SKELETON_GAP_RATIO: f32 = 0.25;
+const PROVIDER_ALPHA: f32 = 0.2;
+const PROVIDER_SIZE: f32 = 11.;
+const PROVIDER_TOP_MARGIN: f32 = 16.;
+
+impl Render for MaximizedLyrics {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = *DerivedTheme::global(cx);
+        let tier = Self::tier_of(window).config();
+        let viewport = window.viewport_size();
+        let (width, height) = tier.lyrics_size(viewport.width.into(), viewport.height.into());
+        let frame = div().relative().size_full().overflow_hidden();
+        match &self.content {
+            Content::Loading => frame
+                .child(render_skeleton(
+                    tier.line_size,
+                    tier.line_height,
+                    height,
+                    &theme,
+                ))
+                .into_any_element(),
+            Content::Missing => frame.child(render_missing(&theme)).into_any_element(),
+            Content::Ready(_) => {
+                let now = Instant::now();
+                self.prepare_lines(width, tier.line_size, tier.line_height, now, cx);
+                if self.is_animating(now) {
+                    window.request_animation_frame();
+                }
+                frame
+                    .child(self.render_lines(height, &theme, now))
+                    .into_any_element()
+            }
+        }
+    }
+}
+
+impl MaximizedLyrics {
+    fn prepare_lines(
+        &mut self,
+        width: f32,
+        line_size: f32,
+        line_height: f32,
+        now: Instant,
+        cx: &App,
+    ) {
+        let is_stale = self.layout.as_ref().is_none_or(|layout| {
+            !layout.fits(width, line_size) || layout.line_height != line_height
+        });
+        if is_stale {
+            let layout = RowLayout::measure(self.lines(), width, line_size, line_height, cx);
+            let top = self.active.map_or(0., |index| layout.scroll_top_for(index));
+            self.scroll_top = Transition::new(top, SCROLL_DURATION, ease_in_out);
+            self.layout = Some(layout);
+        }
+        let count = self.lines().len();
+        if self.animations.len() != count {
+            let theme = *DerivedTheme::global(cx);
+            self.animations = (0..count)
+                .map(|index| LineAnimation::new(self.look_of(index, &theme), now))
+                .collect();
+        }
+    }
+
+    fn is_animating(&self, now: Instant) -> bool {
+        self.scroll_top.is_running(now)
+            || self
+                .animations
+                .iter()
+                .any(|animation| animation.is_running(now))
+    }
+
+    fn render_lines(&mut self, height: f32, theme: &DerivedTheme, now: Instant) -> Div {
+        let Some(layout) = &self.layout else {
+            return div();
+        };
+        let Content::Ready(lyrics) = &self.content else {
+            return div();
+        };
+        let is_rtl = lyrics.is_right_to_left;
+        let scroll_top = self.scroll_top.value(now);
+        let line_height = layout.line_height;
+        let mut column = div()
+            .absolute()
+            .left_0()
+            .right_0()
+            .top(px(height / 2. - scroll_top))
+            .flex()
+            .flex_col()
+            .when(is_rtl, |this| this.items_end())
+            .when(!is_rtl, |this| this.items_start());
+        for (index, rows) in layout.rows.iter().enumerate() {
+            let look = self.look_of(index, theme);
+            if self.animations[index].target() != look {
+                self.animations[index].retarget(look, now);
+            }
+            let color = self.animations[index].look_at(now).color;
+            let weight = match self.active == Some(index) {
+                true => TypeRole::LabelMedium.emphasized_weight(),
+                false => TypeRole::LabelMedium.weight(),
+            };
+            let line_top = layout.top_of(index);
+            let size = layout.line_size;
+            column = column.children(rows.iter().enumerate().map(|(row, text)| {
+                let center = height / 2. + line_top + (row as f32 + 0.5) * line_height - scroll_top;
+                let alpha = mask_alpha(center / height);
+                div()
+                    .debug_selector(|| format!("max-lyrics-row-{index}-{row}"))
+                    .h(px(line_height))
+                    .flex_shrink_0()
+                    .whitespace_nowrap()
+                    .text_size(px(size))
+                    .line_height(px(line_height))
+                    .font_weight(weight)
+                    .text_color(Rgba {
+                        a: color.a * alpha,
+                        ..color
+                    })
+                    .child(text.clone())
+            }));
+        }
+        if let Some(provider) = lyrics.provider.clone() {
+            column = column.child(
+                div()
+                    .debug_selector(|| "max-lyrics-provider".to_string())
+                    .mt(px(PROVIDER_TOP_MARGIN))
+                    .h(px(line_height))
+                    .text_size(px(PROVIDER_SIZE))
+                    .line_height(px(line_height))
+                    .text_color(theme.text_primary.alpha(PROVIDER_ALPHA))
+                    .child(format!("Lyrics provided by {provider}")),
+            );
+        }
+        div().size_full().child(column)
+    }
+}
+
+fn render_skeleton(line_size: f32, line_height: f32, height: f32, theme: &DerivedTheme) -> Div {
+    let bar_height = line_size * SKELETON_HEIGHT_EM;
+    let bar_pitch = bar_height + line_height * SKELETON_GAP_RATIO;
+    let bars = SKELETON_WIDTHS.iter().enumerate().map(|(index, width)| {
+        let center = height / 2. + index as f32 * bar_pitch + bar_height / 2.;
+        let fade = mask_alpha(center / height);
+        div()
+            .debug_selector(|| "max-lyrics-skeleton".to_string())
+            .h(px(bar_height))
+            .w(relative(width / 100.))
+            .mb(px(line_height * SKELETON_GAP_RATIO))
+            .rounded(px(4.))
+            .bg(theme.hl_med)
+            .with_animation(
+                ("max-lyrics-skeleton", index),
+                Animation::new(Duration::from_secs(2)).repeat(),
+                move |this, delta| {
+                    let phase = ((delta - index as f32 * SKELETON_DELAY) * std::f32::consts::TAU)
+                        .cos()
+                        * 0.5
+                        + 0.5;
+                    this.opacity((0.5 + 0.5 * phase) * fade)
+                },
+            )
+    });
+    div()
+        .absolute()
+        .left_0()
+        .right_0()
+        .top(px(height / 2.))
+        .flex()
+        .flex_col()
+        .items_start()
+        .children(bars)
+}
+
+fn render_missing(theme: &DerivedTheme) -> Div {
+    div()
+        .debug_selector(|| "max-lyrics-missing".to_string())
+        .size_full()
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_center()
+        .text_color(theme.text_disabled)
+        .child(
+            svg()
+                .path("icons/mic-vocal.svg")
+                .size(px(40.))
+                .mb_3()
+                .text_color(theme.text_disabled),
+        )
+        .child(
+            div()
+                .text_size(px(14.))
+                .line_height(px(21.))
+                .child("No synced lyrics available"),
+        )
+}

@@ -6,7 +6,7 @@ use gpui_kit::*;
 use super::cache::{Artwork, ArtworkCache};
 use super::png::encode_rgba_png;
 
-const BAKE_WIDTH: usize = 128;
+pub(super) const BAKE_WIDTH: usize = 128;
 const BLUR_RADIUS: usize = 5;
 const SATURATION: f32 = 1.2;
 const MAX_ENTRIES: usize = 64;
@@ -48,32 +48,39 @@ impl BackdropCache {
 }
 
 pub fn lookup_backdrop(url: &SharedString, cx: &mut App) -> Option<Arc<Image>> {
+    lookup_baked(url, url.clone(), bake_blurred, cx)
+}
+
+pub(super) fn lookup_baked(
+    url: &SharedString,
+    key: SharedString,
+    bake: impl FnOnce(&[u8], usize, usize) -> Option<(Vec<u8>, usize, usize)> + Send + 'static,
+    cx: &mut App,
+) -> Option<Arc<Image>> {
     cx.default_global::<BackdropCache>().use_counter += 1;
     let counter = cx.global::<BackdropCache>().use_counter;
-    if let Some(entry) = cx.global_mut::<BackdropCache>().entries.get_mut(url) {
+    if let Some(entry) = cx.global_mut::<BackdropCache>().entries.get_mut(&key) {
         entry.last_used = counter;
         return entry.image.clone();
     }
     let Artwork::Ready(cover) = ArtworkCache::lookup(url, cx) else {
         return None;
     };
-    cx.global_mut::<BackdropCache>().insert(url.clone(), None);
+    cx.global_mut::<BackdropCache>().insert(key.clone(), None);
     let renderer = cx.svg_renderer();
-    let url = url.clone();
     let backdrop = cx.background_spawn(async move {
         let image = (*cover).clone();
         let pixels = image.to_image_data(renderer).ok()?;
         let size = pixels.size(0);
         let bytes = pixels.as_bytes(0)?;
-        let (rgba, width, height) =
-            bake_blurred(bytes, size.width.0 as usize, size.height.0 as usize)?;
+        let (rgba, width, height) = bake(bytes, size.width.0 as usize, size.height.0 as usize)?;
         let png = encode_rgba_png(&rgba, width as u32, height as u32);
         Some(Arc::new(Image::from_bytes(ImageFormat::Png, png)))
     });
     cx.spawn(async move |cx| {
         let image = backdrop.await;
         cx.update(|cx| {
-            cx.global_mut::<BackdropCache>().insert(url, image);
+            cx.global_mut::<BackdropCache>().insert(key, image);
             cx.refresh_windows();
         });
     })
@@ -81,7 +88,12 @@ pub fn lookup_backdrop(url: &SharedString, cx: &mut App) -> Option<Arc<Image>> {
     None
 }
 
-fn downscale(bgra: &[u8], width: usize, height: usize, target_width: usize) -> (Vec<u8>, usize) {
+pub(super) fn downscale(
+    bgra: &[u8],
+    width: usize,
+    height: usize,
+    target_width: usize,
+) -> (Vec<u8>, usize) {
     let target_height = ((target_width * height) as f32 / width as f32)
         .round()
         .max(1.) as usize;
@@ -112,17 +124,23 @@ fn downscale(bgra: &[u8], width: usize, height: usize, target_width: usize) -> (
     (out, target_height)
 }
 
-fn saturate(rgba: &mut [u8]) {
+pub(super) fn saturate(rgba: &mut [u8], amount: f32) {
     for pixel in rgba.as_chunks_mut::<4>().0 {
         let [r, g, b] = [pixel[0] as f32, pixel[1] as f32, pixel[2] as f32];
         let luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
         for (slot, value) in pixel[..3].iter_mut().zip([r, g, b]) {
-            *slot = (luma + (value - luma) * SATURATION).clamp(0., 255.).round() as u8;
+            *slot = (luma + (value - luma) * amount).clamp(0., 255.).round() as u8;
         }
     }
 }
 
-fn box_blur_pass(data: &mut [u8], width: usize, height: usize, radius: usize, is_horizontal: bool) {
+pub(super) fn box_blur_pass(
+    data: &mut [u8],
+    width: usize,
+    height: usize,
+    radius: usize,
+    is_horizontal: bool,
+) {
     let divisor = (radius * 2 + 1) as f32;
     let (length, count) = if is_horizontal {
         (width, height)
@@ -165,7 +183,7 @@ fn bake_blurred(bgra: &[u8], width: usize, height: usize) -> Option<(Vec<u8>, us
         return None;
     }
     let (mut thumbnail, thumbnail_height) = downscale(bgra, width, height, BAKE_WIDTH);
-    saturate(&mut thumbnail);
+    saturate(&mut thumbnail, SATURATION);
     let pad = 3 * BLUR_RADIUS;
     let (padded_width, padded_height) = (BAKE_WIDTH + 2 * pad, thumbnail_height + 2 * pad);
     let mut padded_pixels = vec![0u8; padded_width * padded_height * 4];

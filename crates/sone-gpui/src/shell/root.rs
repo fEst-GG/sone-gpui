@@ -11,6 +11,7 @@ use crate::auth::{self, Login, SessionStatus, SignedIn};
 use crate::backend::AppState;
 use crate::collection::{Library, SessionRejected};
 use crate::idle_inhibition::IdleInhibition;
+use crate::maximized_player::MaximizedView;
 use crate::menu::MenuHost;
 use crate::navigation::FeedUnseen;
 use crate::pages::CurrentUser;
@@ -28,6 +29,7 @@ pub struct RootView {
     window_handle: AnyWindowHandle,
     screen: Screen,
     player: Entity<Player>,
+    maximized: Entity<MaximizedView>,
     is_signing_out: bool,
     title_bar_mode: TitleBarMode,
     session_retry: SessionRetry,
@@ -52,9 +54,11 @@ impl RootView {
                     this.verify_session(is_retry_due, cx);
                 }
             });
+        let maximized = cx.new(|cx| MaximizedView::new(player.clone(), window, cx));
         let mut root = Self {
             window_handle: window.window_handle(),
             screen: Screen::Login(cx.new(|_| Login::new())),
+            maximized,
             player,
             is_signing_out: false,
             title_bar_mode,
@@ -89,6 +93,8 @@ impl RootView {
     pub fn attach_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.window_handle = window.window_handle();
         self._window_subscriptions = Self::observe_window(window, cx);
+        self.maximized
+            .update(cx, |maximized, cx| maximized.attach_window(window, cx));
         if let Screen::Library(layout) = &self.screen {
             layout.update(cx, |layout, cx| layout.attach_window(window, cx));
         }
@@ -195,7 +201,7 @@ impl RootView {
 
     fn show_login(&mut self, cx: &mut Context<Self>) {
         cx.spawn(async move |_, cx| {
-            cx.update(|cx| IdleInhibition::release_all(cx)).await;
+            cx.update(IdleInhibition::release_all).await;
         })
         .detach();
         cx.set_global(CurrentUser(None));
@@ -240,7 +246,8 @@ impl Render for RootView {
         if self.title_bar_mode.has_resize_edges() {
             root = root.children(render_resize_edges(window));
         }
-        root.child(render_pointer_exit_listener())
+        root.child(self.maximized.clone())
+            .child(render_pointer_exit_listener())
             .child(Toaster::global(cx))
             .child(MenuHost::global(cx))
     }

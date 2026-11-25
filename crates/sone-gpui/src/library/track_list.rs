@@ -246,7 +246,7 @@ pub(super) fn render_track_actions(
         icon,
         icon_size: 18.,
         padding: 6.,
-        tooltip,
+        tooltip: Some(tooltip),
         color: theme.text_muted,
     };
     let more_button = render_button(

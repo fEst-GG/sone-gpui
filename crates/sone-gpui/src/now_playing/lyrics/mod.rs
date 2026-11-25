@@ -19,7 +19,7 @@ use crate::playback::{Player, Seeked};
 use crate::smooth_scroll::SmoothScroll;
 use layout::LyricsLayout;
 use scroll::AutoScroll;
-use style::LineAnimation;
+pub(crate) use style::{LineAnimation, Look};
 
 const TICK_INTERVAL: Duration = Duration::from_millis(50);
 

@@ -12,6 +12,7 @@ const KNOB_SIZE: f32 = 10.;
 
 pub struct VolumeSlider {
     player: Entity<Player>,
+    width: f32,
     pre_mute_volume: f32,
     bounds: MeasuredBounds,
     is_dragging: bool,
@@ -21,7 +22,7 @@ pub struct VolumeSlider {
 }
 
 impl VolumeSlider {
-    pub fn new(player: Entity<Player>, cx: &mut Context<Self>) -> Self {
+    pub fn new(player: Entity<Player>, width: f32, cx: &mut Context<Self>) -> Self {
         let slider = cx.new(|_| SliderState::new().min(0.).max(1.).step(0.01));
         let slider_subscription = cx.subscribe(&slider, |this, _, event: &SliderEvent, cx| {
             let (SliderEvent::Change(value) | SliderEvent::Release(value)) = event;
@@ -32,6 +33,7 @@ impl VolumeSlider {
         let player_observation = cx.observe(&player, |_, _, cx| cx.notify());
         Self {
             player,
+            width,
             pre_mute_volume: 0.,
             bounds: MeasuredBounds::default(),
             is_dragging: false,
@@ -39,6 +41,10 @@ impl VolumeSlider {
             _slider_subscription: slider_subscription,
             _player_observation: player_observation,
         }
+    }
+
+    pub fn is_dragging(&self) -> bool {
+        self.is_dragging
     }
 
     #[cfg(test)]
@@ -87,7 +93,7 @@ impl Render for VolumeSlider {
         let bar_height = if is_active { 4. } else { 3. };
         div()
             .id("volume-slider")
-            .w(px(120.))
+            .w(px(self.width))
             .on_hover(cx.listener(|_, _: &bool, _, cx| cx.notify()))
             .child(self.bounds.probe())
             .flex()
