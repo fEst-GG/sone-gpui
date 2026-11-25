@@ -76,14 +76,43 @@ pub fn toggle_favorite(
     failure_message: &'static str,
     cx: &mut App,
 ) {
+    run_toggle(kind, id, item, failure_message, None, cx);
+}
+
+pub fn toggle_favorite_with_notice(
+    kind: FavoriteKind,
+    id: &str,
+    item: Option<Value>,
+    failure_message: &'static str,
+    notices: (&'static str, &'static str),
+    cx: &mut App,
+) {
+    run_toggle(kind, id, item, failure_message, Some(notices), cx);
+}
+
+fn run_toggle(
+    kind: FavoriteKind,
+    id: &str,
+    item: Option<Value>,
+    failure_message: &'static str,
+    notices: Option<(&'static str, &'static str)>,
+    cx: &mut App,
+) {
     let library = Library::global(cx);
-    let task = library.update(cx, |library, cx| {
+    let (task, is_favorite) = library.update(cx, |library, cx| {
         let is_favorite = !library.is_favorite(kind, id);
-        library.set_favorite(kind, id, item, is_favorite, cx)
+        (
+            library.set_favorite(kind, id, item, is_favorite, cx),
+            is_favorite,
+        )
     });
-    cx.spawn(async move |cx| {
-        if let Err(kind) = task.await {
-            cx.update(|cx| show_failure(kind, failure_message, cx));
+    cx.spawn(async move |cx| match task.await {
+        Err(kind) => cx.update(|cx| show_failure(kind, failure_message, cx)),
+        Ok(()) => {
+            if let Some((added, removed)) = notices {
+                let message = if is_favorite { added } else { removed };
+                cx.update(|cx| Toaster::show(message, ToastKind::Success, cx));
+            }
         }
     })
     .detach();

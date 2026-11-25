@@ -43,3 +43,32 @@ impl MeasuredBounds {
             .size_full()
     }
 }
+
+#[derive(Clone, Default)]
+pub struct MeasuredSize(Rc<Cell<Size<Pixels>>>);
+
+impl MeasuredSize {
+    pub fn get(&self) -> Option<Size<Pixels>> {
+        let size = self.0.get();
+        (size.width > px(0.) && size.height > px(0.)).then_some(size)
+    }
+
+    pub fn probe(&self) -> impl IntoElement {
+        let cell = self.0.clone();
+        canvas(
+            move |bounds, window, _| {
+                let size = bounds.size;
+                let current = cell.get();
+                if (current.width - size.width).abs() > px(0.5)
+                    || (current.height - size.height).abs() > px(0.5)
+                {
+                    cell.set(size);
+                    window.refresh();
+                }
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .size_full()
+    }
+}

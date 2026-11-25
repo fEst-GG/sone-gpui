@@ -26,7 +26,7 @@ use tokio::sync::oneshot;
 pub use audio_engine::AudioCall;
 pub use audio_engine::{start_audio_engine, AudioCommandQueue, AudioEvent};
 pub use lifecycle::{PlayEvent, PlayStart};
-pub use model::{is_video, PlaybackSource, Repeat};
+pub use model::{is_unavailable_now, is_video, PlaybackSource, Repeat};
 
 use crate::backend::AppState;
 use gapless::GaplessSlot;
@@ -195,6 +195,10 @@ impl Player {
         self.is_playing
     }
 
+    pub fn is_position_running(&self) -> bool {
+        self.is_playing && !self.is_starting
+    }
+
     pub fn position_secs(&self) -> f32 {
         self.position_secs
     }
@@ -257,6 +261,19 @@ impl Player {
         cx.emit(Seeked { position_secs });
         cx.notify();
         self.send_audio_command(cx, move |audio_player| audio_player.seek(position_secs));
+    }
+
+    #[cfg(test)]
+    pub(crate) fn force_position(
+        &mut self,
+        position_secs: f32,
+        is_playing: bool,
+        cx: &mut Context<Self>,
+    ) {
+        self.is_starting = false;
+        self.is_playing = is_playing;
+        self.position_secs = position_secs;
+        cx.notify();
     }
 
     pub fn set_volume(&mut self, volume: f32, cx: &mut Context<Self>) {

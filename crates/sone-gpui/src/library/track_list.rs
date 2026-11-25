@@ -9,6 +9,7 @@ use tidal_client::tidal_api::{TidalArtist, TidalTrack};
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::collection::{HeartButton, HeartTarget};
 use crate::menu::{AnchorButton, MenuAnchor, MenuHost, MenuTarget, TrackTarget};
+use crate::playback::is_video;
 
 pub(crate) const PAGE_MAX_WIDTH: f32 = 1520.;
 pub(crate) const HEADER_HEIGHT: f32 = 381.;
@@ -281,6 +282,16 @@ pub(super) fn render_track_actions(
         )
         .child(add_button)
         .child(heart)
+}
+
+pub fn track_cover_id(track: &TidalTrack) -> Option<&str> {
+    if is_video(track) {
+        return track.image_id.as_deref();
+    }
+    track
+        .album
+        .as_ref()
+        .and_then(|album| album.cover.as_deref())
 }
 
 pub fn list_track_artists(track: &TidalTrack) -> Vec<&TidalArtist> {

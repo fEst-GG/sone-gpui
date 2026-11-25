@@ -9,6 +9,7 @@ use crate::header::{render_header, EntryOpened, LogOutRequested, MenuEntry, Sear
 use crate::library::{FavoritesView, PlaylistView};
 use crate::menu::MenuHost;
 use crate::navigation::{AppView, NavigationHistory, Sidebar, ViewSelected};
+use crate::now_playing::{Drawer, DrawerView};
 use crate::pages::{CurrentUser, Page, PageScroll};
 use crate::playback::Player;
 use crate::player_bar::PlayerBar;
@@ -31,6 +32,7 @@ pub struct Layout {
     history: NavigationHistory,
     sidebar: Entity<Sidebar>,
     player_bar: Entity<PlayerBar>,
+    drawer_view: Entity<DrawerView>,
     playlist_view: Option<Entity<PlaylistView>>,
     favorites_view: Option<Entity<FavoritesView>>,
     is_favorites_pending: bool,
@@ -48,6 +50,7 @@ pub struct Layout {
     _header_subscriptions: Vec<Subscription>,
     _page_subscription: Option<Subscription>,
     _menu_subscription: Subscription,
+    _drawer_subscription: Subscription,
     _library_subscription: Subscription,
 }
 
@@ -80,6 +83,10 @@ impl Layout {
         let library_subscription = cx.subscribe(&Library::global(cx), |this, _, change, cx| {
             this.leave_removed_view(change, cx);
         });
+        let drawer_view = cx.new(|cx| DrawerView::new(player.clone(), cx));
+        let drawer_subscription = cx.subscribe(&drawer_view, |this, _, ViewSelected(view), cx| {
+            this.navigate(view.clone(), cx);
+        });
         let user_menu = cx.new(|_| UserMenu::new());
         let header_subscriptions = vec![
             cx.subscribe(&user_menu, |this, _, ViewSelected(view), cx| {
@@ -98,6 +105,7 @@ impl Layout {
             history: NavigationHistory::new(current_view.clone()),
             sidebar,
             player_bar: cx.new(|cx| PlayerBar::new(player.clone(), cx)),
+            drawer_view,
             playlist_view: None,
             favorites_view: None,
             is_favorites_pending: false,
@@ -115,6 +123,7 @@ impl Layout {
             _header_subscriptions: header_subscriptions,
             _page_subscription: None,
             _menu_subscription: menu_subscription,
+            _drawer_subscription: drawer_subscription,
             _library_subscription: library_subscription,
         };
         layout.show_current(cx);
@@ -255,6 +264,12 @@ impl Render for Layout {
                 "k" if modifiers.control => {
                     search_shortcut.update(cx, |search_bar, cx| search_bar.focus_input(window, cx));
                 }
+                "escape" if cx.has_active_drag() => {
+                    cx.stop_active_drag(window);
+                }
+                "escape" if is_drawer_open(cx) && !MenuHost::global(cx).read(cx).is_open() => {
+                    Drawer::global(cx).update(cx, |drawer, cx| drawer.close(cx));
+                }
                 "escape" if window.is_fullscreen() && !MenuHost::global(cx).read(cx).is_open() => {
                     window.toggle_fullscreen()
                 }
@@ -271,6 +286,7 @@ impl Render for Layout {
             MouseButton::Navigate(NavigationDirection::Forward),
             cx.listener(|this, _, _, cx| this.go_forward(cx)),
         );
+        layout = layout.child(self.drawer_view.clone());
         if let Some(entry) = self.open_entry {
             layout = layout.child(self.render_overlay(entry, &theme, cx));
         }
@@ -280,6 +296,10 @@ impl Render for Layout {
 
 #[cfg(test)]
 mod tests;
+
+fn is_drawer_open(cx: &App) -> bool {
+    Drawer::global(cx).read(cx).is_open()
+}
 
 pub fn render_page_area(page: impl IntoElement) -> AnyElement {
     div().flex_1().min_h_0().child(page).into_any_element()

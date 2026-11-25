@@ -36,7 +36,7 @@ fn wait_until(cx: &mut TestAppContext, mut is_met: impl FnMut(&mut TestAppContex
     }
 }
 
-fn wait_for_image(cx: &mut TestAppContext, url: &str) -> Arc<Image> {
+pub(crate) fn wait_for_image(cx: &mut TestAppContext, url: &str) -> Arc<Image> {
     let mut found = None;
     wait_until(cx, |cx| match read_status(cx, url) {
         ImageStatus::Ready(image) => {
@@ -52,7 +52,7 @@ fn forget_memory(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_global(ArtworkCache::default()));
 }
 
-fn cut_connection(cx: &mut TestAppContext) {
+pub(crate) fn cut_connection(cx: &mut TestAppContext) {
     cx.update(|cx| AppState::global(cx).http.block("no route"));
 }
 
@@ -194,7 +194,7 @@ fn a_damaged_cache_file_is_replaced_by_a_fresh_fetch(cx: &mut TestAppContext) {
     assert_eq!(count_requests(&server), 2);
 }
 
-fn download_playlist(cx: &mut TestAppContext) -> FakeTidal {
+pub(crate) fn download_playlist(cx: &mut TestAppContext) -> FakeTidal {
     let server = connect_library(cx, |_| {});
     server.state().add_playlist("p", "Road", &[1, 2]);
     let playlist = OfflineCollection::Playlist("p".into());
@@ -224,7 +224,7 @@ fn download_playlist(cx: &mut TestAppContext) -> FakeTidal {
     server
 }
 
-fn forget_images(cx: &mut TestAppContext) {
+pub(crate) fn forget_images(cx: &mut TestAppContext) {
     forget_memory(cx);
     cx.update(|cx| {
         let state = AppState::global(cx);

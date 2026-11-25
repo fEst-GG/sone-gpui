@@ -91,6 +91,11 @@ impl FeedView {
         self.seen_result.is_some()
     }
 
+    #[cfg(test)]
+    pub fn has_finished_loading(&self) -> bool {
+        !matches!(self.state, LoadState::Loading)
+    }
+
     fn apply(&mut self, result: Result<Value, PageError>, cx: &mut Context<Self>) {
         self.state = LoadState::from_result(
             result.map(|feed| group_by_period(parse_feed(&feed), current_month_index())),

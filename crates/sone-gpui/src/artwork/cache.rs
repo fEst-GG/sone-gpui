@@ -96,6 +96,12 @@ impl ArtworkCache {
     }
 
     #[cfg(test)]
+    pub(crate) fn has_ready(&self, url: &SharedString) -> bool {
+        let slot = self.entries.get(url);
+        slot.is_some_and(|slot| matches!(slot.artwork, Artwork::Ready(_)))
+    }
+
+    #[cfg(test)]
     fn len(&self) -> usize {
         self.entries.len()
     }

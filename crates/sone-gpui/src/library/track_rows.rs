@@ -4,7 +4,8 @@ use tidal_client::tidal_api::TidalTrack;
 
 use super::track_list::{
     format_display_title, render_ai_badge, render_cell, render_explicit_badge,
-    render_track_actions, render_track_grid, render_track_number, AddHandler, Column,
+    render_track_actions, render_track_grid, render_track_number, track_cover_id, AddHandler,
+    Column,
 };
 use crate::appearance::{render_tracked_line, DerivedTheme, TypeRole};
 use crate::artwork::{to_tidal_image_url, ImageKind, TidalImage};
@@ -189,14 +190,7 @@ pub fn render_track_row<V: EventEmitter<ViewSelected> + 'static>(
         index
     };
     let artists = collect_track_artist_refs(track);
-    let cover_id = if is_video {
-        track.image_id.as_deref()
-    } else {
-        track
-            .album
-            .as_ref()
-            .and_then(|album| album.cover.as_deref())
-    };
+    let cover_id = track_cover_id(track);
     render_track_grid()
         .id(("track-row", index))
         .debug_selector(|| format!("track-row-{index}"))

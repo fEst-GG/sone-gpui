@@ -5,6 +5,7 @@ use super::PlayerBar;
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::artwork::{to_tidal_image_url, ImageKind, TidalImage};
 use crate::library::{format_artist_names, format_display_title};
+use crate::now_playing::Drawer;
 
 impl PlayerBar {
     pub(super) fn render_track_info(&self, theme: &DerivedTheme, cx: &App) -> AnyElement {
@@ -12,6 +13,7 @@ impl PlayerBar {
         let Some(track) = player.current_track() else {
             return div().into_any_element();
         };
+        let drawer = Drawer::global(cx);
         let source_name = player
             .source()
             .map(|source| SharedString::from(source.name.clone()));
@@ -22,20 +24,27 @@ impl PlayerBar {
             .min_w_0()
             .child(
                 div()
+                    .id("track-art")
+                    .debug_selector(|| "track-art".to_string())
                     .size(px(64.))
                     .flex_shrink_0()
+                    .cursor_pointer()
+                    .on_click(move |_, _, cx| drawer.update(cx, |drawer, cx| drawer.toggle(cx)))
                     .rounded_md()
                     .overflow_hidden()
                     .bg(theme.bg_surface_hover)
                     .shadow_lg()
-                    .child(TidalImage::new(
-                        track
-                            .album
-                            .as_ref()
-                            .and_then(|album| album.cover.as_deref())
-                            .and_then(|id| to_tidal_image_url(id, 160)),
-                        ImageKind::Album,
-                    )),
+                    .child(
+                        TidalImage::new(
+                            track
+                                .album
+                                .as_ref()
+                                .and_then(|album| album.cover.as_deref())
+                                .and_then(|id| to_tidal_image_url(id, 160)),
+                            ImageKind::Album,
+                        )
+                        .rounded(px(6.)),
+                    ),
             )
             .child(
                 div()

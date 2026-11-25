@@ -28,6 +28,10 @@ pub use source::{
     SourceList,
 };
 
+pub fn is_unavailable_now(track: &TidalTrack) -> bool {
+    is_unavailable(track, &clock::now_iso())
+}
+
 pub const MAX_HISTORY: usize = 500;
 pub const MAX_CONSECUTIVE_FAILURES: u8 = 3;
 
@@ -97,17 +101,14 @@ impl QueueModel {
         self.current().map(|entry| &entry.track)
     }
 
-    #[allow(dead_code)]
     pub fn manual(&self) -> &[QueueEntry] {
         &self.manual
     }
 
-    #[allow(dead_code)]
     pub fn context(&self) -> &[QueueEntry] {
         &self.context
     }
 
-    #[allow(dead_code)]
     pub fn history(&self) -> &[PlayedTrack] {
         &self.history
     }
@@ -116,7 +117,6 @@ impl QueueModel {
         self.source.as_deref()
     }
 
-    #[allow(dead_code)]
     pub fn context_source(&self) -> Option<&SourceList> {
         self.context_source.as_deref()
     }

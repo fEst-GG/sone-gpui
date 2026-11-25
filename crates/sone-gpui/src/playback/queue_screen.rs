@@ -1,9 +1,43 @@
 use gpui_kit::Context;
+use tidal_client::tidal_api::TidalTrack;
 
+use super::model::{PendingPlay, PlaybackSource, QueueEntry};
 use super::Player;
 
-#[allow(dead_code)]
+const HISTORY_SHOWN: usize = 10;
+
 impl Player {
+    pub fn manual_queue(&self) -> &[QueueEntry] {
+        self.model.manual()
+    }
+
+    pub fn context_queue(&self) -> &[QueueEntry] {
+        self.model.context()
+    }
+
+    pub fn context_source(&self) -> Option<&PlaybackSource> {
+        self.model.context_source().map(|list| &list.source)
+    }
+
+    pub fn recent_history(&self) -> Vec<&TidalTrack> {
+        let history = self.model.history();
+        let start = history.len().saturating_sub(HISTORY_SHOWN);
+        history[start..]
+            .iter()
+            .map(|played| &played.entry.track)
+            .collect()
+    }
+
+    pub fn play_track(&mut self, track: TidalTrack, cx: &mut Context<Self>) {
+        let entry = self.model.adopt(track);
+        let pending_play = PendingPlay {
+            entry,
+            is_chosen_by_user: true,
+            has_skipped: false,
+        };
+        self.begin_pending(pending_play, cx);
+    }
+
     pub fn play_queue_entry(&mut self, index: usize, cx: &mut Context<Self>) {
         if let Some(pending) = self.model.play_at(index) {
             self.begin_pending(pending, cx);

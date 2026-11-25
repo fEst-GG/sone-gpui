@@ -5,7 +5,7 @@ mod disk_cache;
 mod disk_cache_tests;
 mod loader;
 #[cfg(test)]
-mod pipeline_tests;
+pub(crate) mod pipeline_tests;
 mod png;
 
 use std::time::Instant;
