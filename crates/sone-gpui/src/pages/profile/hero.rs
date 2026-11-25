@@ -121,6 +121,7 @@ impl ProfileView {
                                         .line_height(px(61.6))
                                         .font_weight(TypeRole::DisplayLarge.emphasized_weight())
                                         .text_color(theme.text_primary)
+                                        .text_ellipsis()
                                         .line_clamp(2)
                                         .child(data.name.clone()),
                                 )

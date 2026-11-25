@@ -134,6 +134,7 @@ impl MixView {
                         .text_size(px(14.))
                         .line_height(px(20.))
                         .text_color(theme.text_muted)
+                        .text_ellipsis()
                         .line_clamp(2)
                         .child(subtitle),
                 ),
