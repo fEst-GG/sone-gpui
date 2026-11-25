@@ -38,6 +38,7 @@ pub enum StoreError {
 
 pub struct LibraryStore {
     connection: Mutex<Connection>,
+    image_cache_total: Mutex<Option<(i64, u64)>>,
     is_durable: bool,
 }
 
@@ -61,6 +62,7 @@ impl LibraryStore {
         schema::migrate(&mut connection)?;
         Ok(Self {
             connection: Mutex::new(connection),
+            image_cache_total: Mutex::new(None),
             is_durable,
         })
     }
