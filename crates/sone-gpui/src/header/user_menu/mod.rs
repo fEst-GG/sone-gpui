@@ -1,6 +1,5 @@
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
-
 use sone_audio::audio::AudioDevice;
 
 use crate::appearance::{DerivedTheme, TypeRole};

@@ -1,6 +1,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use fake_tidal::{FakeTidal, HeldReply};
 use gpui_kit::base::slider::SliderEvent;
 use gpui_kit::base::Root;
 use gpui_kit::{
@@ -32,6 +33,11 @@ impl Render for Harness {
             .justify_end()
             .child(self.player_bar.clone())
     }
+}
+
+struct HeldStreams {
+    _server: FakeTidal,
+    _replies: [HeldReply; 2],
 }
 
 fn open_player_bar(
@@ -364,15 +370,26 @@ fn the_next_cover_starts_at_rest_when_the_pointer_was_over_the_last_one_as_it_we
     assert_eq!(read_art_width(cx), 64.);
 }
 
-fn open_serving_player_bar(
+fn open_starting_player_bar(
     cx: &mut TestAppContext,
-    stream_count: usize,
-) -> (Entity<Player>, Entity<PlayerBar>, &mut VisualTestContext) {
+) -> (
+    HeldStreams,
+    Entity<Player>,
+    Entity<PlayerBar>,
+    &mut VisualTestContext,
+) {
     let server = connect_library(cx, |_| {});
-    for _ in 0..stream_count {
-        serve_next_stream(&server);
-    }
-    build_player_bar(cx)
+    let replies = [(); 2].map(|_| server.hold_next("GET", "playbackinfo"));
+    let (player, player_bar, cx) = build_player_bar(cx);
+    (
+        HeldStreams {
+            _server: server,
+            _replies: replies,
+        },
+        player,
+        player_bar,
+        cx,
+    )
 }
 
 fn record_selected_views(
@@ -380,12 +397,12 @@ fn record_selected_views(
     cx: &mut VisualTestContext,
 ) -> Rc<RefCell<Vec<AppView>>> {
     let views = Rc::new(RefCell::new(Vec::new()));
-    let recorded = views.clone();
+    let recorded_views = views.clone();
     cx.update(|_, cx| {
         cx.subscribe(
             player_bar,
             move |_, ViewSelected(view): &ViewSelected, _| {
-                recorded.borrow_mut().push(view.clone());
+                recorded_views.borrow_mut().push(view.clone());
             },
         )
         .detach();
@@ -410,7 +427,7 @@ fn make_two_artist_track() -> serde_json::Value {
 
 #[gpui_kit::test]
 fn the_title_opens_the_album_and_each_artist_opens_its_page(cx: &mut TestAppContext) {
-    let (player, player_bar, cx) = open_serving_player_bar(cx, 2);
+    let (_held_streams, player, player_bar, cx) = open_starting_player_bar(cx);
     let views = record_selected_views(&player_bar, cx);
     play_track(&player, make_two_artist_track(), "playlist", cx);
 
@@ -439,7 +456,7 @@ fn the_title_opens_the_album_and_each_artist_opens_its_page(cx: &mut TestAppCont
 
 #[gpui_kit::test]
 fn a_navigable_source_opens_and_another_one_is_plain_text(cx: &mut TestAppContext) {
-    let (player, player_bar, cx) = open_serving_player_bar(cx, 2);
+    let (_held_streams, player, player_bar, cx) = open_starting_player_bar(cx);
     let views = record_selected_views(&player_bar, cx);
     play_track(&player, make_two_artist_track(), "album", cx);
 
@@ -459,7 +476,7 @@ fn a_navigable_source_opens_and_another_one_is_plain_text(cx: &mut TestAppContex
 
 #[gpui_kit::test]
 fn a_title_without_an_album_opens_nothing(cx: &mut TestAppContext) {
-    let (player, player_bar, cx) = open_serving_player_bar(cx, 2);
+    let (_held_streams, player, player_bar, cx) = open_starting_player_bar(cx);
     let views = record_selected_views(&player_bar, cx);
     let mut track = make_two_artist_track();
     track.as_object_mut().unwrap().remove("album");
