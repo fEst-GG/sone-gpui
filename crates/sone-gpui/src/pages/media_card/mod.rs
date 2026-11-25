@@ -154,7 +154,8 @@ impl RenderOnce for MediaCard {
                         } else {
                             ImageKind::Album
                         },
-                    );
+                    )
+                    .zoom(1. + 2. * zoom_inset, 1. + 2. * ZOOM_INSET);
                     if is_artist {
                         image.circle()
                     } else {

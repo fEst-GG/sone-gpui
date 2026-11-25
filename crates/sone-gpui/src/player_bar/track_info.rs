@@ -86,6 +86,7 @@ impl PlayerBar {
                                         .and_then(|id| to_tidal_image_url(id, 160)),
                                     ImageKind::Album,
                                 )
+                                .zoom(1. + 2. * zoom_inset, 1. + 2. * COVER_ZOOM_INSET)
                                 .rounded(px(6.)),
                             ),
                     ),

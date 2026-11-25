@@ -1,11 +1,12 @@
 use std::sync::Arc;
 
-use gpui_kit::{RenderImage, SvgRenderer};
+use gpui_kit::SvgRenderer;
 use sone_core::now_secs;
 use sone_net::proxy_http::ProxiedHttp;
 use sone_offline::{parse_cover_url, OfflineLibrary, IMAGE_BASE_URL};
 
-use super::decode::decode_image;
+use super::cover_side::CoverSide;
+use super::decode::{decode_cover, DecodedImage};
 use super::disk_cache::{CachedImage, Freshness, ImageDiskCache};
 
 const MAX_IMAGE_BYTES: usize = 8 * 1024 * 1024;
@@ -15,7 +16,6 @@ pub(super) struct LoadedImage {
     pub(super) is_stale: bool,
 }
 
-#[derive(Clone)]
 pub(super) struct ImageLoader {
     pub(super) offline: OfflineLibrary,
     pub(super) disk_cache: Arc<ImageDiskCache>,
@@ -87,9 +87,10 @@ impl ImageLoader {
         &self,
         url: &str,
         bytes: Vec<u8>,
+        side: CoverSide,
         renderer: SvgRenderer,
-    ) -> Result<Arc<RenderImage>, String> {
-        decode_image(bytes, renderer).inspect_err(|_| self.disk_cache.remove(url))
+    ) -> Result<DecodedImage, String> {
+        decode_cover(bytes, side, renderer).inspect_err(|_| self.disk_cache.remove(url))
     }
 
     async fn read_offline_cover(&self, url: &str) -> Option<Vec<u8>> {

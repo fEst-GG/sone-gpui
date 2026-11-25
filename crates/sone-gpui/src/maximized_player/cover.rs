@@ -36,8 +36,9 @@ impl CoverLayers {
             (Some(_), Some(low)) => self.low = Some(low),
             (Some(_), None) => {}
         }
-        if self.high.is_none() {
-            self.high = high.map(|high| (high, now));
+        if let Some(high) = high {
+            let shown_at = self.high.as_ref().map_or(now, |(_, shown_at)| *shown_at);
+            self.high = Some((high, shown_at));
         }
     }
 
@@ -67,13 +68,14 @@ impl CoverLayers {
 pub fn read_layers(
     layers: &mut CoverLayers,
     cover_id: Option<&str>,
+    cover_size: f32,
     now: Instant,
     window: &Window,
     cx: &mut App,
 ) {
     let mut read = |size: u32| {
         let url = cover_id.and_then(|id| to_tidal_image_url(id, size))?;
-        match read_image_status(&url, window, cx) {
+        match read_image_status(&url, px(cover_size), window, cx) {
             ImageStatus::Ready(image) => Some(image),
             ImageStatus::Pending | ImageStatus::Failed => None,
         }
@@ -172,6 +174,18 @@ mod tests {
         layers.update(Some("b"), Some(make_image()), None, done);
         assert!(!layers.is_high_shown());
         assert_eq!(layers.high_opacity(done), 0.);
+    }
+
+    #[test]
+    fn a_larger_high_cover_of_the_same_track_replaces_the_smaller_without_a_second_fade() {
+        let (smaller_image, larger_image) = (make_image(), make_image());
+        let mut layers = CoverLayers::default();
+        let start = Instant::now();
+        layers.update(Some("a"), None, Some(smaller_image), start);
+        let done = start + Duration::from_millis(700);
+        layers.update(Some("a"), None, Some(larger_image.clone()), done);
+        assert!(Arc::ptr_eq(&layers.high.as_ref().unwrap().0, &larger_image));
+        assert!(!layers.is_fading(done));
     }
 
     #[test]

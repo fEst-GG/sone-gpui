@@ -66,10 +66,10 @@ pub struct HeroImage {
 pub fn resolve_hero_image(source: &HeroSource, window: &Window, cx: &mut App) -> HeroImage {
     let low = source
         .url(false)
-        .map(|url| read_image_status(&url, window, cx));
+        .map(|url| read_image_status(&url, px(HERO_HEIGHT), window, cx));
     let high = source
         .url(true)
-        .map(|url| read_image_status(&url, window, cx));
+        .map(|url| read_image_status(&url, px(HERO_HEIGHT), window, cx));
     let ready = |status: Option<ImageStatus>| match status {
         Some(ImageStatus::Ready(image)) => Some(image),
         _ => None,

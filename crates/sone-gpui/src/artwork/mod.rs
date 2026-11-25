@@ -2,12 +2,16 @@ mod backdrop;
 mod cache;
 #[cfg(test)]
 mod cache_tests;
+mod cached_artwork;
+mod cover_side;
 mod decode;
 mod disk_cache;
 #[cfg(test)]
 mod disk_cache_tests;
+mod downscale;
 mod frame_usage;
 mod loader;
+mod lookup;
 #[cfg(test)]
 pub(crate) mod pipeline_tests;
 mod player_backdrop;
@@ -21,8 +25,9 @@ use gpui_kit::*;
 use crate::appearance::DerivedTheme;
 
 pub use backdrop::lookup_backdrop;
-use cache::Artwork;
 pub use cache::{clear_images, ArtworkCache};
+use cached_artwork::Artwork;
+use cover_side::CoverSide;
 pub use disk_cache::ImageDiskCache;
 pub use player_backdrop::lookup_player_backdrop;
 pub use png::encode_rgba_png;
@@ -83,11 +88,17 @@ pub enum ImageStatus {
     Failed,
 }
 
-pub fn read_image_status(url: &SharedString, window: &Window, cx: &mut App) -> ImageStatus {
-    match ArtworkCache::use_in_frame(url, window, cx) {
+pub fn read_image_status(
+    url: &SharedString,
+    length: Pixels,
+    window: &Window,
+    cx: &mut App,
+) -> ImageStatus {
+    let side = CoverSide::for_length(length, window);
+    match ArtworkCache::use_in_frame(url, side, window, cx) {
         Artwork::Pending => ImageStatus::Pending,
         Artwork::Ready(image) => ImageStatus::Ready(image),
-        Artwork::Unavailable { .. } => ImageStatus::Failed,
+        Artwork::Unavailable => ImageStatus::Failed,
     }
 }
 
@@ -112,6 +123,7 @@ pub struct TidalImage {
     url: Option<SharedString>,
     kind: ImageKind,
     corners: Option<Corners<Pixels>>,
+    zoom_headroom: f32,
 }
 
 pub fn left_corners(radius: Pixels) -> Corners<Pixels> {
@@ -137,6 +149,7 @@ impl TidalImage {
             url,
             kind,
             corners: None,
+            zoom_headroom: 1.,
         }
     }
 
@@ -147,6 +160,11 @@ impl TidalImage {
 
     pub fn rounded_left(mut self, radius: Pixels) -> Self {
         self.corners = Some(left_corners(radius));
+        self
+    }
+
+    pub fn zoom(mut self, current: f32, max: f32) -> Self {
+        self.zoom_headroom = max / current;
         self
     }
 
@@ -167,6 +185,7 @@ impl RenderOnce for TidalImage {
                 Some(corners) => round_corners(this, corners),
                 None => this,
             });
+        let zoom_headroom = self.zoom_headroom;
         let icon = match self.kind {
             ImageKind::Album => "icons/list-music.svg",
             ImageKind::Playlist => "icons/play.svg",
@@ -179,7 +198,7 @@ impl RenderOnce for TidalImage {
         };
         let is_ready = matches!(cached_artwork, Some(Artwork::Ready(_)));
         let is_unavailable =
-            self.url.is_none() || matches!(cached_artwork, Some(Artwork::Unavailable { .. }));
+            self.url.is_none() || matches!(cached_artwork, Some(Artwork::Unavailable));
         frame
             .when(!is_ready && !is_unavailable, |this| {
                 this.bg(theme.bg_surface_hover)
@@ -196,12 +215,20 @@ impl RenderOnce for TidalImage {
                     .child(svg().path(icon).size(px(24.)).text_color(rgb(GRAY_600)))
             })
             .when_some(self.url, |this, url| {
-                this.child(render_cover(url, corners.unwrap_or_default()))
+                this.child(render_cover(
+                    url,
+                    zoom_headroom,
+                    corners.unwrap_or_default(),
+                ))
             })
     }
 }
 
-fn render_cover(url: SharedString, corners: Corners<Pixels>) -> impl IntoElement {
+fn render_cover(
+    url: SharedString,
+    zoom_headroom: f32,
+    corners: Corners<Pixels>,
+) -> impl IntoElement {
     canvas(
         move |bounds, window, cx| {
             let viewport = Bounds {
@@ -209,7 +236,9 @@ fn render_cover(url: SharedString, corners: Corners<Pixels>) -> impl IntoElement
                 size: window.viewport_size(),
             };
             let is_near = bounds.intersects(&viewport.dilate(PRELOAD_DISTANCE));
-            is_near.then(|| ArtworkCache::use_in_frame(&url, window, cx))
+            let length = bounds.size.width.max(bounds.size.height) * zoom_headroom;
+            let side = CoverSide::for_length(length, window);
+            is_near.then(|| ArtworkCache::use_in_frame(&url, side, window, cx))
         },
         move |bounds, artwork, window, cx| {
             let Some(Artwork::Ready(image)) = artwork else {

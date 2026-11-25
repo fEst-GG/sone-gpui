@@ -16,13 +16,12 @@ impl ProfileView {
         cx: &mut Context<Self>,
     ) -> Div {
         let base = theme.bg_base;
-        let tiles =
-            data.hero
-                .as_ref()
-                .and_then(|(url, aspect)| match read_image_status(url, window, cx) {
-                    ImageStatus::Ready(image) => Some((image, *aspect)),
-                    _ => None,
-                });
+        let tiles = data.hero.as_ref().and_then(|(url, aspect)| {
+            match read_image_status(url, px(HERO_HEIGHT * aspect.min(1.)), window, cx) {
+                ImageStatus::Ready(image) => Some((image, *aspect)),
+                _ => None,
+            }
+        });
         let meta = format_meta_line(data.handle.as_deref(), data.fan_count);
         let has_artist = data.artist_id.is_some();
         let share = data

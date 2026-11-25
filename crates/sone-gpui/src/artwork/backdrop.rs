@@ -1,10 +1,11 @@
 use std::sync::Arc;
-use std::time::Instant;
 
 use gpui_kit::*;
 
-use super::cache::{Artwork, ArtworkCache};
-use super::decode::decode_image;
+use super::cache::ArtworkCache;
+use super::cached_artwork::Artwork;
+use super::cover_side::CoverSide;
+use super::decode::{decode_image, DecodedImage};
 use super::png::encode_rgba_png;
 
 pub(super) const BAKE_WIDTH: usize = 128;
@@ -28,17 +29,21 @@ pub(super) fn lookup_baked(
     cx: &mut App,
 ) -> Option<Arc<RenderImage>> {
     ArtworkCache::mark_key(&key, window, cx);
-    match cx.global_mut::<ArtworkCache>().get(&key) {
-        Some(Artwork::Ready(backdrop)) => return Some(backdrop),
-        Some(Artwork::Pending) => return None,
-        Some(Artwork::Unavailable { retry_at }) if Instant::now() < retry_at => return None,
-        Some(Artwork::Unavailable { .. }) | None => {}
+    if let Some(Artwork::Ready(backdrop)) = cx.global::<ArtworkCache>().peek(&key) {
+        cx.global_mut::<ArtworkCache>().entry(&key);
+        return Some(backdrop);
     }
-    let Artwork::Ready(cover) = ArtworkCache::use_in_frame(url, window, cx) else {
+    let cover_side = CoverSide(BAKE_WIDTH as u32);
+    let Artwork::Ready(cover) = ArtworkCache::use_in_frame(url, cover_side, window, cx) else {
         return None;
     };
-    cx.global_mut::<ArtworkCache>()
-        .insert(key.clone(), Artwork::Pending);
+    if cx.global::<ArtworkCache>().is_loading(url) {
+        return None;
+    }
+    let entry = cx.global_mut::<ArtworkCache>().entry(&key);
+    if !entry.begin_load(CoverSide::FULL) {
+        return None;
+    }
     let renderer = cx.svg_renderer();
     let backdrop = cx.background_spawn(async move {
         let size = cover.size(0);
@@ -51,14 +56,14 @@ pub(super) fn lookup_baked(
         .ok()
     });
     cx.spawn(async move |cx| {
-        let artwork = match backdrop.await {
-            Some(backdrop) => Artwork::Ready(backdrop),
-            None => Artwork::unavailable(),
-        };
+        let decode_result = backdrop
+            .await
+            .map(DecodedImage::full)
+            .ok_or_else(|| "the cover was not baked".to_string());
         cx.update(|cx| {
-            if cx.global_mut::<ArtworkCache>().replace(key, artwork) {
-                cx.refresh_windows();
-            }
+            let cache = cx.global_mut::<ArtworkCache>();
+            cache.finish_load(&key, decode_result);
+            cx.refresh_windows();
         });
     })
     .detach();

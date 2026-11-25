@@ -7,7 +7,9 @@ use sone_core::now_secs;
 use sone_core::sealed_file::hash_name;
 use sone_store::OfflineCollection;
 
-use super::cache::{clear_images, Artwork};
+use super::cache::clear_images;
+use super::cached_artwork::Artwork;
+use super::cover_side::CoverSide;
 use super::decode::decode_image;
 use super::disk_cache::{FRESH_SECS, STALE_SECS};
 use super::{to_tidal_image_url, ArtworkCache};
@@ -20,7 +22,7 @@ const PATH: &str = "/images/aa/bb/320x320.jpg";
 
 fn read_status(cx: &mut TestAppContext, url: &str) -> Artwork {
     let url = SharedString::from(url.to_string());
-    cx.update(|cx| ArtworkCache::lookup(&url, cx))
+    cx.update(|cx| ArtworkCache::lookup(&url, CoverSide::FULL, cx))
 }
 
 fn wait_until(cx: &mut TestAppContext, mut is_met: impl FnMut(&mut TestAppContext) -> bool) {
@@ -183,7 +185,7 @@ fn an_image_that_is_neither_cached_nor_reachable_is_unavailable(cx: &mut TestApp
     cut_connection(cx);
 
     wait_until(cx, |cx| {
-        matches!(read_status(cx, URL), Artwork::Unavailable { .. })
+        matches!(read_status(cx, URL), Artwork::Unavailable)
     });
 }
 
@@ -311,7 +313,7 @@ fn an_answer_that_is_not_an_image_is_neither_shown_nor_cached(cx: &mut TestAppCo
     );
 
     wait_until(cx, |cx| {
-        matches!(read_status(cx, URL), Artwork::Unavailable { .. })
+        matches!(read_status(cx, URL), Artwork::Unavailable)
     });
 
     cx.update(|cx| {
@@ -327,7 +329,7 @@ fn an_image_that_does_not_decode_leaves_the_disk(cx: &mut TestAppContext) {
     server.fail_next("GET", PATH, damaged_reply);
 
     wait_until(cx, |cx| {
-        matches!(read_status(cx, URL), Artwork::Unavailable { .. })
+        matches!(read_status(cx, URL), Artwork::Unavailable)
     });
 
     cx.update(|cx| {

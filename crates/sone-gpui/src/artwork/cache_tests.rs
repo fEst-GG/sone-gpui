@@ -7,9 +7,13 @@ use gpui_kit::{
     Render, RenderImage, SharedString, StatefulInteractiveElement, Styled, TestAppContext,
     VisualTestContext, Window,
 };
+use sone_core::now_secs;
 
-use super::cache::{clear_images, Artwork};
-use super::{render_image, ArtworkCache, ImageKind, TidalImage};
+use super::cache::clear_images;
+use super::cached_artwork::Artwork;
+use super::decode::DecodedImage;
+use super::{encode_rgba_png, render_image, ArtworkCache, ImageKind, TidalImage};
+use crate::backend::AppState;
 use crate::collection::test_support::{connect_library, wait_until};
 
 const PIXEL_BYTES: usize = 4;
@@ -18,6 +22,8 @@ const COVER_COUNT: usize = 40;
 struct CoverList {
     range: std::ops::Range<usize>,
     held_image: Option<Arc<RenderImage>>,
+    cover_length: f32,
+    max_zoom: f32,
 }
 
 impl Render for CoverList {
@@ -33,8 +39,12 @@ impl Render for CoverList {
                     .map(|image| render_image(image).size(px(8.))),
             )
             .children(self.range.clone().map(|index| {
-                let image = TidalImage::new(Some(make_url(index)), ImageKind::Album);
-                div().size(px(40.)).flex_shrink_0().child(image)
+                let image = TidalImage::new(Some(make_url(index)), ImageKind::Album)
+                    .zoom(1., self.max_zoom);
+                div()
+                    .size(px(self.cover_length))
+                    .flex_shrink_0()
+                    .child(image)
             }))
     }
 }
@@ -58,6 +68,8 @@ fn open_list(
         let view = cx.new(|_| CoverList {
             range,
             held_image: None,
+            cover_length: 40.,
+            max_zoom: 1.,
         });
         list = Some(view.clone());
         Root::new(view, window, cx)
@@ -82,7 +94,7 @@ fn show(list: &Entity<CoverList>, range: std::ops::Range<usize>, cx: &mut Visual
 fn find_image(index: usize, cx: &mut VisualTestContext) -> Option<Arc<RenderImage>> {
     cx.update(
         |_, cx| match cx.global::<ArtworkCache>().peek(&make_url(index)) {
-            Some(Artwork::Ready(image)) => Some(image.clone()),
+            Some(Artwork::Ready(image)) => Some(image),
             _ => None,
         },
     )
@@ -203,7 +215,7 @@ fn a_replaced_cover_is_released_once_it_is_no_longer_drawn(cx: &mut TestAppConte
     let replacement = find_image(1, cx).unwrap();
     cx.update(|_, cx| {
         let cache = cx.global_mut::<ArtworkCache>();
-        assert!(cache.replace(make_url(0), Artwork::Ready(replacement)));
+        assert!(cache.refresh(&make_url(0), DecodedImage::full(replacement)));
         cx.refresh_windows();
     });
     draw(cx);
@@ -271,4 +283,66 @@ fn a_frame_without_covers_releases_the_ones_before_it(cx: &mut TestAppContext) {
     show(&list, 0..0, cx);
 
     assert_eq!(count_decoded(cx), 2);
+}
+
+fn store_large_cover(cx: &mut TestAppContext, index: usize) {
+    let rgba = [200, 100, 50, 255].repeat(320 * 320);
+    cx.update(|cx| {
+        let cache = AppState::global(cx).image_cache.clone();
+        let png = encode_rgba_png(&rgba, 320, 320);
+        cache.write(&make_url(index), &png, now_secs()).unwrap();
+    });
+}
+
+fn read_side(index: usize, cx: &mut VisualTestContext) -> Option<i32> {
+    find_image(index, cx).map(|image| image.size(0).width.0)
+}
+
+fn resize_covers(list: &Entity<CoverList>, cover_length: f32, cx: &mut VisualTestContext) {
+    list.update(cx, |list, _| list.cover_length = cover_length);
+    show(list, 0..1, cx);
+}
+
+#[gpui_kit::test]
+fn a_cover_is_kept_at_the_size_it_is_shown_at(cx: &mut TestAppContext) {
+    let _server = connect(cx, 1 << 20);
+    store_large_cover(cx, 0);
+    let (list, cx) = open_list(cx, 0..1);
+    wait_for(0..1, cx);
+    let scale_factor = cx.update(|window, _| window.scale_factor());
+    assert_eq!(scale_factor, 2.);
+    assert_eq!(read_side(0, cx), Some(96));
+    let small_image = find_image(0, cx).unwrap();
+
+    resize_covers(&list, 90., cx);
+    wait_until(cx, |cx| {
+        draw(cx);
+        read_side(0, cx) == Some(192)
+    });
+    assert!(!is_in_atlas(&small_image, cx));
+    assert_eq!(count_decoded(cx), 192 * 192);
+
+    resize_covers(&list, 40., cx);
+    assert_eq!(read_side(0, cx), Some(192));
+
+    resize_covers(&list, 400., cx);
+    wait_until(cx, |cx| {
+        draw(cx);
+        read_side(0, cx) == Some(320)
+    });
+}
+
+#[gpui_kit::test]
+fn a_cover_that_zooms_on_hover_is_loaded_at_its_zoomed_size(cx: &mut TestAppContext) {
+    let _server = connect(cx, 1 << 20);
+    store_large_cover(cx, 0);
+    let (list, cx) = open_list(cx, 0..0);
+    list.update(cx, |list, _| {
+        (list.cover_length, list.max_zoom) = (32., 1.1)
+    });
+
+    show(&list, 0..1, cx);
+    wait_for(0..1, cx);
+
+    assert_eq!(read_side(0, cx), Some(96));
 }
