@@ -21,8 +21,8 @@ const CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
 const SEND_TIMEOUT: Duration = Duration::from_secs(5);
 
 enum Outcome {
-    Closed,
-    Unwanted,
+    Shutdown,
+    Stop,
     Restart,
     Retry,
 }
@@ -71,8 +71,8 @@ pub(super) async fn run(
         let outcome = context.run_session().await;
         context.state.stage = Stage::Idle;
         match outcome {
-            Outcome::Closed => return,
-            Outcome::Unwanted | Outcome::Restart => context.attempt = 0,
+            Outcome::Shutdown => return,
+            Outcome::Stop | Outcome::Restart => context.attempt = 0,
             Outcome::Retry => {
                 let delay = context
                     .options
@@ -80,8 +80,8 @@ pub(super) async fn run(
                     .delay(context.attempt, random_unit());
                 context.attempt = context.attempt.saturating_add(1);
                 match context.await_or_interrupt(tokio::time::sleep(delay)).await {
-                    Err(Interrupt::Closed) => return,
-                    Err(Interrupt::Unwanted | Interrupt::Restart) => context.attempt = 0,
+                    Err(Interrupt::Shutdown) => return,
+                    Err(Interrupt::Stop | Interrupt::Restart) => context.attempt = 0,
                     Ok(()) => {}
                 }
             }
@@ -122,7 +122,7 @@ impl Context {
                 }
                 command = self.commands.recv() => {
                     let Some(command) = command else {
-                        return Err(Interrupt::Closed);
+                        return Err(Interrupt::Shutdown);
                     };
                     if let Some(interrupt) = self.state.apply(command) {
                         return Err(interrupt);
@@ -141,7 +141,7 @@ impl Context {
             Ok(Err(UrlError::Rejected)) => {
                 log::warn!("[privileges] the session was rejected, not connecting");
                 self.state.is_enabled = false;
-                return Outcome::Unwanted;
+                return Outcome::Stop;
             }
             Ok(Err(UrlError::Failed(message))) => {
                 log::warn!("[privileges] no socket address: {message}");
@@ -214,7 +214,7 @@ impl Context {
                 }
                 command = self.commands.recv() => {
                     let Some(command) = command else {
-                        return Outcome::Closed;
+                        return Outcome::Shutdown;
                     };
                     if let Some(interrupt) = self.state.apply(command) {
                         return interrupt.into();
@@ -257,8 +257,8 @@ impl Context {
 impl From<Interrupt> for Outcome {
     fn from(interrupt: Interrupt) -> Self {
         match interrupt {
-            Interrupt::Closed => Outcome::Closed,
-            Interrupt::Unwanted => Outcome::Unwanted,
+            Interrupt::Shutdown => Outcome::Shutdown,
+            Interrupt::Stop => Outcome::Stop,
             Interrupt::Restart => Outcome::Restart,
         }
     }

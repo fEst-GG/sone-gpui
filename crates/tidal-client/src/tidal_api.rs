@@ -1729,6 +1729,7 @@ impl TidalClient {
             self.set_session_id(data.session_id);
         }
 
+        // Store the user's country code for all subsequent API calls
         if let Some(cc) = data.country_code {
             if !cc.is_empty() {
                 self.set_country_code(&cc);
