@@ -1,3 +1,4 @@
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::{is_ring_visible, render_focus_ring, Handler};
@@ -6,6 +7,7 @@ use crate::appearance::{DerivedTheme, TypeRole};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ButtonKind {
     Quiet,
+    Outlined,
     Accent,
 }
 
@@ -15,6 +17,7 @@ pub struct ActionButton {
     label: &'static str,
     kind: ButtonKind,
     is_autofocused: bool,
+    is_compact: bool,
     on_click: Handler,
 }
 
@@ -25,8 +28,14 @@ impl ActionButton {
             label,
             kind,
             is_autofocused: false,
+            is_compact: false,
             on_click,
         }
+    }
+
+    pub fn compact(mut self) -> Self {
+        self.is_compact = true;
+        self
     }
 
     pub fn autofocused(mut self) -> Self {
@@ -53,15 +62,27 @@ impl RenderOnce for ActionButton {
             .clone();
         let is_ringed = is_ring_visible(&focus_handle, window);
         let on_click = self.on_click;
+        let is_outlined = self.kind == ButtonKind::Outlined;
         let base = div()
             .id(id)
             .debug_selector(move || id.to_string())
             .relative()
-            .px_4()
-            .py_2()
-            .rounded_lg()
-            .text_size(px(14.))
-            .line_height(px(20.))
+            .when(!is_outlined, |this| {
+                this.px_4()
+                    .py_2()
+                    .rounded_lg()
+                    .text_size(px(14.))
+                    .line_height(px(20.))
+            })
+            .when(is_outlined, |this| {
+                this.px_3()
+                    .when(self.is_compact, |this| this.py_1())
+                    .when(!self.is_compact, |this| this.py_2())
+                    .rounded_md()
+                    .text_size(px(12.))
+                    .line_height(px(16.))
+                    .border_1()
+            })
             .font_weight(TypeRole::LabelLarge.weight())
             .track_focus(&focus_handle);
         let styled = match self.kind {
@@ -69,6 +90,12 @@ impl RenderOnce for ActionButton {
                 let (hover_text, hover_bg) = (theme.text_primary, theme.hl_med);
                 base.text_color(theme.text_secondary)
                     .hover(move |style| style.text_color(hover_text).bg(hover_bg))
+            }
+            ButtonKind::Outlined => {
+                let (hover_text, hover_border) = (theme.text_primary, theme.accent.alpha(0.5));
+                base.text_color(theme.text_secondary)
+                    .border_color(theme.border_subtle)
+                    .hover(move |style| style.text_color(hover_text).border_color(hover_border))
             }
             ButtonKind::Accent => {
                 let hover_bg = theme.accent_hover;

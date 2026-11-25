@@ -114,7 +114,7 @@ impl Render for UtilitiesTab {
                                 .child(ActionButton::new(
                                     "open-log-folder",
                                     "Open folder",
-                                    ButtonKind::Quiet,
+                                    ButtonKind::Outlined,
                                     std::rc::Rc::new(|_, cx| open_log_folder(cx)),
                                 )),
                         ),
@@ -124,12 +124,15 @@ impl Render for UtilitiesTab {
                 div().border_t_1().border_color(theme.border_subtle).child(
                     SettingRow::new("refresh-app", "Refresh App")
                         .subtitle("Clear cache and reload the application")
-                        .control(ActionButton::new(
-                            "refresh-app-button",
-                            "Refresh",
-                            ButtonKind::Quiet,
-                            std::rc::Rc::new(|_, cx| refresh_app(cx)),
-                        )),
+                        .control(
+                            ActionButton::new(
+                                "refresh-app-button",
+                                "Refresh",
+                                ButtonKind::Outlined,
+                                std::rc::Rc::new(|_, cx| refresh_app(cx)),
+                            )
+                            .compact(),
+                        ),
                 ),
             )
     }
