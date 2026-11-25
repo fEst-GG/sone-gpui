@@ -1,4 +1,5 @@
 mod drawer_buttons;
+mod mini_button;
 pub(crate) mod quality_badge;
 #[cfg(test)]
 mod tests;
@@ -16,6 +17,7 @@ use crate::menu::{AnchorButton, MenuAnchor, MenuHost, MenuTarget, TrackTarget};
 use crate::now_playing::{Drawer, DrawerTab};
 use crate::playback::Player;
 use drawer_buttons::render_drawer_button;
+use mini_button::render_mini_player_button;
 use quality_badge::{render_quality_badge, resolve_quality_badge};
 use volume_slider::VolumeSlider;
 
@@ -141,6 +143,9 @@ impl Render for PlayerBar {
                         cx,
                     ))
                     .when(has_track, |this| {
+                        this.child(render_mini_player_button(false, &theme))
+                    })
+                    .when(has_track, |this| {
                         this.child(render_icon_button(
                             "maximize",
                             "icons/maximize-2.svg",
@@ -265,6 +270,7 @@ fn render_mode_button(
 fn render_icon_button(id: &'static str, icon: &'static str, theme: &DerivedTheme) -> Stateful<Div> {
     div()
         .id(id)
+        .debug_selector(|| id.to_string())
         .cursor_pointer()
         .child(svg().path(icon).size(px(16.)).text_color(theme.text_faint))
 }

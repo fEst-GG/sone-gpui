@@ -21,13 +21,13 @@ fn make_mix_response(ids: &[u64]) -> String {
     json!({ "items": items }).to_string()
 }
 
-fn make_track_with_mix() -> tidal_client::tidal_api::TidalTrack {
+pub(super) fn make_track_with_mix() -> tidal_client::tidal_api::TidalTrack {
     let mut track = make_tracks(&[1]).remove(0);
     track.mixes = Some(json!({ "TRACK_MIX": "m1" }));
     track
 }
 
-fn open_tab(
+pub(super) fn open_tab(
     cx: &mut TestAppContext,
     track: tidal_client::tidal_api::TidalTrack,
     tab: DrawerTab,
@@ -57,7 +57,7 @@ fn open_tab(
     (fixture, cx)
 }
 
-fn serve_mix(server: &fake_tidal::FakeTidal, ids: &[u64]) {
+pub(super) fn serve_mix(server: &fake_tidal::FakeTidal, ids: &[u64]) {
     server.fail_next("GET", "/pages/mix", Fault::Status(404, "{}".into()));
     server.fail_next(
         "GET",
@@ -74,7 +74,7 @@ fn click(cx: &mut VisualTestContext, selector: &'static str) {
     draw(cx);
 }
 
-fn wait_for(cx: &mut VisualTestContext, selector: &'static str) {
+pub(super) fn wait_for(cx: &mut VisualTestContext, selector: &'static str) {
     wait_until(cx, |cx| {
         draw(cx);
         cx.debug_bounds(selector).is_some()
@@ -217,7 +217,7 @@ fn a_long_title_is_cut_in_the_queued_notice(cx: &mut TestAppContext) {
     });
 }
 
-fn make_credits_json() -> String {
+pub(super) fn make_credits_json() -> String {
     json!([
         { "type": "Producer", "contributors": [{ "name": "Ann", "id": 9 }, { "name": "Bob" }] },
         { "type": "Mixer", "contributors": [{ "name": "Cy" }] }

@@ -11,6 +11,8 @@ mod state;
 mod suggested;
 mod tab_bar;
 #[cfg(test)]
+mod tab_layout_tests;
+#[cfg(test)]
 mod tab_tests;
 #[cfg(test)]
 mod test_support;

@@ -34,14 +34,17 @@ impl PlayerBar {
                     .overflow_hidden()
                     .bg(theme.bg_surface_hover)
                     .shadow_lg()
-                    .child(TidalImage::new(
-                        track
-                            .album
-                            .as_ref()
-                            .and_then(|album| album.cover.as_deref())
-                            .and_then(|id| to_tidal_image_url(id, 160)),
-                        ImageKind::Album,
-                    )),
+                    .child(
+                        TidalImage::new(
+                            track
+                                .album
+                                .as_ref()
+                                .and_then(|album| album.cover.as_deref())
+                                .and_then(|id| to_tidal_image_url(id, 160)),
+                            ImageKind::Album,
+                        )
+                        .rounded(px(6.)),
+                    ),
             )
             .child(
                 div()

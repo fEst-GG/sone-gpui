@@ -1,7 +1,14 @@
 use gpui_kit::*;
 
-use crate::appearance::{render_scrollbar, DerivedTheme, TypeRole};
+use crate::appearance::{has_overflow, render_scrollbar, DerivedTheme, TypeRole, SCROLLBAR_WIDTH};
 use crate::smooth_scroll::SmoothScroll;
+
+pub fn measure_gutter(handle: &ScrollHandle) -> f32 {
+    match has_overflow(handle) {
+        true => SCROLLBAR_WIDTH,
+        false => 0.,
+    }
+}
 
 pub fn render_scroll_area(
     id: &'static str,
@@ -10,16 +17,19 @@ pub fn render_scroll_area(
     content: impl IntoElement,
     theme: &DerivedTheme,
 ) -> Div {
+    let gutter = measure_gutter(handle);
     div()
         .relative()
         .size_full()
         .child(
             div()
                 .id(id)
+                .debug_selector(|| id.to_string())
                 .size_full()
                 .overflow_y_scroll()
                 .track_scroll(handle)
-                .px_6()
+                .pl_6()
+                .pr(px(24. + gutter))
                 .py_4()
                 .child(content),
         )

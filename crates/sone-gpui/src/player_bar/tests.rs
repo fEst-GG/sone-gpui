@@ -166,3 +166,39 @@ fn a_wheel_change_during_a_drag_survives_the_release(cx: &mut TestAppContext) {
         scrolled_volume
     );
 }
+
+fn play_one_track(player: &Entity<Player>, cx: &mut VisualTestContext) {
+    let track = serde_json::from_value(serde_json::json!({
+        "id": 1, "title": "Song", "duration": 180,
+        "artist": { "id": 2, "name": "Artist" },
+        "album": { "id": 3, "title": "Album", "cover": "a-b-c" },
+    }))
+    .unwrap();
+    let source = crate::playback::PlaybackSource {
+        kind: "playlist".into(),
+        id: "p".into(),
+        name: "Road".into(),
+    };
+    player.update(cx, |player, cx| {
+        player.play_queue(vec![track], 0, source, cx)
+    });
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+}
+
+#[gpui_kit::test]
+fn the_mini_player_button_sits_between_the_queue_and_fullscreen_buttons_while_a_track_is_loaded(
+    cx: &mut TestAppContext,
+) {
+    let (player, _bar, cx) = open_player_bar(cx);
+    assert!(cx.debug_bounds("mini-player").is_none());
+    assert!(cx.debug_bounds("maximize").is_none());
+
+    play_one_track(&player, cx);
+
+    let queue = cx.debug_bounds("drawer-button-Play queue-idle").unwrap();
+    let mini = cx.debug_bounds("mini-player").unwrap();
+    let maximize = cx.debug_bounds("maximize").unwrap();
+    assert!(queue.right() < mini.left());
+    assert!(mini.right() < maximize.left());
+    assert_eq!(mini.size, queue.size);
+}
