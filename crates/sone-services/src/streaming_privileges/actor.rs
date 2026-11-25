@@ -22,7 +22,7 @@ const SEND_TIMEOUT: Duration = Duration::from_secs(5);
 
 enum Outcome {
     Shutdown,
-    Stop,
+    Disconnect,
     Restart,
     Retry,
 }
@@ -72,7 +72,7 @@ pub(super) async fn run(
         context.state.stage = Stage::Idle;
         match outcome {
             Outcome::Shutdown => return,
-            Outcome::Stop | Outcome::Restart => context.attempt = 0,
+            Outcome::Disconnect | Outcome::Restart => context.attempt = 0,
             Outcome::Retry => {
                 let delay = context
                     .options
@@ -81,7 +81,7 @@ pub(super) async fn run(
                 context.attempt = context.attempt.saturating_add(1);
                 match context.await_or_interrupt(tokio::time::sleep(delay)).await {
                     Err(Interrupt::Shutdown) => return,
-                    Err(Interrupt::Stop | Interrupt::Restart) => context.attempt = 0,
+                    Err(Interrupt::Disconnect | Interrupt::Restart) => context.attempt = 0,
                     Ok(()) => {}
                 }
             }
@@ -141,7 +141,7 @@ impl Context {
             Ok(Err(UrlError::Rejected)) => {
                 log::warn!("[privileges] the session was rejected, not connecting");
                 self.state.is_enabled = false;
-                return Outcome::Stop;
+                return Outcome::Disconnect;
             }
             Ok(Err(UrlError::Failed(message))) => {
                 log::warn!("[privileges] no socket address: {message}");
@@ -258,7 +258,7 @@ impl From<Interrupt> for Outcome {
     fn from(interrupt: Interrupt) -> Self {
         match interrupt {
             Interrupt::Shutdown => Outcome::Shutdown,
-            Interrupt::Stop => Outcome::Stop,
+            Interrupt::Disconnect => Outcome::Disconnect,
             Interrupt::Restart => Outcome::Restart,
         }
     }

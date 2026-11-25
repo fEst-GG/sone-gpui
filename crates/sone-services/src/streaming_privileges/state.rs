@@ -2,7 +2,7 @@ use super::Command;
 
 pub(super) enum Interrupt {
     Shutdown,
-    Stop,
+    Disconnect,
     Restart,
 }
 
@@ -35,7 +35,7 @@ impl State {
             Command::Disconnect => {
                 self.is_enabled = false;
                 self.pending_action_ms = None;
-                Some(Interrupt::Stop)
+                Some(Interrupt::Disconnect)
             }
             Command::TokensRefreshed => {
                 let has_old_address = matches!(self.stage, Stage::Handshake | Stage::Open);
@@ -43,7 +43,7 @@ impl State {
             }
             Command::SetOnline(is_online) => {
                 self.is_online = is_online;
-                (!is_online).then_some(Interrupt::Stop)
+                (!is_online).then_some(Interrupt::Disconnect)
             }
             Command::UserAction { started_at_ms } => {
                 if self.is_wanted() {
