@@ -1,3 +1,4 @@
+mod deep_link;
 mod scroll;
 
 use gpui_kit::base::Root;

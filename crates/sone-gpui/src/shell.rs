@@ -22,6 +22,7 @@ use crate::smooth_scroll::SmoothScroll;
 const PAGE_MAX_WIDTH: f32 = 1520.;
 const SCROLL_RESTORE_TIMEOUT: Duration = Duration::from_secs(15);
 
+mod deep_link;
 mod navigation;
 pub(crate) mod pointer_exit;
 mod root;

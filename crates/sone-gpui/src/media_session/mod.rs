@@ -12,6 +12,7 @@ use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver};
 
 use crate::backend::AppState;
 use crate::collection::Library;
+use crate::deep_link::DeepLinks;
 use crate::main_window::MainWindow;
 use crate::maximized_player::MaximizedPlayer;
 use crate::playback::{Player, Repeat, Seeked};
@@ -202,8 +203,12 @@ impl MediaSession {
             MprisRequest::SetFullscreen { fullscreen } => {
                 MaximizedPlayer::global(cx).update(cx, |state, cx| state.set_open(fullscreen, cx));
             }
-            MprisRequest::OpenUri { .. } => {
-                log::debug!("[mpris] ignored {request:?}");
+            MprisRequest::OpenUri { uri } => {
+                DeepLinks::global(cx).update(cx, |deep_links, cx| deep_links.receive(uri, cx));
+                if cx.has_global::<MainWindow>() {
+                    MainWindow::show(cx);
+                    cx.activate(true);
+                }
             }
         }
     }

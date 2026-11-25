@@ -3,6 +3,7 @@ use gpui_kit::{px, size, Entity, TestAppContext, VisualTestContext};
 use super::session_tests::open_root;
 use super::{RootView, Screen};
 use crate::collection::test_support::{connect_library, serve_next_stream, wait_until};
+use crate::deep_link::DeepLinks;
 use crate::header::MenuEntry;
 use crate::maximized_player::MaximizedPlayer;
 use crate::now_playing::test_support::make_tracks;
@@ -96,6 +97,25 @@ fn the_proxy_bar_opens_the_network_tab_of_the_sheet(cx: &mut TestAppContext) {
     assert_eq!(
         cx.update(|_, cx| SettingsHost::global(cx).read(cx).open_tab()),
         Some(TabId::Network)
+    );
+}
+
+#[gpui_kit::test]
+fn a_link_received_while_signed_in_opens_its_page(cx: &mut TestAppContext) {
+    let (_root, layout, cx) = open_signed_in_root(cx);
+
+    cx.update(|_, cx| {
+        DeepLinks::global(cx).update(cx, |deep_links, cx| {
+            deep_links.receive("tidal://album/9".into(), cx)
+        })
+    });
+
+    assert_eq!(
+        layout.read_with(cx, |layout, _| layout.current_view().clone()),
+        crate::navigation::AppView::Album {
+            album_id: 9,
+            title: String::new()
+        }
     );
 }
 

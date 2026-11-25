@@ -11,6 +11,7 @@ use crate::artwork::{clear_images, ArtworkCache};
 use crate::auth::{self, Login, SessionStatus, SignedIn};
 use crate::backend::AppState;
 use crate::collection::{Library, SessionRejected};
+use crate::deep_link::DeepLinks;
 use crate::header::DisplayName;
 use crate::idle_inhibition::IdleInhibition;
 use crate::lyrics::LyricsCache;
@@ -48,6 +49,7 @@ pub struct RootView {
     _settings_subscription: Subscription,
     _refresh_subscription: Subscription,
     _proxy_notice_subscription: Subscription,
+    _deep_link_subscription: Subscription,
     _window_subscriptions: Vec<Subscription>,
     _login_subscription: Option<Subscription>,
     _logout_subscription: Option<Subscription>,
@@ -86,6 +88,9 @@ impl RootView {
             cx.subscribe(&proxy_notice, |_, _, _: &NetworkSettingsRequested, cx| {
                 SettingsHost::global(cx).update(cx, |host, cx| host.open(TabId::Network, cx));
             });
+        let deep_link_subscription = cx.observe(&DeepLinks::global(cx), |this, _, cx| {
+            this.open_pending_deep_link(cx)
+        });
         let mut root = Self {
             window_handle: window.window_handle(),
             screen: Screen::Login(cx.new(|_| Login::new())),
@@ -101,6 +106,7 @@ impl RootView {
             _settings_subscription: settings_subscription,
             _refresh_subscription: refresh_subscription,
             _proxy_notice_subscription: proxy_notice_subscription,
+            _deep_link_subscription: deep_link_subscription,
             _window_subscriptions: Self::observe_window(window, cx),
             _login_subscription: None,
             _logout_subscription: None,
@@ -175,8 +181,20 @@ impl RootView {
         self.proxy_notice
             .update(cx, |notice, cx| notice.set_offers_settings(true, cx));
         self._login_subscription = None;
+        self.open_pending_deep_link(cx);
         self.verify_session(true, cx);
         cx.notify();
+    }
+
+    fn open_pending_deep_link(&mut self, cx: &mut Context<Self>) {
+        let Screen::Library(layout) = &self.screen else {
+            return;
+        };
+        let layout = layout.clone();
+        let url = DeepLinks::global(cx).update(cx, |deep_links, _| deep_links.take_pending());
+        if let Some(url) = url {
+            layout.update(cx, |layout, cx| layout.open_deep_link(&url, cx));
+        }
     }
 
     fn verify_session(&mut self, is_sync_due: bool, cx: &mut Context<Self>) {

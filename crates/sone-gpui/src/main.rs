@@ -5,6 +5,7 @@ mod assets;
 mod auth;
 mod backend;
 mod collection;
+mod deep_link;
 mod format;
 mod header;
 mod idle_inhibition;
@@ -51,6 +52,7 @@ use artwork::ArtworkCache;
 use assets::AppAssets;
 use backend::AppState;
 use collection::Library;
+use deep_link::DeepLinks;
 use idle_inhibition::{IdleInhibition, NullIdleWindow};
 use main_window::MainWindow;
 use maximized_player::MaximizedPlayer;
@@ -71,6 +73,12 @@ use tray::Tray;
 use window_chrome::TitleBarMode;
 
 fn main() {
+    let deep_link = deep_link::find_in_args(std::env::args().skip(1));
+    if let Some(url) = &deep_link {
+        if sone_services::mpris::forward_open_uri(url) {
+            return;
+        }
+    }
     if std::env::var_os("SOUP_FORCE_HTTP1").is_none() {
         std::env::set_var("SOUP_FORCE_HTTP1", "1");
     }
@@ -179,6 +187,10 @@ fn main() {
             SignalPathPanel::init(cx);
             SettingsHost::init(cx);
             ShortcutsModal::init(cx);
+            DeepLinks::init(cx);
+            if let Some(url) = deep_link {
+                DeepLinks::global(cx).update(cx, |deep_links, cx| deep_links.receive(url, cx));
+            }
             cx.set_global(SignalPathSource(refresh_signal_path));
             MaximizedPlayer::init(player.clone(), cx);
             AppSettings::init(player.clone(), cx);
