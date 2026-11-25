@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use gpui_kit::*;
 use serde_json::Value;
 
@@ -14,6 +16,8 @@ use crate::navigation::{
 use crate::playback::Player;
 
 const PAGE_SIZE: u32 = 50;
+const RETRY_DELAY: Duration = Duration::from_secs(2);
+const MAX_RETRY_DELAY: Duration = Duration::from_secs(30);
 
 fn resolve_view_labels(
     filter: LibraryFilter,
@@ -44,6 +48,7 @@ fn resolve_view_labels(
 mod items;
 mod skeleton;
 
+use self::items::FolderPageItems;
 pub use self::items::{matches_filter, parse_folder_page_items};
 
 pub struct LibraryAllView {
@@ -52,6 +57,8 @@ pub struct LibraryAllView {
     state: LoadState<()>,
     items: Vec<Value>,
     is_complete: bool,
+    next_cursor: String,
+    retry_count: u32,
     query: String,
     filter_input: Entity<FilterInput>,
     sort_dropdown: Entity<SortDropdown>,
@@ -102,6 +109,8 @@ impl LibraryAllView {
             state: LoadState::Loading,
             items: Vec::new(),
             is_complete: false,
+            next_cursor: String::new(),
+            retry_count: 0,
             query: String::new(),
             filter_input,
             sort_dropdown,
@@ -168,33 +177,64 @@ impl LibraryAllView {
             }
             Err(error) => {
                 log::warn!("[library] more items failed: {}", error.message);
-                self.is_complete = true;
+                let is_transient = error
+                    .status
+                    .is_none_or(|status| status == 429 || status >= 500);
+                if is_transient {
+                    self.retry_later(offset, cx);
+                } else {
+                    self.is_complete = true;
+                }
             }
             Ok(body) => {
-                let (page, next_cursor) = if self.filter == LibraryFilter::Playlists {
+                let FolderPageItems {
+                    items: page,
+                    cursor: next_cursor,
+                    entry_count,
+                } = if self.filter == LibraryFilter::Playlists {
                     parse_folder_page_items(&body)
                 } else {
-                    (body.list("items").to_vec(), None)
+                    let items = body.list("items").to_vec();
+                    FolderPageItems {
+                        entry_count: items.len(),
+                        items,
+                        cursor: None,
+                    }
                 };
                 let total = body.count("totalNumberOfItems").unwrap_or(0) as usize;
-                let page_item_count = page.len();
+                self.retry_count = 0;
                 self.items.extend(page);
                 self.state = LoadState::Ready(());
                 self.refresh_grid(cx);
                 let has_more = match (self.filter, &next_cursor) {
-                    (LibraryFilter::Playlists, Some(_)) => page_item_count > 0,
+                    (LibraryFilter::Playlists, Some(_)) => entry_count > 0,
                     (LibraryFilter::Playlists, None) => false,
-                    _ => page_item_count > 0 && self.items.len() < total,
+                    _ => entry_count > 0 && self.items.len() < total,
                 };
                 if has_more {
-                    let offset = self.items.len() as u32;
-                    self.fetch(offset, next_cursor.unwrap_or_default(), cx);
+                    let offset = match self.filter {
+                        LibraryFilter::Playlists => offset + entry_count as u32,
+                        _ => self.items.len() as u32,
+                    };
+                    self.next_cursor = next_cursor.unwrap_or_default();
+                    self.fetch(offset, self.next_cursor.clone(), cx);
                 } else {
                     self.is_complete = true;
                 }
             }
         }
         cx.notify();
+    }
+
+    fn retry_later(&mut self, offset: u32, cx: &mut Context<Self>) {
+        let delay = (RETRY_DELAY * 2u32.pow(self.retry_count.min(4))).min(MAX_RETRY_DELAY);
+        self.retry_count += 1;
+        let cursor = self.next_cursor.clone();
+        self._task = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(delay).await;
+            this.update(cx, |this, cx| this.fetch(offset, cursor, cx))
+                .ok();
+        }));
     }
 
     fn refresh_grid(&mut self, cx: &mut Context<Self>) {

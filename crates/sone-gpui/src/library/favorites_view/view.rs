@@ -126,6 +126,7 @@ impl FavoritesView {
             index,
             number: Some(track_match.number),
             target,
+            on_add: None,
         };
         render_page_column()
             .px_8()

@@ -3,6 +3,8 @@ mod header;
 mod header_actions;
 mod loading;
 mod queue_feed;
+mod recommendations;
+mod recommended;
 mod rows;
 mod sort;
 
@@ -30,6 +32,8 @@ use crate::pages::skeleton::{render_detail_skeleton, DetailKind};
 use crate::playback::{is_video, PlaybackSource, Player};
 use crate::smooth_scroll::SmoothScroll;
 
+use recommendations::Recommendations;
+
 const LEADING_ITEM_COUNT: usize = 3;
 const FILTER_ROW_HEIGHT: f32 = FILTER_HEIGHT + 16.;
 
@@ -48,12 +52,14 @@ pub struct PlaylistView {
     sync_count: usize,
     queued_offset: u32,
     error: Option<PageError>,
+    recommendations: Recommendations,
     player: Entity<Player>,
     scroll_handle: VirtualListScrollHandle,
     smooth_scroll: SmoothScroll,
     _load_task: Option<Task<()>>,
     _summary_task: Option<Task<()>>,
     _sort_task: Option<Task<()>>,
+    _recommendations_task: Option<Task<()>>,
     _player_observation: Subscription,
     _library_observation: Subscription,
     _downloads_observation: Subscription,
@@ -107,12 +113,14 @@ impl PlaylistView {
             sync_count: library.read(cx).sync_count(),
             queued_offset: 0,
             error: None,
+            recommendations: Recommendations::default(),
             player,
             smooth_scroll: SmoothScroll::new(scroll_handle.base_handle()),
             scroll_handle,
             _load_task: None,
             _summary_task: None,
             _sort_task: None,
+            _recommendations_task: None,
             _player_observation: player_observation,
             _library_observation: library_observation,
             _downloads_observation: cx.observe(&Downloads::global(cx), |_, _, cx| cx.notify()),
@@ -178,6 +186,11 @@ impl PlaylistView {
             size(px(0.), px(COLUMN_HEADER_HEIGHT)),
         ];
         sizes.extend((0..self.row_count()).map(|_| size(px(0.), px(ROW_HEIGHT))));
+        sizes.extend(
+            self.recommended_item_sizes()
+                .into_iter()
+                .map(|height| size(px(0.), height)),
+        );
         Rc::new(sizes)
     }
 
@@ -260,8 +273,16 @@ impl Render for PlaylistView {
                                         0 => this.render_header(&theme, cx),
                                         1 => this.render_filter(),
                                         2 => this.render_column_header(&theme, cx),
-                                        row => {
-                                            this.render_row(row - LEADING_ITEM_COUNT, &theme, cx)
+                                        item => {
+                                            let row = item - LEADING_ITEM_COUNT;
+                                            match row.checked_sub(this.row_count()) {
+                                                None => this.render_row(row, &theme, cx),
+                                                Some(offset) => this.render_recommended_item(
+                                                    this.resolve_recommended_item(offset),
+                                                    &theme,
+                                                    cx,
+                                                ),
+                                            }
                                         }
                                     })
                                     .map(|element| {
@@ -299,6 +320,8 @@ impl Render for PlaylistView {
     }
 }
 
+#[cfg(test)]
+mod recommended_tests;
 #[cfg(test)]
 mod sort_tests;
 #[cfg(test)]

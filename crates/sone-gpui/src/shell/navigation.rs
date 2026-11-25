@@ -103,6 +103,7 @@ impl Layout {
                     let mut playlist_view =
                         PlaylistView::new(playlist, is_user_playlist, player, cx);
                     playlist_view.load_tracks(cx);
+                    playlist_view.load_recommendations(cx);
                     playlist_view
                 });
                 self._page_subscription = Some(cx.subscribe(

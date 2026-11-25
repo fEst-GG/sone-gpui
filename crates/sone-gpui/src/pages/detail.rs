@@ -101,6 +101,7 @@ pub fn render_detail_title(kicker: &str, title: String, theme: &DerivedTheme) ->
                 .line_height(px(52.5))
                 .font_weight(TypeRole::DisplayMedium.emphasized_weight())
                 .text_color(theme.text_primary)
+                .text_ellipsis()
                 .line_clamp(2)
                 .child(title),
         )

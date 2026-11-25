@@ -209,9 +209,11 @@ impl Render for ExploreView {
 
 #[cfg(test)]
 mod tests {
+    use gpui_kit::{AppContext, TestAppContext};
     use serde_json::json;
 
-    use super::{is_nav_link_section, parse_nav_links};
+    use super::{is_nav_link_section, parse_nav_links, ExploreView};
+    use crate::pages::test_support::{open_page, open_player, read_bounds};
 
     #[test]
     fn navigation_sections_are_told_apart_from_media_sections() {
@@ -237,5 +239,22 @@ mod tests {
         ]);
         assert_eq!(links.len(), 1);
         assert_eq!(links[0].api_path, "pages/pop");
+    }
+
+    #[gpui_kit::test]
+    fn a_genre_pill_is_as_tall_as_the_web_pill(cx: &mut TestAppContext) {
+        open_player(cx);
+        let view = cx.new(ExploreView::new);
+        let cx = open_page(cx, view.clone().into());
+        let page = json!({ "sections": [{
+            "title": "Genres",
+            "sectionType": "PAGE_LINKS_CLOUD",
+            "items": [{ "title": "Pop", "apiPath": "pages/genre_pop" }]
+        }] });
+        view.update(cx, |view, cx| view.apply(Ok(page), cx));
+
+        let pill = read_bounds(cx, "pill-0-0");
+
+        assert_eq!(f32::from(pill.size.height), 47.);
     }
 }

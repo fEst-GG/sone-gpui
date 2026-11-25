@@ -360,6 +360,7 @@ impl RenderOnce for MediaCard {
                         .line_height(px(18.))
                         .font_weight(TypeRole::BodySmall.weight())
                         .text_color(theme.text_muted)
+                        .text_ellipsis()
                         .line_clamp(2)
                         .when(is_artist, |this| this.text_center())
                         .child(content.subtitle),

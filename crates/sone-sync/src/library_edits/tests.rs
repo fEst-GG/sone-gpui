@@ -1,10 +1,11 @@
 use fake_tidal::Fault;
 use sone_core::ErrorKind;
-use sone_store::{FolderItem, ROOT_FOLDER_ID};
+use sone_store::{FolderItem, ItemChanges, ROOT_FOLDER_ID};
 use tidal_client::tidal_api::OnDupes;
 
 use super::{NewPlaylist, PlaylistItemRef};
 use crate::test_support::Fixture;
+use crate::{CollectionChanged, CollectionEvent, CollectionKind};
 
 #[tokio::test]
 async fn the_chosen_track_leaves_the_playlist() {
@@ -134,6 +135,27 @@ async fn duplicates_are_refused_until_they_are_skipped() {
         .await
         .unwrap();
     assert_eq!(added_ids, [20]);
+}
+
+#[tokio::test]
+async fn adding_to_a_playlist_missing_from_the_store_still_reports_it_updated() {
+    let mut fixture = Fixture::start().await;
+    fixture.server.state().add_playlist("p", "Road", &[10]);
+
+    fixture
+        .collection
+        .add_tracks("p", &[20], OnDupes::Fail)
+        .await
+        .unwrap();
+
+    let events = fixture.drain_events();
+    assert!(matches!(
+        events.as_slice(),
+        [CollectionEvent::Changed(CollectionChanged {
+            kind: CollectionKind::Library,
+            changes: ItemChanges { updated_ids, .. },
+        })] if updated_ids == &["p".to_string()]
+    ));
 }
 
 #[tokio::test]
