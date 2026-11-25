@@ -206,8 +206,34 @@ impl ActionId {
     pub fn has_target(self) -> bool {
         !matches!(
             self,
-            ActionId::ZoomIn | ActionId::ZoomOut | ActionId::ZoomReset | ActionId::ToggleShortcuts
+            ActionId::ZoomIn | ActionId::ZoomOut | ActionId::ZoomReset
         )
+    }
+
+    pub fn label(self) -> Option<&'static str> {
+        let label = match self {
+            ActionId::PlayPause => "Play / Pause",
+            ActionId::NextTrack => "Next track",
+            ActionId::PreviousTrack => "Previous track",
+            ActionId::VolumeUp => "Volume up",
+            ActionId::VolumeDown => "Volume down",
+            ActionId::ToggleMute => "Mute / Unmute",
+            ActionId::ToggleLike => "Like / Unlike current track",
+            ActionId::ToggleShuffle => "Shuffle on / off",
+            ActionId::ToggleRepeat => "Repeat off / all / one",
+            ActionId::FocusSearch => "Focus search bar",
+            ActionId::RefreshData => "Refresh app data",
+            ActionId::ZoomIn => "Zoom in",
+            ActionId::ZoomOut => "Zoom out",
+            ActionId::ZoomReset => "Reset zoom to 100%",
+            ActionId::ToggleExclusive => "Toggle exclusive output",
+            ActionId::ToggleBitPerfect => "Toggle bit-perfect mode",
+            ActionId::ToggleShortcuts => "Show keyboard shortcuts",
+            ActionId::CloseWindow => "Close window",
+            ActionId::QuitApp => "Quit SONE",
+            ActionId::NavigateBack | ActionId::NavigateForward => return None,
+        };
+        Some(label)
     }
 }
 

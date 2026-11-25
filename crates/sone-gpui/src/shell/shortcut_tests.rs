@@ -8,7 +8,9 @@ use gpui_kit::{
 use super::tests::{current_view, first_view, make_second_view, open_layout, visit};
 use super::Layout;
 use crate::menu::{MenuHost, PlaylistDraft};
+use crate::settings_sheet::{SettingsHost, TabId};
 use crate::shortcuts::{self, ActionId, KeyCombo, Shortcuts};
+use crate::shortcuts_modal::ShortcutsModal;
 
 fn read_volume(layout: &Entity<Layout>, cx: &VisualTestContext) -> f32 {
     layout.read_with(cx, |layout, cx| layout.player.read(cx).volume())
@@ -203,4 +205,74 @@ fn space_needs_the_shell_focused_and_no_input_focused(cx: &mut TestAppContext) {
     });
     cx.update(|window, cx| window.draw(cx).clear(cx));
     assert_eq!(resolve(cx), None);
+}
+
+fn is_modal_open(cx: &mut VisualTestContext) -> bool {
+    cx.update(|_, cx| ShortcutsModal::global(cx).read(cx).is_open())
+}
+
+fn draw(cx: &mut VisualTestContext) {
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+}
+
+#[gpui_kit::test]
+fn the_question_mark_key_opens_and_closes_the_shortcuts_modal(cx: &mut TestAppContext) {
+    let (_layout, cx) = open_layout(cx);
+
+    cx.simulate_keystrokes("shift-/");
+    draw(cx);
+    assert!(is_modal_open(cx));
+
+    cx.simulate_keystrokes("shift-/");
+    assert!(!is_modal_open(cx));
+}
+
+#[gpui_kit::test]
+fn the_user_menu_entry_opens_the_shortcuts_modal(cx: &mut TestAppContext) {
+    let (layout, cx) = open_layout(cx);
+
+    layout.update(cx, |layout, cx| {
+        layout.open_entry_view(crate::header::MenuEntry::Shortcuts, cx)
+    });
+
+    assert!(is_modal_open(cx));
+}
+
+#[gpui_kit::test]
+fn a_key_pressed_while_capturing_does_not_run_its_shortcut(cx: &mut TestAppContext) {
+    let (layout, cx) = open_layout(cx);
+    cx.simulate_keystrokes("shift-/");
+    draw(cx);
+    cx.update(|_, cx| {
+        ShortcutsModal::global(cx).update(cx, |modal, cx| {
+            modal.start_editing(ActionId::ToggleMute, cx)
+        })
+    });
+
+    cx.simulate_keystrokes("ctrl-down");
+
+    assert_eq!(read_volume(&layout, cx), 1.);
+    assert!(cx.update(|_, cx| {
+        Shortcuts::global(cx)
+            .read(cx)
+            .bindings()
+            .get(ActionId::ToggleMute)
+            .is_some_and(|combo| combo.code == "ArrowDown")
+    }));
+}
+
+#[gpui_kit::test]
+fn escape_closes_the_modal_before_the_settings_sheet(cx: &mut TestAppContext) {
+    let (_layout, cx) = open_layout(cx);
+    cx.update(|_, cx| {
+        SettingsHost::global(cx).update(cx, |host, cx| host.open(TabId::Playback, cx));
+        ShortcutsModal::global(cx).update(cx, |modal, cx| modal.open(cx));
+    });
+
+    cx.update(shortcuts::dismiss_topmost);
+    assert!(!is_modal_open(cx));
+    assert!(cx.update(|_, cx| SettingsHost::global(cx).read(cx).is_open()));
+
+    cx.update(shortcuts::dismiss_topmost);
+    assert!(!cx.update(|_, cx| SettingsHost::global(cx).read(cx).is_open()));
 }

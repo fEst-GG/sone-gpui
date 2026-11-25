@@ -4,11 +4,17 @@ use crate::maximized_player::MaximizedPlayer;
 use crate::menu::MenuHost;
 use crate::now_playing::Drawer;
 use crate::settings_sheet::SettingsHost;
+use crate::shortcuts_modal::ShortcutsModal;
 use crate::signal_path::SignalPathPanel;
 
 pub fn dismiss_topmost(window: &mut Window, cx: &mut App) {
     if cx.has_active_drag() {
         cx.stop_active_drag(window);
+        return;
+    }
+    let modal = ShortcutsModal::global(cx);
+    if modal.read(cx).is_open() {
+        modal.update(cx, |modal, cx| modal.dismiss(cx));
         return;
     }
     let settings = SettingsHost::global(cx);

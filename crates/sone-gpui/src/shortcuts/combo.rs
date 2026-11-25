@@ -27,7 +27,6 @@ impl KeyCombo {
         }
     }
 
-    #[allow(dead_code)]
     pub fn format_combo(&self) -> String {
         let mut parts = Vec::new();
         if self.has_mod {
@@ -44,7 +43,6 @@ impl KeyCombo {
     }
 }
 
-#[allow(dead_code)]
 fn format_code(code: &str) -> String {
     let code_name = match code {
         "ArrowUp" => "↑",

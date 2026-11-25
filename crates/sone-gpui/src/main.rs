@@ -27,6 +27,7 @@ mod settings_sheet;
 mod share;
 mod shell;
 mod shortcuts;
+mod shortcuts_modal;
 mod signal_path;
 mod smooth_scroll;
 #[cfg(test)]
@@ -60,6 +61,7 @@ use privileges::Privileges;
 use reports::PlayReports;
 use settings::{AppSettings, GaplessSupport};
 use settings_sheet::SettingsHost;
+use shortcuts_modal::ShortcutsModal;
 use signal_path::{SignalPathPanel, SignalPathSource};
 use toast::Toaster;
 use tray::Tray;
@@ -168,6 +170,7 @@ fn main() {
             IdleInhibition::init(Arc::new(NullIdleWindow), cx);
             SignalPathPanel::init(cx);
             SettingsHost::init(cx);
+            ShortcutsModal::init(cx);
             cx.set_global(SignalPathSource(refresh_signal_path));
             MaximizedPlayer::init(player.clone(), cx);
             AppSettings::init(player.clone(), cx);
