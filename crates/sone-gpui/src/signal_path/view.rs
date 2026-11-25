@@ -98,6 +98,7 @@ impl Render for SignalPathView {
                     .absolute()
                     .inset_0()
                     .bg(rgba(0x00000099))
+                    .occlude()
                     .on_any_mouse_down(cx.listener(|this, _, _, cx| {
                         this.panel.update(cx, |panel, cx| panel.close(cx));
                     })),

@@ -126,6 +126,14 @@ fn a_click_outside_the_panel_closes_it_and_one_inside_does_not(cx: &mut TestAppC
 }
 
 #[gpui_kit::test]
+fn a_click_outside_the_panel_does_not_reach_the_page_below(cx: &mut TestAppContext) {
+    let (fixture, cx) = open_root(cx);
+    click(cx, "quality-badge");
+    click(cx, "quality-badge");
+    assert!(!is_open(&fixture, cx));
+}
+
+#[gpui_kit::test]
 fn escape_closes_the_panel_before_the_maximized_player(cx: &mut TestAppContext) {
     let (fixture, cx) = open_root(cx);
     cx.update(|_, cx| {
