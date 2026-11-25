@@ -14,8 +14,8 @@ use gpui_kit::*;
 
 use super::controls::{ActionButton, ButtonKind};
 use crate::appearance::{
-    apply_colors, derive_theme, render_tracked_line, ActiveColors, DerivedTheme, TypeRole,
-    DEFAULT_THEME,
+    apply_colors, derive_theme, render_tracked_line, ActiveColors, DerivedTheme, ThemeReloaded,
+    ThemeWatcher, TypeRole, DEFAULT_THEME,
 };
 use crate::pages::measure::MeasuredBounds;
 use picker::{ColorPicked, ColorPicker};
@@ -104,9 +104,32 @@ impl ThemesTab {
             );
             self._subscriptions.push(subscription);
         }
+        if let Some(watcher) = ThemeWatcher::global(cx) {
+            let subscription = cx.subscribe_in(
+                &watcher,
+                window,
+                |this, _, _: &ThemeReloaded, window, cx| this.adopt_active_colors(window, cx),
+            );
+            self._subscriptions.push(subscription);
+        }
         let pair = (inputs.accent.clone(), inputs.background.clone());
         self.inputs = Some(inputs);
         pair
+    }
+
+    fn adopt_active_colors(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let colors = ActiveColors::read(cx);
+        self.save_task = None;
+        self.accent = colors.accent;
+        self.background = colors.bg_base;
+        for target in [Target::Accent, Target::Background] {
+            let text = self.color_mut(target).clone();
+            if let Some(input) = self.input(target) {
+                input.update(cx, |input, cx| input.set_value(text, window, cx));
+            }
+        }
+        self.sync_picker(window, cx);
+        cx.notify();
     }
 
     fn color_mut(&mut self, target: Target) -> &mut String {

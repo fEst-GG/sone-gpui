@@ -17,6 +17,8 @@ thiserror = "2"
 aes-gcm = "0.10"
 keyring = { version = "3", features = ["sync-secret-service"] }
 zeroize = "1"
+notify = "8.2"
+notify-debouncer-full = "0.7"
 
 [dev-dependencies]
 tempfile = { workspace = true }

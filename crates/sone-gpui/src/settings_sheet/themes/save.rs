@@ -3,11 +3,11 @@ use std::time::Duration;
 use gpui_kit::*;
 
 use super::ThemesTab;
-use crate::appearance::{save_colors, ThemeStore};
+use crate::appearance::ThemeStore;
 
 impl ThemesTab {
     pub(super) fn schedule_save(&mut self, delay: Duration, cx: &mut Context<Self>) {
-        let Some(path) = ThemeStore::path(cx) else {
+        let Some(store) = ThemeStore::get(cx) else {
             return;
         };
         let (accent, background) = (self.accent.clone(), self.background.clone());
@@ -17,7 +17,7 @@ impl ThemesTab {
             }
             let saved = cx
                 .background_executor()
-                .spawn(async move { save_colors(&path, &accent, &background) })
+                .spawn(async move { store.save(&accent, &background) })
                 .await;
             if let Err(message) = saved {
                 log::warn!("[theme] {message}");
@@ -27,13 +27,13 @@ impl ThemesTab {
     }
 
     pub(super) fn flush_pending_save(&mut self, cx: &mut App) {
-        let Some(path) = ThemeStore::path(cx) else {
+        let Some(store) = ThemeStore::get(cx) else {
             return;
         };
         if self.save_task.take().is_none() {
             return;
         }
-        if let Err(message) = save_colors(&path, &self.accent, &self.background) {
+        if let Err(message) = store.save(&self.accent, &self.background) {
             log::warn!("[theme] {message}");
         }
     }

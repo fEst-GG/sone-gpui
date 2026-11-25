@@ -113,9 +113,11 @@ fn main() {
             if let Err(e) = assets::register_fonts(cx) {
                 log::error!("the bundled UI font could not be loaded: {e}");
             }
-            let (accent, bg_base) = appearance::load_colors(&theme_path);
+            let theme_store = appearance::ThemeStore::new(theme_path);
+            let (accent, bg_base) = theme_store.load();
             appearance::apply_colors(&accent, &bg_base, cx);
-            appearance::ThemeStore::init(theme_path, cx);
+            theme_store.clone().init(cx);
+            appearance::ThemeWatcher::start(theme_store, cx);
             let state = AppState::new(
                 runtime,
                 http,

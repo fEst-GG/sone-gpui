@@ -42,7 +42,7 @@ const PANEL_OFFSET: f32 = 10.;
 
 pub struct SheetClosed;
 
-enum TabView {
+pub(super) enum TabView {
     Playback(Entity<PlaybackTab>),
     General(Entity<GeneralTab>),
     Scrobble(Entity<ScrobbleTab>),

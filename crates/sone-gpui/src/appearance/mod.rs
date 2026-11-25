@@ -7,6 +7,7 @@ mod scrollbar;
 mod store;
 mod tracked_text;
 mod typescale;
+mod watch;
 
 use gpui_kit::component::scroll::ScrollbarMode;
 use gpui_kit::component::theme::{Theme as KitTheme, ThemeMode};
@@ -20,9 +21,10 @@ pub use palette::{derive_theme, DerivedTheme};
 pub use presets::Theme;
 pub use presets::{DEFAULT_THEME, PRESET_THEMES};
 pub use scrollbar::{has_overflow, render_scrollbar, SCROLLBAR_WIDTH};
-pub use store::{load_colors, save_colors, ThemeStore};
+pub use store::ThemeStore;
 pub use tracked_text::{render_tracked_line, render_tracked_text};
 pub use typescale::TypeRole;
+pub use watch::{ThemeReloaded, ThemeWatcher};
 
 pub const UI_FONT_FAMILY: &str = "Google Sans";
 

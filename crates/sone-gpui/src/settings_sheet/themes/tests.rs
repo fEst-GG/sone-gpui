@@ -4,23 +4,23 @@ use gpui_kit::{
 };
 
 use super::hsv::Hsv;
-use sone_core::theme_file::{read_theme_file, ThemeFile};
+use sone_core::theme_file::{read_theme_file, write_theme_file, ThemeCustom, ThemeFile};
 
 use crate::appearance::{
-    apply_theme, ActiveColors, DerivedTheme, ThemeStore, DEFAULT_THEME, PRESET_THEMES,
+    apply_theme, ActiveColors, DerivedTheme, ThemeStore, ThemeWatcher, DEFAULT_THEME, PRESET_THEMES,
 };
 use crate::collection::test_support::{open_library, wait_until};
 use crate::playback::Player;
 use crate::settings::AppSettings;
 use crate::settings_sheet::tests::{click, draw};
-use crate::settings_sheet::{SettingsSheet, TabId};
+use crate::settings_sheet::{SettingsSheet, TabId, TabView};
 
 struct TestDir(#[allow(dead_code)] tempfile::TempDir);
 
 impl gpui_kit::Global for TestDir {}
 
 fn theme_path(cx: &mut VisualTestContext) -> std::path::PathBuf {
-    cx.update(|_, cx| ThemeStore::path(cx).unwrap())
+    cx.update(|_, cx| ThemeStore::get(cx).unwrap().path().to_path_buf())
 }
 
 fn read_file(cx: &mut VisualTestContext) -> ThemeFile {
@@ -33,7 +33,9 @@ fn open_tab(cx: &mut TestAppContext) -> (Entity<SettingsSheet>, &mut VisualTestC
     cx.update(|cx| {
         apply_theme(DEFAULT_THEME, cx);
         let dir = tempfile::tempdir().unwrap();
-        ThemeStore::init(dir.path().join("theme.json"), cx);
+        let store = ThemeStore::new(dir.path().join("theme.json"));
+        store.clone().init(cx);
+        ThemeWatcher::start(store, cx);
         cx.set_global(TestDir(dir));
     });
     let (_, events) = tokio::sync::mpsc::unbounded_channel();
@@ -280,4 +282,69 @@ fn a_picker_drag_is_written_once_it_pauses(cx: &mut TestAppContext) {
     cx.executor().advance_clock(super::PICKER_SAVE_DELAY);
     wait_until(cx, |cx| theme_path(cx).exists());
     assert_eq!(read_file(cx).custom.accent, "#408080");
+}
+
+#[gpui_kit::test]
+fn an_edit_of_the_theme_file_restyles_the_app_and_the_open_tab(cx: &mut TestAppContext) {
+    let (sheet, cx) = open_tab(cx);
+    let path = theme_path(cx);
+
+    write_theme_file(
+        &path,
+        &ThemeFile {
+            version: None,
+            preset: "custom".into(),
+            custom: ThemeCustom {
+                accent: "#112233".into(),
+                background: "#FFFFFF".into(),
+            },
+        },
+    )
+    .unwrap();
+
+    wait_until(cx, |cx| {
+        draw(cx);
+        read_colors(cx) == ("#112233".to_string(), "#FFFFFF".to_string())
+    });
+    assert!(!is_dark(cx));
+    let shown = sheet.read_with(cx, |sheet, cx| match &sheet.tab_view {
+        TabView::Themes(tab) => tab.read(cx).accent.clone(),
+        _ => unreachable!(),
+    });
+    assert_eq!(shown, "#112233");
+}
+
+#[gpui_kit::test]
+fn an_invalid_theme_file_changes_nothing_and_is_left_alone(cx: &mut TestAppContext) {
+    let (_, cx) = open_tab(cx);
+    let path = theme_path(cx);
+
+    std::fs::write(&path, "not json").unwrap();
+    cx.executor()
+        .advance_clock(std::time::Duration::from_secs(1));
+    cx.run_until_parked();
+
+    assert_eq!(read_colors(cx).0, "#00FFFF");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "not json");
+}
+
+#[gpui_kit::test]
+fn deleting_the_theme_file_writes_it_again_from_the_live_colors(cx: &mut TestAppContext) {
+    let (_, cx) = open_tab(cx);
+    let path = theme_path(cx);
+    let edited = ThemeFile {
+        version: None,
+        preset: "custom".into(),
+        custom: ThemeCustom {
+            accent: "#112233".into(),
+            background: "#020202".into(),
+        },
+    };
+    write_theme_file(&path, &edited).unwrap();
+    wait_until(cx, |cx| read_colors(cx).0 == "#112233");
+
+    std::fs::remove_file(&path).unwrap();
+
+    wait_until(cx, |cx| theme_path(cx).exists());
+    assert_eq!(read_file(cx).custom.accent, "#112233");
 }
