@@ -64,14 +64,14 @@ impl Layout {
 }
 
 fn build_playlist_view(uuid: String, cx: &App) -> AppView {
-    let stored = Library::global(cx)
+    let stored_playlist = Library::global(cx)
         .read(cx)
         .collection()
         .store()
         .playlist(&uuid)
         .ok()
         .flatten();
-    let Some(stored) = stored else {
+    let Some(stored_playlist) = stored_playlist else {
         return AppView::Playlist {
             playlist: PlaylistSummary {
                 uuid,
@@ -80,7 +80,7 @@ fn build_playlist_view(uuid: String, cx: &App) -> AppView {
             is_user_playlist: false,
         };
     };
-    let playlist = PlaylistSummary::from(&stored);
+    let playlist = PlaylistSummary::from(&stored_playlist);
     let user_id = cx.try_global::<CurrentUser>().and_then(|user| user.0);
     AppView::Playlist {
         is_user_playlist: is_own_playlist(&playlist, user_id),

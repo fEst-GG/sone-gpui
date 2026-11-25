@@ -23,20 +23,20 @@ pub(super) struct Inputs {
 
 impl Inputs {
     fn new(window: &mut Window, cx: &mut Context<Login>) -> Self {
-        let saved = AppState::global(cx)
+        let saved_settings = AppState::global(cx)
             .settings_file
             .load()
             .unwrap_or_default();
         let client_id = cx.new(|cx| {
             InputState::new(window, cx)
                 .placeholder("Your TIDAL app Client ID")
-                .default_value(saved.client_id)
+                .default_value(saved_settings.client_id)
         });
         let client_secret = cx.new(|cx| {
             InputState::new(window, cx)
                 .placeholder("Leave blank for Lossless (CD quality)")
                 .masked(true)
-                .default_value(saved.client_secret)
+                .default_value(saved_settings.client_secret)
         });
         let curl = cx.new(|cx| {
             InputState::new(window, cx).placeholder("Right-click token request → Copy as cURL")
@@ -48,9 +48,9 @@ impl Inputs {
             cx.subscribe(&client_id, |_, _, _: &InputEvent, cx| cx.notify()),
             cx.subscribe(&client_secret, |_, _, _: &InputEvent, cx| cx.notify()),
         ];
-        for pasted in [&curl, &response] {
+        for paste_input in [&curl, &response] {
             subscriptions.push(cx.subscribe_in(
-                pasted,
+                paste_input,
                 window,
                 |this, input, event: &InputEvent, window, cx| {
                     if matches!(event, InputEvent::Change) {

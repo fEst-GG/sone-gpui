@@ -2,8 +2,7 @@ use gpui_kit::component::input::InputState;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
-use super::view::render_primary_button;
-use super::view::RED_400;
+use super::view::{render_method_button, RED_400};
 use super::{Login, Method};
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::settings_sheet::controls::TextField;
@@ -106,8 +105,7 @@ impl Login {
                     .child("Requires a native app Client ID (Android/desktop). Web player client IDs do not support this flow -- use Token Import instead."),
             )
             .child(
-                render_primary_button("login-custom-code", "Get Login Code", theme)
-                    .when(!has_client, |this| this.opacity(0.4).cursor_default())
+                render_method_button("login-custom-code", "Get Login Code", has_client, theme)
                     .when(has_client, |this| {
                         this.on_click(cx.listener(|this, _, _, cx| this.start_custom_login_code(cx)))
                     }),
@@ -237,7 +235,7 @@ impl Login {
                 this.child(
                     div()
                         .id("login-import-error")
-            .debug_selector(|| "login-import-error".into())
+                        .debug_selector(|| "login-import-error".into())
                         .mb_3()
                         .text_size(px(11.))
                         .text_color(rgb(RED_400))
@@ -245,8 +243,7 @@ impl Login {
                 )
             })
             .child(
-                render_primary_button("login-import", "Import Session", theme)
-                    .when(!has_text, |this| this.opacity(0.4).cursor_default())
+                render_method_button("login-import", "Import Session", has_text, theme)
                     .when(has_text, |this| {
                         this.on_click(cx.listener(|this, _, _, cx| this.start_import(cx)))
                     }),

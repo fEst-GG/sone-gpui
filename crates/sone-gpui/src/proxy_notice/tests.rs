@@ -52,7 +52,7 @@ fn click(cx: &mut VisualTestContext, selector: &'static str) {
 
 #[test]
 fn only_a_blocked_or_unreachable_proxy_has_a_notice() {
-    let blocked = describe(&ProxyStatus::Blocked {
+    let blocked_notice = describe(&ProxyStatus::Blocked {
         reason: "  bad port ".into(),
     })
     .unwrap();
@@ -62,7 +62,11 @@ fn only_a_blocked_or_unreachable_proxy_has_a_notice() {
     .unwrap();
 
     assert_eq!(
-        (blocked.tone, blocked.detail.as_str(), blocked.key.as_str()),
+        (
+            blocked_notice.tone,
+            blocked_notice.detail.as_str(),
+            blocked_notice.key.as_str()
+        ),
         (Tone::Blocked, "bad port", "blocked:bad port")
     );
     assert_eq!(

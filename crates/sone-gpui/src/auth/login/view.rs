@@ -8,6 +8,8 @@ use crate::appearance::{DerivedTheme, TypeRole};
 
 const RED_200: u32 = 0xffc9c9;
 const RED_300: u32 = 0xffa2a2;
+const DISABLED_OPACITY: f32 = 0.4;
+const HOVER_OPACITY: f32 = 0.92;
 pub(super) const RED_400: u32 = 0xff6467;
 const RED_700: u32 = 0xc10007;
 const RED_900: u32 = 0x82181a;
@@ -278,6 +280,14 @@ pub(super) fn render_primary_button(
     label: impl Into<SharedString>,
     theme: &DerivedTheme,
 ) -> Stateful<Div> {
+    render_button(id, label, theme).hover(|style| style.opacity(HOVER_OPACITY))
+}
+
+fn render_button(
+    id: &'static str,
+    label: impl Into<SharedString>,
+    theme: &DerivedTheme,
+) -> Stateful<Div> {
     let accent = theme.accent;
     div()
         .id(id)
@@ -288,13 +298,29 @@ pub(super) fn render_primary_button(
         .rounded_full()
         .bg(accent)
         .shadow_xl()
-        .hover(|style| style.opacity(0.92))
         .cursor_pointer()
         .text_size(px(16.))
         .line_height(px(24.))
         .font_weight(TypeRole::LabelLarge.emphasized_weight())
         .text_color(theme.on_accent)
+        .text_center()
         .child(label.into())
+}
+
+pub(super) fn render_method_button(
+    id: &'static str,
+    label: &'static str,
+    is_enabled: bool,
+    theme: &DerivedTheme,
+) -> Stateful<Div> {
+    render_button(id, label, theme)
+        .py_3()
+        .text_size(px(15.))
+        .line_height(px(22.5))
+        .map(|this| match is_enabled {
+            true => this.hover(|style| style.opacity(HOVER_OPACITY)),
+            false => this.opacity(DISABLED_OPACITY).cursor_not_allowed(),
+        })
 }
 
 fn render_status_row(text: &'static str, spinner_size: Pixels, theme: &DerivedTheme) -> Div {

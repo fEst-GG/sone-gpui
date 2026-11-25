@@ -70,46 +70,50 @@ fn extract_json_value(text: &str, key: &str) -> Option<String> {
 pub(super) fn parse_token_data(raw_text: &str) -> Result<PastedTokens, String> {
     let text = raw_text.trim();
     let form_or_json = |key: &str| extract_form_value(text, key).or(extract_json_value(text, key));
-    let pasted = PastedTokens {
+    let pasted_tokens = PastedTokens {
         client_id: form_or_json("client_id"),
         client_secret: form_or_json("client_secret"),
         refresh_token: form_or_json("refresh_token"),
         access_token: extract_json_value(text, "access_token"),
     };
-    if pasted.client_id.is_none() && pasted.refresh_token.is_none() && pasted.access_token.is_none()
+    if pasted_tokens.client_id.is_none()
+        && pasted_tokens.refresh_token.is_none()
+        && pasted_tokens.access_token.is_none()
     {
         return Err("Could not find any credentials or tokens in the pasted text.".into());
     }
-    Ok(pasted)
+    Ok(pasted_tokens)
 }
 
 pub(super) fn read_pasted(curl: &str, response: &str) -> Result<PasteOutcome, String> {
     let (curl, response) = (curl.trim(), response.trim());
-    let mut merged = PastedTokens::default();
+    let mut merged_tokens = PastedTokens::default();
     if !curl.is_empty() {
-        merged = parse_token_data(curl)?;
+        merged_tokens = parse_token_data(curl)?;
     }
     if !response.is_empty() {
-        let parsed = parse_token_data(response)?;
-        merged.access_token = parsed.access_token.or(merged.access_token);
-        merged.refresh_token = parsed.refresh_token.or(merged.refresh_token);
-        merged.client_id = merged.client_id.or(parsed.client_id);
+        let response_tokens = parse_token_data(response)?;
+        merged_tokens.access_token = response_tokens.access_token.or(merged_tokens.access_token);
+        merged_tokens.refresh_token = response_tokens
+            .refresh_token
+            .or(merged_tokens.refresh_token);
+        merged_tokens.client_id = merged_tokens.client_id.or(response_tokens.client_id);
     }
-    let Some(client_id) = merged.client_id else {
+    let Some(client_id) = merged_tokens.client_id else {
         return Ok(PasteOutcome::Missing(
             "Could not find a Client ID. Make sure you pasted the cURL command.",
         ));
     };
-    if merged.refresh_token.is_none() && merged.access_token.is_none() {
+    if merged_tokens.refresh_token.is_none() && merged_tokens.access_token.is_none() {
         return Ok(PasteOutcome::Missing(
             "No session tokens found. Make sure you pasted the Response body (JSON) from the token request.",
         ));
     }
     Ok(PasteOutcome::Ready(ImportedSession {
         client_id,
-        client_secret: merged.client_secret.unwrap_or_default(),
-        refresh_token: merged.refresh_token.unwrap_or_default(),
-        access_token: merged.access_token,
+        client_secret: merged_tokens.client_secret.unwrap_or_default(),
+        refresh_token: merged_tokens.refresh_token.unwrap_or_default(),
+        access_token: merged_tokens.access_token,
     }))
 }
 
@@ -196,10 +200,10 @@ mod tests {
 
     #[test]
     fn a_curl_command_gives_the_client_and_the_refresh_token() {
-        let pasted = parse_token_data(CURL).unwrap();
+        let pasted_tokens = parse_token_data(CURL).unwrap();
 
         assert_eq!(
-            pasted,
+            pasted_tokens,
             PastedTokens {
                 client_id: Some("web-id".into()),
                 client_secret: Some("web-secret".into()),
@@ -211,9 +215,9 @@ mod tests {
 
     #[test]
     fn a_key_inside_a_longer_name_is_not_taken() {
-        let pasted = parse_token_data("old_refresh_token=aaa&refresh_token=bbb").unwrap();
+        let pasted_tokens = parse_token_data("old_refresh_token=aaa&refresh_token=bbb").unwrap();
 
-        assert_eq!(pasted.refresh_token.as_deref(), Some("bbb"));
+        assert_eq!(pasted_tokens.refresh_token.as_deref(), Some("bbb"));
     }
 
     #[test]

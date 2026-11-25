@@ -42,7 +42,7 @@ impl Global for ActiveDeepLinks {}
 
 #[derive(Default)]
 pub struct DeepLinks {
-    pending: Option<String>,
+    pending_url: Option<String>,
 }
 
 impl DeepLinks {
@@ -56,11 +56,11 @@ impl DeepLinks {
     }
 
     pub fn receive(&mut self, url: String, cx: &mut Context<Self>) {
-        self.pending = Some(url);
+        self.pending_url = Some(url);
         cx.notify();
     }
 
     pub fn take_pending(&mut self) -> Option<String> {
-        self.pending.take()
+        self.pending_url.take()
     }
 }

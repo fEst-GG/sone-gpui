@@ -15,7 +15,7 @@ use sone_core::SoneError;
 const MIN_POLL_INTERVAL_SECS: u64 = 5;
 
 #[derive(Clone, Copy)]
-pub(super) enum Store {
+pub(super) enum SessionOrigin {
     DeviceLogin,
     Import,
 }
@@ -26,7 +26,7 @@ impl Login {
             self.fail_with("No embedded credentials available.".into(), cx);
             return;
         }
-        self.start_login_code(ClientCredentials::embedded(), cx);
+        self.start_login_code(ClientCredentials::from_embedded_config(), cx);
     }
 
     pub(super) fn start_login_code(
@@ -94,8 +94,10 @@ impl Login {
                     poll => match flatten(poll) {
                         Ok(None) => continue,
                         Ok(Some(tokens)) => {
-                            this.update(cx, |this, cx| this.finish(tokens, Store::DeviceLogin, cx))
-                                .ok();
+                            this.update(cx, |this, cx| {
+                                this.finish(tokens, SessionOrigin::DeviceLogin, cx)
+                            })
+                            .ok();
                             return;
                         }
                         Err(error) => {
@@ -108,7 +110,12 @@ impl Login {
         }));
     }
 
-    pub(super) fn finish(&mut self, tokens: AuthTokens, store: Store, cx: &mut Context<Self>) {
+    pub(super) fn finish(
+        &mut self,
+        tokens: AuthTokens,
+        origin: SessionOrigin,
+        cx: &mut Context<Self>,
+    ) {
         self.poll_task = None;
         self.step = Step::TokenExchange;
         cx.notify();
@@ -118,11 +125,15 @@ impl Login {
             self.fail_with("The sign-in was interrupted. Try again.".into(), cx);
             return;
         };
-        let stored = match store {
-            Store::DeviceLogin => store_login_tokens(&state.settings_file, tokens, &credentials),
-            Store::Import => store_imported_tokens(&state.settings_file, tokens, &credentials),
+        let store_result = match origin {
+            SessionOrigin::DeviceLogin => {
+                store_login_tokens(&state.settings_file, tokens, &credentials)
+            }
+            SessionOrigin::Import => {
+                store_imported_tokens(&state.settings_file, tokens, &credentials)
+            }
         };
-        let settings = match stored {
+        let settings = match store_result {
             Ok(settings) => settings,
             Err(message) => {
                 self.fail(SoneError::Io(message), cx);

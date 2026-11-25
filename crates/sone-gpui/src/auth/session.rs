@@ -25,7 +25,7 @@ pub(super) struct ClientCredentials {
 }
 
 impl ClientCredentials {
-    pub(super) fn embedded() -> Self {
+    pub(super) fn from_embedded_config() -> Self {
         Self {
             client_id: embedded_config::stream_key_a(),
             client_secret: embedded_config::stream_key_b(),
@@ -33,7 +33,7 @@ impl ClientCredentials {
     }
 
     fn is_embedded(&self) -> bool {
-        embedded_config::has_stream_keys() && *self == Self::embedded()
+        embedded_config::has_stream_keys() && *self == Self::from_embedded_config()
     }
 }
 

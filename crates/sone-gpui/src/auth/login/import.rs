@@ -1,6 +1,6 @@
 use gpui_kit::*;
 
-use super::device::Store;
+use super::device::SessionOrigin;
 use super::{flatten, Login, Step};
 use crate::auth::session::ClientCredentials;
 use crate::auth::token_import::{import_session, read_pasted, PasteOutcome};
@@ -46,7 +46,7 @@ impl Login {
             this.update(cx, |this, cx| match outcome {
                 Ok(tokens) => {
                     this.credentials = Some(credentials);
-                    this.finish(tokens, Store::Import, cx);
+                    this.finish(tokens, SessionOrigin::Import, cx);
                 }
                 Err(error) => this.fail(error, cx),
             })

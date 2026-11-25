@@ -182,12 +182,18 @@ fn the_embedded_login_code_is_not_kept_in_the_settings(cx: &mut TestAppContext) 
     cx.executor().advance_clock(Duration::from_secs(5));
     wait_until(cx, |_| !fixture.signed_in.borrow().is_empty());
 
-    let stored = read_settings(cx);
+    let stored_settings = read_settings(cx);
     assert_eq!(
-        (stored.client_id.as_str(), stored.client_secret.as_str()),
+        (
+            stored_settings.client_id.as_str(),
+            stored_settings.client_secret.as_str()
+        ),
         ("", "")
     );
-    assert_eq!(stored.auth_tokens.unwrap().refresh_token, "refresh");
+    assert_eq!(
+        stored_settings.auth_tokens.unwrap().refresh_token,
+        "refresh"
+    );
 }
 
 #[gpui_kit::test]
@@ -252,12 +258,18 @@ fn a_login_code_with_custom_credentials_signs_in_and_keeps_them(cx: &mut TestApp
     let request = &fixture.server.requests_to("POST", "device_authorization")[0];
     assert_eq!(request.form("client_id"), "typed-id");
     assert_eq!(request.form("client_secret"), "typed-secret");
-    let stored = read_settings(cx);
+    let stored_settings = read_settings(cx);
     assert_eq!(
-        (stored.client_id.as_str(), stored.client_secret.as_str()),
+        (
+            stored_settings.client_id.as_str(),
+            stored_settings.client_secret.as_str()
+        ),
         ("typed-id", "typed-secret")
     );
-    assert_eq!(stored.auth_tokens.unwrap().refresh_token, "refresh");
+    assert_eq!(
+        stored_settings.auth_tokens.unwrap().refresh_token,
+        "refresh"
+    );
 }
 
 #[gpui_kit::test]
@@ -303,9 +315,9 @@ fn an_imported_session_signs_in_and_keeps_the_client(cx: &mut TestAppContext) {
     assert_eq!(fixture.signed_in.borrow().as_slice(), [Some(1)]);
     let request = &fixture.server.requests_to("POST", "/auth/token")[0];
     assert_eq!(request.form("client_id"), "web-id");
-    let stored = read_settings(cx);
-    assert_eq!(stored.client_id, "web-id");
-    assert_eq!(stored.auth_tokens.unwrap().access_token, "token-1");
+    let stored_settings = read_settings(cx);
+    assert_eq!(stored_settings.client_id, "web-id");
+    assert_eq!(stored_settings.auth_tokens.unwrap().access_token, "token-1");
 }
 
 #[gpui_kit::test]
