@@ -236,16 +236,20 @@ fn another_account_starts_without_offline_data() {
     enable(&store, &OfflineCollection::Album(7), &[5]);
     reconcile(&store);
     let play = OfflinePlay {
+        session_id: "s".into(),
         track_id: 5,
+        actual_track_id: None,
+        source_type: Some("ALBUM".into()),
         source_id: Some("7".into()),
-        quality: Some("LOSSLESS".into()),
+        quality: "LOSSLESS".into(),
+        audio_mode: "STEREO".into(),
+        presentation: "FULL".into(),
+        duration_secs: 180,
         started_at_secs: 1,
-        ended_at_secs: 2,
-        end_position_secs: 1.5,
     };
-    store.record_offline_play(&play).unwrap();
+    store.begin_offline_play(&play).unwrap();
     store.record_verified_session(1, NOW_SECS).unwrap();
-    assert_eq!(store.offline_plays().unwrap(), [play]);
+    assert_eq!(store.offline_play_count().unwrap(), 1);
     store
         .set_account(&Account {
             user_id: 1,
@@ -258,7 +262,7 @@ fn another_account_starts_without_offline_data() {
 
     assert!(store.offline_collections().unwrap().is_empty());
     assert!(list_ids(&store).is_empty());
-    assert!(store.offline_plays().unwrap().is_empty());
+    assert_eq!(store.offline_play_count().unwrap(), 0);
     assert_eq!(store.session_verified_at_secs().unwrap(), 0);
     store.record_verified_session(1, NOW_SECS).unwrap();
     assert_eq!(store.session_verified_at_secs().unwrap(), 0);

@@ -132,6 +132,10 @@ impl AppState {
         self.runtime.block_on(future)
     }
 
+    pub fn runtime_handle(&self) -> tokio::runtime::Handle {
+        self.runtime.handle().clone()
+    }
+
     pub fn global(cx: &App) -> &Self {
         cx.global::<Self>()
     }

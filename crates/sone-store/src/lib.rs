@@ -19,7 +19,8 @@ pub use favorites::Favorite;
 pub use folders::{Folder, FolderContents, FolderEntry, FolderItem, ROOT_FOLDER_ID};
 pub use offline::{
     ListedTrack, Normalization, OfflineCollection, OfflineMedia, OfflinePlay, OfflineState,
-    OfflineTrack, OfflineTrackChanges, PartialFile, RemovedTrack, TrackList, TrackListState,
+    OfflineTrack, OfflineTrackChanges, PartialFile, PlayProgress, RemovedTrack, StoredOfflinePlay,
+    TrackList, TrackListState,
 };
 pub use playlists::Playlist;
 pub use sync_state::SyncState;

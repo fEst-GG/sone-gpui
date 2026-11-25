@@ -6,7 +6,6 @@ mod lifecycle;
 mod model;
 mod modes;
 mod notices;
-mod offline_play;
 mod persist;
 mod queue;
 mod queue_screen;
@@ -32,7 +31,6 @@ pub use model::{is_video, PlaybackSource, Repeat};
 use crate::backend::AppState;
 use gapless::GaplessSlot;
 use model::{QueueModel, SystemRandom};
-use offline_play::LocalPlay;
 
 const POSITION_POLL_INTERVAL: Duration = Duration::from_millis(500);
 pub(super) const RESTART_THRESHOLD_SECS: f32 = 3.;
@@ -67,7 +65,6 @@ pub struct Player {
     stream_info: Option<StreamInfo>,
     pending_stream_info: Option<StreamInfo>,
     start_error: Option<String>,
-    local_play: Option<LocalPlay>,
     is_local_start: bool,
     is_play_reported: bool,
     is_start_chosen: bool,
@@ -150,7 +147,6 @@ impl Player {
             stream_info: None,
             pending_stream_info: None,
             start_error: None,
-            local_play: None,
             is_local_start: false,
             is_play_reported: false,
             is_start_chosen: true,
@@ -165,14 +161,7 @@ impl Player {
             is_normalization_enabled,
             _play_task: None,
             _event_task: event_task,
-            _quit_subscription: cx.on_app_quit(|this, cx| {
-                let local_play = this.end_local_play(this.position_secs, cx);
-                let save_task = this.save_on_quit(cx);
-                async move {
-                    local_play.await;
-                    save_task.await;
-                }
-            }),
+            _quit_subscription: cx.on_app_quit(|this, cx| this.save_on_quit(cx)),
             _position_task: position_task,
         }
     }

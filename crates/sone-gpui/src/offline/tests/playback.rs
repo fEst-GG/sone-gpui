@@ -2,7 +2,7 @@ use fake_tidal::{FakeTidal, Fault};
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext};
 use sone_net::proxy::HostCaps;
 use sone_net::ProxySettings;
-use sone_store::{OfflineCollection, OfflinePlay};
+use sone_store::OfflineCollection;
 use tidal_client::tidal_api::TidalTrack;
 use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
 
@@ -27,13 +27,15 @@ fn make_tracks(ids: &[u64]) -> Vec<TidalTrack> {
         .collect()
 }
 
-fn make_connected_player(cx: &mut TestAppContext) -> (Entity<Player>, UnboundedSender<AudioEvent>) {
+pub(super) fn make_connected_player(
+    cx: &mut TestAppContext,
+) -> (Entity<Player>, UnboundedSender<AudioEvent>) {
     let (sender, events) = unbounded_channel();
     let player = cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), true, cx));
     (player, sender)
 }
 
-fn play(player: &Entity<Player>, ids: &[u64], cx: &mut VisualTestContext) {
+pub(super) fn play(player: &Entity<Player>, ids: &[u64], cx: &mut VisualTestContext) {
     let source = PlaybackSource {
         kind: "favorites".into(),
         id: "favorites".into(),
@@ -48,7 +50,7 @@ fn current_id(player: &Entity<Player>, cx: &mut VisualTestContext) -> Option<u64
     player.read_with(cx, |player, _| player.current_track().map(|track| track.id))
 }
 
-fn finish_start(
+pub(super) fn finish_start(
     player: &Entity<Player>,
     events: &UnboundedSender<AudioEvent>,
     result: Result<(), String>,
@@ -63,15 +65,8 @@ fn finish_start(
     cx.run_until_parked();
 }
 
-fn list_plays(cx: &mut VisualTestContext) -> Vec<OfflinePlay> {
-    cx.update(|_, cx| {
-        let store = AppState::global(cx).collection.store().clone();
-        store.offline_plays().unwrap()
-    })
-}
-
 #[gpui_kit::test]
-fn a_downloaded_track_plays_from_its_file_and_is_recorded(cx: &mut TestAppContext) {
+fn a_downloaded_track_plays_from_its_file(cx: &mut TestAppContext) {
     let server = connect_library(cx, |_| {});
     let (player, events) = make_connected_player(cx);
     let page_player = make_player(cx);
@@ -93,21 +88,14 @@ fn a_downloaded_track_plays_from_its_file_and_is_recorded(cx: &mut TestAppContex
         assert_eq!(info.codec.as_deref(), Some("FLAC"));
         assert_eq!(info.track_replay_gain, Some(-6.5));
     });
-    assert!(list_plays(cx).is_empty());
 
     let event = AudioEvent::Pipeline {
         name: "track-finished".into(),
         payload: "null".into(),
     };
     events.send(event).unwrap();
-    wait_until(cx, |cx| !list_plays(cx).is_empty());
+    cx.run_until_parked();
 
-    let plays = list_plays(cx);
-    assert_eq!(plays.len(), 1);
-    assert_eq!(plays[0].track_id, 1);
-    assert_eq!(plays[0].source_id.as_deref(), Some("favorites"));
-    assert_eq!(plays[0].quality.as_deref(), Some("HI_RES_LOSSLESS"));
-    assert_eq!(plays[0].end_position_secs, 180.);
     assert_eq!(current_id(&player, cx), Some(2));
 }
 
@@ -128,7 +116,6 @@ fn a_file_that_does_not_play_is_streamed_instead(cx: &mut TestAppContext) {
     wait_until(cx, |_| {
         !server.requests_to("GET", "playbackinfo").is_empty()
     });
-    assert!(list_plays(cx).is_empty());
 }
 
 #[gpui_kit::test]
@@ -170,7 +157,7 @@ fn without_a_connection_the_queue_skips_to_the_next_downloaded_track(cx: &mut Te
     assert_eq!(current_id(&player, cx), Some(3));
 }
 
-fn start_with_file<'a>(
+pub(super) fn start_with_file<'a>(
     server: &FakeTidal,
     player: &Entity<Player>,
     cx: &'a mut TestAppContext,
@@ -185,7 +172,11 @@ fn start_with_file<'a>(
     cx
 }
 
-fn fail_playback(kind: &str, events: &UnboundedSender<AudioEvent>, cx: &mut VisualTestContext) {
+pub(super) fn fail_playback(
+    kind: &str,
+    events: &UnboundedSender<AudioEvent>,
+    cx: &mut VisualTestContext,
+) {
     let event = AudioEvent::Pipeline {
         name: "audio-error".into(),
         payload: format!(r#"{{"kind":"{kind}"}}"#),
@@ -223,20 +214,6 @@ fn a_device_error_neither_streams_nor_bars_the_file(cx: &mut TestAppContext) {
     finish_start(&player, &events, Ok(()), cx);
 
     assert!(server.requests_to("GET", "playbackinfo").is_empty());
-    assert_eq!(list_plays(cx).len(), 1);
-}
-
-#[gpui_kit::test]
-fn the_play_in_progress_is_recorded_when_the_app_quits(cx: &mut TestAppContext) {
-    let server = connect_library(cx, |_| {});
-    let (player, events) = make_connected_player(cx);
-    let window_cx = start_with_file(&server, &player, cx);
-    finish_start(&player, &events, Ok(()), window_cx);
-    let store = window_cx.update(|_, cx| AppState::global(cx).collection.store().clone());
-
-    cx.quit();
-
-    assert_eq!(store.offline_plays().unwrap().len(), 1);
 }
 
 #[gpui_kit::test]

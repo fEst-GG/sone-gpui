@@ -17,7 +17,7 @@ pub const MAX_BATCH: usize = 10;
 
 /// Context the play was started from — the primary Recently-Played attribution.
 /// Values mirror the web player's `entityType.toUpperCase()`.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SourceType {
     Album,
     Playlist,
@@ -48,7 +48,19 @@ impl SourceType {
             _ => None,
         }
     }
-    pub(crate) fn as_tidal(self) -> &'static str {
+    pub fn from_tidal(name: &str) -> Option<Self> {
+        match name {
+            "ALBUM" => Some(SourceType::Album),
+            "PLAYLIST" => Some(SourceType::Playlist),
+            "ARTIST" => Some(SourceType::Artist),
+            "MIX" => Some(SourceType::Mix),
+            "ITEM" => Some(SourceType::Item),
+            "MY_ITEMS" => Some(SourceType::MyItems),
+            _ => None,
+        }
+    }
+
+    pub fn as_tidal(self) -> &'static str {
         match self {
             SourceType::Album => "ALBUM",
             SourceType::Playlist => "PLAYLIST",
@@ -332,6 +344,21 @@ mod tests {
         let v: Value = serde_json::from_str(&build_body(&ev, &claims())).unwrap();
         assert_eq!(v["payload"]["sourceType"], "PLAYLIST");
         assert_eq!(v["payload"]["sourceId"], "pl-9");
+    }
+
+    #[test]
+    fn tidal_source_names_round_trip() {
+        for source in [
+            SourceType::Album,
+            SourceType::Playlist,
+            SourceType::Artist,
+            SourceType::Mix,
+            SourceType::Item,
+            SourceType::MyItems,
+        ] {
+            assert_eq!(SourceType::from_tidal(source.as_tidal()), Some(source));
+        }
+        assert_eq!(SourceType::from_tidal("RADIO"), None);
     }
 
     #[test]

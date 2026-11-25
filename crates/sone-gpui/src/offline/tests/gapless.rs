@@ -99,8 +99,6 @@ fn the_next_downloaded_track_is_armed_and_adopted_when_the_pipeline_advances(
         assert_eq!(player.model().context().len(), 1);
         assert!(player.stream_info().is_some());
     });
-    let plays = cx.update(|_, cx| AppState::global(cx).collection.store().offline_plays());
-    assert_eq!(plays.unwrap().len(), 1);
 }
 
 #[gpui_kit::test]

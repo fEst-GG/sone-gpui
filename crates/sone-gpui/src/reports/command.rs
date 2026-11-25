@@ -1,4 +1,5 @@
 use sone_services::scrobble::ScrobbleTrack;
+use sone_services::tidal_report::StreamMeta;
 use tidal_client::tidal_api::{StreamInfo, TidalTrack};
 use tokio::sync::oneshot;
 
@@ -19,26 +20,46 @@ pub struct DiscordTrack {
 }
 
 #[derive(Debug)]
+pub struct TidalPlay {
+    pub track_id: u64,
+    pub duration_secs: u32,
+    pub source: Option<(String, String)>,
+    pub meta: StreamMeta,
+    pub is_offline: bool,
+}
+
+#[derive(Debug)]
 pub struct StartReport {
     pub scrobble: ScrobbleTrack,
     pub discord: DiscordTrack,
+    pub tidal: TidalPlay,
 }
 
 #[derive(Debug)]
 pub enum ReportCommand {
     Started(Box<StartReport>),
-    Paused { position_secs: f64 },
-    Resumed { position_secs: f64 },
-    Seeked { position_secs: f64 },
+    Paused {
+        position_secs: f64,
+    },
+    Resumed {
+        position_secs: f64,
+    },
+    Seeked {
+        position_secs: f64,
+    },
     Finished,
     Stopped,
+    Checkpoint,
+    Drain,
     SignedIn,
     SignedOut,
     Quit(oneshot::Sender<()>),
+    #[cfg(test)]
+    Barrier(oneshot::Sender<()>),
 }
 
 impl StartReport {
-    pub fn new(start: &PlayStart, timestamp: i64) -> Self {
+    pub fn new(start: &PlayStart, timestamp: i64, is_offline: bool) -> Self {
         let track = &start.track;
         let metadata = build_metadata(track, false);
         let discord = DiscordTrack {
@@ -73,7 +94,40 @@ impl StartReport {
             artist_primary: primary_artist(track),
             artist_mbids: Vec::new(),
         };
-        Self { scrobble, discord }
+        let tidal = TidalPlay {
+            track_id: track.id,
+            duration_secs: track.duration,
+            source: start
+                .source
+                .as_ref()
+                .map(|source| (source.kind.clone(), source.id.clone())),
+            meta: make_stream_meta(start.stream_info.as_ref(), timestamp),
+            is_offline,
+        };
+        Self {
+            scrobble,
+            discord,
+            tidal,
+        }
+    }
+}
+
+fn make_stream_meta(info: Option<&StreamInfo>, timestamp: i64) -> StreamMeta {
+    let or_default = |value: Option<&String>, default: &str| {
+        value.cloned().unwrap_or_else(|| default.to_string())
+    };
+    StreamMeta {
+        actual_product_id: info.and_then(|info| info.track_id),
+        quality: or_default(
+            info.and_then(|info| info.audio_quality.as_ref()),
+            "LOSSLESS",
+        ),
+        audio_mode: or_default(info.and_then(|info| info.audio_mode.as_ref()), "STEREO"),
+        presentation: or_default(
+            info.and_then(|info| info.asset_presentation.as_ref()),
+            "FULL",
+        ),
+        at_ms: timestamp * 1000,
     }
 }
 

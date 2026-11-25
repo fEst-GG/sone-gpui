@@ -153,8 +153,6 @@ impl Player {
         };
         let armed_track = self.gapless.armed_track.take();
         self.gapless.reset();
-        let finished_secs = self.current_track().map_or(0, |track| track.duration);
-        self.end_local_play(finished_secs as f32, cx).detach();
         self.report_finished(cx);
         let qid = advanced.qid.parse().unwrap_or_default();
         match self.model.advance_gapless(qid, advanced.track_id) {
@@ -183,9 +181,6 @@ impl Player {
             .is_some_and(|armed_track| armed_track.is_local);
         self.stream_info = armed_track.map(|armed_track| armed_track.stream_info);
         self.is_local_start = is_local;
-        if is_local {
-            self.begin_local_play();
-        }
         self.is_play_reported = false;
         self.is_start_chosen = false;
         self.report_started(cx);

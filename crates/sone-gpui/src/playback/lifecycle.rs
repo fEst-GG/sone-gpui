@@ -3,10 +3,12 @@ use std::rc::Rc;
 use gpui_kit::Context;
 use tidal_client::tidal_api::{StreamInfo, TidalTrack};
 
-use super::Player;
+use super::{PlaybackSource, Player};
 
 pub struct PlayStart {
     pub track: TidalTrack,
+    pub source: Option<PlaybackSource>,
+    pub is_local: bool,
     pub stream_info: Option<StreamInfo>,
     pub is_chosen_by_user: bool,
 }
@@ -33,6 +35,8 @@ impl Player {
         self.is_play_reported = true;
         let start = PlayStart {
             track,
+            source: self.source().cloned(),
+            is_local: self.is_local_start,
             stream_info: self.stream_info.clone(),
             is_chosen_by_user: std::mem::replace(&mut self.is_start_chosen, true),
         };

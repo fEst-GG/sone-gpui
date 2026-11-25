@@ -4,10 +4,11 @@ use std::sync::Arc;
 use sone_core::crypto::Crypto;
 use sone_services::discord::DiscordCommand;
 use sone_services::scrobble::ScrobbleManager;
+use sone_services::tidal_report::TidalReporter;
 use tidal_client::settings::{self, ScrobbleSettings, Settings};
 use tokio::sync::mpsc::UnboundedReceiver;
 
-use super::command::{DiscordTrack, ReportCommand, StartReport};
+use super::command::{DiscordTrack, ReportCommand, StartReport, TidalPlay};
 use super::services::{configure_discord, register_providers, ReportServices};
 use super::ReportSink;
 use sone_net::proxy_http::ProxiedHttp;
@@ -32,6 +33,11 @@ pub struct WorkerContext {
 }
 
 impl ServiceReports {
+    #[cfg(test)]
+    pub fn commands(&self) -> UnboundedSender<ReportCommand> {
+        self.commands.clone()
+    }
+
     pub fn channel() -> (Self, UnboundedReceiver<ReportCommand>) {
         let (commands, receiver) = tokio::sync::mpsc::unbounded_channel();
         (Self { commands }, receiver)
@@ -40,10 +46,42 @@ impl ServiceReports {
 
 pub async fn run(context: WorkerContext, mut commands: UnboundedReceiver<ReportCommand>) {
     register_providers(&context.services.scrobble, &context.settings, &context.http).await;
-    let manager = context.services.scrobble.clone();
-    tokio::spawn(async move { manager.drain_queue().await });
+    drain(&context.services);
     while let Some(command) = commands.recv().await {
         apply(&context, command).await;
+    }
+}
+
+fn drain(services: &ReportServices) {
+    let manager = services.scrobble.clone();
+    let tidal = services.tidal.clone();
+    tokio::spawn(async move {
+        manager.drain_queue().await;
+        tidal.drain_queue().await;
+        tidal.drain_outbox().await;
+    });
+}
+
+async fn start_tidal_play(tidal: &TidalReporter, play: TidalPlay) {
+    let TidalPlay {
+        track_id,
+        duration_secs,
+        source,
+        meta,
+        is_offline,
+    } = play;
+    tidal.note_stream_resolved(track_id, meta).await;
+    match is_offline {
+        true => {
+            tidal
+                .on_offline_track_started(Some(track_id), duration_secs, source)
+                .await
+        }
+        false => {
+            tidal
+                .on_track_started(Some(track_id), duration_secs, source)
+                .await
+        }
     }
 }
 
@@ -62,12 +100,15 @@ fn send_discord(context: &WorkerContext, track: DiscordTrack) {
 async fn apply(context: &WorkerContext, command: ReportCommand) {
     let discord = &context.services.discord;
     let manager = &context.services.scrobble;
+    let tidal = &context.services.tidal;
     match command {
         ReportCommand::Started(play) => {
             let StartReport {
                 scrobble,
                 discord: track,
+                tidal: tidal_play,
             } = *play;
+            start_tidal_play(tidal, tidal_play).await;
             let start = manager.begin_track(scrobble).await;
             send_discord(context, track);
             discord.send(DiscordCommand::SetPlaying {
@@ -78,6 +119,7 @@ async fn apply(context: &WorkerContext, command: ReportCommand) {
             tokio::spawn(async move { manager.announce_track(start).await });
         }
         ReportCommand::Paused { position_secs } => {
+            tidal.on_pause().await;
             manager.on_pause().await;
             discord.send(DiscordCommand::SetPlaying {
                 is_playing: false,
@@ -85,6 +127,7 @@ async fn apply(context: &WorkerContext, command: ReportCommand) {
             });
         }
         ReportCommand::Resumed { position_secs } => {
+            tidal.on_resume().await;
             manager.on_resume().await;
             discord.send(DiscordCommand::SetPlaying {
                 is_playing: true,
@@ -92,16 +135,19 @@ async fn apply(context: &WorkerContext, command: ReportCommand) {
             });
         }
         ReportCommand::Seeked { position_secs } => {
+            tidal.on_seek().await;
             manager.on_seek().await;
             discord.send(DiscordCommand::Seeked { position_secs });
         }
         ReportCommand::Finished => {
+            tidal.try_finish().await;
             if let Some(track) = manager.take_finished().await {
                 spawn_scrobble(manager, track);
             }
         }
         ReportCommand::Stopped => {
             discord.send(DiscordCommand::Stop);
+            tidal.on_track_stopped().await;
             if let Some(track) = manager.take_stopped().await {
                 spawn_scrobble(manager, track);
             }
@@ -111,8 +157,15 @@ async fn apply(context: &WorkerContext, command: ReportCommand) {
                 configure_discord(discord.as_ref(), &stored);
             }
         }
+        #[cfg(test)]
+        ReportCommand::Barrier(done) => {
+            let _ = done.send(());
+        }
+        ReportCommand::Checkpoint => tidal.checkpoint().await,
+        ReportCommand::Drain => drain(&context.services),
         ReportCommand::SignedOut => {
             manager.disconnect_all().await;
+            tidal.clear().await;
             discord.send(DiscordCommand::Stop);
             discord.send(DiscordCommand::Disconnect);
             forget_credentials(context);
@@ -120,6 +173,7 @@ async fn apply(context: &WorkerContext, command: ReportCommand) {
         ReportCommand::Quit(done) => {
             discord.send(DiscordCommand::Disconnect);
             manager.flush().await;
+            tidal.flush().await;
             let _ = done.send(());
         }
     }

@@ -3,6 +3,7 @@ mod gapless;
 mod media_keys;
 mod pages;
 mod playback;
+mod reports;
 mod retries;
 mod seeking;
 
@@ -137,13 +138,13 @@ fn wait_until_ready(cx: &mut VisualTestContext, ids: &[u64]) {
     redraw(cx);
 }
 
-fn cut_connection(cx: &mut VisualTestContext) {
+pub(super) fn cut_connection(cx: &mut VisualTestContext) {
     cx.update(|_, cx| AppState::global(cx).http.block("no route"));
     sync(cx);
     wait_until_shown(cx, "offline-notice");
 }
 
-fn restore_connection(cx: &mut VisualTestContext) {
+pub(super) fn restore_connection(cx: &mut VisualTestContext) {
     cx.update(|_, cx| {
         let caps = HostCaps::assume_all_present();
         let http = &AppState::global(cx).http;

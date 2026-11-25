@@ -9,9 +9,12 @@ use sone_services::scrobble::lastfm::AudioscrobblerProvider;
 use sone_services::scrobble::librefm::LIBREFM_API_URL;
 use sone_services::scrobble::listenbrainz::ListenBrainzProvider;
 use sone_services::scrobble::{AuthErrorNotifier, ScrobbleManager};
+use sone_services::tidal_report::TidalReporter;
 use tidal_client::settings::{LastfmCredentials, Settings};
 use tokio::sync::mpsc::UnboundedSender;
 
+use super::outbox::StoreOutbox;
+use super::tokens::ClientTokens;
 use crate::backend::AppState;
 
 pub enum ReportNotice {
@@ -30,6 +33,7 @@ impl DiscordSink for DiscordHandle {
 
 pub struct ReportServices {
     pub scrobble: Arc<ScrobbleManager>,
+    pub tidal: Arc<TidalReporter>,
     pub discord: Arc<dyn DiscordSink>,
 }
 
@@ -56,10 +60,20 @@ pub fn build_services(
         config_dir,
         state.http.clone(),
     );
+    let tidal = TidalReporter::new(
+        Arc::new(ClientTokens(state.tidal_client.clone())),
+        state.runtime_handle(),
+        state.crypto.clone(),
+        config_dir,
+        state.http.clone(),
+        settings.report_plays,
+    )
+    .with_outbox(Arc::new(StoreOutbox::new(state.collection.store().clone())));
     let discord = DiscordHandle::new();
     configure_discord(&discord, settings);
     ReportServices {
         scrobble: Arc::new(scrobble),
+        tidal: Arc::new(tidal),
         discord: Arc::new(discord),
     }
 }

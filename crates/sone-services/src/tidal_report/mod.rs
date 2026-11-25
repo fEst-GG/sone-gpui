@@ -5,24 +5,35 @@
 //! threshold. Private, undocumented endpoint — the same posture as SONE's
 //! existing streaming calls; best-effort, may not surface.
 
+mod clock;
 mod event;
+mod outbox;
 mod queue;
+mod session;
 mod uplink;
 
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use tokio::runtime::Handle;
 use tokio::sync::Mutex;
 
-use sone_core::crypto::Crypto;
-use event::{SessionEvent, SourceType};
+pub use clock::{Clock, SystemClock};
+use event::SessionEvent;
+pub use event::SourceType;
+pub use outbox::{OutboxPlay, OutboxProgress, PlayOutbox, StoredPlay};
 use queue::ReportQueue;
-use uplink::Uplink;
+use session::PlaySession;
+pub use session::StreamMeta;
+use sone_core::crypto::Crypto;
 pub use uplink::TokenSource;
+use uplink::Uplink;
+
+const CHECKPOINT_INTERVAL: Duration = Duration::from_secs(10);
+const MIN_PLAYED_SECS: f64 = 30.0;
 
 fn now_ms() -> i64 {
     SystemTime::now()
@@ -31,126 +42,15 @@ fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
-/// Actual stream attributes captured at resolve time, consumed at track start.
-#[derive(Clone)]
-pub struct StreamMeta {
-    pub actual_product_id: Option<u64>,
-    pub quality: String,
-    pub audio_mode: String,
-    pub presentation: String,
-    pub at_ms: i64,
-}
-
-impl Default for StreamMeta {
-    fn default() -> Self {
-        Self {
-            actual_product_id: None,
-            quality: "LOSSLESS".into(),
-            audio_mode: "STEREO".into(),
-            presentation: "FULL".into(),
-            at_ms: 0,
-        }
-    }
-}
-
-/// Live accounting for the currently-playing track.
-struct PlaySession {
-    session_id: String,
-    requested_product_id: u64,
-    duration_secs: u32,
-    meta: StreamMeta,
-    source: Option<(SourceType, String)>,
-    started_at_ms: i64,
-    accumulated_secs: f64,
-    last_resumed_at: Option<Instant>,
-    reported: bool,
-}
-
-impl PlaySession {
-    fn new(
-        track_id: u64,
-        duration_secs: u32,
-        meta: StreamMeta,
-        source: Option<(SourceType, String)>,
-    ) -> Self {
-        Self {
-            session_id: uuid::Uuid::new_v4().to_string(),
-            requested_product_id: track_id,
-            duration_secs,
-            meta,
-            source,
-            started_at_ms: now_ms(),
-            accumulated_secs: 0.0,
-            last_resumed_at: Some(Instant::now()),
-            reported: false,
-        }
-    }
-
-    fn elapsed(&self) -> f64 {
-        self.accumulated_secs
-            + self
-                .last_resumed_at
-                .map(|t| t.elapsed().as_secs_f64())
-                .unwrap_or(0.0)
-    }
-
-    fn pause(&mut self) {
-        if let Some(t) = self.last_resumed_at.take() {
-            self.accumulated_secs += t.elapsed().as_secs_f64();
-        }
-    }
-
-    fn resume(&mut self) {
-        if self.last_resumed_at.is_none() {
-            self.last_resumed_at = Some(Instant::now());
-        }
-    }
-
-    fn on_seek(&mut self) {
-        // Fold live time; restart the timer only if currently playing.
-        if let Some(t) = self.last_resumed_at.take() {
-            self.accumulated_secs += t.elapsed().as_secs_f64();
-            self.last_resumed_at = Some(Instant::now());
-        }
-    }
-
-    /// TIDAL's own rule: a play over 30 seconds counts as a stream.
-    fn meets_threshold(&self) -> bool {
-        self.elapsed() >= 30.0
-    }
-
-    fn to_event(&self, natural_end: bool) -> SessionEvent {
-        let dur = self.duration_secs as f64;
-        let end_pos = if natural_end {
-            dur
-        } else {
-            self.elapsed().min(dur)
-        };
-        SessionEvent {
-            session_id: self.session_id.clone(),
-            requested_product_id: self.requested_product_id,
-            actual_product_id: self
-                .meta
-                .actual_product_id
-                .map(|i| i.to_string())
-                .unwrap_or_else(|| self.requested_product_id.to_string()),
-            quality: self.meta.quality.clone(),
-            audio_mode: self.meta.audio_mode.clone(),
-            presentation: self.meta.presentation.clone(),
-            source: self.source.clone(),
-            start_ts_ms: self.started_at_ms,
-            end_ts_ms: now_ms(),
-            end_asset_pos: end_pos,
-        }
-    }
-}
-
 pub struct TidalReporter {
     enabled: AtomicBool,
     runtime: Handle,
     current: Mutex<Option<PlaySession>>,
     pending_meta: Mutex<HashMap<u64, StreamMeta>>,
     uplink: Arc<Uplink>,
+    clock: Arc<dyn Clock>,
+    outbox: Option<Arc<dyn PlayOutbox>>,
+    drain_gate: Mutex<()>,
 }
 
 impl TidalReporter {
@@ -173,7 +73,20 @@ impl TidalReporter {
                 queue,
                 http,
             }),
+            clock: Arc::new(SystemClock),
+            outbox: None,
+            drain_gate: Mutex::new(()),
         }
+    }
+
+    pub fn with_clock(mut self, clock: Arc<dyn Clock>) -> Self {
+        self.clock = clock;
+        self
+    }
+
+    pub fn with_outbox(mut self, outbox: Arc<dyn PlayOutbox>) -> Self {
+        self.outbox = Some(outbox);
+        self
     }
 
     fn enabled(&self) -> bool {
@@ -213,25 +126,38 @@ impl TidalReporter {
         duration_secs: u32,
         source: Option<(String, String)>,
     ) {
+        self.begin_play(track_id, duration_secs, source, false)
+            .await;
+    }
+
+    pub async fn on_offline_track_started(
+        &self,
+        track_id: Option<u64>,
+        duration_secs: u32,
+        source: Option<(String, String)>,
+    ) {
+        self.begin_play(track_id, duration_secs, source, true).await;
+    }
+
+    async fn begin_play(
+        &self,
+        track_id: Option<u64>,
+        duration_secs: u32,
+        source: Option<(String, String)>,
+        is_offline: bool,
+    ) {
         if !self.enabled() {
             log::debug!("tidal-report: track {track_id:?} started, but reporting is OFF");
             return;
         }
-        // Dispatch the displaced track (manual skip case; natural end / gapless
+        // Close the displaced track (manual skip case; natural end / gapless
         // already fired via try_finish and left `reported` set).
-        let prev = {
-            let mut cur = self.current.lock().await;
-            match cur.take() {
-                Some(s) => self.close_for_report(s, false, "displaced"),
-                None => None,
-            }
-        };
-        if let Some(ev) = prev {
-            self.dispatch(ev);
+        let mut current = self.current.lock().await;
+        if let Some(s) = current.take() {
+            self.close_session(s, false, "displaced");
         }
 
         let Some(tid) = track_id else {
-            *self.current.lock().await = None;
             return;
         };
         let meta = self
@@ -249,7 +175,11 @@ impl TidalReporter {
             src.0.as_tidal(),
             src.1
         );
-        *self.current.lock().await = Some(PlaySession::new(tid, duration_secs, meta, Some(src)));
+        let mut session = PlaySession::new(tid, duration_secs, meta, Some(src), self.clock.clone());
+        if let Some(outbox) = self.outbox.as_ref().filter(|_| is_offline) {
+            session.outbox_row = outbox.begin(&session.to_outbox_play());
+        }
+        *current = Some(session);
     }
 
     /// Decide whether a closed session should be reported, logging the reason.
@@ -273,12 +203,45 @@ impl TidalReporter {
         Some(s.to_event(natural_end))
     }
 
+    fn close_session(&self, s: PlaySession, natural_end: bool, ctx: &str) {
+        let Some(row) = s.outbox_row else {
+            if let Some(ev) = self.close_for_report(s, natural_end, ctx) {
+                self.dispatch(ev);
+            }
+            return;
+        };
+        if s.reported {
+            return;
+        }
+        self.settle_row(&s, row, natural_end);
+    }
+
+    fn settle_row(&self, s: &PlaySession, row: u64, natural_end: bool) {
+        let Some(outbox) = &self.outbox else {
+            return;
+        };
+        if s.meets_threshold() {
+            outbox.update(row, &s.to_progress(natural_end));
+        } else {
+            outbox.discard(row);
+        }
+    }
+
+    fn write_progress(&self, s: &mut PlaySession) {
+        let (Some(outbox), Some(row)) = (&self.outbox, s.outbox_row.filter(|_| !s.reported)) else {
+            return;
+        };
+        outbox.update(row, &s.to_progress(false));
+        s.last_written_at = self.clock.now();
+    }
+
     pub async fn on_pause(&self) {
         if !self.enabled() {
             return;
         }
         if let Some(s) = self.current.lock().await.as_mut() {
             s.pause();
+            self.write_progress(s);
         }
     }
 
@@ -297,6 +260,22 @@ impl TidalReporter {
         }
         if let Some(s) = self.current.lock().await.as_mut() {
             s.on_seek();
+            self.write_progress(s);
+        }
+    }
+
+    pub async fn checkpoint(&self) {
+        if !self.enabled() {
+            return;
+        }
+        if let Some(s) = self.current.lock().await.as_mut() {
+            let since_write = self
+                .clock
+                .now()
+                .saturating_duration_since(s.last_written_at);
+            if since_write >= CHECKPOINT_INTERVAL {
+                self.write_progress(s);
+            }
         }
     }
 
@@ -316,11 +295,22 @@ impl TidalReporter {
                         s.requested_product_id,
                         s.elapsed()
                     );
+                    if let Some(row) = s.outbox_row.take() {
+                        if let Some(outbox) = &self.outbox {
+                            outbox.discard(row);
+                        }
+                    }
                     None
                 }
                 Some(s) => {
                     s.reported = true;
-                    Some(s.to_event(true))
+                    match s.outbox_row {
+                        Some(row) => {
+                            self.settle_row(s, row, true);
+                            None
+                        }
+                        None => Some(s.to_event(true)),
+                    }
                 }
                 None => None,
             }
@@ -334,15 +324,9 @@ impl TidalReporter {
         if !self.enabled() {
             return;
         }
-        let ev = {
-            let mut cur = self.current.lock().await;
-            match cur.take() {
-                Some(s) => self.close_for_report(s, false, "stopped"),
-                None => None,
-            }
-        };
-        if let Some(ev) = ev {
-            self.dispatch(ev);
+        let mut current = self.current.lock().await;
+        if let Some(s) = current.take() {
+            self.close_session(s, false, "stopped");
         }
     }
 
@@ -351,7 +335,11 @@ impl TidalReporter {
     /// would report a play the user opted out of, aged by the whole gap.
     /// The offline outbox survives — those plays were captured while opted in.
     pub async fn clear_session(&self) {
-        *self.current.lock().await = None;
+        let current = self.current.lock().await.take();
+        let open_row = current.filter(|s| !s.reported).and_then(|s| s.outbox_row);
+        if let (Some(outbox), Some(row)) = (&self.outbox, open_row) {
+            outbox.discard(row);
+        }
         self.pending_meta.lock().await.clear();
     }
 
@@ -365,11 +353,16 @@ impl TidalReporter {
     /// persist the queue.
     pub async fn flush(&self) {
         if self.enabled() {
-            let ev = {
-                let mut cur = self.current.lock().await;
-                cur.take()
+            let current = self.current.lock().await.take();
+            let ev = match current {
+                Some(s) if s.outbox_row.is_some() => {
+                    self.close_session(s, false, "shutdown");
+                    None
+                }
+                Some(s) => Some(s)
                     .filter(|s| !s.reported && s.meets_threshold())
-                    .map(|s| s.to_event(false))
+                    .map(|s| s.to_event(false)),
+                None => None,
             };
             if let Some(ev) = ev {
                 if let Some(body) = self.uplink.build_body(&ev).await {
@@ -398,6 +391,35 @@ impl TidalReporter {
             let took = batch.len();
             self.uplink.post_events(batch).await;
             remaining = remaining.saturating_sub(took);
+        }
+    }
+
+    pub async fn drain_outbox(&self) {
+        let Some(outbox) = self.outbox.clone().filter(|_| self.enabled()) else {
+            return;
+        };
+        let _gate = self.drain_gate.lock().await;
+        if self.uplink.tokens.token_snapshot().await.is_none() {
+            return;
+        }
+        let pending = {
+            let current = self.current.lock().await;
+            outbox.list_pending(current.as_ref().and_then(|s| s.outbox_row))
+        };
+        for stored in pending {
+            if stored.progress.played_secs >= MIN_PLAYED_SECS {
+                match self.uplink.build_body(&stored.to_event()).await {
+                    Some(body) => self.uplink.post_events(vec![(body, 0)]).await,
+                    None => {
+                        log::warn!(
+                            "tidal-report: no TIDAL token — keeping track={}",
+                            stored.play.track_id
+                        );
+                        continue;
+                    }
+                }
+            }
+            outbox.discard(stored.row);
         }
     }
 
@@ -430,49 +452,4 @@ impl TidalReporter {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn session(duration_secs: u32, played_secs: f64) -> PlaySession {
-        PlaySession {
-            session_id: "s".into(),
-            requested_product_id: 1,
-            duration_secs,
-            meta: StreamMeta::default(),
-            source: None,
-            started_at_ms: 0,
-            accumulated_secs: played_secs,
-            last_resumed_at: None, // elapsed() == accumulated_secs
-            reported: false,
-        }
-    }
-
-    #[test]
-    fn threshold_is_flat_30_seconds() {
-        // TIDAL's rule: a play over 30 seconds counts, regardless of track length.
-        assert!(session(200, 30.0).meets_threshold()); // exactly 30s
-        assert!(session(200, 45.0).meets_threshold()); // 45s of a 3-min track (would fail the old 50% rule)
-        assert!(session(1000, 30.0).meets_threshold()); // 30s of a long track
-        assert!(!session(200, 29.0).meets_threshold()); // under 30s
-        assert!(!session(25, 25.0).meets_threshold()); // 25s track played fully = 25s
-    }
-
-    #[test]
-    fn end_position_clamps_and_natural_end_is_full() {
-        // Overshoot clamps to duration on a manual close.
-        let ev = session(200, 500.0).to_event(false);
-        assert_eq!(ev.end_asset_pos, 200.0);
-        // Natural end reports the full duration.
-        let ev = session(200, 100.0).to_event(true);
-        assert_eq!(ev.end_asset_pos, 200.0);
-    }
-
-    #[test]
-    fn pause_excludes_paused_time_from_elapsed() {
-        let mut s = session(200, 10.0);
-        s.resume(); // start counting
-        s.pause(); // fold live (~0s) back
-        let e = s.elapsed();
-        assert!((e - 10.0).abs() < 1.0, "elapsed drifted: {e}");
-    }
-}
+mod tests;

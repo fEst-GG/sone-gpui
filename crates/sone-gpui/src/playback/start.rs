@@ -16,7 +16,6 @@ impl Player {
         let Some(track_id) = self.current_track().map(|track| track.id) else {
             return;
         };
-        self.end_local_play(self.position_secs, cx).detach();
         if !should_keep_play {
             self.report_stopped(cx);
         }
@@ -86,7 +85,6 @@ impl Player {
     }
 
     pub fn stop(&mut self, cx: &mut Context<Self>) {
-        self.end_local_play(self.position_secs, cx).detach();
         self.report_stopped(cx);
         self.is_start_chosen = true;
         self.play_generation += 1;

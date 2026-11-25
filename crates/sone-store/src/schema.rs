@@ -113,13 +113,34 @@ CREATE TABLE offline_plays (
     end_position_secs REAL NOT NULL
 );
 ",
+    "
+ALTER TABLE offline_plays ADD COLUMN session_id TEXT;
+ALTER TABLE offline_plays ADD COLUMN actual_track_id INTEGER;
+ALTER TABLE offline_plays ADD COLUMN source_type TEXT;
+ALTER TABLE offline_plays ADD COLUMN audio_mode TEXT;
+ALTER TABLE offline_plays ADD COLUMN presentation TEXT;
+ALTER TABLE offline_plays ADD COLUMN duration_secs INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE offline_plays ADD COLUMN played_secs REAL NOT NULL DEFAULT 0;
+UPDATE offline_plays SET
+    session_id = lower(hex(randomblob(16))),
+    source_type = 'ITEM',
+    source_id = CAST(track_id AS TEXT),
+    quality = COALESCE(quality, 'LOSSLESS'),
+    audio_mode = 'STEREO',
+    presentation = 'FULL',
+    duration_secs = CAST(end_position_secs AS INTEGER),
+    played_secs = end_position_secs;
+",
 ];
 
 pub(crate) fn migrate(connection: &mut Connection) -> Result<(), StoreError> {
     migrate_to(connection, MIGRATIONS.len())
 }
 
-fn migrate_to(connection: &mut Connection, target_version: usize) -> Result<(), StoreError> {
+pub(crate) fn migrate_to(
+    connection: &mut Connection,
+    target_version: usize,
+) -> Result<(), StoreError> {
     let version: u32 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
     if version as usize > MIGRATIONS.len() {
         return Err(StoreError::NewerSchema(version));

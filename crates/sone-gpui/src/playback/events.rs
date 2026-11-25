@@ -39,9 +39,6 @@ impl Player {
         self.is_starting = false;
         self.model.clear_checkpoint();
         self.stream_info = self.pending_stream_info.take();
-        if self.is_local_start {
-            self.begin_local_play();
-        }
         self.report_started(cx);
         if let Some(position_secs) = self.resume_position_secs.take() {
             self.seek(position_secs, cx);
@@ -106,8 +103,6 @@ impl Player {
         }
         match name.as_str() {
             "track-finished" => {
-                let duration = self.current_track().map_or(0, |track| track.duration);
-                self.end_local_play(duration as f32, cx).detach();
                 self.report_finished(cx);
                 self.advance(AdvanceOptions::default(), cx);
             }

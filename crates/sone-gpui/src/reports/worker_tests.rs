@@ -7,11 +7,17 @@ use sone_services::discord::DiscordCommand;
 use sone_services::scrobble::{
     AuthErrorNotifier, ScrobbleManager, ScrobbleProvider, ScrobbleResult, ScrobbleTrack,
 };
+use sone_services::tidal_report::{TidalReporter, TokenSource};
+use sone_store::LibraryStore;
 use tidal_client::settings::{self, ListenBrainzCredentials, ScrobbleSettings, Settings};
 use tokio::sync::mpsc::UnboundedSender;
 
-use super::command::{DiscordTrack, StartReport};
+use sone_services::tidal_report::StreamMeta;
+
+use super::command::{DiscordTrack, StartReport, TidalPlay};
+use super::outbox::StoreOutbox;
 use super::services::{configure_discord, register_providers, DiscordSink, ReportServices};
+use super::test_support::FakeClock;
 use super::worker::{run, WorkerContext};
 use super::ReportCommand;
 
@@ -39,6 +45,19 @@ impl DiscordSink for RecordingDiscord {
 impl RecordingDiscord {
     fn labels(&self) -> Vec<String> {
         self.0.lock().unwrap().clone()
+    }
+}
+
+struct SignedInTokens;
+
+#[sone_services::async_trait]
+impl TokenSource for SignedInTokens {
+    async fn token_snapshot(&self) -> Option<(String, String)> {
+        Some(("a.b.c".into(), "client".into()))
+    }
+
+    async fn refresh_snapshot(&self) -> Option<(String, String)> {
+        None
     }
 }
 
@@ -81,6 +100,9 @@ impl ScrobbleProvider for RecordingProvider {
 
 struct Fixture {
     commands: UnboundedSender<ReportCommand>,
+    clock: Arc<FakeClock>,
+    store: Arc<LibraryStore>,
+    tidal: Arc<TidalReporter>,
     discord: Arc<RecordingDiscord>,
     now_playing: Arc<Mutex<Vec<String>>>,
     manager: Arc<ScrobbleManager>,
@@ -99,6 +121,20 @@ async fn start(settings: Settings) -> Fixture {
         dir.path(),
         http.clone(),
     ));
+    let clock = FakeClock::new();
+    let store = Arc::new(LibraryStore::open_in_memory().unwrap());
+    let tidal = Arc::new(
+        TidalReporter::new(
+            Arc::new(SignedInTokens),
+            tokio::runtime::Handle::current(),
+            crypto.clone(),
+            dir.path(),
+            http.clone(),
+            true,
+        )
+        .with_clock(clock.clone())
+        .with_outbox(Arc::new(StoreOutbox::new(store.clone()))),
+    );
     let provider = RecordingProvider::default();
     let now_playing = provider.0.clone();
     manager.add_provider(Box::new(provider)).await;
@@ -107,6 +143,7 @@ async fn start(settings: Settings) -> Fixture {
     let context = WorkerContext {
         services: ReportServices {
             scrobble: manager.clone(),
+            tidal: tidal.clone(),
             discord: discord.clone(),
         },
         settings,
@@ -118,6 +155,9 @@ async fn start(settings: Settings) -> Fixture {
     tokio::spawn(run(context, receiver));
     Fixture {
         commands,
+        clock,
+        store,
+        tidal,
         discord,
         now_playing,
         manager,
@@ -128,6 +168,12 @@ async fn start(settings: Settings) -> Fixture {
 }
 
 impl Fixture {
+    async fn settle(&self) {
+        let (done, finished) = tokio::sync::oneshot::channel();
+        self.commands.send(ReportCommand::Barrier(done)).unwrap();
+        finished.await.unwrap();
+    }
+
     async fn finish(&self) {
         let (done, finished) = tokio::sync::oneshot::channel();
         self.commands.send(ReportCommand::Quit(done)).unwrap();
@@ -143,7 +189,7 @@ async fn wait_for(mut is_met: impl FnMut() -> bool) {
     }
 }
 
-fn make_play() -> Box<StartReport> {
+fn make_play(is_offline: bool) -> Box<StartReport> {
     let scrobble = ScrobbleTrack {
         artist: "Main".into(),
         track: "Song".into(),
@@ -168,7 +214,18 @@ fn make_play() -> Box<StartReport> {
         url: "tidal://track/1".into(),
         quality_text: String::new(),
     };
-    Box::new(StartReport { scrobble, discord })
+    let tidal = TidalPlay {
+        track_id: 1,
+        duration_secs: 180,
+        source: None,
+        meta: StreamMeta::default(),
+        is_offline,
+    };
+    Box::new(StartReport {
+        scrobble,
+        discord,
+        tidal,
+    })
 }
 
 #[test]
@@ -194,7 +251,7 @@ async fn a_started_play_sets_the_presence_and_announces_the_track() {
 
     fixture
         .commands
-        .send(ReportCommand::Started(make_play()))
+        .send(ReportCommand::Started(make_play(false)))
         .unwrap();
     fixture.finish().await;
     wait_for(|| !fixture.now_playing.lock().unwrap().is_empty()).await;
@@ -320,4 +377,108 @@ async fn saved_accounts_become_scrobbling_providers() {
     let status = statuses.iter().find(|s| s.name == "listenbrainz").unwrap();
     assert!(status.connected);
     assert_eq!(status.username.as_deref(), Some("someone"));
+}
+
+async fn wait_until_stored(fixture: &Fixture, count: u64) {
+    wait_for(|| fixture.store.offline_play_count().unwrap() == count).await;
+}
+
+async fn wait_until_queued(fixture: &Fixture, count: usize) {
+    let started_at = Instant::now();
+    while fixture.tidal.queue_size().await != count {
+        assert!(started_at.elapsed() < Duration::from_secs(5), "never met");
+        tokio::task::yield_now().await;
+    }
+}
+
+#[tokio::test]
+async fn an_offline_start_opens_a_row_and_an_online_one_does_not() {
+    let fixture = start(Settings::default()).await;
+
+    fixture
+        .commands
+        .send(ReportCommand::Started(make_play(false)))
+        .unwrap();
+    fixture.finish().await;
+    assert_eq!(fixture.store.offline_play_count().unwrap(), 0);
+
+    fixture
+        .commands
+        .send(ReportCommand::Started(make_play(true)))
+        .unwrap();
+    wait_until_stored(&fixture, 1).await;
+}
+
+#[tokio::test]
+async fn pause_and_stop_close_the_play_by_the_time_listened() {
+    let fixture = start(Settings::default()).await;
+    let started = ReportCommand::Started(make_play(true));
+    fixture.commands.send(started).unwrap();
+    fixture.settle().await;
+
+    fixture.clock.advance(20);
+    fixture
+        .commands
+        .send(ReportCommand::Paused { position_secs: 20. })
+        .unwrap();
+    fixture.settle().await;
+    fixture.clock.advance(500);
+    fixture
+        .commands
+        .send(ReportCommand::Resumed { position_secs: 20. })
+        .unwrap();
+    fixture.settle().await;
+    fixture.clock.advance(15);
+    fixture.commands.send(ReportCommand::Stopped).unwrap();
+    fixture.finish().await;
+
+    assert_eq!(fixture.store.offline_play_count().unwrap(), 1);
+    let played = fixture.store.offline_plays().unwrap()[0]
+        .progress
+        .played_secs;
+    assert_eq!(played, 35.);
+}
+
+#[tokio::test]
+async fn a_drain_sends_the_recorded_plays_once() {
+    let fixture = start(Settings::default()).await;
+    let started = ReportCommand::Started(make_play(true));
+    fixture.commands.send(started).unwrap();
+    fixture.settle().await;
+    fixture.clock.advance(40);
+    fixture.commands.send(ReportCommand::Stopped).unwrap();
+    fixture.commands.send(ReportCommand::Drain).unwrap();
+    fixture.commands.send(ReportCommand::Drain).unwrap();
+    fixture.finish().await;
+
+    wait_until_stored(&fixture, 0).await;
+    wait_until_queued(&fixture, 1).await;
+}
+
+#[tokio::test]
+async fn signing_out_drops_the_play_in_progress() {
+    let fixture = start(Settings::default()).await;
+    let started = ReportCommand::Started(make_play(true));
+    fixture.commands.send(started).unwrap();
+    wait_until_stored(&fixture, 1).await;
+
+    fixture.commands.send(ReportCommand::SignedOut).unwrap();
+    fixture.settle().await;
+
+    assert_eq!(fixture.store.offline_play_count().unwrap(), 0);
+}
+
+#[tokio::test]
+async fn a_track_that_ends_closes_the_play_at_its_full_length() {
+    let fixture = start(Settings::default()).await;
+    let started = ReportCommand::Started(make_play(true));
+    fixture.commands.send(started).unwrap();
+    fixture.settle().await;
+    fixture.clock.advance(100);
+
+    fixture.commands.send(ReportCommand::Finished).unwrap();
+    fixture.settle().await;
+
+    let stored = fixture.store.offline_plays().unwrap();
+    assert_eq!(stored[0].progress.end_position_secs, 180.);
 }

@@ -1,9 +1,11 @@
 mod command;
+mod outbox;
 mod services;
 #[cfg(test)]
 pub(crate) mod test_support;
 #[cfg(test)]
 mod tests;
+mod tokens;
 mod worker;
 #[cfg(test)]
 mod worker_tests;
@@ -18,6 +20,7 @@ pub use command::{ReportCommand, StartReport};
 pub use services::{DiscordSink, ReportNotice};
 
 use crate::backend::AppState;
+use crate::collection::Library;
 use crate::playback::{PlayEvent, Player, Seeked};
 use crate::toast::{ToastKind, Toaster};
 use services::build_services;
@@ -29,8 +32,10 @@ pub trait ReportSink: 'static {
 
 pub struct PlayReports {
     sink: Box<dyn ReportSink>,
+    is_offline_play: bool,
+    was_unreachable: bool,
     _notice_task: Task<()>,
-    _subscriptions: [Subscription; 3],
+    _subscriptions: [Subscription; 5],
 }
 
 struct ActiveReports(#[allow(dead_code)] Entity<PlayReports>);
@@ -70,9 +75,22 @@ impl PlayReports {
                     }
                 }
             });
+            let library = Library::global(cx);
             let subscriptions = [
-                cx.subscribe(&player, |this, _, event: &PlayEvent, _| {
-                    this.handle_event(event)
+                cx.subscribe(&player, |this, _, event: &PlayEvent, cx| {
+                    this.handle_event(event, cx)
+                }),
+                cx.observe(&player, |this, _, _| {
+                    if this.is_offline_play {
+                        this.sink.send(ReportCommand::Checkpoint);
+                    }
+                }),
+                cx.observe(&library, |this, library, cx| {
+                    let is_unreachable = library.read(cx).is_unreachable();
+                    if this.was_unreachable && !is_unreachable {
+                        this.sink.send(ReportCommand::Drain);
+                    }
+                    this.was_unreachable = is_unreachable;
                 }),
                 cx.subscribe(&player, |this, _, event: &Seeked, _| {
                     let position_secs = f64::from(event.position_secs);
@@ -88,6 +106,8 @@ impl PlayReports {
             ];
             Self {
                 sink,
+                is_offline_play: false,
+                was_unreachable: library.read(cx).is_unreachable(),
                 _notice_task: notice_task,
                 _subscriptions: subscriptions,
             }
@@ -100,10 +120,13 @@ impl PlayReports {
         }
     }
 
-    fn handle_event(&self, event: &PlayEvent) {
+    fn handle_event(&mut self, event: &PlayEvent, cx: &App) {
+        let is_unreachable = Library::global(cx).read(cx).is_unreachable();
+        let was_offline = self.is_offline_play;
         let command = match event {
             PlayEvent::Started(start) => {
-                let play = StartReport::new(start, now_secs() as i64);
+                self.is_offline_play = start.is_local && is_unreachable;
+                let play = StartReport::new(start, now_secs() as i64, self.is_offline_play);
                 ReportCommand::Started(Box::new(play))
             }
             PlayEvent::Paused { position_secs } => ReportCommand::Paused {
@@ -113,10 +136,20 @@ impl PlayReports {
                 position_secs: f64::from(*position_secs),
             },
             PlayEvent::Finished => ReportCommand::Finished,
-            PlayEvent::Stopped => ReportCommand::Stopped,
-            PlayEvent::SignedOut => ReportCommand::SignedOut,
+            PlayEvent::Stopped => {
+                self.is_offline_play = false;
+                ReportCommand::Stopped
+            }
+            PlayEvent::SignedOut => {
+                self.is_offline_play = false;
+                ReportCommand::SignedOut
+            }
         };
         self.sink.send(command);
+        let is_closing = matches!(event, PlayEvent::Started(_) | PlayEvent::Stopped);
+        if is_closing && was_offline && !is_unreachable {
+            self.sink.send(ReportCommand::Drain);
+        }
     }
 }
 
