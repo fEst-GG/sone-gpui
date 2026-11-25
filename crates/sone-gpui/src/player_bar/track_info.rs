@@ -10,7 +10,6 @@ use crate::library::{
     collect_track_artist_refs, format_display_title, render_ai_badge, render_explicit_badge,
 };
 use crate::navigation::{AppView, ViewSelected};
-
 use crate::now_playing::{resolve_source_view, Drawer, Transition};
 use crate::pages::links::render_artist_links;
 
@@ -44,8 +43,8 @@ impl PlayerBar {
         });
         let artists = collect_track_artist_refs(track);
         let title = format_display_title(track);
-        let has_explicit = track.explicit == Some(true);
-        let has_ai = track.ai == Some(true);
+        let is_explicit = track.explicit == Some(true);
+        let is_ai = track.ai == Some(true);
         let hover_text = theme.text_primary;
         div()
             .flex()
@@ -123,10 +122,8 @@ impl PlayerBar {
                                     }))
                                     .child(title),
                             )
-                            .when(has_explicit, |this| {
-                                this.child(render_explicit_badge(theme))
-                            })
-                            .when(has_ai, |this| this.child(render_ai_badge(theme))),
+                            .when(is_explicit, |this| this.child(render_explicit_badge(theme)))
+                            .when(is_ai, |this| this.child(render_ai_badge(theme))),
                     )
                     .child(
                         render_artist_links("player-bar-artist", &artists, "", theme, cx)

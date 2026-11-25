@@ -399,7 +399,7 @@ fn click_selector(cx: &mut VisualTestContext, selector: &'static str) {
     cx.update(|window, cx| window.draw(cx).clear(cx));
 }
 
-fn two_artist_track() -> serde_json::Value {
+fn make_two_artist_track() -> serde_json::Value {
     serde_json::json!({
         "id": 1, "title": "Song", "duration": 180, "explicit": true,
         "artist": { "id": 2, "name": "Artist" },
@@ -412,7 +412,7 @@ fn two_artist_track() -> serde_json::Value {
 fn the_title_opens_the_album_and_each_artist_opens_its_page(cx: &mut TestAppContext) {
     let (player, player_bar, cx) = open_serving_player_bar(cx, 2);
     let views = record_selected_views(&player_bar, cx);
-    play_track(&player, two_artist_track(), "playlist", cx);
+    play_track(&player, make_two_artist_track(), "playlist", cx);
 
     click_selector(cx, "track-title");
     click_selector(cx, "artist-link-2-0");
@@ -441,7 +441,7 @@ fn the_title_opens_the_album_and_each_artist_opens_its_page(cx: &mut TestAppCont
 fn a_navigable_source_opens_and_another_one_is_plain_text(cx: &mut TestAppContext) {
     let (player, player_bar, cx) = open_serving_player_bar(cx, 2);
     let views = record_selected_views(&player_bar, cx);
-    play_track(&player, two_artist_track(), "album", cx);
+    play_track(&player, make_two_artist_track(), "album", cx);
 
     click_selector(cx, "track-source");
     assert_eq!(
@@ -452,7 +452,7 @@ fn a_navigable_source_opens_and_another_one_is_plain_text(cx: &mut TestAppContex
         }]
     );
 
-    play_track(&player, two_artist_track(), "search", cx);
+    play_track(&player, make_two_artist_track(), "search", cx);
     click_selector(cx, "track-source");
     assert_eq!(views.borrow().len(), 1);
 }
@@ -461,7 +461,7 @@ fn a_navigable_source_opens_and_another_one_is_plain_text(cx: &mut TestAppContex
 fn a_title_without_an_album_opens_nothing(cx: &mut TestAppContext) {
     let (player, player_bar, cx) = open_serving_player_bar(cx, 2);
     let views = record_selected_views(&player_bar, cx);
-    let mut track = two_artist_track();
+    let mut track = make_two_artist_track();
     track.as_object_mut().unwrap().remove("album");
     play_track(&player, track, "playlist", cx);
 
