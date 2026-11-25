@@ -17,7 +17,7 @@ pub type BoxedStream = Box<dyn Stream>;
 #[derive(Debug)]
 pub enum ConnectError {
     Blocked(BlockReason),
-    BadUrl(String),
+    BadUrl,
     Failed(String),
 }
 
@@ -25,7 +25,7 @@ impl fmt::Display for ConnectError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Blocked(reason) => write!(f, "blocked: {}", reason.cause),
-            Self::BadUrl(url) => write!(f, "unusable address {url}"),
+            Self::BadUrl => f.write_str("unusable address"),
             Self::Failed(message) => f.write_str(message),
         }
     }
@@ -47,7 +47,7 @@ pub(super) struct Target {
 
 impl Target {
     fn parse(url: &str) -> Result<Self, ConnectError> {
-        let bad_address = || ConnectError::BadUrl(url.to_string());
+        let bad_address = || ConnectError::BadUrl;
         let (scheme, rest) = url.split_once("://").ok_or_else(bad_address)?;
         let is_tls = match scheme {
             "wss" => true,

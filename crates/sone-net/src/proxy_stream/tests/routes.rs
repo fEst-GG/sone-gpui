@@ -152,3 +152,23 @@ async fn a_proxy_whose_client_cannot_be_built_blocks_the_socket_too() {
 
     assert!(matches!(error, ConnectError::Blocked(_)), "{error}");
 }
+
+#[tokio::test]
+async fn an_unusable_address_error_carries_no_part_of_the_address() {
+    let http = ProxiedHttp::from_plan(
+        &crate::proxy::ProxyPlan::Direct,
+        &HostCaps::assume_all_present(),
+    );
+    let urls = [
+        "https://rt.example.com/socket/TOKEN?token=SECRET",
+        "ws://rt.example.com/socket/TOKEN?token=SECRET",
+        "wss://user:SECRET@rt.example.com/TOKEN",
+    ];
+    for url in urls {
+        let error = http.connect_stream(url).await.err().unwrap().to_string();
+        assert!(
+            !error.contains("SECRET") && !error.contains("TOKEN"),
+            "{error}"
+        );
+    }
+}

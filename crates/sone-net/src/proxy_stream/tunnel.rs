@@ -19,7 +19,7 @@ pub(super) async fn tunnel(
     creds: Option<&Creds>,
     target: &Target,
 ) -> Result<TcpStream, ConnectError> {
-    let bad_address = || ConnectError::BadUrl(uri.to_string());
+    let bad_address = || ConnectError::BadUrl;
     let (scheme, authority) = uri.split_once("://").ok_or_else(bad_address)?;
     let (host, port) = split_authority(authority).ok_or_else(bad_address)?;
     let mut stream = dial(&host, port.ok_or_else(bad_address)?).await?;

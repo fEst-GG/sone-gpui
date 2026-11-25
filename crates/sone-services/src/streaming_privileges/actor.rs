@@ -89,7 +89,7 @@ pub(super) async fn run(
     }
 }
 
-async fn open(
+pub(super) async fn open(
     http: ProxiedHttp,
     url: String,
     timeout: std::time::Duration,

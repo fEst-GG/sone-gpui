@@ -147,3 +147,33 @@ async fn re_applying_the_same_plan_keeps_the_socket() {
     assert_eq!(fixture.socket.connection_count(), 1);
     assert_eq!(fixture.socket.closed_count(), 0);
 }
+
+#[tokio::test]
+async fn a_refused_handshake_reports_nothing_of_the_address() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        let (mut stream, _) = listener.accept().await.unwrap();
+        let mut request = Vec::new();
+        while !request.ends_with(b"\r\n\r\n") {
+            request.push(stream.read_u8().await.unwrap());
+        }
+        stream
+            .write_all(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n")
+            .await
+            .unwrap();
+    });
+    let http = ProxiedHttp::from_plan(&ProxyPlan::Direct, &make_caps());
+    let url = format!("ws://127.0.0.1:{port}/socket/PATHPART?token=SECRET");
+
+    let error = actor::open(http, url, Duration::from_secs(5))
+        .await
+        .err()
+        .unwrap();
+
+    assert!(error.contains("403"), "{error}");
+    assert!(
+        !error.contains("SECRET") && !error.contains("PATHPART"),
+        "{error}"
+    );
+}
