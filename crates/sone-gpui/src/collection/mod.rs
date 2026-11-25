@@ -17,7 +17,7 @@ use sone_store::{Favorite, FolderEntry, FolderItem, StoreError, ROOT_FOLDER_ID};
 use sone_sync::{Collection, CollectionChanged, CollectionEvent, CollectionKind, SyncTrigger};
 use tidal_client::tidal_api::FavoriteKind;
 
-pub use edits::{show_failure, toggle_favorite};
+pub use edits::{show_failure, toggle_favorite, toggle_favorite_with_notice};
 pub use failure::describe_failure;
 pub use heart::{HeartButton, HeartTarget};
 pub use recents::RecentKind;

@@ -5,7 +5,8 @@ use gpui_kit::*;
 use tidal_client::tidal_api::TidalTrack;
 
 use super::cover_column::parse_vibrant_color;
-use super::state::Drawer;
+use super::queue::QueueView;
+use super::state::{Drawer, DrawerTab};
 use crate::appearance::DerivedTheme;
 use crate::navigation::ViewSelected;
 use crate::pages::measure::MeasuredSize;
@@ -20,6 +21,7 @@ pub struct DrawerView {
     pub(super) player: Entity<Player>,
     pub(super) drawer: Entity<Drawer>,
     pub(super) column: MeasuredSize,
+    queue: Option<(Entity<QueueView>, Subscription)>,
     _drawer_observation: Subscription,
     _player_observation: Subscription,
 }
@@ -35,6 +37,7 @@ impl DrawerView {
             player,
             drawer,
             column: MeasuredSize::default(),
+            queue: None,
         }
     }
 }
@@ -46,13 +49,16 @@ impl Render for DrawerView {
         let drawer = self.drawer.read(cx);
         let track = self.player.read(cx).current_track().cloned();
         let Some(track) = track.filter(|_| drawer.is_shown(now)) else {
+            self.queue = None;
             return div().into_any_element();
         };
         if drawer.is_animating(now) {
             window.request_animation_frame();
         }
+        let tab = drawer.tab();
         let slide = drawer.slide_progress(now);
         let backdrop_alpha = drawer.backdrop_opacity(now) * BACKDROP_ALPHA;
+        self.mount_tab(tab, cx);
         div()
             .id("now-playing-drawer")
             .debug_selector(|| "now-playing-drawer".to_string())
@@ -79,6 +85,27 @@ impl Render for DrawerView {
 }
 
 impl DrawerView {
+    fn mount_tab(&mut self, tab: DrawerTab, cx: &mut Context<Self>) {
+        if tab != DrawerTab::Queue {
+            self.queue = None;
+        } else if self.queue.is_none() {
+            let queue = cx.new(|cx| QueueView::new(self.player.clone(), cx));
+            let subscription = cx.subscribe(&queue, |_, _, event: &ViewSelected, cx| {
+                let ViewSelected(view) = event;
+                cx.emit(ViewSelected(view.clone()));
+            });
+            self.queue = Some((queue, subscription));
+        }
+    }
+
+    fn render_tab_content(&self) -> impl IntoElement {
+        div()
+            .flex_1()
+            .relative()
+            .overflow_hidden()
+            .children(self.queue.as_ref().map(|(queue, _)| queue.clone()))
+    }
+
     fn render_panel(
         &self,
         track: &TidalTrack,
@@ -127,7 +154,7 @@ impl DrawerView {
                     .border_l_1()
                     .border_color(theme.border_subtle)
                     .child(self.render_tab_bar(theme, cx))
-                    .child(div().flex_1().relative().overflow_hidden()),
+                    .child(self.render_tab_content()),
             )
     }
 }

@@ -339,3 +339,68 @@ fn signing_out_drops_the_queue_so_another_account_cannot_resume_it(cx: &mut Test
         assert_eq!(player.queue_len(), 0);
     });
 }
+
+#[gpui_kit::test]
+fn a_reorder_of_the_queue_moves_the_boundary_of_the_manual_section(cx: &mut TestAppContext) {
+    let player = open_player(cx);
+    play(&player, &[1, 2, 3], cx);
+    player.update(cx, |player, cx| {
+        player.add_to_queue(make_tracks(&[90, 91]), cx)
+    });
+    let order: Vec<u64> = player.read_with(cx, |player, _| {
+        let entries = player.manual_queue().iter().chain(player.context_queue());
+        entries.rev().map(|entry| entry.qid).collect()
+    });
+
+    player.update(cx, |player, cx| player.reorder_queue(&order, 1, cx));
+
+    assert_eq!(list_ids(&player, cx), (vec![3], vec![2, 91, 90]));
+}
+
+#[gpui_kit::test]
+fn the_history_shows_the_last_ten_played_tracks_in_order(cx: &mut TestAppContext) {
+    let player = open_player(cx);
+    let ids: Vec<u64> = (1..=14).collect();
+    play(&player, &ids, cx);
+    for _ in 0..12 {
+        player.update(cx, |player, cx| player.play_queue_entry(0, cx));
+    }
+
+    let history: Vec<u64> = player.read_with(cx, |player, _| {
+        player
+            .recent_history()
+            .iter()
+            .map(|track| track.id)
+            .collect()
+    });
+
+    assert_eq!(history, (3..=12).collect::<Vec<u64>>());
+}
+
+#[gpui_kit::test]
+fn a_played_track_goes_to_the_history_without_touching_the_queue(cx: &mut TestAppContext) {
+    let player = open_player(cx);
+    play(&player, &[1, 2, 3], cx);
+
+    player.update(cx, |player, cx| {
+        player.play_track(make_tracks(&[40]).remove(0), cx)
+    });
+
+    assert_eq!(current_id(&player, cx), Some(40));
+    assert_eq!(list_ids(&player, cx), (vec![], vec![2, 3]));
+    player.read_with(cx, |player, _| {
+        assert_eq!(player.recent_history()[0].id, 1);
+    });
+}
+
+#[gpui_kit::test]
+fn clearing_the_queue_keeps_the_current_track_and_forgets_the_source(cx: &mut TestAppContext) {
+    let player = open_player(cx);
+    play(&player, &[1, 2, 3], cx);
+
+    player.update(cx, |player, cx| player.clear_queue(cx));
+
+    assert_eq!(current_id(&player, cx), Some(1));
+    assert_eq!(list_ids(&player, cx), (vec![], vec![]));
+    player.read_with(cx, |player, _| assert!(player.source().is_none()));
+}

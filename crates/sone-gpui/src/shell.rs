@@ -264,6 +264,9 @@ impl Render for Layout {
                 "k" if modifiers.control => {
                     search_shortcut.update(cx, |search_bar, cx| search_bar.focus_input(window, cx));
                 }
+                "escape" if cx.has_active_drag() => {
+                    cx.stop_active_drag(window);
+                }
                 "escape" if is_drawer_open(cx) && !MenuHost::global(cx).read(cx).is_open() => {
                     Drawer::global(cx).update(cx, |drawer, cx| drawer.close(cx));
                 }

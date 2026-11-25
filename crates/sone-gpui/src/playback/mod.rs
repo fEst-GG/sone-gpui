@@ -26,7 +26,7 @@ use tokio::sync::oneshot;
 pub use audio_engine::AudioCall;
 pub use audio_engine::{start_audio_engine, AudioCommandQueue, AudioEvent};
 pub use lifecycle::{PlayEvent, PlayStart};
-pub use model::{is_video, PlaybackSource, Repeat};
+pub use model::{is_unavailable_now, is_video, PlaybackSource, Repeat};
 
 use crate::backend::AppState;
 use gapless::GaplessSlot;

@@ -1,4 +1,8 @@
 mod cover_column;
+mod queue;
+mod row;
+mod row_parts;
+mod source_link;
 mod state;
 mod tab_bar;
 #[cfg(test)]

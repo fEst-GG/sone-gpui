@@ -4,7 +4,7 @@ use gpui_kit::*;
 use serde_json::Value;
 use tidal_client::tidal_api::{FavoriteKind, TidalTrack};
 
-use super::{toggle_favorite, Library};
+use super::{toggle_favorite, toggle_favorite_with_notice, Library};
 use crate::appearance::DerivedTheme;
 use crate::playback::is_video;
 
@@ -39,6 +39,17 @@ impl HeartTarget {
             .is_favorite(self.kind, &self.id)
     }
 
+    pub fn toggle_with_notice(&self, cx: &mut App) {
+        toggle_favorite_with_notice(
+            self.kind,
+            &self.id,
+            self.item.clone(),
+            describe_heart_failure(self.kind),
+            DRAWER_NOTICES,
+            cx,
+        );
+    }
+
     pub fn toggle(&self, cx: &mut App) {
         toggle_favorite(
             self.kind,
@@ -49,6 +60,8 @@ impl HeartTarget {
         );
     }
 }
+
+const DRAWER_NOTICES: (&str, &str) = ("Added to Loved tracks", "Removed from Loved tracks");
 
 fn describe_heart_failure(kind: FavoriteKind) -> &'static str {
     match kind {
@@ -63,6 +76,7 @@ enum HeartStyle {
     Row,
     PlayerBar,
     Card,
+    Drawer,
 }
 
 #[derive(IntoElement)]
@@ -95,6 +109,16 @@ impl HeartButton {
         }
     }
 
+    pub fn for_drawer(id: impl Into<ElementId>, target: HeartTarget) -> Self {
+        Self {
+            id: id.into(),
+            target,
+            icon_size: 15.,
+            padding: 6.5,
+            style: HeartStyle::Drawer,
+        }
+    }
+
     pub fn for_card(id: impl Into<ElementId>, target: HeartTarget) -> Self {
         Self {
             id: id.into(),
@@ -121,16 +145,31 @@ impl RenderOnce for HeartButton {
             HeartStyle::PlayerBar => theme.text_faint,
             HeartStyle::Card => rgb(0xffffff),
             HeartStyle::Row => theme.text_muted,
+            HeartStyle::Drawer => theme.text_disabled,
         };
+        let is_drawer = self.style == HeartStyle::Drawer;
         let (icon, color, title) = if is_favorite {
             (
                 "icons/heart-filled.svg",
                 theme.accent,
-                "Remove from favorites",
+                if is_drawer {
+                    "Remove from Loved tracks"
+                } else {
+                    "Remove from favorites"
+                },
             )
         } else {
-            ("icons/heart.svg", idle_color, "Add to favorites")
+            (
+                "icons/heart.svg",
+                idle_color,
+                if is_drawer {
+                    "Add to Loved tracks"
+                } else {
+                    "Add to favorites"
+                },
+            )
         };
+        let hover_background = theme.border_subtle;
         let hover_color = theme.text_primary;
         let group = SharedString::from(format!("heart-{}", self.id));
         let selector = format!("heart-{}-{is_favorite}", self.target.id);
@@ -148,9 +187,13 @@ impl RenderOnce for HeartButton {
                 this.bg(rgba(0x00000080))
                     .hover(|style| style.bg(rgba(0x000000b3)))
             })
-            .when(self.style == HeartStyle::Row, |this| {
-                this.tooltip(move |window, cx| Tooltip::new(title).build(window, cx))
+            .when(self.style == HeartStyle::Drawer, |this| {
+                this.hover(move |style| style.bg(hover_background))
             })
+            .when(
+                self.style != HeartStyle::PlayerBar && self.style != HeartStyle::Card,
+                |this| this.tooltip(move |window, cx| Tooltip::new(title).build(window, cx)),
+            )
             .on_mouse_down(MouseButton::Left, move |_, _, cx| {
                 press.update(cx, |is_pressed, cx| {
                     *is_pressed = true;
@@ -173,7 +216,11 @@ impl RenderOnce for HeartButton {
             })
             .on_click(move |_, _, cx| {
                 cx.stop_propagation();
-                target.toggle(cx);
+                if is_drawer {
+                    target.toggle_with_notice(cx);
+                } else {
+                    target.toggle(cx);
+                }
             })
             .child(
                 div()
