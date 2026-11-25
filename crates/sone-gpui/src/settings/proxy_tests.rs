@@ -153,7 +153,7 @@ fn an_unusable_proxy_is_saved_then_blocks_every_client_and_can_be_turned_off(
 
     fixture
         .settings
-        .update(cx, |settings, cx| settings.turn_off_proxy(cx));
+        .update(cx, |settings, cx| settings.turn_off_proxy(cx).detach());
     wait_until(cx, |cx| proxy_calls(cx).len() == 2);
 
     let stored = read_stored(cx).proxy;

@@ -23,6 +23,7 @@ mod pages;
 mod playback;
 mod player_bar;
 mod privileges;
+mod proxy_notice;
 mod reports;
 mod settings;
 mod settings_sheet;
