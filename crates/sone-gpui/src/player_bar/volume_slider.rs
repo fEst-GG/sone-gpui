@@ -9,6 +9,7 @@ use crate::playback::Player;
 
 const WHEEL_STEP: f32 = 0.05;
 const KNOB_SIZE: f32 = 10.;
+const LOCKED_OPACITY: f32 = 0.4;
 
 pub struct VolumeSlider {
     player: Entity<Player>,
@@ -26,7 +27,7 @@ impl VolumeSlider {
         let slider = cx.new(|_| SliderState::new().min(0.).max(1.).step(0.01));
         let slider_subscription = cx.subscribe(&slider, |this, _, event: &SliderEvent, cx| {
             let (SliderEvent::Change(value) | SliderEvent::Release(value)) = event;
-            this.is_dragging = matches!(event, SliderEvent::Change(_));
+            this.is_dragging = matches!(event, SliderEvent::Change(_)) && !this.is_locked(cx);
             this.set_volume(value.end(), cx);
             cx.notify();
         });
@@ -56,9 +57,20 @@ impl VolumeSlider {
         self.player.read(cx).volume()
     }
 
+    fn is_locked(&self, cx: &App) -> bool {
+        self.player.read(cx).is_bit_perfect()
+    }
+
+    fn displayed_volume(&self, cx: &App) -> f32 {
+        if self.is_locked(cx) {
+            return 1.;
+        }
+        self.volume(cx)
+    }
+
     fn set_volume(&mut self, volume: f32, cx: &mut Context<Self>) {
         let volume = volume.clamp(0., 1.);
-        if volume == self.volume(cx) {
+        if self.is_locked(cx) || volume == self.volume(cx) {
             return;
         }
         self.player
@@ -66,6 +78,9 @@ impl VolumeSlider {
     }
 
     fn toggle_mute(&mut self, cx: &mut Context<Self>) {
+        if self.is_locked(cx) {
+            return;
+        }
         let (volume, pre_mute_volume) = resolve_mute_toggle(self.volume(cx), self.pre_mute_volume);
         self.pre_mute_volume = pre_mute_volume;
         self.set_volume(volume, cx);
@@ -75,7 +90,8 @@ impl VolumeSlider {
 impl Render for VolumeSlider {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
-        let volume = self.volume(cx);
+        let volume = self.displayed_volume(cx);
+        let is_locked = self.is_locked(cx);
         if self.slider.read(cx).value().end() != volume {
             self.slider
                 .update(cx, |slider, cx| slider.set_value(volume, window, cx));
@@ -89,7 +105,17 @@ impl Render for VolumeSlider {
         };
         let fill = relative(volume);
         let hover_text = theme.text_primary;
+        let icon_color = if is_locked {
+            theme.text_faint
+        } else {
+            theme.text_secondary
+        };
         let is_active = self.is_dragging || self.bounds.contains(&window.mouse_position());
+        let cursor = if is_locked {
+            CursorStyle::OperationNotAllowed
+        } else {
+            CursorStyle::PointingHand
+        };
         let bar_height = if is_active { 4. } else { 3. };
         div()
             .id("volume-slider")
@@ -99,6 +125,7 @@ impl Render for VolumeSlider {
             .flex()
             .items_center()
             .gap_2()
+            .when(is_locked, |this| this.opacity(LOCKED_OPACITY))
             .on_scroll(cx.listener(|this, event: &ScrollEvent, window, cx| {
                 let delta = event.delta.pixel_delta(window.line_height()).y;
                 if delta == px(0.) {
@@ -116,19 +143,16 @@ impl Render for VolumeSlider {
                 div()
                     .id("volume-mute")
                     .flex_shrink_0()
-                    .cursor_pointer()
-                    .text_color(theme.text_secondary)
-                    .hover(move |style| style.text_color(hover_text))
-                    .child(
-                        svg()
-                            .path(icon)
-                            .size(px(16.))
-                            .text_color(theme.text_secondary),
-                    )
+                    .cursor(cursor)
+                    .text_color(icon_color)
+                    .when(!is_locked, |this| {
+                        this.hover(move |style| style.text_color(hover_text))
+                    })
+                    .child(svg().path(icon).size(px(16.)).text_color(icon_color))
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_mute(cx))),
             )
             .child(
-                Slider::new(&self.slider).flex_1().cursor_pointer().child(
+                Slider::new(&self.slider).flex_1().cursor(cursor).child(
                     SliderTrack::new(&self.slider)
                         .w_full()
                         .h(px(12.))

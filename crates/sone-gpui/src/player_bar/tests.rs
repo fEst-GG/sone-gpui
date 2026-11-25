@@ -14,7 +14,7 @@ use crate::collection::test_support::{connect_library, open_library, serve_next_
 use crate::maximized_player::MaximizedPlayer;
 use crate::mini_player::MiniPlayer;
 use crate::now_playing::Drawer;
-use crate::playback::Player;
+use crate::playback::{GaplessSettings, Player};
 
 const POINTER_FRACTIONS: [f32; 4] = [0.1, 0.25, 0.75, 0.9];
 
@@ -177,6 +177,54 @@ fn a_wheel_change_during_a_drag_survives_the_release(cx: &mut TestAppContext) {
         player.read_with(cx, |player, _| player.volume()),
         scrolled_volume
     );
+}
+
+#[gpui_kit::test]
+fn the_volume_is_locked_at_full_while_bit_perfect_is_on(cx: &mut TestAppContext) {
+    let (player, player_bar, cx) = open_player_bar(cx);
+    player.update(cx, |player, cx| player.set_volume(0.4, cx));
+    player.update(cx, |player, cx| {
+        let settings = GaplessSettings {
+            is_gapless: true,
+            is_exclusive: false,
+            is_bit_perfect: true,
+        };
+        player.apply_gapless_settings(settings, cx);
+    });
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    let bar = cx.debug_bounds("volume-bar").unwrap();
+
+    click_at_fraction(cx, "volume-bar", 0.9);
+    cx.simulate_event(ScrollEvent {
+        position: bar.center(),
+        delta: ScrollDelta::Pixels(point(px(0.), px(10.))),
+        ..Default::default()
+    });
+    cx.simulate_click(
+        point(bar.origin.x - px(14.), bar.center().y),
+        Modifiers::default(),
+    );
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+
+    assert_eq!(player.read_with(cx, |player, _| player.volume()), 0.4);
+    let shown = player_bar.read_with(cx, |player_bar, cx| {
+        player_bar.volume_slider.read(cx).slider_value(cx)
+    });
+    assert_eq!(shown, 1.);
+
+    player.update(cx, |player, cx| {
+        let settings = GaplessSettings {
+            is_gapless: true,
+            is_exclusive: false,
+            is_bit_perfect: false,
+        };
+        player.apply_gapless_settings(settings, cx);
+    });
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    let unlocked = player_bar.read_with(cx, |player_bar, cx| {
+        player_bar.volume_slider.read(cx).slider_value(cx)
+    });
+    assert_eq!(unlocked, 0.4);
 }
 
 fn play_one_track(player: &Entity<Player>, cx: &mut VisualTestContext) {
