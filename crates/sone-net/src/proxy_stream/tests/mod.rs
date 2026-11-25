@@ -1,6 +1,7 @@
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
+use super::system::{parse_proxy, SystemProxy};
 use super::*;
 use crate::proxy::SystemProxyEnv;
 use crate::proxy::{plan, HostCaps};
@@ -53,13 +54,14 @@ fn make_system_env(
     http: Option<&str>,
     https: Option<&str>,
     no_proxy: Option<&str>,
-) -> SystemProxyEnv<String> {
+) -> SystemProxyEnv<SystemProxy> {
     SystemProxyEnv {
-        http: http.map(str::to_string),
-        https: https.map(str::to_string),
+        http: http.and_then(parse_proxy),
+        https: https.and_then(parse_proxy),
         no_proxy: no_proxy.map(str::to_string),
     }
 }
 
 mod proxies;
 mod routes;
+mod system_routes;

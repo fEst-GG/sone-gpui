@@ -21,12 +21,14 @@ pub(super) async fn tunnel(
 ) -> Result<TcpStream, ConnectError> {
     let bad_address = || ConnectError::BadUrl;
     let (scheme, authority) = uri.split_once("://").ok_or_else(bad_address)?;
+    if !matches!(scheme, "http" | "socks5" | "socks5h") {
+        return Err(bad_address());
+    }
     let (host, port) = split_authority(authority).ok_or_else(bad_address)?;
     let mut stream = dial(&host, port.ok_or_else(bad_address)?).await?;
     match scheme {
         "http" => connect_http(&mut stream, creds, target).await?,
-        "socks5" | "socks5h" => connect_socks5(&mut stream, creds, target).await?,
-        _ => return Err(bad_address()),
+        _ => connect_socks5(&mut stream, creds, target).await?,
     }
     Ok(stream)
 }

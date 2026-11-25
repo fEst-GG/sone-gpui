@@ -614,6 +614,39 @@ mod tests {
         );
     }
 
+    #[test]
+    fn the_socket_reads_a_proxy_value_exactly_when_the_http_client_does() {
+        let values = [
+            "proxy.local:8080",
+            "127.0.0.1:3128",
+            "proxy.local",
+            "http://proxy.local",
+            "HTTP://Proxy.Local:81",
+            "  http://proxy.local:81  ",
+            "https://proxy.local",
+            "socks5://127.0.0.1",
+            "SOCKS5H://127.0.0.1:9",
+            "http://[::1]:3128",
+            "http://us%40er:p%3Aw@proxy.local:1",
+            "user:secret@proxy.local:8080",
+            "http://a@b:pw@proxy.local:1",
+            "http://:pw@proxy.local:1",
+            "http://user@proxy.local:1",
+            "http://proxy.local:/x?y#z",
+            "ftp://proxy.local:21",
+            "http://:8080",
+            "proxy.local:99999",
+            "proxy.local:+80",
+            "http://[::1",
+            "",
+            "   ",
+        ];
+        for value in values {
+            let socket = crate::proxy_stream::system::parse_proxy(value).is_some();
+            assert_eq!(socket, reqwest::Proxy::http(value).is_ok(), "{value:?}");
+        }
+    }
+
     /// A malformed shell variable must not take the app down. Auto-detection
     /// would have ignored it, so skipping it is the faithful behaviour; the
     /// usable half is still restored.

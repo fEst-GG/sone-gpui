@@ -3,9 +3,7 @@ use std::net::IpAddr;
 
 use tokio::io::{AsyncRead, AsyncWrite};
 
-use crate::proxy::{
-    scrubbed_env, system_proxy_from_env, BlockReason, Creds, Route, SystemProxyEnv,
-};
+use crate::proxy::{BlockReason, Route, SystemProxyEnv};
 use crate::proxy_http::ProxiedHttp;
 
 pub trait Stream: AsyncRead + AsyncWrite + Unpin + Send {}
@@ -91,14 +89,13 @@ pub(super) fn split_authority(authority: &str) -> Option<(String, Option<u16>)> 
 
 impl ProxiedHttp {
     pub async fn connect_stream(&self, url: &str) -> Result<BoxedStream, ConnectError> {
-        let system = system_proxy_from_env(scrubbed_env(), |_, uri| Some(uri.to_string()));
-        self.connect_stream_with(url, &system).await
+        self.connect_stream_with(url, &read_system_env()).await
     }
 
     async fn connect_stream_with(
         &self,
         url: &str,
-        system: &SystemProxyEnv<String>,
+        system: &SystemProxyEnv<SystemProxy>,
     ) -> Result<BoxedStream, ConnectError> {
         let route = self.route().map_err(ConnectError::Blocked)?;
         let target = Target::parse(url)?;
@@ -123,43 +120,9 @@ impl ProxiedHttp {
     }
 }
 
-fn find_system_route(system: &SystemProxyEnv<String>, target: &Target) -> Option<Route> {
-    let uri = match target.is_tls {
-        true => system.https.as_deref(),
-        false => system.http.as_deref(),
-    }?;
-    if is_bypassed(system.no_proxy.as_deref(), &target.host) {
-        return None;
-    }
-    let (scheme, rest) = uri.split_once("://")?;
-    let rest = rest.trim_end_matches('/');
-    let (creds, authority) = match rest.rsplit_once('@') {
-        Some((login, authority)) => {
-            let (user, pass) = login.split_once(':').unwrap_or((login, ""));
-            let creds = Creds {
-                user: user.to_string(),
-                pass: pass.to_string(),
-            };
-            (Some(creds), authority)
-        }
-        None => (None, rest),
-    };
-    Some(Route::Via {
-        uri: format!("{scheme}://{authority}"),
-        creds,
-    })
-}
-
-fn is_bypassed(no_proxy: Option<&str>, host: &str) -> bool {
-    no_proxy.unwrap_or_default().split(',').any(|entry| {
-        let entry = entry.trim();
-        let domain = entry.trim_start_matches(['*', '.']);
-        entry == "*"
-            || (!domain.is_empty() && (host == domain || host.ends_with(&format!(".{domain}"))))
-    })
-}
-
+use system::{find_system_route, read_system_env, SystemProxy};
 use tunnel::{dial, tunnel};
+pub(crate) mod system;
 #[cfg(test)]
 mod tests;
 mod tunnel;
