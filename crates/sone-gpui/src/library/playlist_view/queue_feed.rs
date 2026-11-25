@@ -7,7 +7,7 @@ impl PlaylistView {
     pub(super) fn feed_queue_after_release(&self, cx: &mut App) {
         let uuid = self.playlist.uuid.clone();
         let player = self.player.clone();
-        let Some(mut queued_count) = player.read(cx).source_track_count(&uuid) else {
+        let Some(mut queued_count) = player.read(cx).source_track_count("playlist", &uuid) else {
             return;
         };
         if !self.is_loading {
@@ -26,7 +26,7 @@ impl PlaylistView {
             let tracks: Vec<_> = page.items.into_iter().map(|item| item.track).collect();
             let track_count = tracks.len();
             let is_appended = player.update(cx, |player, cx| {
-                player.append_to_source(&uuid, queued_count, tracks, cx)
+                player.append_to_source("playlist", &uuid, queued_count, tracks, cx)
             });
             offset += page.item_count;
             queued_count += track_count;

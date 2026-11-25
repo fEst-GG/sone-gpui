@@ -55,9 +55,9 @@ fn queued_tracks_stay_behind_the_pages_that_are_still_loading(cx: &mut TestAppCo
     player.update(cx, |player, cx| {
         player.add_to_queue(make_tracks(&[90]), cx);
         player.insert_next(make_tracks(&[80]), cx);
-        player.extend_source("source", &make_tracks(&[1, 2, 3, 4]), cx);
-        player.extend_source("source", &make_tracks(&[1, 2, 3]), cx);
-        player.extend_source("other", &make_tracks(&[1, 2, 3, 4, 6]), cx);
+        player.extend_source("playlist", "source", &make_tracks(&[1, 2, 3, 4]), cx);
+        player.extend_source("playlist", "source", &make_tracks(&[1, 2, 3]), cx);
+        player.extend_source("playlist", "other", &make_tracks(&[1, 2, 3, 4, 6]), cx);
     });
 
     assert_eq!(list_ids(&player, cx), (vec![80, 90], vec![2, 3, 4]));
@@ -78,7 +78,7 @@ fn a_source_changed_while_loading_neither_repeats_nor_skips_tracks(cx: &mut Test
     play(&player, &[1, 2, 3], cx);
 
     player.update(cx, |player, cx| {
-        player.extend_source("source", &make_tracks(&[9, 1, 3, 4, 5]), cx);
+        player.extend_source("playlist", "source", &make_tracks(&[9, 1, 3, 4, 5]), cx);
     });
 
     assert_eq!(list_ids(&player, cx).1, [2, 3, 9, 4, 5]);
@@ -90,7 +90,7 @@ fn a_repeated_track_survives_a_source_changed_while_loading(cx: &mut TestAppCont
     play(&player, &[1, 2], cx);
 
     player.update(cx, |player, cx| {
-        player.extend_source("source", &make_tracks(&[9, 1, 2, 1, 3]), cx);
+        player.extend_source("playlist", "source", &make_tracks(&[9, 1, 2, 1, 3]), cx);
     });
 
     assert_eq!(list_ids(&player, cx).1, [2, 9, 1, 3]);

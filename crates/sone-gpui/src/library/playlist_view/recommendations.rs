@@ -172,7 +172,7 @@ impl PlaylistView {
         let source = PlaybackSource {
             kind: "playlist-recs".into(),
             id: self.playlist.uuid.clone(),
-            name: format!("{}: Recommended", self.playlist.title).into(),
+            name: format!("{}: Recommended", self.playlist.title),
         };
         self.player
             .update(cx, |player, cx| player.play_queue(queue, index, source, cx));
