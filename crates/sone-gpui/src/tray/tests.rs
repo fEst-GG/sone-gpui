@@ -186,3 +186,14 @@ fn a_tray_that_fails_with_no_window_open_brings_the_window_back(cx: &mut TestApp
 
     assert_eq!(fixture.app.restores.get(), 1);
 }
+
+#[test]
+fn zbus_works_without_a_tokio_runtime() {
+    let lockfile = include_str!("../../Cargo.lock");
+    let packages = lockfile.split("[[package]]");
+    let zbus: Vec<&str> = packages
+        .filter(|package| package.contains("\nname = \"zbus\"\n"))
+        .collect();
+    assert_eq!(zbus.len(), 1);
+    assert!(!zbus[0].contains("\"tokio\""), "{}", zbus[0]);
+}

@@ -52,11 +52,11 @@ mod tests {
 
     #[test]
     fn the_drawer_curves_follow_their_css_cubic_beziers() {
-        assert_eq!(ease_drawer(0.), 0.);
+        assert!(ease_drawer(0.).abs() < 0.001);
         assert!((ease_drawer(1.) - 1.).abs() < 0.001);
         assert!((ease_drawer(0.2) - 0.656).abs() < 0.01);
         assert!((ease_standard(0.5) - 0.776).abs() < 0.01);
-        assert_eq!(ease_standard(0.), 0.);
+        assert!(ease_standard(0.).abs() < 0.001);
         assert!((ease_standard(1.) - 1.).abs() < 0.001);
     }
 

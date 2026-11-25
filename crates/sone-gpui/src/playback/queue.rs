@@ -61,28 +61,31 @@ impl Player {
 
     pub fn extend_source(
         &mut self,
+        kind: &str,
         source_id: &str,
         tracks: &[TidalTrack],
         cx: &mut Context<Self>,
     ) {
         self.model
-            .extend_source(source_id, tracks, &mut self.random);
+            .extend_source(kind, source_id, tracks, &mut self.random);
         self.notify_queue_changed(cx);
     }
 
-    pub fn source_track_count(&self, source_id: &str) -> Option<usize> {
-        self.model.source_track_count(source_id)
+    pub fn source_track_count(&self, kind: &str, source_id: &str) -> Option<usize> {
+        self.model.source_track_count(kind, source_id)
     }
 
     pub fn append_to_source(
         &mut self,
+        kind: &str,
         source_id: &str,
         queued_count: usize,
         tracks: Vec<TidalTrack>,
         cx: &mut Context<Self>,
     ) -> bool {
         let model = &mut self.model;
-        let is_appended = model.append_to_source(source_id, queued_count, tracks, &mut self.random);
+        let is_appended =
+            model.append_to_source(kind, source_id, queued_count, tracks, &mut self.random);
         if is_appended {
             self.notify_queue_changed(cx);
         }

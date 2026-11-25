@@ -11,12 +11,7 @@ impl PlayerBar {
     pub(super) fn render_track_info(&self, theme: &DerivedTheme, cx: &App) -> AnyElement {
         let player = self.player.read(cx);
         let Some(track) = player.current_track() else {
-            return div()
-                .text_size(px(14.))
-                .font_weight(TypeRole::BodyMedium.weight())
-                .text_color(theme.text_faint)
-                .child("No track playing")
-                .into_any_element();
+            return div().into_any_element();
         };
         let drawer = Drawer::global(cx);
         let source_name = player

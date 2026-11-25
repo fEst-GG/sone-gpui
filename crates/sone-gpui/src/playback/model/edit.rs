@@ -108,11 +108,13 @@ impl QueueModel {
 
     pub fn extend_source(
         &mut self,
+        kind: &str,
         source_id: &str,
         tracks: &[TidalTrack],
         random: &mut impl Random,
     ) {
-        let Some(source) = self.source.as_ref().filter(|s| s.source.id == source_id) else {
+        let source = self.source.as_ref();
+        let Some(source) = source.filter(|list| list.source.is_from(kind, source_id)) else {
             return;
         };
         let known: Vec<u64> = source.tracks.iter().map(|entry| entry.track.id).collect();
@@ -147,25 +149,27 @@ impl QueueModel {
         self.append_to_context(new_tracks, random);
     }
 
-    pub fn source_track_count(&self, source_id: &str) -> Option<usize> {
-        let source = self.source.as_ref().filter(|s| s.source.id == source_id)?;
-        Some(source.tracks.len())
+    pub fn source_track_count(&self, kind: &str, source_id: &str) -> Option<usize> {
+        let source = self.source.as_ref()?;
+        let is_same_source = source.source.is_from(kind, source_id);
+        is_same_source.then_some(source.tracks.len())
     }
 
     pub fn append_to_source(
         &mut self,
+        kind: &str,
         source_id: &str,
         queued_count: usize,
         tracks: Vec<TidalTrack>,
         random: &mut impl Random,
     ) -> bool {
-        if self.source_track_count(source_id) != Some(queued_count) {
+        if self.source_track_count(kind, source_id) != Some(queued_count) {
             return false;
         }
         let queued = self.source.iter().flat_map(|source| source.tracks.iter());
         let mut all_tracks: Vec<TidalTrack> = queued.map(|entry| entry.track.clone()).collect();
         all_tracks.extend(tracks);
-        self.extend_source(source_id, &all_tracks, random);
+        self.extend_source(kind, source_id, &all_tracks, random);
         true
     }
 

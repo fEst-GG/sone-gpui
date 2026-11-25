@@ -127,7 +127,6 @@ impl ksni::Tray for SoneTray {
     }
 }
 
-/// Registers the tray on the current tokio runtime.
 pub async fn spawn(host: Arc<dyn TrayHost>, icon: TrayIcon) -> Result<TrayHandle, ksni::Error> {
     let tray = SoneTray {
         host,

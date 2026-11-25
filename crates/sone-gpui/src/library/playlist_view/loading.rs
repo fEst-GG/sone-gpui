@@ -110,7 +110,7 @@ impl PlaylistView {
             let source_id = self.playlist.uuid.clone();
             let tracks = self.tracks.clone();
             self.player.update(cx, |player, cx| {
-                player.extend_source(&source_id, &tracks, cx)
+                player.extend_source("playlist", &source_id, &tracks, cx)
             });
         }
         self.error = None;

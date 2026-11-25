@@ -307,9 +307,25 @@ fn clearing_keeps_the_playing_track_and_drops_everything_else() {
 #[test]
 fn a_loading_playlist_appends_only_the_tracks_not_queued_yet() {
     let mut model = make_playing_model(&[1, 2]);
-    model.extend_source("p", &make_tracks(&[1, 2, 3, 4]), &mut FakeRandom);
-    model.extend_source("p", &make_tracks(&[1, 2, 3]), &mut FakeRandom);
-    model.extend_source("other", &make_tracks(&[1, 2, 3, 4, 6]), &mut FakeRandom);
+    model.extend_source(
+        "playlist",
+        "p",
+        &make_tracks(&[1, 2, 3, 4]),
+        &mut FakeRandom,
+    );
+    model.extend_source("playlist", "p", &make_tracks(&[1, 2, 3]), &mut FakeRandom);
+    model.extend_source(
+        "playlist",
+        "other",
+        &make_tracks(&[1, 2, 3, 4, 6]),
+        &mut FakeRandom,
+    );
+    model.extend_source(
+        "playlist-recs",
+        "p",
+        &make_tracks(&[1, 2, 3, 4, 7]),
+        &mut FakeRandom,
+    );
     assert_eq!(ids(model.context()), [2, 3, 4]);
     assert_eq!(model.source().unwrap().tracks.len(), 4);
 }
