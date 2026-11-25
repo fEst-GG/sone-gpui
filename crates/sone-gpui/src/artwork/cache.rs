@@ -8,7 +8,7 @@ use super::cover_side::CoverSide;
 use super::decode::DecodedImage;
 use super::frame_usage::{FrameUsage, WindowUsage};
 
-const MAX_DECODED_BYTES: usize = 64 * 1024 * 1024;
+const MAX_DECODED_BYTES: usize = 32 * 1024 * 1024;
 
 pub struct ArtworkCache {
     entries: HashMap<SharedString, CachedArtwork>,
