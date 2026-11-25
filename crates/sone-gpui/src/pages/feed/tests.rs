@@ -1,5 +1,4 @@
-use gpui_kit::AppContext;
-use gpui_kit::TestAppContext;
+use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext};
 use serde_json::json;
 
 use super::FeedView;
@@ -10,15 +9,21 @@ use crate::pages::test_support::{
     click, collect_views, hover, is_shown, open_page, open_player, read_bounds, right_click,
 };
 
+fn wait_for_requests(feed: &Entity<FeedView>, cx: &mut VisualTestContext) {
+    wait_until(cx, |cx| {
+        feed.read_with(cx, |feed, _| {
+            feed.has_finished_marking_seen() && feed.has_finished_loading()
+        })
+    });
+}
+
 #[gpui_kit::test]
 fn a_right_click_on_a_feed_row_opens_its_context_menu(cx: &mut TestAppContext) {
     let player = open_player(cx);
     cx.update(|cx| cx.set_global(CurrentUser(Some(1))));
     let feed = cx.new(|cx| FeedView::new(player, cx));
     let cx = open_page(cx, feed.clone().into());
-    wait_until(cx, |cx| {
-        feed.read_with(cx, |feed, _| feed.has_finished_marking_seen())
-    });
+    wait_for_requests(&feed, cx);
     let items = json!({ "items": [{
         "kind": "album",
         "occurredAt": "2026-11-01T00:00:00Z",
@@ -38,9 +43,7 @@ fn the_more_button_of_a_feed_row_opens_the_menu_without_opening_the_row(cx: &mut
     cx.update(|cx| cx.set_global(CurrentUser(Some(1))));
     let feed = cx.new(|cx| FeedView::new(player, cx));
     let cx = open_page(cx, feed.clone().into());
-    wait_until(cx, |cx| {
-        feed.read_with(cx, |feed, _| feed.has_finished_marking_seen())
-    });
+    wait_for_requests(&feed, cx);
     let items = json!({ "items": [
         { "kind": "album", "occurredAt": "2026-11-01T00:00:00Z",
           "item": { "id": 5, "title": "Discovery" } },
@@ -65,9 +68,7 @@ fn a_feed_row_is_no_longer_marked_open_after_its_menu_closes(cx: &mut TestAppCon
     cx.update(|cx| cx.set_global(CurrentUser(Some(1))));
     let feed = cx.new(|cx| FeedView::new(player, cx));
     let cx = open_page(cx, feed.clone().into());
-    wait_until(cx, |cx| {
-        feed.read_with(cx, |feed, _| feed.has_finished_marking_seen())
-    });
+    wait_for_requests(&feed, cx);
     let items = json!({ "items": [{
         "kind": "album",
         "occurredAt": "2026-11-01T00:00:00Z",
@@ -90,9 +91,7 @@ fn a_feed_group_label_is_as_tall_as_the_web_heading(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_global(CurrentUser(Some(1))));
     let feed = cx.new(|cx| FeedView::new(player, cx));
     let cx = open_page(cx, feed.clone().into());
-    wait_until(cx, |cx| {
-        feed.read_with(cx, |feed, _| feed.has_finished_marking_seen())
-    });
+    wait_for_requests(&feed, cx);
     let items = json!({ "items": [{
         "kind": "album",
         "occurredAt": "2026-11-01T00:00:00Z",
