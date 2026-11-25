@@ -176,7 +176,7 @@ pub fn render_action_buttons(actions: Vec<ActionButton>, theme: &DerivedTheme) -
                 .flex()
                 .flex_col()
                 .items_center()
-                .gap(px(6.))
+                .gap(px(7.))
                 .cursor_pointer()
                 .text_color(color)
                 .when(!action.is_active, |this| {

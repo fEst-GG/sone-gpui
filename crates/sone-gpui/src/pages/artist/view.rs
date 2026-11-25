@@ -290,7 +290,7 @@ impl ArtistView {
                     .flex()
                     .items_center()
                     .justify_between()
-                    .mb(px(17.))
+                    .mb_4()
                     .child(
                         div()
                             .text_size(px(22.))
