@@ -3,14 +3,16 @@ use gpui_kit::component::{ActiveTheme, Icon, Sizable};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
-use super::{Login, Step};
+use super::{Login, Step, View};
 use crate::appearance::{DerivedTheme, TypeRole};
 
 const RED_200: u32 = 0xffc9c9;
 const RED_300: u32 = 0xffa2a2;
-const RED_400: u32 = 0xff6467;
+pub(super) const RED_400: u32 = 0xff6467;
 const RED_700: u32 = 0xc10007;
 const RED_900: u32 = 0x82181a;
+const AMBER_300: u32 = 0xffd230;
+const AMBER_400: u32 = 0xffb900;
 
 impl Login {
     fn render_idle(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> Div {
@@ -25,39 +27,7 @@ impl Login {
                     .child("Connect your TIDAL account"),
             )
             .when_some(self.error.clone(), |this, error| {
-                this.child(
-                    div()
-                        .id("login-error")
-                        .mb_6()
-                        .p_4()
-                        .rounded_lg()
-                        .border_1()
-                        .border_color(rgb(RED_700).alpha(0.5))
-                        .bg(rgb(RED_900).alpha(0.3))
-                        .text_color(rgb(RED_400))
-                        .text_size(px(14.))
-                        .line_height(px(20.))
-                        .font_weight(TypeRole::BodyMedium.weight())
-                        .text_left()
-                        .child(error)
-                        .child(
-                            div()
-                                .id("dismiss-error")
-                                .mt_2()
-                                .w_full()
-                                .text_center()
-                                .underline()
-                                .font_weight(TypeRole::LabelLarge.weight())
-                                .text_color(rgb(RED_300))
-                                .hover(|style| style.text_color(rgb(RED_200)))
-                                .cursor_pointer()
-                                .child("Dismiss")
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.error = None;
-                                    cx.notify();
-                                })),
-                        ),
-                )
+                this.child(render_error(error, true, self.has_credential_error, cx))
             })
             .child(match self.step {
                 Step::CodeRequest => {
@@ -77,11 +47,42 @@ impl Login {
                             .child("Get a 6-character code and enter it on link.tidal.com."),
                     )
                     .child(
-                        render_primary_button("get-login-code", "Get Login Code", theme)
-                            .on_click(cx.listener(|this, _, _, cx| this.start_login_code(cx))),
+                        render_primary_button("get-login-code", "Get Login Code", theme).on_click(
+                            cx.listener(|this, _, _, cx| this.start_embedded_login_code(cx)),
+                        ),
                     )
                     .child(div().mt_3().h(px(18.))),
             })
+            .child(
+                div()
+                    .mt(px(28.))
+                    .pt_4()
+                    .border_t_1()
+                    .border_color(theme.border_subtle.alpha(0.4))
+                    .child(
+                        div()
+                            .id("login-custom-credentials")
+                            .debug_selector(|| "login-custom-credentials".into())
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .gap(px(4.))
+                            .text_size(px(12.))
+                            .text_color(theme.text_faint)
+                            .hover(|style| style.text_color(theme.text_muted))
+                            .cursor_pointer()
+                            .on_click(
+                                cx.listener(|this, _, _, cx| this.show_view(View::Advanced, cx)),
+                            )
+                            .child("Use custom credentials")
+                            .child(
+                                svg()
+                                    .path("icons/chevron-right.svg")
+                                    .size(px(13.))
+                                    .text_color(theme.text_faint),
+                            ),
+                    ),
+            )
     }
 
     fn render_device_pending(
@@ -140,6 +141,7 @@ impl Login {
                     .child(
                         div()
                             .id("open-verification-uri")
+                            .debug_selector(|| "open-verification-uri".into())
                             .w_full()
                             .flex()
                             .items_center()
@@ -188,6 +190,7 @@ impl Login {
             .child(
                 div()
                     .id("cancel-login")
+                    .debug_selector(|| "cancel-login".into())
                     .text_size(px(12.))
                     .font_weight(TypeRole::LabelMedium.weight())
                     .text_color(theme.text_faint)
@@ -200,10 +203,15 @@ impl Login {
 }
 
 impl Render for Login {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
+        self.ensure_inputs(window, cx);
         let body = match &self.step {
+            Step::Idle | Step::CodeRequest if self.view == View::Advanced => {
+                self.render_advanced(&theme, cx)
+            }
             Step::Idle | Step::CodeRequest => self.render_idle(&theme, cx),
+            Step::Importing => render_status_row("Importing session...", px(32.), &theme).py_8(),
             Step::DevicePending {
                 user_code,
                 verification_uri,
@@ -216,14 +224,17 @@ impl Render for Login {
         };
 
         div()
+            .relative()
             .size_full()
             .flex()
             .items_center()
             .justify_center()
             .bg(theme.bg_base)
+            .children(self.is_help_open.then(|| self.render_help(&theme, cx)))
             .child(
                 div()
                     .id("login-card")
+                    .debug_selector(|| "login-card".into())
                     .w_full()
                     .max_w(px(512.))
                     .mx_4()
@@ -262,7 +273,7 @@ impl Render for Login {
     }
 }
 
-fn render_primary_button(
+pub(super) fn render_primary_button(
     id: &'static str,
     label: impl Into<SharedString>,
     theme: &DerivedTheme,
@@ -270,6 +281,7 @@ fn render_primary_button(
     let accent = theme.accent;
     div()
         .id(id)
+        .debug_selector(move || id.to_string())
         .w_full()
         .px_6()
         .py(px(14.))
@@ -306,4 +318,66 @@ fn render_status_row(text: &'static str, spinner_size: Pixels, theme: &DerivedTh
                 .text_color(theme.text_muted)
                 .child(text),
         )
+}
+
+pub(super) fn render_error(
+    error: SharedString,
+    is_above: bool,
+    has_credential_hint: bool,
+    cx: &mut Context<Login>,
+) -> Stateful<Div> {
+    let action = match has_credential_hint {
+        true => div()
+            .id("use-custom-credentials")
+            .debug_selector(|| "use-custom-credentials".into())
+            .mt_3()
+            .flex()
+            .items_center()
+            .gap_2()
+            .text_size(px(13.))
+            .text_color(rgb(AMBER_400))
+            .hover(|style| style.text_color(rgb(AMBER_300)))
+            .cursor_pointer()
+            .on_click(cx.listener(|this, _, _, cx| this.show_view(View::Advanced, cx)))
+            .child(
+                svg()
+                    .path("icons/triangle-alert.svg")
+                    .size(px(14.))
+                    .text_color(rgb(AMBER_400)),
+            )
+            .child("Credentials may need updating — use custom credentials"),
+        false => div()
+            .id("dismiss-error")
+            .debug_selector(|| "dismiss-error".into())
+            .mt_2()
+            .w_full()
+            .text_center()
+            .underline()
+            .font_weight(TypeRole::LabelLarge.weight())
+            .text_color(rgb(RED_300))
+            .hover(|style| style.text_color(rgb(RED_200)))
+            .cursor_pointer()
+            .child("Dismiss")
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.error = None;
+                cx.notify();
+            })),
+    };
+    div()
+        .id("login-error")
+        .debug_selector(|| "login-error".into())
+        .when(is_above, |this| this.mb_6())
+        .when(!is_above, |this| this.mt_5())
+        .p_4()
+        .rounded_lg()
+        .border_1()
+        .border_color(rgb(RED_700).alpha(0.5))
+        .bg(rgb(RED_900).alpha(0.3))
+        .text_color(rgb(RED_400))
+        .text_size(px(14.))
+        .line_height(px(20.))
+        .font_weight(TypeRole::BodyMedium.weight())
+        .text_left()
+        .child(error)
+        .child(action)
 }

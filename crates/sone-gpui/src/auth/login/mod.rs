@@ -1,16 +1,18 @@
+mod advanced;
+mod credentials;
+mod device;
+mod help;
+mod import;
+mod methods;
+#[cfg(test)]
+mod tests;
 mod view;
-
-use std::time::Duration;
 
 use gpui_kit::*;
 use sone_core::SoneError;
-use tidal_client::embedded_config;
-use tidal_client::tidal_api::AuthTokens;
 
-use super::session::{check_session, configure_client, store_login_tokens, SessionStatus};
-use crate::backend::AppState;
-
-const MIN_POLL_INTERVAL_SECS: u64 = 5;
+use super::session::ClientCredentials;
+use advanced::Inputs;
 
 pub struct SignedIn {
     pub user_id: Option<u64>,
@@ -23,12 +25,33 @@ enum Step {
         user_code: SharedString,
         verification_uri: SharedString,
     },
+    Importing,
     TokenExchange,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum View {
+    Simple,
+    Advanced,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Method {
+    DeviceCode,
+    TokenImport,
 }
 
 pub struct Login {
     step: Step,
+    view: View,
+    method: Method,
+    has_defaults: bool,
     error: Option<SharedString>,
+    has_credential_error: bool,
+    import_error: Option<SharedString>,
+    is_help_open: bool,
+    inputs: Option<Inputs>,
+    credentials: Option<ClientCredentials>,
     poll_task: Option<Task<()>>,
 }
 
@@ -36,165 +59,77 @@ impl EventEmitter<SignedIn> for Login {}
 
 impl Login {
     pub fn new() -> Self {
+        let has_defaults = tidal_client::embedded_config::has_stream_keys();
         Self {
             step: Step::Idle,
+            view: match has_defaults {
+                true => View::Simple,
+                false => View::Advanced,
+            },
+            method: Method::DeviceCode,
+            has_defaults,
             error: None,
+            has_credential_error: false,
+            import_error: None,
+            is_help_open: false,
+            inputs: None,
+            credentials: None,
             poll_task: None,
         }
     }
 
-    fn start_login_code(&mut self, cx: &mut Context<Self>) {
-        if !embedded_config::has_stream_keys() {
-            self.error = Some("No embedded credentials available.".into());
-            cx.notify();
-            return;
-        }
-        self.error = None;
-        self.step = Step::CodeRequest;
-        cx.notify();
-
-        let state = AppState::global(cx);
-        let client = state.tidal_client.clone();
-        let response = state.spawn(async move {
-            client.set_credentials(
-                &embedded_config::stream_key_a(),
-                &embedded_config::stream_key_b(),
-            );
-            client.start_device_auth().await
-        });
-        self.poll_task = Some(cx.spawn(async move |this, cx| {
-            let response = match flatten(response.await) {
-                Ok(response) => response,
-                Err(message) => {
-                    this.update(cx, |this, cx| this.fail(message, cx)).ok();
-                    return;
-                }
-            };
-            let verification_uri = ensure_url(&response.verification_uri);
-            let browser_uri = response
-                .verification_uri_complete
-                .as_deref()
-                .map(ensure_url)
-                .unwrap_or_else(|| verification_uri.clone());
-            let interval = Duration::from_secs(response.interval.max(MIN_POLL_INTERVAL_SECS));
-            let device_code = response.device_code;
-            this.update(cx, |this, cx| {
-                this.step = Step::DevicePending {
-                    user_code: response.user_code.into(),
-                    verification_uri: verification_uri.into(),
-                };
-                cx.open_url(&browser_uri);
-                cx.notify();
-            })
-            .ok();
-
-            loop {
-                cx.background_executor().timer(interval).await;
-                let poll = cx.read_global(|state: &AppState, _| {
-                    let client = state.tidal_client.clone();
-                    let device_code = device_code.clone();
-                    state.spawn(async move { client.poll_device_token(&device_code).await })
-                });
-                match poll.await {
-                    Ok(Err(e)) if e.is_network() => {
-                        log::warn!("[login] poll failed, trying again: {e}");
-                        continue;
-                    }
-                    poll => match flatten(poll) {
-                        Ok(None) => continue,
-                        Ok(Some(tokens)) => {
-                            this.update(cx, |this, cx| this.finish_login_code(tokens, cx))
-                                .ok();
-                            return;
-                        }
-                        Err(message) => {
-                            this.update(cx, |this, cx| this.fail(message, cx)).ok();
-                            return;
-                        }
-                    },
-                }
-            }
-        }));
+    fn fail(&mut self, error: SoneError, cx: &mut Context<Self>) {
+        let has_credential_error = is_credential_related(&error);
+        self.fail_with(error.to_string(), cx);
+        self.has_credential_error = has_credential_error;
     }
 
-    fn finish_login_code(&mut self, tokens: AuthTokens, cx: &mut Context<Self>) {
+    fn fail_with(&mut self, message: String, cx: &mut Context<Self>) {
         self.poll_task = None;
-        self.step = Step::TokenExchange;
-        cx.notify();
-        let token_user_id = tokens.user_id;
-        let state = AppState::global(cx);
-        let settings = match store_login_tokens(&state.settings_file, tokens) {
-            Ok(settings) => settings,
-            Err(message) => {
-                self.fail(message, cx);
-                return;
-            }
-        };
-        configure_client(
-            &state.tidal_client,
-            &settings,
-            state.settings_file.clone(),
-            state.privileges.clone(),
-        );
-        let session = check_session(cx);
-        cx.spawn(async move |this, cx| {
-            let status = session.await;
-            this.update(cx, |this, cx| match status {
-                SessionStatus::Invalid => {
-                    this.fail("TIDAL rejected the new session. Try again.".into(), cx)
-                }
-                SessionStatus::Active { user_id } => cx.emit(SignedIn {
-                    user_id: Some(user_id),
-                }),
-                SessionStatus::Unknown => cx.emit(SignedIn {
-                    user_id: token_user_id,
-                }),
-            })
-            .ok();
-        })
-        .detach();
-    }
-
-    fn fail(&mut self, message: String, cx: &mut Context<Self>) {
-        self.poll_task = None;
+        self.credentials = None;
         self.step = Step::Idle;
+        self.has_credential_error = false;
         self.error = Some(message.into());
         cx.notify();
     }
 
     fn cancel(&mut self, cx: &mut Context<Self>) {
         self.poll_task = None;
+        self.credentials = None;
         self.step = Step::Idle;
         self.error = None;
+        self.has_credential_error = false;
+        cx.notify();
+    }
+
+    fn show_view(&mut self, view: View, cx: &mut Context<Self>) {
+        self.view = view;
+        self.error = None;
+        self.has_credential_error = false;
+        cx.notify();
+    }
+
+    fn show_method(&mut self, method: Method, cx: &mut Context<Self>) {
+        self.method = method;
+        self.error = None;
+        self.import_error = None;
         cx.notify();
     }
 }
 
-fn flatten<T>(result: Result<Result<T, SoneError>, String>) -> Result<T, String> {
-    result.and_then(|inner| inner.map_err(|e| e.to_string()))
+fn flatten<T>(result: Result<Result<T, SoneError>, String>) -> Result<T, SoneError> {
+    result.map_err(SoneError::Interrupted)?
 }
 
-fn ensure_url(uri: &str) -> String {
-    if uri.starts_with("http") {
-        uri.to_string()
-    } else {
-        format!("https://{uri}")
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::ensure_url;
-
-    #[test]
-    fn a_bare_host_gets_an_https_scheme() {
-        assert_eq!(
-            ensure_url("link.tidal.com/ABCDE"),
-            "https://link.tidal.com/ABCDE"
-        );
-        assert_eq!(
-            ensure_url("https://link.tidal.com"),
-            "https://link.tidal.com"
-        );
+fn is_credential_related(error: &SoneError) -> bool {
+    match error {
+        SoneError::Api { status, body } => {
+            let body = body.to_lowercase();
+            matches!(status, 401 | 403)
+                || body.contains("invalid_client")
+                || body.contains("unauthorized")
+                || (body.contains("client") && body.contains("not found"))
+        }
+        _ => false,
     }
 }
