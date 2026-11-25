@@ -1,7 +1,16 @@
+mod buttons;
 mod chrome;
 mod colors;
+mod commands;
+mod compact;
+mod full;
 mod geometry;
+mod layout;
+mod narrow;
+mod progress;
+mod text;
 mod view;
+mod volume;
 
 use std::time::Duration;
 

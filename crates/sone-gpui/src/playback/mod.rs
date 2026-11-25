@@ -52,6 +52,7 @@ pub struct Player {
     random: SystemRandom,
     gapless: GaplessSlot,
     is_gapless_enabled: bool,
+    is_bit_perfect: bool,
     restored_position_secs: Option<f32>,
     queue_save_task: Option<Task<()>>,
     position_save_task: Option<Task<()>>,
@@ -134,6 +135,7 @@ impl Player {
             random: SystemRandom::new(),
             gapless: GaplessSlot::default(),
             is_gapless_enabled: true,
+            is_bit_perfect: false,
             restored_position_secs: None,
             queue_save_task: None,
             position_save_task: None,
@@ -201,6 +203,10 @@ impl Player {
 
     pub fn position_secs(&self) -> f32 {
         self.position_secs
+    }
+
+    pub fn is_bit_perfect(&self) -> bool {
+        self.is_bit_perfect
     }
 
     pub fn volume(&self) -> f32 {
@@ -283,6 +289,7 @@ impl Player {
     }
 
     pub fn apply_gapless_settings(&mut self, settings: GaplessSettings, cx: &mut Context<Self>) {
+        self.is_bit_perfect = settings.is_bit_perfect;
         self.is_gapless_enabled =
             settings.is_gapless && !settings.is_exclusive && !settings.is_bit_perfect;
         self.refresh_gapless(cx);

@@ -1,4 +1,7 @@
+mod controls;
+mod details;
 mod input;
+mod layouts;
 mod window;
 
 use fake_tidal::FakeTidal;
@@ -124,4 +127,21 @@ pub(super) fn open_main_window(fixture: &Fixture, cx: &mut TestAppContext) {
         MainWindow::show(cx);
     });
     cx.run_until_parked();
+}
+
+pub(super) fn play_tracks(
+    fixture: &Fixture,
+    cx: &mut TestAppContext,
+    tracks: serde_json::Value,
+    source_kind: &str,
+) {
+    let tracks = serde_json::from_value(tracks).unwrap();
+    let source = PlaybackSource {
+        kind: source_kind.into(),
+        id: "s".into(),
+        name: "Source".into(),
+    };
+    fixture
+        .player
+        .update(cx, |player, cx| player.play_queue(tracks, 0, source, cx));
 }

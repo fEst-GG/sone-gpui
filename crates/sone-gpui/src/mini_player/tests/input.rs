@@ -31,7 +31,7 @@ fn the_pointer_over_the_window_brings_the_handle_and_the_buttons_up_and_leaving_
     visual.simulate_mouse_move(container.center(), None, Modifiers::default());
     draw(&mut visual);
     assert_eq!(view.read_with(&visual, |view, _| view.chrome.target()), 1.);
-    assert_eq!(view.read_with(&visual, |view, _| view.panel.target()), 1.);
+    assert_eq!(view.read_with(&visual, |view, _| view.inset.target()), 1.);
 
     visual.simulate_mouse_move(point(px(1.), px(1.)), None, Modifiers::default());
     draw(&mut visual);
