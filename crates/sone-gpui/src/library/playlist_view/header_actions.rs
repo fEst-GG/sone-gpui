@@ -1,4 +1,4 @@
-use gpui_kit::component::tooltip::Tooltip;
+use crate::appearance::new_tooltip;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use sone_store::OfflineCollection;
@@ -39,7 +39,7 @@ impl HeaderAction {
             .gap(px(6.))
             .cursor_pointer()
             .text_color(color)
-            .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
+            .tooltip(move |window, cx| new_tooltip(tooltip.clone()).build(window, cx))
             .when(!self.is_active, |this| {
                 this.hover(move |style| style.text_color(hover_text))
             })

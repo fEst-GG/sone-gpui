@@ -1,9 +1,11 @@
 use std::time::Duration;
 
-use gpui_kit::{point, px, size, TestAppContext};
+use gpui_kit::base::Root;
+use gpui_kit::{point, px, size, Styled, TestAppContext};
 use serde_json::json;
 
 use super::{open_fixture, open_main_window, saved_geometry, toggle, window_bounds, window_count};
+use crate::appearance::ui_font;
 use crate::backend::AppState;
 use crate::main_window::MainWindow;
 use crate::maximized_player::MaximizedPlayer;
@@ -174,4 +176,19 @@ fn quitting_writes_the_geometry_without_waiting_for_the_delay(cx: &mut TestAppCo
     cx.run_until_parked();
 
     assert_eq!(saved_geometry(cx).unwrap()["width"], json!(372.0));
+}
+
+#[gpui_kit::test]
+fn the_window_root_carries_the_ui_font_fallbacks(cx: &mut TestAppContext) {
+    let fixture = open_fixture(cx, &[1]);
+    toggle(&fixture, cx);
+    let handle = fixture.mini.read_with(cx, |mini, _| mini.handle.unwrap());
+    let fallbacks = cx.update(|cx| {
+        handle
+            .downcast::<Root>()
+            .unwrap()
+            .update(cx, |root, _, _| root.style().text.font_fallbacks.clone())
+            .unwrap()
+    });
+    assert_eq!(fallbacks, ui_font().fallbacks);
 }

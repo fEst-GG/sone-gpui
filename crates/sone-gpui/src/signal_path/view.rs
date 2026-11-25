@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use gpui_kit::component::tooltip::Tooltip;
+use crate::appearance::new_tooltip;
 use gpui_kit::*;
 
 use super::diagram::render_diagram;
@@ -128,7 +128,7 @@ impl Render for SignalPathView {
                             .justify_center()
                             .cursor_pointer()
                             .hover(move |style| style.bg(theme.bg_inset))
-                            .tooltip(|window, cx| Tooltip::new("Close").build(window, cx))
+                            .tooltip(|window, cx| new_tooltip("Close").build(window, cx))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.panel.update(cx, |panel, cx| panel.close(cx));
                             }))

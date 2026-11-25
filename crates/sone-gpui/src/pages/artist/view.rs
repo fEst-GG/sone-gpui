@@ -1,4 +1,4 @@
-use gpui_kit::component::tooltip::Tooltip;
+use crate::appearance::new_tooltip;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
@@ -149,7 +149,7 @@ impl ArtistView {
                             false,
                             theme,
                         )
-                        .tooltip(|window, cx| Tooltip::new("More options").build(window, cx))
+                        .tooltip(|window, cx| new_tooltip("More options").build(window, cx))
                         .on_click(open_on_click(more_target)),
                     ),
             );

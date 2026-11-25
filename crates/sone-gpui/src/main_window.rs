@@ -113,7 +113,7 @@ impl MainWindow {
             app_id: Some("sone-gpui".into()),
             ..Default::default()
         };
-        let window_result = gpui_kit::open_window(options, cx, move |window, cx| {
+        let window_result = crate::appearance::open_window(options, cx, move |window, cx| {
             window.on_window_should_close(cx, |window, cx| {
                 Self::prepare_close(window, cx);
                 true

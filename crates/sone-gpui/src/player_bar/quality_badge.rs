@@ -1,4 +1,4 @@
-use gpui_kit::component::tooltip::Tooltip;
+use crate::appearance::new_tooltip;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use tidal_client::tidal_api::StreamInfo;
@@ -94,7 +94,7 @@ pub(crate) fn render_quality_badge(badge: &QualityBadge, theme: &DerivedTheme) -
         .gap(px(2.))
         .cursor_pointer()
         .hover(|style| style.opacity(0.8))
-        .tooltip(|window, cx| Tooltip::new("Show signal path").build(window, cx))
+        .tooltip(|window, cx| new_tooltip("Show signal path").build(window, cx))
         .on_click(|_, _, cx| {
             SignalPathPanel::global(cx).update(cx, |panel, cx| panel.open(cx));
         })

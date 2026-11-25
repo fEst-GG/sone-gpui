@@ -1,4 +1,4 @@
-use gpui_kit::component::tooltip::Tooltip;
+use crate::appearance::new_tooltip;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
@@ -42,7 +42,7 @@ pub(super) fn render_row_more_button(
         .p(px(6.))
         .rounded_full()
         .cursor_pointer()
-        .tooltip(|window, cx| Tooltip::new("More options").build(window, cx))
+        .tooltip(|window, cx| new_tooltip("More options").build(window, cx))
         .when(!is_menu_open, |this| {
             this.invisible().group_hover(group, |style| style.visible())
         })

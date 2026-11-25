@@ -1,4 +1,4 @@
-use gpui_kit::component::tooltip::Tooltip;
+use crate::appearance::new_tooltip;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use tidal_client::tidal_api::TidalTrack;
@@ -102,7 +102,7 @@ impl MaximizedView {
             .group("maximized-lyrics-button")
             .relative()
             .cursor_pointer()
-            .tooltip(|window, cx| Tooltip::new("Lyrics").build(window, cx))
+            .tooltip(|window, cx| new_tooltip("Lyrics").build(window, cx))
             .on_click(cx.listener(|this, _, _, cx| {
                 this.state.update(cx, |state, cx| state.toggle_lyrics(cx));
             }))
@@ -138,7 +138,7 @@ impl MaximizedView {
             .debug_selector(|| "maximized-exit".to_string())
             .group("maximized-exit")
             .cursor_pointer()
-            .tooltip(|window, cx| Tooltip::new("Exit fullscreen").build(window, cx))
+            .tooltip(|window, cx| new_tooltip("Exit fullscreen").build(window, cx))
             .on_click(cx.listener(|this, _, _, cx| {
                 this.state.update(cx, |state, cx| state.set_open(false, cx));
             }))

@@ -1,4 +1,4 @@
-use gpui_kit::component::tooltip::Tooltip;
+use crate::appearance::new_tooltip;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use tidal_client::tidal_api::TidalTrack;
@@ -251,7 +251,7 @@ impl MiniView {
             .when(is_bit_perfect, |this| {
                 this.opacity(DISABLED_OPACITY)
                     .cursor(CursorStyle::OperationNotAllowed)
-                    .tooltip(|window, cx| Tooltip::new(BIT_PERFECT_TOOLTIP).build(window, cx))
+                    .tooltip(|window, cx| new_tooltip(BIT_PERFECT_TOOLTIP).build(window, cx))
             })
             .on_click(cx.listener(move |this, _, _, cx| {
                 cx.stop_propagation();

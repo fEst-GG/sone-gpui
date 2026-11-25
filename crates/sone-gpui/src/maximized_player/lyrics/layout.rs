@@ -1,6 +1,6 @@
 use gpui_kit::*;
 
-use crate::appearance::{TypeRole, UI_FONT_FAMILY};
+use crate::appearance::{ui_font, TypeRole};
 use crate::lyrics::{wrap_rows, LrcLine};
 
 const FADE_IN_END: f32 = 0.5;
@@ -22,7 +22,7 @@ impl RowLayout {
         line_height: f32,
         cx: &App,
     ) -> Self {
-        let mut font = font(UI_FONT_FAMILY);
+        let mut font = ui_font();
         font.weight = TypeRole::LabelMedium.emphasized_weight();
         let rows: Vec<Vec<SharedString>> = lines
             .iter()

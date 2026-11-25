@@ -1,7 +1,7 @@
 use gpui_kit::*;
 
 use super::style::{ACTIVE_SIZE, LINE_GAP, ROW_HEIGHT};
-use crate::appearance::{TypeRole, UI_FONT_FAMILY};
+use crate::appearance::{ui_font, TypeRole};
 use crate::lyrics::{wrap_rows, LrcLine};
 
 pub const COLUMN_PADDING: f32 = 40.;
@@ -19,7 +19,7 @@ pub struct LyricsLayout {
 
 impl LyricsLayout {
     pub fn measure(lines: &[LrcLine], has_provider: bool, width: f32, cx: &App) -> Self {
-        let mut font = font(UI_FONT_FAMILY);
+        let mut font = ui_font();
         font.weight = TypeRole::LabelMedium.emphasized_weight();
         let rows: Vec<Vec<SharedString>> = lines
             .iter()

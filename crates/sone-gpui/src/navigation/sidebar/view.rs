@@ -1,4 +1,4 @@
-use gpui_kit::component::tooltip::Tooltip;
+use crate::appearance::new_tooltip;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
@@ -26,7 +26,7 @@ impl Sidebar {
             view == AppView::Feed && self.feed_unseen.read(cx).has_unseen();
         div()
             .id(id)
-            .tooltip(move |window, cx| Tooltip::new(label).build(window, cx))
+            .tooltip(move |window, cx| new_tooltip(label).build(window, cx))
             .w_full()
             .flex()
             .items_center()

@@ -1,4 +1,4 @@
-use gpui_kit::component::tooltip::Tooltip;
+use crate::appearance::new_tooltip;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
@@ -56,7 +56,7 @@ impl Sidebar {
             .rounded_md()
             .cursor_pointer()
             .when(self.is_collapsed, |this| this.justify_center())
-            .tooltip(move |window, cx| Tooltip::new(tooltip_text.clone()).build(window, cx))
+            .tooltip(move |window, cx| new_tooltip(tooltip_text.clone()).build(window, cx))
             .map(|this| {
                 if is_active {
                     this.bg(theme.hl_med)

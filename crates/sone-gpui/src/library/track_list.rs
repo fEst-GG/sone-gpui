@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use gpui_kit::component::tooltip::Tooltip;
+use crate::appearance::new_tooltip;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use tidal_client::tidal_api::{TidalArtist, TidalTrack};
@@ -194,7 +194,7 @@ fn render_add_to_current(index: usize, on_add: AddHandler, theme: &DerivedTheme)
         .p(px(6.))
         .rounded_full()
         .cursor_pointer()
-        .tooltip(|window, cx| Tooltip::new("Add to this playlist").build(window, cx))
+        .tooltip(|window, cx| new_tooltip("Add to this playlist").build(window, cx))
         .child(
             svg()
                 .path("icons/list-plus.svg")

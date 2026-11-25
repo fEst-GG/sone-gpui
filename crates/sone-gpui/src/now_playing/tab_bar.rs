@@ -126,7 +126,7 @@ fn render_round_button(
         .hover(move |style| style.bg(hover_background))
         .when_some(tooltip, |this, tooltip| {
             this.tooltip(move |window, cx| {
-                gpui_kit::component::tooltip::Tooltip::new(tooltip).build(window, cx)
+                crate::appearance::new_tooltip(tooltip).build(window, cx)
             })
         })
         .child(

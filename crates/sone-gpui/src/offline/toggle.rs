@@ -1,4 +1,4 @@
-use gpui_kit::component::tooltip::Tooltip;
+use crate::appearance::new_tooltip;
 use gpui_kit::*;
 use sone_store::OfflineCollection;
 
@@ -173,7 +173,7 @@ fn render_pill(label: ToggleLabel, is_enabled: bool, theme: &DerivedTheme) -> St
         .text_color(color)
         .bg(theme.bg_button.alpha(0.4))
         .hover(move |style| style.bg(button_hover))
-        .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
+        .tooltip(move |window, cx| new_tooltip(tooltip.clone()).build(window, cx))
         .child(svg().path(label.icon).size(px(18.)).text_color(color))
         .child(label.label)
 }

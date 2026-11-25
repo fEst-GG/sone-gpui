@@ -9,7 +9,7 @@ mod volume_slider;
 
 use std::time::Duration;
 
-use gpui_kit::component::tooltip::Tooltip;
+use crate::appearance::new_tooltip;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
@@ -191,7 +191,7 @@ fn render_icon_button(
         .debug_selector(|| id.to_string())
         .group(id)
         .cursor_pointer()
-        .tooltip(move |window, cx| Tooltip::new(tooltip).build(window, cx))
+        .tooltip(move |window, cx| new_tooltip(tooltip).build(window, cx))
         .child(
             svg()
                 .path(icon)

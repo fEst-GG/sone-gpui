@@ -1,8 +1,9 @@
-use gpui_kit::{AppContext, TestAppContext};
+use gpui_kit::base::Root;
+use gpui_kit::{AppContext, Styled, TestAppContext};
 use tokio::sync::mpsc::unbounded_channel;
 
 use super::MainWindow;
-use crate::appearance::{apply_theme, DEFAULT_THEME};
+use crate::appearance::{apply_theme, ui_font, DEFAULT_THEME};
 use crate::artwork::ArtworkCache;
 use crate::collection::test_support::connect_library;
 use crate::playback::Player;
@@ -89,4 +90,18 @@ fn a_new_title_bar_mode_reaches_the_open_window_and_the_next_one(cx: &mut TestAp
         view.read_with(cx, |view, _| view.title_bar_mode()),
         TitleBarMode::Hidden
     );
+}
+
+#[gpui_kit::test]
+fn the_window_root_carries_the_ui_font_fallbacks(cx: &mut TestAppContext) {
+    open_main_window(cx);
+    let handle = cx.update(|cx| cx.global::<MainWindow>().handle.unwrap());
+    let fallbacks = cx.update(|cx| {
+        handle
+            .downcast::<Root>()
+            .unwrap()
+            .update(cx, |root, _, _| root.style().text.font_fallbacks.clone())
+            .unwrap()
+    });
+    assert_eq!(fallbacks, ui_font().fallbacks);
 }

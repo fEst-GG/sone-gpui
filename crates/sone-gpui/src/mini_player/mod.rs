@@ -14,7 +14,6 @@ mod volume;
 
 use std::time::Duration;
 
-use gpui_kit::base::Root;
 use gpui_kit::*;
 
 use crate::backend::AppState;
@@ -219,7 +218,7 @@ impl MiniPlayer {
             });
             let view = cx.new(|cx| MiniView::new(player, window, cx));
             cx.new(|cx| {
-                let mut root = Root::new(view, window, cx);
+                let mut root = crate::appearance::new_root(view, window, cx);
                 root.style().background = Some(transparent_black().into());
                 root
             })

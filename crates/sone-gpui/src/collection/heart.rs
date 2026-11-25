@@ -1,4 +1,4 @@
-use gpui_kit::component::tooltip::Tooltip;
+use crate::appearance::new_tooltip;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use serde_json::Value;
@@ -209,7 +209,7 @@ impl RenderOnce for HeartButton {
                     self.style,
                     HeartStyle::PlayerBar | HeartStyle::Maximized | HeartStyle::Card
                 ),
-                |this| this.tooltip(move |window, cx| Tooltip::new(title).build(window, cx)),
+                |this| this.tooltip(move |window, cx| new_tooltip(title).build(window, cx)),
             )
             .on_mouse_down(MouseButton::Left, move |_, _, cx| {
                 press.update(cx, |is_pressed, cx| {

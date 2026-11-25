@@ -1,4 +1,4 @@
-use gpui_kit::component::tooltip::Tooltip;
+use crate::appearance::new_tooltip;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
@@ -172,7 +172,7 @@ impl Render for SortDropdown {
                                 .line_height(px(16.))
                         }
                     })
-                    .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
+                    .tooltip(move |window, cx| new_tooltip(tooltip.clone()).build(window, cx))
                     .child(
                         svg()
                             .path("icons/arrow-up-down.svg")

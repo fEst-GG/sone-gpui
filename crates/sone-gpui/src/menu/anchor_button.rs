@@ -1,5 +1,5 @@
+use crate::appearance::new_tooltip;
 use gpui_kit::base::ElementExt;
-use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
@@ -34,7 +34,7 @@ impl AnchorButton {
             .rounded_full()
             .cursor_pointer()
             .when_some(tooltip, |this, tooltip| {
-                this.tooltip(move |window, cx| Tooltip::new(tooltip).build(window, cx))
+                this.tooltip(move |window, cx| new_tooltip(tooltip).build(window, cx))
             })
             .child(
                 svg()

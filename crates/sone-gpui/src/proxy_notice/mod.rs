@@ -195,8 +195,7 @@ impl Render for ProxyNotice {
         let dismiss_button = self.offers_settings.then(|| {
             render_button("proxy-notice-dismiss", "×", accent, false, window, cx)
                 .tooltip(move |window, cx| {
-                    gpui_kit::component::tooltip::Tooltip::new(tone.dismiss_hint())
-                        .build(window, cx)
+                    crate::appearance::new_tooltip(tone.dismiss_hint()).build(window, cx)
                 })
                 .on_click(cx.listener(|this, _, _, cx| this.dismiss(cx)))
         });

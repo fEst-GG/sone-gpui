@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use gpui_kit::component::tooltip::Tooltip;
+use crate::appearance::new_tooltip;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use tidal_client::tidal_api::TidalTrack;
@@ -215,7 +215,7 @@ pub fn render_drawer_row<V: EventEmitter<ViewSelected> + 'static>(
                             14.,
                             theme,
                         )
-                        .tooltip(|window, cx| Tooltip::new("Remove").build(window, cx))
+                        .tooltip(|window, cx| new_tooltip("Remove").build(window, cx))
                         .on_click(cx.listener(
                             move |this, _, window, cx| {
                                 cx.stop_propagation();

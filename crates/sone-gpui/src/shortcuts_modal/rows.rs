@@ -134,7 +134,7 @@ impl ShortcutsModal {
             .child(render_key(key_id, &text, state, theme))
             .map(|row| match is_fixed {
                 true => row.opacity(FIXED_OPACITY).tooltip(|window, cx| {
-                    gpui_kit::component::tooltip::Tooltip::new("Not rebindable").build(window, cx)
+                    crate::appearance::new_tooltip("Not rebindable").build(window, cx)
                 }),
                 false => row
                     .cursor_pointer()

@@ -1,4 +1,4 @@
-use gpui_kit::component::tooltip::Tooltip;
+use crate::appearance::new_tooltip;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use sone_offline::PauseReason;
@@ -137,7 +137,7 @@ fn render_notice(text: &'static str, is_collapsed: bool, theme: &DerivedTheme) -
         .tab_index(0)
         .focus_visible(move |style| style.bg(hover_bg))
         .tooltip(move |window, cx| {
-            Tooltip::new(format!("{text} Click to try again.")).build(window, cx)
+            new_tooltip(format!("{text} Click to try again.")).build(window, cx)
         })
         .on_click(|_, _, cx| Library::request_sync(SyncTrigger::NetworkRecovered, cx))
         .child(render_line(
@@ -158,7 +158,7 @@ fn render_queue(queue: QueueStatus, is_collapsed: bool, theme: &DerivedTheme) ->
         .flex_col()
         .gap(px(6.))
         .py_1()
-        .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
+        .tooltip(move |window, cx| new_tooltip(tooltip.clone()).build(window, cx))
         .child(
             div()
                 .flex()
@@ -198,7 +198,7 @@ fn render_removal(theme: &DerivedTheme) -> Stateful<Div> {
         .cursor_pointer()
         .tab_index(0)
         .focus_visible(move |style| style.bg(focus_bg))
-        .tooltip(|window, cx| Tooltip::new("Remove all downloads").build(window, cx))
+        .tooltip(|window, cx| new_tooltip("Remove all downloads").build(window, cx))
         .child(
             svg()
                 .path("icons/trash.svg")

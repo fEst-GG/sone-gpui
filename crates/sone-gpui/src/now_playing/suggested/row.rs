@@ -1,4 +1,4 @@
-use gpui_kit::component::tooltip::Tooltip;
+use crate::appearance::new_tooltip;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use tidal_client::tidal_api::TidalTrack;
@@ -182,7 +182,7 @@ impl SuggestedView {
             15.,
             theme,
         )
-        .tooltip(|window, cx| Tooltip::new("Add to queue").build(window, cx))
+        .tooltip(|window, cx| new_tooltip("Add to queue").build(window, cx))
         .when(is_playable, |this| {
             this.on_click(cx.listener(move |this, _, _, cx| {
                 cx.stop_propagation();

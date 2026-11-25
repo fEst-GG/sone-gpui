@@ -1,4 +1,4 @@
-use gpui_kit::component::tooltip::Tooltip;
+use crate::appearance::new_tooltip;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
@@ -23,7 +23,7 @@ pub(super) fn render_mini_player_button(is_open: bool, theme: &DerivedTheme) -> 
         .debug_selector(|| "mini-player".to_string())
         .group("mini-player")
         .cursor_pointer()
-        .tooltip(move |window, cx| Tooltip::new(tooltip).build(window, cx))
+        .tooltip(move |window, cx| new_tooltip(tooltip).build(window, cx))
         .child(
             div()
                 .debug_selector(|| format!("mini-player-icon-{is_open}"))

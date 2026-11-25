@@ -1,4 +1,4 @@
-use gpui_kit::component::tooltip::Tooltip;
+use crate::appearance::new_tooltip;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
@@ -28,7 +28,7 @@ pub(super) fn render_drawer_button(
         .id(id.clone())
         .debug_selector(|| selector)
         .group(id.clone())
-        .tooltip(move |window, cx| Tooltip::new(tooltip).build(window, cx))
+        .tooltip(move |window, cx| new_tooltip(tooltip).build(window, cx))
         .on_click(move |_, _, cx| {
             drawer.update(cx, |drawer, cx| drawer.toggle_tab(tab, cx));
         })

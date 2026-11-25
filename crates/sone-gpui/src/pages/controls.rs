@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use gpui_kit::component::tooltip::Tooltip;
+use crate::appearance::new_tooltip;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
@@ -175,7 +175,7 @@ pub fn render_action_buttons(actions: Vec<ActionButton>, theme: &DerivedTheme) -
                         .child(label),
                 )
                 .when_some(action.tooltip, |this, tooltip| {
-                    this.tooltip(move |window, cx| Tooltip::new(tooltip).build(window, cx))
+                    this.tooltip(move |window, cx| new_tooltip(tooltip).build(window, cx))
                 })
                 .when_some(action.on_click, |this, handler| {
                     this.on_click(move |event, window, cx| handler(event, window, cx))

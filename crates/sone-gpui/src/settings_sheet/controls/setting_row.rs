@@ -1,4 +1,4 @@
-use gpui_kit::component::tooltip::Tooltip;
+use crate::appearance::new_tooltip;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
@@ -57,7 +57,7 @@ impl RenderOnce for SettingRow {
             .py_3()
             .when_some(self.disabled_reason, |this, reason| {
                 this.opacity(DISABLED_OPACITY)
-                    .tooltip(move |window, cx| Tooltip::new(reason.clone()).build(window, cx))
+                    .tooltip(move |window, cx| new_tooltip(reason.clone()).build(window, cx))
             })
             .child(
                 div()
