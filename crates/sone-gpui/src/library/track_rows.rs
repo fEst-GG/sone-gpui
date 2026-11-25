@@ -74,8 +74,9 @@ pub fn render_track_header(columns: TrackColumns, theme: &DerivedTheme) -> Div {
             .child(render_tracked_line(text, 12., 0.1))
     };
     render_track_grid()
+        .debug_selector(|| "track-header".to_string())
         .py_3()
-        .mb_2()
+        .mb(px(7.))
         .border_b_1()
         .border_color(theme.bg_inset)
         .text_size(px(12.))

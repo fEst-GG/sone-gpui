@@ -5,11 +5,21 @@ use serde_json::json;
 use super::AlbumView;
 use crate::collection::test_support::{connect_library, wait_until};
 use crate::pages::loading::LoadState;
-use crate::pages::test_support::{click, is_shown, open_page, open_player};
+use crate::pages::test_support::{click, is_shown, open_page, open_player, read_bounds};
 use crate::pages::PageScroll;
 use crate::toast::{ToastKind, Toaster};
 
 fn open_album(cx: &mut TestAppContext) -> &mut gpui_kit::VisualTestContext {
+    open_album_page(
+        cx,
+        json!({ "album": { "id": 5, "title": "Discovery" }, "tracks": [] }),
+    )
+}
+
+fn open_album_page(
+    cx: &mut TestAppContext,
+    page: serde_json::Value,
+) -> &mut gpui_kit::VisualTestContext {
     let player = open_player(cx);
     let view = cx.new(|cx| {
         AlbumView::new(
@@ -24,7 +34,6 @@ fn open_album(cx: &mut TestAppContext) -> &mut gpui_kit::VisualTestContext {
     wait_until(cx, |cx| {
         view.read_with(cx, |view, _| !matches!(view.state, LoadState::Loading))
     });
-    let page = json!({ "album": { "id": 5, "title": "Discovery" }, "tracks": [] });
     view.update(cx, |view, cx| view.apply(Ok(page), cx));
     cx
 }
@@ -92,4 +101,22 @@ fn an_album_loads_behind_a_control_bar_and_eight_track_rows(cx: &mut TestAppCont
     assert!(is_shown(cx, "skeleton-detail-row-7"));
     assert!(!is_shown(cx, "skeleton-detail-row-8"));
     assert!(!is_shown(cx, "skeleton-detail-filter"));
+}
+
+#[gpui_kit::test]
+fn the_first_track_row_starts_51_and_a_half_pixels_below_the_column_header(
+    cx: &mut TestAppContext,
+) {
+    let cx = open_album_page(
+        cx,
+        json!({
+            "album": { "id": 5, "title": "Discovery" },
+            "tracks": [{ "id": 1, "title": "One", "duration": 60 }],
+        }),
+    );
+
+    let header = read_bounds(cx, "track-header");
+    let row = read_bounds(cx, "track-row-0");
+
+    assert_eq!(f32::from(row.origin.y - header.origin.y), 51.5);
 }

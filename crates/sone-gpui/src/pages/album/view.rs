@@ -2,7 +2,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::{AlbumData, AlbumView};
-use crate::appearance::{DerivedTheme, TypeRole};
+use crate::appearance::{render_tracked_text, DerivedTheme, TypeRole};
 use crate::artwork::{to_tidal_artist_image_url, to_tidal_image_url, ImageKind, TidalImage};
 use crate::format::format_total_duration;
 use crate::library::track_rows::{
@@ -43,7 +43,7 @@ fn render_quality_pill(
         .line_height(px(10.))
         .font_weight(TypeRole::LabelSmall.emphasized_weight())
         .text_color(theme.text_primary)
-        .child(label)
+        .child(render_tracked_text(label, 10., 0.05))
 }
 
 impl AlbumView {
@@ -148,8 +148,9 @@ impl AlbumView {
                             this.child(
                                 div()
                                     .text_size(px(12.))
+                                    .line_height(px(18.))
                                     .text_color(theme.text_muted)
-                                    .child(text),
+                                    .child(render_tracked_text(&text, 12., 0.025)),
                             )
                         })
                         .when(year.is_some() || badge.is_some() || is_ai, |this| {
@@ -224,7 +225,7 @@ impl AlbumView {
             }
         }
         let is_multi_volume = volumes.len() > 1;
-        let mut list = div().flex().flex_col().px_8().pt_4().pb_2();
+        let mut list = div().flex().flex_col().px_8().pt(px(18.)).pb_2();
         for (volume, indices) in volumes {
             if is_multi_volume {
                 list = list.child(

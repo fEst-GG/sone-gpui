@@ -73,10 +73,18 @@ pub fn render_cover_banner(
                 .aspect_square()
                 .child(img(backdrop).size_full().object_fit(ObjectFit::Fill))
         }
-        BannerVariant::Dark => div().absolute().inset_0().child(TidalImage::new(
-            Some(url.clone()),
-            crate::artwork::ImageKind::Album,
-        )),
+        BannerVariant::Dark => div()
+            .debug_selector(|| "banner-art".to_string())
+            .absolute()
+            .top(relative(0.5))
+            .mt(relative(-0.5))
+            .left_0()
+            .w_full()
+            .aspect_square()
+            .child(TidalImage::new(
+                Some(url.clone()),
+                crate::artwork::ImageKind::Album,
+            )),
     };
     banner.child(
         div()
@@ -107,7 +115,14 @@ pub fn render_cover_banner(
 
 #[cfg(test)]
 mod tests {
-    use super::to_low_resolution_url;
+    use gpui_kit::{
+        div, px, AppContext, Context, InteractiveElement, IntoElement, ParentElement, Render,
+        Styled, TestAppContext, Window,
+    };
+
+    use super::{render_cover_banner, to_low_resolution_url, BannerVariant};
+    use crate::appearance::DerivedTheme;
+    use crate::pages::test_support::{open_page, open_player, read_bounds};
 
     #[test]
     fn sized_cover_urls_drop_to_the_smallest_size() {
@@ -119,5 +134,38 @@ mod tests {
             to_low_resolution_url("https://x.com/cover.png"),
             "https://x.com/cover.png"
         );
+    }
+
+    struct BannerHarness;
+
+    impl Render for BannerHarness {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let theme = *DerivedTheme::global(cx);
+            div()
+                .debug_selector(|| "banner-box".to_string())
+                .w(px(600.))
+                .h(px(300.))
+                .relative()
+                .child(render_cover_banner(
+                    Some("https://example.com/cover.jpg".into()),
+                    BannerVariant::Dark,
+                    &theme,
+                    cx,
+                ))
+        }
+    }
+
+    #[gpui_kit::test]
+    fn dark_banner_art_is_centered_vertically_in_the_banner(cx: &mut TestAppContext) {
+        open_player(cx);
+        let harness = cx.new(|_| BannerHarness);
+        let cx = open_page(cx, harness.into());
+
+        let art = read_bounds(cx, "banner-art");
+        let banner = read_bounds(cx, "banner-box");
+
+        assert_eq!(f32::from(art.size.width), 600.);
+        assert_eq!(f32::from(art.size.height), 600.);
+        assert_eq!(art.center().y, banner.center().y);
     }
 }
