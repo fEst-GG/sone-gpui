@@ -10,6 +10,7 @@ use crate::appearance::DerivedTheme;
 use crate::auth::{self, Login, SessionStatus, SignedIn};
 use crate::backend::AppState;
 use crate::collection::{Library, SessionRejected};
+use crate::header::DisplayName;
 use crate::idle_inhibition::IdleInhibition;
 use crate::lyrics::LyricsCache;
 use crate::maximized_player::{MaximizedPlayer, MaximizedView};
@@ -242,6 +243,7 @@ impl RootView {
         })
         .detach();
         cx.set_global(CurrentUser(None));
+        cx.set_global(DisplayName(None));
         crate::pages::reset_caches(cx);
         cx.set_global(LyricsCache::default());
         Drawer::global(cx).update(cx, |drawer, cx| drawer.close(cx));

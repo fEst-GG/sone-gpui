@@ -12,6 +12,18 @@ use crate::pages::{api, profile_art};
 const MENU_WIDTH: f32 = 288.;
 const DEFAULT_NAME: &str = "TIDAL User";
 
+pub struct DisplayName(pub Option<SharedString>);
+
+impl Global for DisplayName {}
+
+impl DisplayName {
+    pub fn read(cx: &App) -> SharedString {
+        cx.try_global::<Self>()
+            .and_then(|name| name.0.clone())
+            .unwrap_or_else(|| DEFAULT_NAME.into())
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MenuEntry {
     Settings,
@@ -77,6 +89,7 @@ impl UserMenu {
                 });
                 if let Some(name) = name {
                     this.name = name.into();
+                    cx.set_global(DisplayName(Some(this.name.clone())));
                     cx.notify();
                 }
             },

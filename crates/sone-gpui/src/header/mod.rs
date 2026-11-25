@@ -10,7 +10,7 @@ use gpui_kit::*;
 use crate::appearance::{DerivedTheme, TypeRole};
 
 pub use search_bar::SearchBar;
-pub use user_menu::{EntryOpened, LogOutRequested, MenuEntry, UserMenu};
+pub use user_menu::{DisplayName, EntryOpened, LogOutRequested, MenuEntry, UserMenu};
 
 type OnClick = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 

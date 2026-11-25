@@ -8,7 +8,7 @@ mod verdict;
 mod view;
 
 pub use model::{SignalPathPanel, SignalPathSource};
-pub use view::SignalPathView;
+pub use view::{SignalPathView, AMBER, MONO};
 
 #[cfg(test)]
 mod tests;

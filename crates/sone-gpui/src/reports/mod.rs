@@ -20,6 +20,7 @@ use tidal_client::settings::Settings;
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver};
 use tokio::sync::oneshot;
 
+pub(crate) use command::format_stream_quality;
 #[cfg(test)]
 pub use command::ScrobblerStatus;
 pub use command::{NewScrobbler, ReportCommand, ScrobblerOverview, StartReport};

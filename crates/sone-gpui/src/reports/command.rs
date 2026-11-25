@@ -196,7 +196,7 @@ fn lone_artist(track: &TidalTrack) -> String {
         .to_string()
 }
 
-fn format_stream_quality(info: &StreamInfo) -> String {
+pub(crate) fn format_stream_quality(info: &StreamInfo) -> String {
     let mut parts = Vec::new();
     if let Some(bit_depth) = info.bit_depth.filter(|depth| *depth != 0) {
         parts.push(format!("{bit_depth}-BIT"));

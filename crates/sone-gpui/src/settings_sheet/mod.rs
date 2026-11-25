@@ -1,4 +1,5 @@
 mod controls;
+mod discord;
 mod general;
 mod header;
 mod host;
@@ -16,6 +17,7 @@ use crate::appearance::{ease_out, has_overflow, render_scrollbar, DerivedTheme, 
 use crate::playback::Player;
 use crate::smooth_scroll::SmoothScroll;
 use controls::render_section_header;
+use discord::DiscordTab;
 use general::GeneralTab;
 use header::render_header;
 use nav::{render_group_label, NavTab, GROUPS};
@@ -40,6 +42,7 @@ enum TabView {
     Playback(Entity<PlaybackTab>),
     General(Entity<GeneralTab>),
     Scrobble(Entity<ScrobbleTab>),
+    Discord(Entity<DiscordTab>),
     TitleOnly,
 }
 
@@ -77,6 +80,11 @@ impl SettingsSheet {
             }
             TabId::General => TabView::General(cx.new(GeneralTab::new)),
             TabId::Scrobble => TabView::Scrobble(cx.new(ScrobbleTab::new)),
+            TabId::Discord => {
+                let player = player.clone();
+                let is_snap = std::env::var_os("SNAP").is_some();
+                TabView::Discord(cx.new(|cx| DiscordTab::new(player, is_snap, cx)))
+            }
             _ => TabView::TitleOnly,
         }
     }
@@ -165,6 +173,7 @@ impl SettingsSheet {
                                 TabView::Playback(tab) => tab.clone().into_any_element(),
                                 TabView::General(tab) => tab.clone().into_any_element(),
                                 TabView::Scrobble(tab) => tab.clone().into_any_element(),
+                                TabView::Discord(tab) => tab.clone().into_any_element(),
                                 TabView::TitleOnly => {
                                     render_section_header(self.active_tab.label(), true, theme)
                                         .into_any_element()
@@ -186,7 +195,10 @@ impl Render for SettingsSheet {
         }
         let prompt = match &self.tab_view {
             TabView::Playback(tab) => tab.read(cx).render_prompt(tab),
-            TabView::General(_) | TabView::Scrobble(_) | TabView::TitleOnly => None,
+            TabView::General(_)
+            | TabView::Scrobble(_)
+            | TabView::Discord(_)
+            | TabView::TitleOnly => None,
         };
         let panel = div()
             .id("settings-panel")

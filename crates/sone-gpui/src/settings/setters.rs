@@ -42,7 +42,6 @@ impl AppSettings {
         );
     }
 
-    #[allow(dead_code)]
     pub fn set_discord_rpc(&mut self, is_enabled: bool, cx: &mut Context<Self>) {
         self.persist_then(
             move |settings| settings.discord_rpc = is_enabled,
@@ -51,7 +50,6 @@ impl AppSettings {
         );
     }
 
-    #[allow(dead_code)]
     pub fn set_discord_status_text(&mut self, text: &str, cx: &mut Context<Self>) {
         let text = text.to_string();
         let stored = text.clone();
