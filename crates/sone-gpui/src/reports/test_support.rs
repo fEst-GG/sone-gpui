@@ -32,6 +32,7 @@ impl ReportSink for RecordingSink {
             ReportCommand::Stopped => "stopped".into(),
             ReportCommand::Checkpoint => "checkpoint".into(),
             ReportCommand::Drain => "drain".into(),
+            ReportCommand::SetPlayReporting(is_enabled) => format!("reporting {is_enabled}"),
             ReportCommand::SignedIn => "signed in".into(),
             ReportCommand::SignedOut => "signed out".into(),
             ReportCommand::SessionEnded => "session ended".into(),

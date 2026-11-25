@@ -1,5 +1,7 @@
 mod command;
 mod outbox;
+#[cfg(test)]
+mod play_reporting_tests;
 mod services;
 #[cfg(test)]
 pub(crate) mod test_support;
@@ -56,7 +58,7 @@ impl PlayReports {
         };
         drop(state.spawn_detached(worker::run(context, commands)));
         let reports = Self::with_sink(Box::new(sink), notice_receiver, player, cx);
-        cx.set_global(ActiveReports(reports));
+        Self::activate(reports, cx);
     }
 
     pub(crate) fn with_sink(
@@ -111,6 +113,17 @@ impl PlayReports {
                 _subscriptions: subscriptions,
             }
         })
+    }
+
+    pub fn set_play_reporting(is_enabled: bool, cx: &App) {
+        if let Some(active) = cx.try_global::<ActiveReports>() {
+            let command = ReportCommand::SetPlayReporting(is_enabled);
+            active.0.read(cx).sink.send(command);
+        }
+    }
+
+    pub(crate) fn activate(reports: Entity<Self>, cx: &mut App) {
+        cx.set_global(ActiveReports(reports));
     }
 
     pub fn restore_session(cx: &App) {

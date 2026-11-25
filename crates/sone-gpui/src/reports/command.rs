@@ -51,6 +51,7 @@ pub enum ReportCommand {
     Stopped,
     Checkpoint,
     Drain,
+    SetPlayReporting(bool),
     SignedIn,
     SignedOut,
     SessionEnded,

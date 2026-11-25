@@ -3,6 +3,8 @@ mod output;
 #[cfg(test)]
 mod output_tests;
 #[cfg(test)]
+mod report_tests;
+#[cfg(test)]
 mod setter_tests;
 mod setters;
 #[cfg(test)]

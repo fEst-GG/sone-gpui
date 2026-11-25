@@ -2,6 +2,7 @@ use gpui_kit::Context;
 
 use super::AppSettings;
 use crate::backend::AppState;
+use crate::reports::PlayReports;
 use crate::tray::Tray;
 
 const QUALITIES: [&str; 3] = ["HI_RES_LOSSLESS", "LOSSLESS", "HIGH"];
@@ -30,6 +31,14 @@ impl AppSettings {
         self.persist_then(
             move |settings| settings.minimize_to_tray = is_enabled,
             move |_, cx| Tray::set_minimize_enabled(is_enabled, cx),
+            cx,
+        );
+    }
+
+    pub fn set_report_plays(&mut self, is_enabled: bool, cx: &mut Context<Self>) {
+        self.persist_then(
+            move |settings| settings.report_plays = is_enabled,
+            move |_, cx| PlayReports::set_play_reporting(is_enabled, cx),
             cx,
         );
     }

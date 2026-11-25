@@ -162,6 +162,14 @@ async fn apply(context: &WorkerContext, command: ReportCommand) {
         }
         ReportCommand::Checkpoint => tidal.checkpoint().await,
         ReportCommand::Drain => drain(&context.services),
+        ReportCommand::SetPlayReporting(is_enabled) => {
+            tidal.set_enabled(is_enabled);
+            if is_enabled {
+                tidal.drain_queue().await;
+            } else {
+                tidal.clear_session().await;
+            }
+        }
         ReportCommand::SignedOut => {
             manager.disconnect_all().await;
             tidal.clear().await;
