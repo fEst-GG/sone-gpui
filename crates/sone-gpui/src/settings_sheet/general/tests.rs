@@ -22,11 +22,11 @@ fn open_general(
     (fixture, cx)
 }
 
-fn stored(cx: &mut VisualTestContext) -> Settings {
+fn read_stored(cx: &mut VisualTestContext) -> Settings {
     cx.update(|_, cx| AppState::global(cx).settings_file.load().unwrap())
 }
 
-fn stored_hide_preference(cx: &mut VisualTestContext) -> Option<serde_json::Value> {
+fn read_hide_preference(cx: &mut VisualTestContext) -> Option<serde_json::Value> {
     cx.update(|_, cx| {
         AppState::global(cx)
             .collection
@@ -65,7 +65,7 @@ fn choosing_the_custom_bar_turns_the_native_one_off_and_applies_it(cx: &mut Test
 
     click(cx, "title-bar-custom");
     wait_until(cx, |cx| {
-        !stored(cx).decorations && is_mode(cx, TitleBarMode::Custom)
+        !read_stored(cx).decorations && is_mode(cx, TitleBarMode::Custom)
     });
     cx.run_until_parked();
     draw(cx);
@@ -74,7 +74,7 @@ fn choosing_the_custom_bar_turns_the_native_one_off_and_applies_it(cx: &mut Test
         cx.update(|_, cx| MainWindow::title_bar_mode(cx)),
         TitleBarMode::Custom
     );
-    assert_eq!(stored_hide_preference(cx), Some(json!(false)));
+    assert_eq!(read_hide_preference(cx), Some(json!(false)));
     assert!(is_shown(cx, "title-bar-custom-selected"));
 }
 
@@ -86,12 +86,12 @@ fn choosing_the_hidden_bar_stores_the_preference_and_keeps_decorations_off(
 
     click(cx, "title-bar-hidden");
     wait_until(cx, |cx| {
-        stored_hide_preference(cx) == Some(json!(true)) && is_mode(cx, TitleBarMode::Hidden)
+        read_hide_preference(cx) == Some(json!(true)) && is_mode(cx, TitleBarMode::Hidden)
     });
     cx.run_until_parked();
     draw(cx);
 
-    assert!(!stored(cx).decorations);
+    assert!(!read_stored(cx).decorations);
     assert_eq!(
         cx.update(|_, cx| MainWindow::title_bar_mode(cx)),
         TitleBarMode::Hidden
@@ -105,12 +105,12 @@ fn choosing_the_system_bar_turns_native_decorations_on_and_the_hiding_off(cx: &m
 
     click(cx, "title-bar-system");
     wait_until(cx, |cx| {
-        stored(cx).decorations && is_mode(cx, TitleBarMode::Native)
+        read_stored(cx).decorations && is_mode(cx, TitleBarMode::Native)
     });
     cx.run_until_parked();
     draw(cx);
 
-    assert_eq!(stored_hide_preference(cx), Some(json!(false)));
+    assert_eq!(read_hide_preference(cx), Some(json!(false)));
     assert_eq!(
         cx.update(|_, cx| MainWindow::title_bar_mode(cx)),
         TitleBarMode::Native
@@ -131,15 +131,15 @@ fn a_title_bar_row_answers_the_keyboard(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn close_to_tray_follows_the_switch_both_ways(cx: &mut TestAppContext) {
     let (_, cx) = open_general(cx, TitleBarMode::Custom);
-    assert!(!stored(cx).minimize_to_tray);
+    assert!(!read_stored(cx).minimize_to_tray);
 
     click(cx, "close-to-tray-switch");
-    wait_until(cx, |cx| stored(cx).minimize_to_tray);
+    wait_until(cx, |cx| read_stored(cx).minimize_to_tray);
     cx.run_until_parked();
     draw(cx);
     click(cx, "close-to-tray-switch");
 
-    wait_until(cx, |cx| !stored(cx).minimize_to_tray);
+    wait_until(cx, |cx| !read_stored(cx).minimize_to_tray);
 }
 
 #[gpui_kit::test]
@@ -154,8 +154,8 @@ fn choosing_the_system_bar_marks_the_old_settings_file_as_migrated(cx: &mut Test
 
     click(cx, "title-bar-system");
 
-    wait_until(cx, |cx| stored(cx).decorations);
-    assert!(stored(cx).titlebar_migration_v1);
+    wait_until(cx, |cx| read_stored(cx).decorations);
+    assert!(read_stored(cx).titlebar_migration_v1);
 }
 
 #[gpui_kit::test]
@@ -165,7 +165,7 @@ fn choosing_the_bar_that_is_already_active_writes_nothing(cx: &mut TestAppContex
     click(cx, "title-bar-custom");
     cx.run_until_parked();
 
-    assert_eq!(stored_hide_preference(cx), None);
+    assert_eq!(read_hide_preference(cx), None);
 }
 
 #[gpui_kit::test]
@@ -185,7 +185,7 @@ fn a_failed_save_leaves_the_hiding_preference_as_it_was(cx: &mut TestAppContext)
     click(cx, "title-bar-hidden");
     cx.run_until_parked();
     std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o700)).unwrap();
-    wait_until(cx, |cx| stored_hide_preference(cx) == Some(json!(false)));
+    wait_until(cx, |cx| read_hide_preference(cx) == Some(json!(false)));
 
     assert_eq!(
         cx.update(|_, cx| MainWindow::title_bar_mode(cx)),

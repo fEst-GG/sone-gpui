@@ -201,7 +201,9 @@ fn the_snap_notice_copies_the_relay_and_says_so_briefly(cx: &mut TestAppContext)
 fn the_sample_fills_the_tags_and_falls_back_to_the_app_name(cx: &mut TestAppContext) {
     let (fixture, cx) = open_tab(cx, false, false);
 
-    let showcase = fixture.player.read_with(cx, |player, _| Sample::of(player));
+    let showcase = fixture
+        .player
+        .read_with(cx, |player, _| Sample::from_player(player));
     assert_eq!(
         showcase.fill("{track} by {artist} on {album}"),
         "High Hopes by Pink Floyd on The Division Bell"
@@ -212,7 +214,9 @@ fn the_sample_fills_the_tags_and_falls_back_to_the_app_name(cx: &mut TestAppCont
     fixture.player.update(cx, |player, cx| {
         player.play_queue(make_tracks(&[7]), 0, make_source(), cx)
     });
-    let live = fixture.player.read_with(cx, |player, _| Sample::of(player));
+    let live = fixture
+        .player
+        .read_with(cx, |player, _| Sample::from_player(player));
     assert_eq!(live.fill(" {album} / {track} "), "Album 7 / Song 7");
     assert_eq!(live.fill("{ {x} {artist}}"), "{ {x} Artist 7}");
     assert_eq!(live.artist, "Artist 7");

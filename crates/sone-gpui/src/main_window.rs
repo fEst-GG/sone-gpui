@@ -36,7 +36,7 @@ impl MainWindow {
         });
     }
 
-    fn decorations_for(title_bar_mode: TitleBarMode) -> WindowDecorations {
+    fn resolve_decorations(title_bar_mode: TitleBarMode) -> WindowDecorations {
         match title_bar_mode {
             TitleBarMode::Native => WindowDecorations::Server,
             _ => WindowDecorations::Client,
@@ -56,7 +56,7 @@ impl MainWindow {
             view.update(cx, |root, cx| root.set_title_bar_mode(title_bar_mode, cx));
         }
         if let Some(handle) = handle {
-            let decorations = Self::decorations_for(title_bar_mode);
+            let decorations = Self::resolve_decorations(title_bar_mode);
             handle
                 .update(cx, |_, window, _| window.request_decorations(decorations))
                 .ok();
@@ -95,7 +95,7 @@ impl MainWindow {
             state.is_signed_in,
         );
         let view = state.view.clone();
-        let decorations = Self::decorations_for(title_bar_mode);
+        let decorations = Self::resolve_decorations(title_bar_mode);
         let bounds = match state.bounds {
             Some(bounds) => bounds,
             None => {

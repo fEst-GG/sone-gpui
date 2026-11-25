@@ -49,7 +49,7 @@ impl Switch {
     }
 }
 
-fn blend(from: Rgba, to: Rgba, progress: f32) -> Rgba {
+fn blend_colors(from: Rgba, to: Rgba, progress: f32) -> Rgba {
     let mix = |from: f32, to: f32| from + (to - from) * progress;
     Rgba {
         r: mix(from.r, to.r),
@@ -115,7 +115,7 @@ impl RenderOnce for Switch {
                         SharedString::from(format!("{id}-transition-{generation}")),
                         Animation::new(TRANSITION).with_easing(ease_standard),
                         move |track, progress| {
-                            let color = blend(from.0, to.0, progress);
+                            let color = blend_colors(from.0, to.0, progress);
                             place(track, color, from.1 + (to.1 - from.1) * progress)
                         },
                     )

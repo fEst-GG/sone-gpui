@@ -61,10 +61,12 @@ impl UserMenu {
             if exclusive_settings.read(cx).is_output_switching() {
                 return;
             }
-            let next = !exclusive_settings.read(cx).get().exclusive_mode;
-            exclusive_settings.update(cx, |settings, cx| settings.set_exclusive_mode(next, cx));
+            let is_enabled = !exclusive_settings.read(cx).get().exclusive_mode;
+            exclusive_settings.update(cx, |settings, cx| {
+                settings.set_exclusive_mode(is_enabled, cx)
+            });
             Toaster::show(
-                format_next_track_notice("Exclusive output", next),
+                format_next_track_notice("Exclusive output", is_enabled),
                 ToastKind::Info,
                 cx,
             );
@@ -116,10 +118,10 @@ impl UserMenu {
                 if settings.read(cx).is_output_switching() {
                     return;
                 }
-                let next = !settings.read(cx).get().bit_perfect;
-                settings.update(cx, |settings, cx| settings.set_bit_perfect(next, cx));
+                let is_enabled = !settings.read(cx).get().bit_perfect;
+                settings.update(cx, |settings, cx| settings.set_bit_perfect(is_enabled, cx));
                 Toaster::show(
-                    format_next_track_notice("Bit-perfect", next),
+                    format_next_track_notice("Bit-perfect", is_enabled),
                     ToastKind::Info,
                     cx,
                 );

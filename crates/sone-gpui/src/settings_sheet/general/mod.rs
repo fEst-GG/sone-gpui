@@ -32,7 +32,7 @@ static MODES: [Choice; 3] = [
     },
 ];
 
-fn mode_id(mode: TitleBarMode) -> &'static str {
+fn format_mode_id(mode: TitleBarMode) -> &'static str {
     match mode {
         TitleBarMode::Native => "system",
         TitleBarMode::Custom => "custom",
@@ -76,7 +76,7 @@ impl Render for GeneralTab {
             .child(ChoiceList::new(
                 "title-bar",
                 &MODES,
-                Some(mode_id(mode)),
+                Some(format_mode_id(mode)),
                 ChoiceStyle::Modes,
                 move |id, _, cx| {
                     let Some(mode) = parse_mode(id) else {

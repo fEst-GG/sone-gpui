@@ -52,7 +52,7 @@ impl ScrobbleTab {
         let theme = *DerivedTheme::global(cx);
         let ids = resolve_row_ids(scrobbler);
         let settings = self.settings.read(cx);
-        let status = settings.scrobbler_overview().status(scrobbler.name());
+        let status = settings.scrobbler_overview().find_status(scrobbler.name());
         let is_connected = status.is_some_and(|status| status.is_connected);
         let connection = settings.scrobbler_connection(scrobbler).clone();
         let username = status.and_then(|status| status.username.clone());
@@ -154,7 +154,7 @@ impl ScrobbleTab {
         let scrobbler = Scrobbler::ListenBrainz;
         let ids = resolve_row_ids(scrobbler);
         let settings = self.settings.read(cx);
-        let status = settings.scrobbler_overview().status(scrobbler.name());
+        let status = settings.scrobbler_overview().find_status(scrobbler.name());
         let username = status.and_then(|status| status.username.clone());
         let connection = settings.scrobbler_connection(scrobbler).clone();
         let is_submitting = matches!(connection.step, ConnectionStep::Submitting { .. });

@@ -128,14 +128,14 @@ impl SettingsSheet {
                             .enumerate()
                             .flat_map(|(index, (label, tabs))| {
                                 let sheet = sheet.clone();
-                                let active = self.active_tab;
+                                let active_tab = self.active_tab;
                                 std::iter::once(
                                     render_group_label(label, index == 0, theme).into_any_element(),
                                 )
                                 .chain(tabs.iter().map(
                                     move |tab| {
                                         let sheet = sheet.clone();
-                                        NavTab::new(*tab, active == *tab, move |tab, _, cx| {
+                                        NavTab::new(*tab, active_tab == *tab, move |tab, _, cx| {
                                             sheet.update(cx, |sheet, cx| sheet.select(tab, cx))
                                         })
                                         .into_any_element()

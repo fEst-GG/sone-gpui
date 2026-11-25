@@ -164,7 +164,7 @@ impl DiscordTab {
         theme: &DerivedTheme,
         cx: &mut Context<Self>,
     ) -> Div {
-        let sample = Sample::of(self.player.read(cx));
+        let sample = Sample::from_player(self.player.read(cx));
         let status = sample.fill(&input.read(cx).value());
         div()
             .px_4()

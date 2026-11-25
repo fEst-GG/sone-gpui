@@ -73,9 +73,9 @@ impl PlaybackTab {
                             .disabled(normalize_reason.is_some())
                             .on_toggle(move |_, cx| {
                                 normalize_settings.update(cx, |settings, cx| {
-                                    let next = !settings.get().volume_normalization;
+                                    let is_enabled = !settings.get().volume_normalization;
                                     if let Err(message) =
-                                        settings.set_volume_normalization(next, cx)
+                                        settings.set_volume_normalization(is_enabled, cx)
                                     {
                                         log::warn!("[settings] {message}");
                                     }

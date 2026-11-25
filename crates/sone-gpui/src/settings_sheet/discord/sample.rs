@@ -18,7 +18,7 @@ pub(super) struct Sample {
 }
 
 impl Sample {
-    pub fn of(player: &Player) -> Self {
+    pub fn from_player(player: &Player) -> Self {
         let Some(track) = player.current_track() else {
             return Self {
                 title: "High Hopes".into(),

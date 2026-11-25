@@ -57,7 +57,7 @@ pub struct ScrobblerOverview {
 }
 
 impl ScrobblerOverview {
-    pub fn status(&self, name: &str) -> Option<&ScrobblerStatus> {
+    pub fn find_status(&self, name: &str) -> Option<&ScrobblerStatus> {
         self.statuses.iter().find(|status| status.name == name)
     }
 }

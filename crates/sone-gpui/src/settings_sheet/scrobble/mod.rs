@@ -88,7 +88,7 @@ impl Render for ScrobbleTab {
         let is_listenbrainz_connected = settings
             .read(cx)
             .scrobbler_overview()
-            .status(Scrobbler::ListenBrainz.name())
+            .find_status(Scrobbler::ListenBrainz.name())
             .is_some_and(|status| status.is_connected);
         if is_listenbrainz_connected {
             self.close_token_input();

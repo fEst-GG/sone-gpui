@@ -97,30 +97,30 @@ fn make_device(id: &str) -> AudioDevice {
     }
 }
 
-fn list_two() -> Result<Vec<AudioDevice>, String> {
+fn list_two_devices() -> Result<Vec<AudioDevice>, String> {
     Ok(vec![make_device("hw:0"), make_device("hw:1")])
 }
 
-fn list_none() -> Result<Vec<AudioDevice>, String> {
+fn list_no_devices() -> Result<Vec<AudioDevice>, String> {
     Ok(Vec::new())
 }
 
-fn fail_listing() -> Result<Vec<AudioDevice>, String> {
+fn fail_device_listing() -> Result<Vec<AudioDevice>, String> {
     Err("no ALSA".into())
 }
 
 static IS_RELEASED: AtomicBool = AtomicBool::new(false);
 
-fn list_when_released() -> Result<Vec<AudioDevice>, String> {
+fn list_devices_when_released() -> Result<Vec<AudioDevice>, String> {
     while !IS_RELEASED.load(Ordering::SeqCst) {
         std::thread::yield_now();
     }
-    list_two()
+    list_two_devices()
 }
 
 #[gpui_kit::test]
 fn the_menu_shows_bit_perfect_and_devices_only_in_exclusive_mode(cx: &mut TestAppContext) {
-    let (fixture, cx) = open(cx, list_two, |_| {});
+    let (fixture, cx) = open(cx, list_two_devices, |_| {});
     assert!(is_shown(cx, "user-menu-exclusive"));
     assert!(!is_shown(cx, "user-menu-bit-perfect"));
     assert!(!is_shown(cx, "device-select"));
@@ -142,7 +142,7 @@ fn the_menu_shows_bit_perfect_and_devices_only_in_exclusive_mode(cx: &mut TestAp
 
 #[gpui_kit::test]
 fn choosing_a_device_stores_it_and_keeps_the_menu_open(cx: &mut TestAppContext) {
-    let (fixture, cx) = open(cx, list_two, |settings| {
+    let (fixture, cx) = open(cx, list_two_devices, |settings| {
         settings.exclusive_mode = true;
         settings.exclusive_device = Some("hw:0".into());
     });
@@ -164,7 +164,7 @@ fn choosing_a_device_stores_it_and_keeps_the_menu_open(cx: &mut TestAppContext) 
 #[gpui_kit::test]
 fn the_device_row_stays_hidden_while_loading_and_when_nothing_is_listed(cx: &mut TestAppContext) {
     IS_RELEASED.store(false, Ordering::SeqCst);
-    let (_, cx) = open(cx, list_when_released, |settings| {
+    let (_, cx) = open(cx, list_devices_when_released, |settings| {
         settings.exclusive_mode = true
     });
     assert!(is_shown(cx, "user-menu-bit-perfect"));
@@ -178,7 +178,9 @@ fn the_device_row_stays_hidden_while_loading_and_when_nothing_is_listed(cx: &mut
 
 #[gpui_kit::test]
 fn an_empty_device_listing_shows_no_device_row(cx: &mut TestAppContext) {
-    let (_, cx) = open(cx, list_none, |settings| settings.exclusive_mode = true);
+    let (_, cx) = open(cx, list_no_devices, |settings| {
+        settings.exclusive_mode = true
+    });
     settle(cx);
     assert!(is_shown(cx, "user-menu-bit-perfect"));
     assert!(!is_shown(cx, "device-select"));
@@ -186,7 +188,9 @@ fn an_empty_device_listing_shows_no_device_row(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn a_failed_device_listing_shows_no_device_row(cx: &mut TestAppContext) {
-    let (_, cx) = open(cx, fail_listing, |settings| settings.exclusive_mode = true);
+    let (_, cx) = open(cx, fail_device_listing, |settings| {
+        settings.exclusive_mode = true
+    });
     settle(cx);
     assert!(is_shown(cx, "user-menu-bit-perfect"));
     assert!(!is_shown(cx, "device-select"));
@@ -194,7 +198,9 @@ fn a_failed_device_listing_shows_no_device_row(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn bit_perfect_switches_on_and_announces_it(cx: &mut TestAppContext) {
-    let (_, cx) = open(cx, list_two, |settings| settings.exclusive_mode = true);
+    let (_, cx) = open(cx, list_two_devices, |settings| {
+        settings.exclusive_mode = true
+    });
     wait_until(cx, |cx| {
         settle(cx);
         is_shown(cx, "device-select")
@@ -217,12 +223,14 @@ fn bit_perfect_switches_on_and_announces_it(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn turning_exclusive_off_and_on_lists_the_devices_again_after_a_failure(cx: &mut TestAppContext) {
-    let (fixture, cx) = open(cx, fail_listing, |settings| settings.exclusive_mode = true);
+    let (fixture, cx) = open(cx, fail_device_listing, |settings| {
+        settings.exclusive_mode = true
+    });
     settle(cx);
     assert!(!is_shown(cx, "device-select"));
-    fixture
-        .settings
-        .update(cx, |settings, _| settings.use_test_devices(list_two));
+    fixture.settings.update(cx, |settings, _| {
+        settings.use_test_devices(list_two_devices)
+    });
 
     click(cx, "user-menu-exclusive");
     wait_until(cx, |cx| !read_stored(cx).exclusive_mode);
@@ -237,7 +245,7 @@ fn turning_exclusive_off_and_on_lists_the_devices_again_after_a_failure(cx: &mut
 
 #[gpui_kit::test]
 fn a_toggle_row_does_nothing_while_the_output_is_switching(cx: &mut TestAppContext) {
-    let (fixture, cx) = open(cx, list_two, |_| {});
+    let (fixture, cx) = open(cx, list_two_devices, |_| {});
     fixture
         .settings
         .update(cx, |settings, _| settings.mark_output_switching(true));

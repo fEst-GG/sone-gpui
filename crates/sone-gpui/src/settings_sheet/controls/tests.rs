@@ -196,7 +196,7 @@ fn open_harness_with(
     (harness, cx)
 }
 
-fn knob_left(cx: &mut VisualTestContext, id: &'static str) -> f32 {
+fn compute_knob_left(cx: &mut VisualTestContext, id: &'static str) -> f32 {
     let knob = cx.debug_bounds(id).unwrap().origin.x;
     let track = cx
         .debug_bounds(id.trim_end_matches("-knob"))
@@ -222,19 +222,19 @@ fn draw_until(cx: &mut VisualTestContext, mut is_met: impl FnMut(&mut VisualTest
 #[gpui_kit::test]
 fn a_switch_starts_at_its_edge_and_the_knob_glides_to_the_other_one(cx: &mut TestAppContext) {
     let (harness, cx) = open_harness(cx);
-    assert_eq!(knob_left(cx, "test-switch-knob"), 2.);
+    assert_eq!(compute_knob_left(cx, "test-switch-knob"), 2.);
 
     click(cx, "test-switch");
     assert!(harness.read_with(cx, |harness, _| harness.is_on));
 
-    draw_until(cx, |cx| knob_left(cx, "test-switch-knob") == 16.);
+    draw_until(cx, |cx| compute_knob_left(cx, "test-switch-knob") == 16.);
 }
 
 #[gpui_kit::test]
 fn a_switch_that_starts_on_shows_the_knob_at_the_on_edge_at_once(cx: &mut TestAppContext) {
     let (_, cx) = open_harness_with(cx, true);
 
-    assert_eq!(knob_left(cx, "test-switch-knob"), 16.);
+    assert_eq!(compute_knob_left(cx, "test-switch-knob"), 16.);
 }
 
 #[gpui_kit::test]

@@ -68,7 +68,7 @@ pub(super) fn open(
     )
 }
 
-pub(super) fn stored(cx: &mut VisualTestContext) -> Settings {
+pub(super) fn read_stored(cx: &mut VisualTestContext) -> Settings {
     cx.update(|_, cx| AppState::global(cx).settings_file.load().unwrap())
 }
 
@@ -99,7 +99,7 @@ fn the_stored_quality_is_marked_and_a_tier_click_changes_it(cx: &mut TestAppCont
     assert!(!is_shown(cx, "quality-lossless-selected"));
 
     click(cx, "quality-lossless");
-    wait_until(cx, |cx| stored(cx).max_quality == "LOSSLESS");
+    wait_until(cx, |cx| read_stored(cx).max_quality == "LOSSLESS");
     settle(cx);
 
     assert!(is_shown(cx, "quality-lossless-selected"));
@@ -116,7 +116,7 @@ fn a_tier_answers_the_keyboard(cx: &mut TestAppContext) {
 
     press(cx, "enter");
 
-    wait_until(cx, |cx| stored(cx).max_quality == "LOSSLESS");
+    wait_until(cx, |cx| read_stored(cx).max_quality == "LOSSLESS");
 }
 
 #[gpui_kit::test]
@@ -182,12 +182,12 @@ fn gapless_is_inert_without_gstreamer_support_and_works_with_it(cx: &mut TestApp
     let (_, cx) = open(cx, |settings| settings.gapless = false);
     click(cx, "gapless-switch");
     cx.run_until_parked();
-    assert!(!stored(cx).gapless);
+    assert!(!read_stored(cx).gapless);
 
     cx.update(|_, cx| cx.set_global(GaplessSupport(true)));
     draw(cx);
     click(cx, "gapless-switch");
-    wait_until(cx, |cx| stored(cx).gapless);
+    wait_until(cx, |cx| read_stored(cx).gapless);
     let calls = cx.update(|_, cx| AppState::global(cx).audio_commands.calls());
     assert!(calls.contains(&AudioCall::SetGapless { is_enabled: true }));
 }
@@ -204,14 +204,14 @@ fn gapless_is_inert_in_exclusive_mode_even_when_supported(cx: &mut TestAppContex
     click(cx, "gapless-switch");
     cx.run_until_parked();
 
-    assert!(!stored(cx).gapless);
+    assert!(!read_stored(cx).gapless);
 }
 
 #[gpui_kit::test]
 fn normalization_toggles_and_is_inert_in_bit_perfect_mode(cx: &mut TestAppContext) {
     let (_, cx) = open(cx, |_| {});
     click(cx, "normalize-switch");
-    wait_until(cx, |cx| stored(cx).volume_normalization);
+    wait_until(cx, |cx| read_stored(cx).volume_normalization);
 
     let (_, cx) = open(cx, |settings| {
         settings.bit_perfect = true;
@@ -220,7 +220,7 @@ fn normalization_toggles_and_is_inert_in_bit_perfect_mode(cx: &mut TestAppContex
     });
     click(cx, "normalize-switch");
     cx.run_until_parked();
-    assert!(!stored(cx).volume_normalization);
+    assert!(!read_stored(cx).volume_normalization);
 }
 
 #[gpui_kit::test]
