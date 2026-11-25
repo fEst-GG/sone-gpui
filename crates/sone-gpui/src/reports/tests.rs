@@ -313,6 +313,19 @@ fn signing_out_drops_the_play_without_a_stop(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_rejected_session_ends_the_play_but_does_not_sign_out(cx: &mut TestAppContext) {
+    let (fixture, cx) = open(cx);
+    play(&fixture, &[1], cx);
+    fixture.sink.take();
+
+    fixture
+        .player
+        .update(cx, |player, cx| player.end_session(cx));
+
+    assert_eq!(fixture.sink.take(), ["stopped", "session ended"]);
+}
+
+#[gpui_kit::test]
 fn quitting_flushes_the_services(cx: &mut TestAppContext) {
     let (fixture, cx) = open(cx);
     play(&fixture, &[1], cx);

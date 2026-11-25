@@ -144,6 +144,10 @@ impl PlayReports {
                 self.is_offline_play = false;
                 ReportCommand::SignedOut
             }
+            PlayEvent::SessionEnded => {
+                self.is_offline_play = false;
+                ReportCommand::SessionEnded
+            }
         };
         self.sink.send(command);
         let is_closing = matches!(event, PlayEvent::Started(_) | PlayEvent::Stopped);

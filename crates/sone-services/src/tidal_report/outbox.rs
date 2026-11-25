@@ -31,5 +31,5 @@ pub trait PlayOutbox: Send + Sync {
     fn begin(&self, play: &OutboxPlay) -> Option<u64>;
     fn update(&self, row: u64, progress: &OutboxProgress);
     fn discard(&self, row: u64);
-    fn list_pending(&self, except_row: Option<u64>) -> Vec<StoredPlay>;
+    fn list_pending(&self, except_row: Option<u64>, user_id: Option<u64>) -> Vec<StoredPlay>;
 }

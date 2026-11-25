@@ -83,7 +83,7 @@ impl PlayOutbox for FakeOutbox {
         self.rows.lock().unwrap().retain(|found| found.id != row);
     }
 
-    fn list_pending(&self, except_row: Option<u64>) -> Vec<StoredPlay> {
+    fn list_pending(&self, except_row: Option<u64>, _: Option<u64>) -> Vec<StoredPlay> {
         let rows = self.rows.lock().unwrap();
         rows.iter()
             .filter(|row| Some(row.id) != except_row)
@@ -417,4 +417,95 @@ async fn a_finished_play_keeps_its_end_when_a_checkpoint_follows() {
 
     assert_eq!(f.outbox.rows()[0].progress, finished);
     assert_eq!(finished.end_position_secs, 200.);
+}
+
+struct FakeUserTokens(u64);
+
+#[async_trait]
+impl TokenSource for FakeUserTokens {
+    async fn token_snapshot(&self) -> Option<(String, String)> {
+        let claims = base64::Engine::encode(
+            &base64::engine::general_purpose::URL_SAFE_NO_PAD,
+            format!(r#"{{"uid":{}}}"#, self.0),
+        );
+        Some((format!("a.{claims}.c"), "client".to_string()))
+    }
+
+    async fn refresh_snapshot(&self) -> Option<(String, String)> {
+        None
+    }
+}
+
+fn write_queue(dir: &TempDir, crypto: &Crypto, user_ids: &[u64]) {
+    let entries: Vec<_> = user_ids
+        .iter()
+        .map(|id| {
+            serde_json::json!({
+                "body": serde_json::json!({ "user": { "id": id } }).to_string(),
+                "attempts": 0,
+                "queued_at": sone_core::now_secs() as i64,
+            })
+        })
+        .collect();
+    let encrypted = crypto
+        .encrypt(&serde_json::to_vec(&entries).unwrap())
+        .unwrap();
+    std::fs::write(dir.path().join("tidal_report_queue.bin"), encrypted).unwrap();
+}
+
+fn make_user_reporter(
+    dir: &TempDir,
+    crypto: Arc<Crypto>,
+    tokens: Arc<dyn TokenSource>,
+) -> TidalReporter {
+    TidalReporter::new(
+        tokens,
+        Handle::current(),
+        crypto,
+        dir.path(),
+        ProxiedHttp::blocked("tests send no requests"),
+        true,
+    )
+}
+
+async fn drain_queue_repeatedly(reporter: &TidalReporter) {
+    for _ in 0..12 {
+        reporter.drain_queue().await;
+    }
+}
+
+#[tokio::test]
+async fn the_queue_of_another_user_is_never_sent() {
+    let dir = tempfile::tempdir().unwrap();
+    let crypto = Arc::new(Crypto::for_tests());
+    write_queue(&dir, &crypto, &[1, 2]);
+    let reporter = make_user_reporter(&dir, crypto, Arc::new(FakeUserTokens(2)));
+
+    drain_queue_repeatedly(&reporter).await;
+
+    assert_eq!(reporter.queue_size().await, 1);
+}
+
+#[tokio::test]
+async fn the_queue_waits_while_there_is_no_session() {
+    let dir = tempfile::tempdir().unwrap();
+    let crypto = Arc::new(Crypto::for_tests());
+    write_queue(&dir, &crypto, &[1, 1]);
+    let reporter = make_user_reporter(&dir, crypto, Arc::new(FakeTokens(false)));
+
+    drain_queue_repeatedly(&reporter).await;
+
+    assert_eq!(reporter.queue_size().await, 2);
+}
+
+#[tokio::test]
+async fn the_queue_is_not_sent_under_a_token_without_a_user() {
+    let dir = tempfile::tempdir().unwrap();
+    let crypto = Arc::new(Crypto::for_tests());
+    write_queue(&dir, &crypto, &[1]);
+    let reporter = make_user_reporter(&dir, crypto, Arc::new(FakeTokens(true)));
+
+    drain_queue_repeatedly(&reporter).await;
+
+    assert_eq!(reporter.queue_size().await, 1);
 }

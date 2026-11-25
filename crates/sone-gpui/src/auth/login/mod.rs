@@ -13,7 +13,9 @@ use crate::backend::AppState;
 
 const MIN_POLL_INTERVAL_SECS: u64 = 5;
 
-pub struct SignedIn;
+pub struct SignedIn {
+    pub user_id: Option<u64>,
+}
 
 enum Step {
     Idle,
@@ -120,6 +122,7 @@ impl Login {
         self.poll_task = None;
         self.step = Step::TokenExchange;
         cx.notify();
+        let token_user_id = tokens.user_id;
         let state = AppState::global(cx);
         let settings = match store_login_tokens(&state.settings_path, &state.crypto, tokens) {
             Ok(settings) => settings,
@@ -141,7 +144,12 @@ impl Login {
                 SessionStatus::Invalid => {
                     this.fail("TIDAL rejected the new session. Try again.".into(), cx)
                 }
-                SessionStatus::Active { .. } | SessionStatus::Unknown => cx.emit(SignedIn),
+                SessionStatus::Active { user_id } => cx.emit(SignedIn {
+                    user_id: Some(user_id),
+                }),
+                SessionStatus::Unknown => cx.emit(SignedIn {
+                    user_id: token_user_id,
+                }),
             })
             .ok();
         })

@@ -54,7 +54,12 @@ impl PlayOutbox for StoreOutbox {
         }
     }
 
-    fn list_pending(&self, except_row: Option<u64>) -> Vec<StoredPlay> {
+    fn list_pending(&self, except_row: Option<u64>, user_id: Option<u64>) -> Vec<StoredPlay> {
+        let account = self.0.account().ok().flatten();
+        let owner = account.map(|account| account.user_id);
+        if owner.is_none() || owner != user_id {
+            return Vec::new();
+        }
         match self.0.offline_plays() {
             Ok(rows) => rows
                 .into_iter()
@@ -105,9 +110,19 @@ mod tests {
     use std::sync::Arc;
 
     use sone_services::tidal_report::{OutboxPlay, OutboxProgress, PlayOutbox, SourceType};
-    use sone_store::LibraryStore;
+    use sone_store::{Account, LibraryStore};
 
     use super::StoreOutbox;
+
+    fn open_outbox() -> StoreOutbox {
+        let store = LibraryStore::open_in_memory().unwrap();
+        let account = Account {
+            user_id: 1,
+            country_code: "DE".into(),
+        };
+        store.set_account(&account).unwrap();
+        StoreOutbox::new(Arc::new(store))
+    }
 
     fn make_play(source: Option<(SourceType, String)>) -> OutboxPlay {
         OutboxPlay {
@@ -125,7 +140,7 @@ mod tests {
 
     #[test]
     fn a_stored_play_comes_back_as_it_was_written() {
-        let outbox = StoreOutbox::new(Arc::new(LibraryStore::open_in_memory().unwrap()));
+        let outbox = open_outbox();
         let play = make_play(Some((SourceType::Playlist, "uuid".into())));
         let row = outbox.begin(&play).unwrap();
         let progress = OutboxProgress {
@@ -135,7 +150,7 @@ mod tests {
         };
         outbox.update(row, &progress);
 
-        let claimed = outbox.list_pending(None);
+        let claimed = outbox.list_pending(None, Some(1));
 
         assert_eq!(claimed.len(), 1);
         assert_eq!(claimed[0].row, row);
@@ -145,9 +160,19 @@ mod tests {
 
     #[test]
     fn a_play_without_a_source_stays_without_one() {
-        let outbox = StoreOutbox::new(Arc::new(LibraryStore::open_in_memory().unwrap()));
+        let outbox = open_outbox();
         outbox.begin(&make_play(None)).unwrap();
 
-        assert_eq!(outbox.list_pending(None)[0].play.source, None);
+        assert_eq!(outbox.list_pending(None, Some(1))[0].play.source, None);
+    }
+
+    #[test]
+    fn the_plays_of_another_account_are_not_listed() {
+        let outbox = open_outbox();
+        outbox.begin(&make_play(None)).unwrap();
+
+        assert!(outbox.list_pending(None, Some(2)).is_empty());
+        assert!(outbox.list_pending(None, None).is_empty());
+        assert_eq!(outbox.list_pending(None, Some(1)).len(), 1);
     }
 }

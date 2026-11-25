@@ -170,6 +170,10 @@ async fn apply(context: &WorkerContext, command: ReportCommand) {
             discord.send(DiscordCommand::Disconnect);
             forget_credentials(context);
         }
+        ReportCommand::SessionEnded => {
+            discord.send(DiscordCommand::Stop);
+            discord.send(DiscordCommand::Disconnect);
+        }
         ReportCommand::Quit(done) => {
             discord.send(DiscordCommand::Disconnect);
             manager.flush().await;

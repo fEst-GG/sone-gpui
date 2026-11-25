@@ -382,9 +382,17 @@ impl TidalReporter {
         if !self.enabled() {
             return;
         }
+        let Some((access_token, _)) = self.uplink.tokens.token_snapshot().await else {
+            return;
+        };
+        let user_id = event::parse_claims(&access_token).uid;
         let mut remaining = self.uplink.queue.len().await;
         while remaining > 0 {
-            let batch = self.uplink.queue.take_batch(event::MAX_BATCH).await;
+            let batch = self
+                .uplink
+                .queue
+                .take_batch(event::MAX_BATCH, user_id)
+                .await;
             if batch.is_empty() {
                 break;
             }
@@ -399,12 +407,13 @@ impl TidalReporter {
             return;
         };
         let _gate = self.drain_gate.lock().await;
-        if self.uplink.tokens.token_snapshot().await.is_none() {
+        let Some((access_token, _)) = self.uplink.tokens.token_snapshot().await else {
             return;
-        }
+        };
+        let user_id = event::parse_claims(&access_token).uid;
         let pending = {
             let current = self.current.lock().await;
-            outbox.list_pending(current.as_ref().and_then(|s| s.outbox_row))
+            outbox.list_pending(current.as_ref().and_then(|s| s.outbox_row), user_id)
         };
         for stored in pending {
             if stored.progress.played_secs >= MIN_PLAYED_SECS {

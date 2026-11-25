@@ -283,8 +283,9 @@ impl RootView {
 
     fn create_login(cx: &mut Context<Self>) -> (Entity<Login>, Subscription) {
         let login = cx.new(|_| Login::new());
-        let subscription = cx.subscribe(&login, |this, _, _: &SignedIn, cx| {
+        let subscription = cx.subscribe(&login, |this, _, signed_in: &SignedIn, cx| {
             let player = this.player.clone();
+            player.update(cx, |player, cx| player.restore_queue(signed_in.user_id, cx));
             this.screen = Screen::Library(cx.new(|cx| Layout::new(player, cx)));
             this._login_subscription = None;
             this.session_retry = SessionRetry::default();
@@ -296,7 +297,7 @@ impl RootView {
     }
 
     fn show_login(&mut self, cx: &mut Context<Self>) {
-        self.player.update(cx, |player, cx| player.sign_out(cx));
+        self.player.update(cx, |player, cx| player.end_session(cx));
         cx.spawn(async move |_, cx| {
             cx.update(|cx| IdleInhibition::release_all(cx)).await;
         })

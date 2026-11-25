@@ -34,6 +34,7 @@ impl ReportSink for RecordingSink {
             ReportCommand::Drain => "drain".into(),
             ReportCommand::SignedIn => "signed in".into(),
             ReportCommand::SignedOut => "signed out".into(),
+            ReportCommand::SessionEnded => "session ended".into(),
             ReportCommand::Quit(done) => {
                 let _ = done.send(());
                 "quit".into()
@@ -97,6 +98,23 @@ impl sone_services::tidal_report::Clock for FakeClock {
     }
 }
 
+pub(crate) struct FakeUserTokens(pub(crate) u64);
+
+#[sone_services::async_trait]
+impl sone_services::tidal_report::TokenSource for FakeUserTokens {
+    async fn token_snapshot(&self) -> Option<(String, String)> {
+        let claims = base64::Engine::encode(
+            &base64::engine::general_purpose::URL_SAFE_NO_PAD,
+            format!(r#"{{"uid":{}}}"#, self.0),
+        );
+        Some((format!("a.{claims}.c"), "client".into()))
+    }
+
+    async fn refresh_snapshot(&self) -> Option<(String, String)> {
+        None
+    }
+}
+
 pub(crate) struct NullDiscord;
 
 impl super::DiscordSink for NullDiscord {
@@ -145,15 +163,11 @@ pub(crate) fn attach_live_reports(
     let crypto = Arc::new(Crypto::for_tests());
     let blocked = ProxiedHttp::blocked("tests send no requests");
     let clock = FakeClock::new();
-    let (store, handle, tokens) = cx.update(|cx| {
+    let (store, handle) = cx.update(|cx| {
         let state = crate::backend::AppState::global(cx);
-        let tokens = Arc::new(super::tokens::ClientTokens(state.tidal_client.clone()));
-        (
-            state.collection.store().clone(),
-            state.runtime_handle(),
-            tokens,
-        )
+        (state.collection.store().clone(), state.runtime_handle())
     });
+    let tokens = Arc::new(FakeUserTokens(1));
     let tidal = Arc::new(
         TidalReporter::new(
             tokens,

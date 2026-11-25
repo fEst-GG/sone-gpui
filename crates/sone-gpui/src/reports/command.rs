@@ -53,6 +53,7 @@ pub enum ReportCommand {
     Drain,
     SignedIn,
     SignedOut,
+    SessionEnded,
     Quit(oneshot::Sender<()>),
     #[cfg(test)]
     Barrier(oneshot::Sender<()>),

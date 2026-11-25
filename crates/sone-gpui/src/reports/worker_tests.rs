@@ -7,7 +7,7 @@ use sone_services::discord::DiscordCommand;
 use sone_services::scrobble::{
     AuthErrorNotifier, ScrobbleManager, ScrobbleProvider, ScrobbleResult, ScrobbleTrack,
 };
-use sone_services::tidal_report::{TidalReporter, TokenSource};
+use sone_services::tidal_report::TidalReporter;
 use sone_store::LibraryStore;
 use tidal_client::settings::{self, ListenBrainzCredentials, ScrobbleSettings, Settings};
 use tokio::sync::mpsc::UnboundedSender;
@@ -17,7 +17,7 @@ use sone_services::tidal_report::StreamMeta;
 use super::command::{DiscordTrack, StartReport, TidalPlay};
 use super::outbox::StoreOutbox;
 use super::services::{configure_discord, register_providers, DiscordSink, ReportServices};
-use super::test_support::FakeClock;
+use super::test_support::{FakeClock, FakeUserTokens};
 use super::worker::{run, WorkerContext};
 use super::ReportCommand;
 
@@ -45,19 +45,6 @@ impl DiscordSink for RecordingDiscord {
 impl RecordingDiscord {
     fn labels(&self) -> Vec<String> {
         self.0.lock().unwrap().clone()
-    }
-}
-
-struct SignedInTokens;
-
-#[sone_services::async_trait]
-impl TokenSource for SignedInTokens {
-    async fn token_snapshot(&self) -> Option<(String, String)> {
-        Some(("a.b.c".into(), "client".into()))
-    }
-
-    async fn refresh_snapshot(&self) -> Option<(String, String)> {
-        None
     }
 }
 
@@ -123,9 +110,14 @@ async fn start(settings: Settings) -> Fixture {
     ));
     let clock = FakeClock::new();
     let store = Arc::new(LibraryStore::open_in_memory().unwrap());
+    let account = sone_store::Account {
+        user_id: 1,
+        country_code: "DE".into(),
+    };
+    store.set_account(&account).unwrap();
     let tidal = Arc::new(
         TidalReporter::new(
-            Arc::new(SignedInTokens),
+            Arc::new(FakeUserTokens(1)),
             tokio::runtime::Handle::current(),
             crypto.clone(),
             dir.path(),
@@ -318,6 +310,37 @@ async fn signing_out_disconnects_discord_and_forgets_the_scrobbling_accounts() {
         ["stop", "disconnect", "disconnect"]
     );
     assert!(!is_connected(&fixture.manager).await);
+}
+
+#[tokio::test]
+async fn a_rejected_session_keeps_the_scrobbling_accounts_and_turns_discord_off() {
+    let accounts = ScrobbleSettings {
+        listenbrainz: Some(ListenBrainzCredentials {
+            token: "token".into(),
+            username: "someone".into(),
+        }),
+        ..ScrobbleSettings::default()
+    };
+    let stored = Settings {
+        scrobble: accounts,
+        ..Settings::default()
+    };
+    let fixture = start(stored.clone()).await;
+    settings::save(&fixture.settings_path, &fixture.crypto, &stored).unwrap();
+    while !is_connected(&fixture.manager).await {
+        tokio::task::yield_now().await;
+    }
+
+    fixture.commands.send(ReportCommand::SessionEnded).unwrap();
+    fixture.finish().await;
+
+    let reloaded = settings::load(&fixture.settings_path, &fixture.crypto).unwrap();
+    assert!(reloaded.scrobble.listenbrainz.is_some());
+    assert_eq!(
+        fixture.discord.labels(),
+        ["stop", "disconnect", "disconnect"]
+    );
+    assert!(is_connected(&fixture.manager).await);
 }
 
 async fn is_connected(manager: &ScrobbleManager) -> bool {

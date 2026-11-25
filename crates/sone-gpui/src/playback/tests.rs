@@ -205,6 +205,41 @@ fn signing_out_clears_the_queue_and_the_saved_copy(cx: &mut TestAppContext) {
     assert_eq!(current_id(&new_player, cx), None);
 }
 
+fn restore_queue_for(user_id: u64, cx: &mut TestAppContext) -> Entity<Player> {
+    let (_, events) = tokio::sync::mpsc::unbounded_channel();
+    let new_player = cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx));
+    new_player.update(cx, |player, cx| player.restore_queue(Some(user_id), cx));
+    new_player
+}
+
+#[gpui_kit::test]
+fn a_rejected_session_stops_the_play_and_keeps_the_saved_queue(cx: &mut TestAppContext) {
+    let player = open_player(cx);
+    play(&player, &[1, 2], cx);
+
+    player.update(cx, |player, cx| player.end_session(cx));
+
+    assert_eq!(current_id(&player, cx), None);
+    assert_eq!(list_ids(&player, cx), (vec![], vec![]));
+    player.read_with(cx, |player, _| assert!(!player.is_playing()));
+    wait_for_save(cx);
+    let same_user = restore_queue_for(1, cx);
+    assert_eq!(current_id(&same_user, cx), Some(1));
+    assert_eq!(list_ids(&same_user, cx), (vec![], vec![2]));
+}
+
+#[gpui_kit::test]
+fn a_rejected_session_does_not_hand_its_queue_to_another_user(cx: &mut TestAppContext) {
+    let player = open_player(cx);
+    play(&player, &[1, 2], cx);
+    player.update(cx, |player, cx| player.end_session(cx));
+    wait_for_save(cx);
+
+    let other_user = restore_queue_for(2, cx);
+
+    assert_eq!(current_id(&other_user, cx), None);
+}
+
 #[test]
 fn a_superseded_play_is_never_sent_to_the_audio_thread() {
     let queue = super::AudioCommandQueue::for_tests();

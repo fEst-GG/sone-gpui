@@ -16,11 +16,17 @@ pub struct PlayStart {
 #[derive(Clone)]
 pub enum PlayEvent {
     Started(Rc<PlayStart>),
-    Paused { position_secs: f32 },
-    Resumed { position_secs: f32 },
+    Paused {
+        position_secs: f32,
+    },
+    Resumed {
+        position_secs: f32,
+    },
     Finished,
     Stopped,
+    #[cfg_attr(not(test), expect(dead_code))]
     SignedOut,
+    SessionEnded,
 }
 
 impl Player {
@@ -69,6 +75,12 @@ impl Player {
         }
     }
 
+    pub(super) fn report_session_ended(&mut self, cx: &mut Context<Self>) {
+        self.is_play_reported = false;
+        cx.emit(PlayEvent::SessionEnded);
+    }
+
+    #[cfg_attr(not(test), expect(dead_code))]
     pub(super) fn report_signed_out(&mut self, cx: &mut Context<Self>) {
         self.is_play_reported = false;
         cx.emit(PlayEvent::SignedOut);

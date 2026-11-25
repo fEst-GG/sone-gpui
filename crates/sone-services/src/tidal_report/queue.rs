@@ -22,6 +22,17 @@ struct QueueEntry {
     queued_at: i64,
 }
 
+fn body_user_id(body: &str) -> Option<u64> {
+    serde_json::from_str::<serde_json::Value>(body)
+        .ok()?
+        .pointer("/user/id")?
+        .as_u64()
+}
+
+fn belongs_to(body: &str, user_id: Option<u64>) -> bool {
+    body_user_id(body).is_some() && body_user_id(body) == user_id
+}
+
 pub struct ReportQueue {
     entries: Mutex<Vec<QueueEntry>>,
     path: PathBuf,
@@ -67,22 +78,28 @@ impl ReportQueue {
         self.entries.lock().await.len()
     }
 
-    /// Remove and return up to `max` non-expired entries (with attempt counts),
-    /// dropping any that exceeded the age/attempt caps.
-    pub async fn take_batch(&self, max: usize) -> Vec<(String, u32)> {
+    /// Remove and return up to `max` non-expired entries (with attempt counts)
+    /// that belong to `user_id`, dropping any that exceeded the age/attempt caps.
+    /// Entries of other users, or of an unknown user, stay queued untouched.
+    pub async fn take_batch(&self, max: usize, user_id: Option<u64>) -> Vec<(String, u32)> {
         let now = sone_core::now_secs() as i64;
         let mut entries = self.entries.lock().await;
         entries.retain(|e| e.attempts < MAX_ATTEMPTS && now - e.queued_at <= MAX_AGE_SECS);
-        let take = max.min(entries.len());
-        let taken: Vec<_> = entries
-            .drain(..take)
-            .map(|e| (e.body, e.attempts))
-            .collect();
+        let mut batch = Vec::new();
+        let mut others = Vec::with_capacity(entries.len());
+        for entry in entries.drain(..) {
+            if batch.len() < max && belongs_to(&entry.body, user_id) {
+                batch.push((entry.body, entry.attempts));
+            } else {
+                others.push(entry);
+            }
+        }
+        *entries = others;
         drop(entries);
-        if !taken.is_empty() {
+        if !batch.is_empty() {
             self.persist().await;
         }
-        taken
+        batch
     }
 
     /// Re-add failed entries with incremented attempt counts.

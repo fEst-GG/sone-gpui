@@ -131,6 +131,11 @@ impl Player {
             .ok()
             .flatten()
             .map(|account| account.user_id);
+        self.restore_queue(user_id, cx);
+    }
+
+    pub fn restore_queue(&mut self, user_id: Option<u64>, cx: &mut Context<Self>) {
+        let store = AppState::global(cx).collection.store().clone();
         let saved = store.preference(QUEUE_KEY).ok().flatten();
         let snapshot = saved
             .filter(|value| !value.is_null())
@@ -153,6 +158,21 @@ impl Player {
         cx.notify();
     }
 
+    pub fn end_session(&mut self, cx: &mut Context<Self>) {
+        self.stop(cx);
+        self.report_session_ended(cx);
+        self.save_position(cx).detach();
+        if self.queue_save_task.take().is_some() {
+            self.save_queue(cx).detach();
+        }
+        self.position_save_task = None;
+        self.position_secs = 0.;
+        self.restored_position_secs = None;
+        self.model.clear_all();
+        cx.notify();
+    }
+
+    #[cfg_attr(not(test), expect(dead_code))]
     pub fn sign_out(&mut self, cx: &mut Context<Self>) {
         self.report_signed_out(cx);
         self.stop(cx);
