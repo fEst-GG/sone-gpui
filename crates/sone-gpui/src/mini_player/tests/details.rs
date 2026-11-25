@@ -107,14 +107,14 @@ fn nothing_opaque_is_painted_in_the_shadow_padding(cx: &mut TestAppContext) {
     let (quads, scale) = visual.update(|window, _| (window.painted_quads(), window.scale_factor()));
     let body = visual.debug_bounds("mini-container").unwrap().scale(scale);
 
-    let outside: Vec<_> = quads
+    let outside_bounds: Vec<_> = quads
         .iter()
         .filter(|quad| !quad.background.is_transparent())
         .filter(|quad| quad.bounds.intersect(&body) != quad.bounds)
         .map(|quad| quad.bounds)
         .collect();
 
-    assert!(outside.is_empty(), "{outside:?}");
+    assert!(outside_bounds.is_empty(), "{outside_bounds:?}");
 }
 
 #[gpui_kit::test]
@@ -123,11 +123,11 @@ fn the_body_layers_are_square_like_the_web_app(cx: &mut TestAppContext) {
     let (quads, scale) = visual.update(|window, _| (window.painted_quads(), window.scale_factor()));
     let body = visual.debug_bounds("mini-container").unwrap().scale(scale);
 
-    let layers: Vec<_> = quads
+    let radii: Vec<_> = quads
         .iter()
         .filter(|quad| quad.bounds == body)
         .map(|quad| quad.corner_radii.top_left.0)
         .collect();
 
-    assert!(!layers.is_empty() && layers.iter().all(|radius| *radius == 0.));
+    assert!(!radii.is_empty() && radii.iter().all(|radius| *radius == 0.));
 }

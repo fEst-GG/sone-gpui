@@ -207,10 +207,10 @@ fn the_volume_is_locked_at_full_while_bit_perfect_is_on(cx: &mut TestAppContext)
     cx.update(|window, cx| window.draw(cx).clear(cx));
 
     assert_eq!(player.read_with(cx, |player, _| player.volume()), 0.4);
-    let shown = player_bar.read_with(cx, |player_bar, cx| {
+    let locked_value = player_bar.read_with(cx, |player_bar, cx| {
         player_bar.volume_slider.read(cx).slider_value(cx)
     });
-    assert_eq!(shown, 1.);
+    assert_eq!(locked_value, 1.);
 
     player.update(cx, |player, cx| {
         let settings = GaplessSettings {
@@ -221,10 +221,10 @@ fn the_volume_is_locked_at_full_while_bit_perfect_is_on(cx: &mut TestAppContext)
         player.apply_gapless_settings(settings, cx);
     });
     cx.update(|window, cx| window.draw(cx).clear(cx));
-    let unlocked = player_bar.read_with(cx, |player_bar, cx| {
+    let unlocked_value = player_bar.read_with(cx, |player_bar, cx| {
         player_bar.volume_slider.read(cx).slider_value(cx)
     });
-    assert_eq!(unlocked, 0.4);
+    assert_eq!(unlocked_value, 0.4);
 }
 
 fn play_one_track(player: &Entity<Player>, cx: &mut VisualTestContext) {
