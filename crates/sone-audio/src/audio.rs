@@ -652,6 +652,16 @@ const STREAM_BUFFER_DURATION_NS: i64 = 30_000_000_000;
 /// Covers 30 s of uncompressed 24/192 stereo (34.56 MB), so on DASH the
 /// duration, not this, is what binds.
 const STREAM_BUFFER_SIZE_BYTES: i32 = 40 * 1024 * 1024;
+const BRANCH_QUEUE_DURATION_NS: u64 = 3_000_000_000;
+
+fn make_branch_queue() -> Result<gst::Element, String> {
+    gst::ElementFactory::make("queue")
+        .property("max-size-time", BRANCH_QUEUE_DURATION_NS)
+        .property("max-size-buffers", 0u32)
+        .property("max-size-bytes", 0u32)
+        .build()
+        .map_err(|e| format!("Failed to create branch queue: {e}"))
+}
 
 pub(crate) fn make_stream_decodebin(
     uri: &str,
@@ -690,14 +700,7 @@ fn attach_next_bin(
     let udb = make_stream_decodebin(uri, local_media)?;
     // No route here: this bin joins a pipeline whose `watch_pipeline_sources`
     // hook already configures every HTTP source that appears under it.
-    // Same props as the first branch's queue: 15s of decoded reservoir ahead of
-    // concat — comfortable cushion against slow-internet rebuffering.
-    let branch_queue = gst::ElementFactory::make("queue")
-        .property("max-size-time", 15_000_000_000u64)
-        .property("max-size-buffers", 0u32)
-        .property("max-size-bytes", 0u32)
-        .build()
-        .map_err(|e| format!("Failed to create next branch queue: {e}"))?;
+    let branch_queue = make_branch_queue()?;
 
     if let Err(e) = pipeline.add_many([&udb, &branch_queue]) {
         return Err(format!("Failed to add next bin elements: {e}"));
@@ -2488,13 +2491,7 @@ impl AudioPlayer {
                                 // Per-branch upstream queue (C1): decouples the decoder from
                                 // concat's gate so the next branch can pre-buffer ahead while
                                 // the current track plays. With one branch it's a passthrough.
-                                // 15s of decoded reservoir for slow-internet cushion.
-                                let branch_queue = gst::ElementFactory::make("queue")
-                                    .property("max-size-time", 15_000_000_000u64)
-                                    .property("max-size-buffers", 0u32)
-                                    .property("max-size-bytes", 0u32)
-                                    .build()
-                                    .map_err(|e| format!("Failed to create branch queue: {e}"))?;
+                                let branch_queue = make_branch_queue()?;
                                 // `concat` at the head of the chain. With a single sink pad it
                                 // is a passthrough (identical signal path to the old direct
                                 // chain); the gapless second branch attaches in 2b-A2.
@@ -4998,6 +4995,38 @@ mod proxy_source_tests {
 
         assert!(level >= WANT, "queue2 held only {level} bytes");
         assert_eq!(max_bytes, STREAM_BUFFER_SIZE_BYTES as u32);
+    }
+
+    #[test]
+    fn a_branch_holds_a_few_seconds_of_decoded_audio() {
+        gst::init().expect("gst init");
+        let pipeline = gst::Pipeline::new();
+        let source = gst::ElementFactory::make("audiotestsrc")
+            .build()
+            .expect("audiotestsrc");
+        let queue = make_branch_queue().expect("branch queue");
+        let sink = gst::ElementFactory::make("fakesink")
+            .build()
+            .expect("fakesink");
+        pipeline
+            .add_many([&source, &queue, &sink])
+            .expect("add elements");
+        gst::Element::link_many([&source, &queue, &sink]).expect("link elements");
+        let (full_sender, full_receiver) = std::sync::mpsc::channel();
+        queue.connect("overrun", false, move |_| {
+            let _ = full_sender.send(());
+            None
+        });
+
+        pipeline.set_state(gst::State::Paused).expect("pause");
+        full_receiver
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("the queue fills");
+        let level_ns = queue.property::<u64>("current-level-time");
+        pipeline.set_state(gst::State::Null).ok();
+
+        let level_secs = level_ns / 1_000_000_000;
+        assert!((2..=4).contains(&level_secs), "{level_secs} s");
     }
 
     fn test_chunk(generation: u64) -> AudioChunk {
