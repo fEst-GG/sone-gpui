@@ -36,6 +36,10 @@ fn stored_hide_preference(cx: &mut VisualTestContext) -> Option<serde_json::Valu
     })
 }
 
+fn is_mode(cx: &mut VisualTestContext, mode: TitleBarMode) -> bool {
+    cx.update(|_, cx| MainWindow::title_bar_mode(cx)) == mode
+}
+
 fn is_shown(cx: &mut VisualTestContext, selector: &'static str) -> bool {
     cx.debug_bounds(selector).is_some()
 }
@@ -60,7 +64,9 @@ fn choosing_the_custom_bar_turns_the_native_one_off_and_applies_it(cx: &mut Test
     });
 
     click(cx, "title-bar-custom");
-    wait_until(cx, |cx| !stored(cx).decorations);
+    wait_until(cx, |cx| {
+        !stored(cx).decorations && is_mode(cx, TitleBarMode::Custom)
+    });
     cx.run_until_parked();
     draw(cx);
 
@@ -79,7 +85,9 @@ fn choosing_the_hidden_bar_stores_the_preference_and_keeps_decorations_off(
     let (_, cx) = open_general(cx, TitleBarMode::Native);
 
     click(cx, "title-bar-hidden");
-    wait_until(cx, |cx| stored_hide_preference(cx) == Some(json!(true)));
+    wait_until(cx, |cx| {
+        stored_hide_preference(cx) == Some(json!(true)) && is_mode(cx, TitleBarMode::Hidden)
+    });
     cx.run_until_parked();
     draw(cx);
 
@@ -96,7 +104,9 @@ fn choosing_the_system_bar_turns_native_decorations_on_and_the_hiding_off(cx: &m
     let (_, cx) = open_general(cx, TitleBarMode::Hidden);
 
     click(cx, "title-bar-system");
-    wait_until(cx, |cx| stored(cx).decorations);
+    wait_until(cx, |cx| {
+        stored(cx).decorations && is_mode(cx, TitleBarMode::Native)
+    });
     cx.run_until_parked();
     draw(cx);
 
@@ -115,11 +125,7 @@ fn a_title_bar_row_answers_the_keyboard(cx: &mut TestAppContext) {
 
     press(cx, "enter");
 
-    wait_until(cx, |cx| stored_hide_preference(cx).is_some());
-    assert_eq!(
-        cx.update(|_, cx| MainWindow::title_bar_mode(cx)),
-        TitleBarMode::Custom
-    );
+    wait_until(cx, |cx| is_mode(cx, TitleBarMode::Custom));
 }
 
 #[gpui_kit::test]
