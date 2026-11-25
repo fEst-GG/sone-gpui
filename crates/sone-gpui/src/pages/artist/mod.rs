@@ -1,4 +1,4 @@
-pub(super) mod bio;
+pub(crate) mod bio;
 mod bio_modal;
 mod data;
 pub use self::data::format_fans;

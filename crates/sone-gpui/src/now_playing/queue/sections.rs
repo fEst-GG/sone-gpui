@@ -5,6 +5,7 @@ use super::items::HEADING_HEIGHT;
 use super::QueueView;
 use crate::appearance::{render_tracked_line, DerivedTheme, TypeRole};
 use crate::navigation::{AppView, ViewSelected};
+use crate::now_playing::scroll_area::render_empty_state;
 use crate::playback::PlaybackSource;
 
 const HEADING_SIZE: f32 = 13.;
@@ -113,28 +114,9 @@ pub fn render_divider(label: Div, height: f32) -> Div {
 }
 
 pub fn render_empty(theme: &DerivedTheme, lead: f32) -> Div {
-    div().pt(px(lead)).child(
-        div()
-            .flex()
-            .flex_col()
-            .items_center()
-            .justify_center()
-            .py_16()
-            .child(
-                div().mb_3().child(
-                    svg()
-                        .path("icons/music.svg")
-                        .size(px(40.))
-                        .text_color(theme.text_disabled),
-                ),
-            )
-            .child(
-                div()
-                    .text_size(px(14.))
-                    .line_height(px(21.))
-                    .font_weight(TypeRole::BodyMedium.weight())
-                    .text_color(theme.text_disabled)
-                    .child("Queue is empty"),
-            ),
-    )
+    div().pt(px(lead)).child(render_empty_state(
+        "icons/music.svg",
+        "Queue is empty",
+        theme,
+    ))
 }

@@ -51,6 +51,16 @@ impl Player {
         self.start_if_silent(cx);
     }
 
+    pub fn add_to_queue_from(
+        &mut self,
+        tracks: Vec<TidalTrack>,
+        source: PlaybackSource,
+        cx: &mut Context<Self>,
+    ) {
+        self.model.add_to_queue(tracks, Some(source));
+        self.start_if_silent(cx);
+    }
+
     fn start_if_silent(&mut self, cx: &mut Context<Self>) {
         if self.current_track().is_some() {
             self.notify_queue_changed(cx);

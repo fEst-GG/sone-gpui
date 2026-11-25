@@ -5,8 +5,10 @@ use gpui_kit::*;
 use tidal_client::tidal_api::TidalTrack;
 
 use super::cover_column::parse_vibrant_color;
+use super::credits::CreditsView;
 use super::queue::QueueView;
 use super::state::{Drawer, DrawerTab};
+use super::suggested::SuggestedView;
 use crate::appearance::DerivedTheme;
 use crate::navigation::ViewSelected;
 use crate::pages::measure::MeasuredSize;
@@ -21,7 +23,7 @@ pub struct DrawerView {
     pub(super) player: Entity<Player>,
     pub(super) drawer: Entity<Drawer>,
     pub(super) column: MeasuredSize,
-    queue: Option<(Entity<QueueView>, Subscription)>,
+    tab_content: Option<(DrawerTab, AnyView, Subscription)>,
     _drawer_observation: Subscription,
     _player_observation: Subscription,
 }
@@ -37,7 +39,7 @@ impl DrawerView {
             player,
             drawer,
             column: MeasuredSize::default(),
-            queue: None,
+            tab_content: None,
         }
     }
 }
@@ -49,7 +51,7 @@ impl Render for DrawerView {
         let drawer = self.drawer.read(cx);
         let track = self.player.read(cx).current_track().cloned();
         let Some(track) = track.filter(|_| drawer.is_shown(now)) else {
-            self.queue = None;
+            self.tab_content = None;
             return div().into_any_element();
         };
         if drawer.is_animating(now) {
@@ -86,16 +88,40 @@ impl Render for DrawerView {
 
 impl DrawerView {
     fn mount_tab(&mut self, tab: DrawerTab, cx: &mut Context<Self>) {
-        if tab != DrawerTab::Queue {
-            self.queue = None;
-        } else if self.queue.is_none() {
-            let queue = cx.new(|cx| QueueView::new(self.player.clone(), cx));
-            let subscription = cx.subscribe(&queue, |_, _, event: &ViewSelected, cx| {
-                let ViewSelected(view) = event;
-                cx.emit(ViewSelected(view.clone()));
-            });
-            self.queue = Some((queue, subscription));
+        if self
+            .tab_content
+            .as_ref()
+            .is_some_and(|(mounted, ..)| *mounted == tab)
+        {
+            return;
         }
+        let player = self.player.clone();
+        self.tab_content = match tab {
+            DrawerTab::Queue => {
+                let view = cx.new(|cx| QueueView::new(player, cx));
+                Some((tab, view.clone().into(), self.forward_selection(&view, cx)))
+            }
+            DrawerTab::Suggested => {
+                let view = cx.new(|cx| SuggestedView::new(player, cx));
+                Some((tab, view.clone().into(), self.forward_selection(&view, cx)))
+            }
+            DrawerTab::Credits => {
+                let view = cx.new(|cx| CreditsView::new(player, cx));
+                Some((tab, view.clone().into(), self.forward_selection(&view, cx)))
+            }
+            DrawerTab::Lyrics => None,
+        };
+    }
+
+    fn forward_selection<V: EventEmitter<ViewSelected>>(
+        &self,
+        view: &Entity<V>,
+        cx: &mut Context<Self>,
+    ) -> Subscription {
+        cx.subscribe(view, |_, _, event: &ViewSelected, cx| {
+            let ViewSelected(view) = event;
+            cx.emit(ViewSelected(view.clone()));
+        })
     }
 
     fn render_tab_content(&self) -> impl IntoElement {
@@ -103,7 +129,7 @@ impl DrawerView {
             .flex_1()
             .relative()
             .overflow_hidden()
-            .children(self.queue.as_ref().map(|(queue, _)| queue.clone()))
+            .children(self.tab_content.as_ref().map(|(_, view, _)| view.clone()))
     }
 
     fn render_panel(

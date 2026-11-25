@@ -1,6 +1,6 @@
 mod album;
 pub mod api;
-mod artist;
+pub(crate) mod artist;
 mod artist_tracks;
 pub mod banner;
 mod card_row;

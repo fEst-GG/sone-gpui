@@ -43,6 +43,13 @@ pub(in crate::now_playing) fn open_layout<'a>(
     cx: &'a mut TestAppContext,
     playing: &[u64],
 ) -> (Fixture, &'a mut VisualTestContext) {
+    open_layout_with(cx, make_tracks(playing))
+}
+
+pub(in crate::now_playing) fn open_layout_with(
+    cx: &mut TestAppContext,
+    playing: Vec<TidalTrack>,
+) -> (Fixture, &mut VisualTestContext) {
     let server = connect_library(cx, |_| {});
     cx.update(|cx| {
         gpui_kit::init(cx);
@@ -60,9 +67,7 @@ pub(in crate::now_playing) fn open_layout<'a>(
             id: "p".into(),
             name: "Road".into(),
         };
-        player.update(cx, |player, cx| {
-            player.play_queue(make_tracks(playing), 0, source, cx)
-        });
+        player.update(cx, |player, cx| player.play_queue(playing, 0, source, cx));
     }
     let layout = cx.new(|cx| Layout::without_network(player.clone(), cx));
     let root = layout.clone();
