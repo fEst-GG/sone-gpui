@@ -1,5 +1,8 @@
+use flexi_logger::LogSpecification;
+use log::Level;
+
 use super::redaction::redact_urls;
-use super::LogSettings;
+use super::{LogSettings, DEFAULT_SPEC};
 
 #[test]
 fn a_url_loses_its_query_fragment_and_credentials() {
@@ -40,4 +43,13 @@ fn the_log_directory_is_created_on_demand() {
 
     assert_eq!(directory, dir.path().join("logs"));
     assert!(directory.is_dir());
+}
+
+#[test]
+fn every_bus_call_does_not_fill_the_log() {
+    let spec = LogSpecification::parse(DEFAULT_SPEC).unwrap();
+
+    assert!(!spec.enabled(Level::Info, "zbus::object_server"));
+    assert!(spec.enabled(Level::Warn, "zbus::object_server"));
+    assert!(spec.enabled(Level::Info, "sone_services::mpris"));
 }

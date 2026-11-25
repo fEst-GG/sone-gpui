@@ -11,7 +11,7 @@ use flexi_logger::{
 };
 use gpui_kit::{App, Global};
 
-const DEFAULT_SPEC: &str = "info";
+const DEFAULT_SPEC: &str = "info,zbus=warn";
 const ROTATION_BYTES: u64 = 5_000_000;
 const ROTATED_FILES: usize = 9;
 
