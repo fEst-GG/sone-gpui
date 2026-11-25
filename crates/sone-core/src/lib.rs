@@ -2,6 +2,7 @@ pub mod crypto;
 pub mod error;
 pub mod sealed_file;
 pub mod sub_status;
+pub mod theme_file;
 
 pub use error::{ErrorKind, SoneError};
 

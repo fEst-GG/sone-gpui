@@ -3,10 +3,13 @@ mod hsv;
 mod picker;
 mod presets;
 mod preview;
+mod save;
 #[cfg(test)]
 mod tests;
 
 use gpui_kit::component::input::{InputEvent, InputState};
+use std::time::Duration;
+
 use gpui_kit::*;
 
 use super::controls::{ActionButton, ButtonKind};
@@ -20,6 +23,7 @@ use preview::render_preview;
 
 const COLOR_LENGTH: usize = 7;
 const SECTION_GAP: f32 = 30.;
+const PICKER_SAVE_DELAY: Duration = Duration::from_millis(300);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Target {
@@ -45,6 +49,7 @@ pub struct ThemesTab {
     picker: Option<OpenPicker>,
     accent_swatch: MeasuredBounds,
     background_swatch: MeasuredBounds,
+    save_task: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -58,6 +63,7 @@ fn is_partial_color(text: &str) -> bool {
 impl ThemesTab {
     pub fn new(cx: &mut Context<Self>) -> Self {
         let colors = ActiveColors::read(cx);
+        let release = cx.on_release(|this, cx| this.flush_pending_save(cx));
         Self {
             accent: colors.accent,
             background: colors.bg_base,
@@ -65,7 +71,8 @@ impl ThemesTab {
             picker: None,
             accent_swatch: MeasuredBounds::default(),
             background_swatch: MeasuredBounds::default(),
-            _subscriptions: Vec::new(),
+            save_task: None,
+            _subscriptions: vec![release],
         }
     }
 
@@ -134,15 +141,16 @@ impl ThemesTab {
         }
         *self.color_mut(target) = text.clone();
         if text.len() == COLOR_LENGTH {
-            self.apply(window, cx);
+            self.apply(Duration::ZERO, window, cx);
         }
         cx.notify();
     }
 
-    fn apply(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn apply(&mut self, delay: Duration, window: &mut Window, cx: &mut Context<Self>) {
         apply_colors(&self.accent, &self.background, cx);
         cx.refresh_windows();
         self.sync_picker(window, cx);
+        self.schedule_save(delay, cx);
     }
 
     fn sync_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -172,7 +180,7 @@ impl ThemesTab {
                 input.update(cx, |input, cx| input.set_value(text, window, cx));
             }
         }
-        self.apply(window, cx);
+        self.apply(Duration::ZERO, window, cx);
         cx.notify();
     }
 
@@ -201,7 +209,7 @@ impl ThemesTab {
                     let text = event.0.clone();
                     input.update(cx, |input, cx| input.set_value(text, window, cx));
                 }
-                this.apply(window, cx);
+                this.apply(PICKER_SAVE_DELAY, window, cx);
                 cx.notify();
             },
         );

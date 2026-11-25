@@ -4,16 +4,38 @@ use gpui_kit::{
 };
 
 use super::hsv::Hsv;
-use crate::appearance::{apply_theme, ActiveColors, DerivedTheme, DEFAULT_THEME, PRESET_THEMES};
-use crate::collection::test_support::open_library;
+use sone_core::theme_file::{read_theme_file, ThemeFile};
+
+use crate::appearance::{
+    apply_theme, ActiveColors, DerivedTheme, ThemeStore, DEFAULT_THEME, PRESET_THEMES,
+};
+use crate::collection::test_support::{open_library, wait_until};
 use crate::playback::Player;
 use crate::settings::AppSettings;
 use crate::settings_sheet::tests::{click, draw};
 use crate::settings_sheet::{SettingsSheet, TabId};
 
+struct TestDir(#[allow(dead_code)] tempfile::TempDir);
+
+impl gpui_kit::Global for TestDir {}
+
+fn theme_path(cx: &mut VisualTestContext) -> std::path::PathBuf {
+    cx.update(|_, cx| ThemeStore::path(cx).unwrap())
+}
+
+fn read_file(cx: &mut VisualTestContext) -> ThemeFile {
+    let path = theme_path(cx);
+    read_theme_file(&path).unwrap().unwrap()
+}
+
 fn open_tab(cx: &mut TestAppContext) -> (Entity<SettingsSheet>, &mut VisualTestContext) {
     open_library(cx, |_| {});
-    cx.update(|cx| apply_theme(DEFAULT_THEME, cx));
+    cx.update(|cx| {
+        apply_theme(DEFAULT_THEME, cx);
+        let dir = tempfile::tempdir().unwrap();
+        ThemeStore::init(dir.path().join("theme.json"), cx);
+        cx.set_global(TestDir(dir));
+    });
     let (_, events) = tokio::sync::mpsc::unbounded_channel();
     let player = cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx));
     cx.update(|cx| AppSettings::init(player.clone(), cx));
@@ -220,4 +242,42 @@ fn pressing_the_hue_bar_changes_only_the_hue(cx: &mut TestAppContext) {
     cx.simulate_mouse_up(bar.center(), MouseButton::Left, Modifiers::default());
 
     assert_eq!(read_colors(cx).0, "#ff0000");
+}
+
+#[gpui_kit::test]
+fn a_preset_is_written_to_the_theme_file_by_name(cx: &mut TestAppContext) {
+    let (_, cx) = open_tab(cx);
+
+    click(cx, "theme-preset-10");
+
+    wait_until(cx, |cx| {
+        theme_path(cx).exists() && read_file(cx).preset == "Daylight"
+    });
+}
+
+#[gpui_kit::test]
+fn a_typed_color_is_written_as_the_custom_theme(cx: &mut TestAppContext) {
+    let (_, cx) = open_tab(cx);
+
+    replace_text(cx, "theme-accent-input", "#ff0000");
+
+    wait_until(cx, |cx| {
+        theme_path(cx).exists() && read_file(cx).custom.accent == "#FF0000"
+    });
+    assert_eq!(read_file(cx).preset, "custom");
+}
+
+#[gpui_kit::test]
+fn a_picker_drag_is_written_once_it_pauses(cx: &mut TestAppContext) {
+    let (_, cx) = open_tab(cx);
+    click(cx, "theme-accent-swatch");
+    let area = cx.debug_bounds("color-picker-area").unwrap();
+
+    cx.simulate_mouse_down(area.center(), MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    assert!(!theme_path(cx).exists());
+
+    cx.executor().advance_clock(super::PICKER_SAVE_DELAY);
+    wait_until(cx, |cx| theme_path(cx).exists());
+    assert_eq!(read_file(cx).custom.accent, "#408080");
 }

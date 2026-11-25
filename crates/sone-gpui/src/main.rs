@@ -83,6 +83,7 @@ fn main() {
     }
     let crypto = Arc::new(Crypto::new(&config_dir).expect("crypto initialization failed"));
     let settings_path = config_dir.join("settings.json");
+    let theme_path = config_dir.join("theme.json");
     let settings = tidal_client::settings::load(&settings_path, &crypto).unwrap_or_default();
     let host_caps = sone_audio::audio::probe_host_caps();
     let http = ProxiedHttp::from_settings(&settings.proxy, &host_caps);
@@ -112,7 +113,9 @@ fn main() {
             if let Err(e) = assets::register_fonts(cx) {
                 log::error!("the bundled UI font could not be loaded: {e}");
             }
-            appearance::apply_theme(appearance::DEFAULT_THEME, cx);
+            let (accent, bg_base) = appearance::load_colors(&theme_path);
+            appearance::apply_colors(&accent, &bg_base, cx);
+            appearance::ThemeStore::init(theme_path, cx);
             let state = AppState::new(
                 runtime,
                 http,

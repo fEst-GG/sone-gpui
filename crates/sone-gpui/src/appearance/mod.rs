@@ -4,6 +4,7 @@ mod loved_gradient;
 mod palette;
 mod presets;
 mod scrollbar;
+mod store;
 mod tracked_text;
 mod typescale;
 
@@ -15,8 +16,11 @@ pub use cover_glow::cover_glow;
 pub use easing::{ease_drawer, ease_emphasized, ease_in_out, ease_out, ease_standard};
 pub use loved_gradient::render_loved_icon;
 pub use palette::{derive_theme, DerivedTheme};
-pub use presets::{Theme, DEFAULT_THEME, PRESET_THEMES};
+#[cfg(test)]
+pub use presets::Theme;
+pub use presets::{DEFAULT_THEME, PRESET_THEMES};
 pub use scrollbar::{has_overflow, render_scrollbar, SCROLLBAR_WIDTH};
+pub use store::{load_colors, save_colors, ThemeStore};
 pub use tracked_text::{render_tracked_line, render_tracked_text};
 pub use typescale::TypeRole;
 
@@ -44,6 +48,7 @@ impl ActiveColors {
     }
 }
 
+#[cfg(test)]
 pub fn apply_theme(theme: Theme, cx: &mut App) {
     apply_colors(theme.accent, theme.bg_base, cx);
 }
