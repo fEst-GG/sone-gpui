@@ -1,7 +1,11 @@
-use gpui_kit::{AppContext, TestAppContext};
+use std::time::Duration;
+
+use fake_tidal::Fault;
+use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext};
 use serde_json::json;
 
 use super::LibraryAllView;
+use crate::collection::test_support::{connect_library, wait_until};
 use crate::navigation::LibraryFilter;
 use crate::pages::loading::LoadState;
 use crate::pages::test_support::{is_shown, open_page, open_player};
@@ -35,4 +39,96 @@ fn a_loaded_library_page_shows_its_sort_control_and_empty_text(cx: &mut TestAppC
     assert!(is_shown(cx, "library-sort"));
     assert!(is_shown(cx, "filter-input"));
     assert!(!is_shown(cx, "skeleton-library-header"));
+}
+
+fn open_view(
+    cx: &mut TestAppContext,
+    filter: LibraryFilter,
+) -> (Entity<LibraryAllView>, &mut VisualTestContext) {
+    let player = open_player(cx);
+    let view = cx.new(|cx| LibraryAllView::new(filter, None, player, cx));
+    let cx = open_page(cx, view.clone().into());
+    (view, cx)
+}
+
+fn album_page(range: std::ops::Range<u64>, total: u64) -> serde_json::Value {
+    let items: Vec<_> = range
+        .map(|id| json!({ "id": id, "title": format!("Album {id}"), "artist": { "name": "A" } }))
+        .collect();
+    json!({ "items": items, "totalNumberOfItems": total })
+}
+
+#[gpui_kit::test]
+fn a_failed_page_is_asked_for_again_and_paging_goes_on(cx: &mut TestAppContext) {
+    let server = connect_library(cx, |_| {});
+    let (view, cx) = open_view(cx, LibraryFilter::Albums);
+    wait_until(cx, |cx| {
+        view.read_with(cx, |view, _| matches!(view.state, LoadState::Ready(())))
+    });
+    for id in 0..120 {
+        server.state().like("albums", id);
+    }
+    server.clear_requests();
+    server.fail_next("GET", "/favorites/albums", Fault::Status(500, "{}".into()));
+
+    view.update(cx, |view, cx| view.apply(0, Ok(album_page(0..50, 120)), cx));
+    wait_until(cx, |cx| view.read_with(cx, |view, _| view.retry_count == 1));
+    cx.executor().advance_clock(Duration::from_secs(3));
+
+    wait_until(cx, |cx| {
+        view.read_with(cx, |view, _| view.items.len() == 120)
+    });
+    let offsets: Vec<String> = server
+        .requests_to("GET", "/favorites/albums")
+        .iter()
+        .map(|request| request.query("offset").to_string())
+        .collect();
+    assert_eq!(offsets, ["50", "50", "100"]);
+}
+
+#[gpui_kit::test]
+fn a_refused_page_is_not_asked_for_again(cx: &mut TestAppContext) {
+    let server = connect_library(cx, |_| {});
+    let (view, cx) = open_view(cx, LibraryFilter::Albums);
+    wait_until(cx, |cx| {
+        view.read_with(cx, |view, _| matches!(view.state, LoadState::Ready(())))
+    });
+    server.clear_requests();
+    server.fail_next("GET", "/favorites/albums", Fault::Status(403, "{}".into()));
+
+    view.update(cx, |view, cx| view.apply(0, Ok(album_page(0..50, 120)), cx));
+    wait_until(cx, |cx| view.read_with(cx, |view, _| view.is_complete));
+    cx.executor().advance_clock(Duration::from_secs(60));
+    cx.run_until_parked();
+
+    assert_eq!(server.requests_to("GET", "/favorites/albums").len(), 1);
+}
+
+#[gpui_kit::test]
+fn a_playlist_page_with_a_cursor_and_no_readable_entries_is_followed_by_the_next(
+    cx: &mut TestAppContext,
+) {
+    let server = connect_library(cx, |_| {});
+    let (view, cx) = open_view(cx, LibraryFilter::Playlists);
+    wait_until(cx, |cx| {
+        view.read_with(cx, |view, _| matches!(view.state, LoadState::Ready(())))
+    });
+    server.clear_requests();
+
+    view.update(cx, |view, cx| {
+        view.apply(
+            0,
+            Ok(json!({ "items": [{ "junk": true }, { "junk": 2 }], "cursor": "2" })),
+            cx,
+        )
+    });
+
+    wait_until(cx, |_| {
+        !server
+            .requests_to("GET", "/my-collection/playlists/folders")
+            .is_empty()
+    });
+    let request = &server.requests_to("GET", "/my-collection/playlists/folders")[0];
+    assert_eq!(request.query("cursor"), "2");
+    assert_eq!(request.query("offset"), "2");
 }
