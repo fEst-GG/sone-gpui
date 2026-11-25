@@ -162,6 +162,29 @@ fn going_back_restores_the_scroll_position_of_the_page(cx: &mut TestAppContext) 
 }
 
 #[gpui_kit::test]
+fn refreshing_the_page_keeps_its_scroll_position(cx: &mut TestAppContext) {
+    let (layout, cx) = open_layout(cx);
+    visit(&layout, cx, &[tall_view()]);
+    draw_frames(cx);
+    cx.simulate_event(ScrollEvent {
+        position: point(px(700.), px(400.)),
+        delta: ScrollDelta::Pixels(point(px(0.), px(-500.))),
+        ..Default::default()
+    });
+    draw_frames(cx);
+    let scrolled_offset = layout.read_with(cx, |layout, _| layout.scroll_offset());
+
+    layout.update(cx, |layout, cx| layout.refresh_page(cx));
+    draw_frames(cx);
+
+    let refreshed_offset = layout.read_with(cx, |layout, _| layout.scroll_offset());
+    assert!(
+        (refreshed_offset - scrolled_offset).abs() < 1.,
+        "refreshed {refreshed_offset}, left at {scrolled_offset}"
+    );
+}
+
+#[gpui_kit::test]
 fn the_player_bar_title_opens_the_album_page(cx: &mut TestAppContext) {
     cx.update(|cx| {
         gpui_kit::init(cx);
