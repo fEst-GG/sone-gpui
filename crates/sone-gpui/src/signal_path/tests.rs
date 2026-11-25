@@ -9,6 +9,7 @@ use serde_json::json;
 use sone_audio::signal_path::SignalPath;
 use tokio::sync::mpsc::UnboundedSender;
 
+use super::flow::signal_summary;
 use super::{SignalPathPanel, SignalPathSource};
 use crate::appearance::{apply_theme, DEFAULT_THEME};
 use crate::artwork::ArtworkCache;
@@ -214,4 +215,58 @@ fn the_compact_view_lists_the_mode_flags(cx: &mut TestAppContext) {
     push_event(&fixture, path_json(json!({})), cx);
     click(cx, "quality-badge");
     assert!(cx.debug_bounds("signal-path-flags").is_some());
+}
+
+#[gpui_kit::test]
+fn the_cable_captions_stand_clear_of_the_nodes_and_the_legend(cx: &mut TestAppContext) {
+    let (fixture, cx) = open_root(cx);
+    let path = json!({
+        "backend": "PipeWire", "bitPerfect": false, "exclusiveMode": false,
+        "outputRate": 48000, "outputFormat": "S32LE", "userVolume": 0.5,
+        "resampledFrom": 96000, "resampledTo": 48000,
+    });
+    push_event(&fixture, path_json(path), cx);
+    click(cx, "quality-badge");
+    click(cx, "signal-path-expand");
+    cx.executor().advance_clock(Duration::from_secs(1));
+    draw(cx);
+    let nodes = ["TIDAL", "DECODE", "MIX", "DAC"].map(|title| {
+        cx.debug_bounds(format!("signal-node-{title}").leak())
+            .unwrap()
+    });
+    let legend = cx.debug_bounds("signal-legend").unwrap();
+
+    let captions = fixture.panel.read_with(cx, |panel, _| {
+        signal_summary(panel.path(), None, None)
+            .flow
+            .cables
+            .into_iter()
+            .map(|cable| cable.caption)
+            .collect::<Vec<_>>()
+    });
+
+    for caption in captions {
+        let bounds = cx
+            .debug_bounds(format!("signal-caption-{caption}").leak())
+            .unwrap();
+        let is_below_nodes = nodes.iter().all(|node| bounds.top() >= node.bottom());
+        assert!(is_below_nodes, "{caption}: {bounds:?} {nodes:?}");
+        assert!(
+            bounds.bottom() <= legend.top(),
+            "{caption}: {bounds:?} {legend:?}"
+        );
+    }
+}
+
+#[gpui_kit::test]
+fn the_artist_stands_on_the_line_of_the_title(cx: &mut TestAppContext) {
+    let (_fixture, cx) = open_root(cx);
+    click(cx, "quality-badge");
+    click(cx, "signal-path-expand");
+
+    let title = cx.debug_bounds("signal-path-track").unwrap();
+    let artist = cx.debug_bounds("signal-path-artist").unwrap();
+
+    assert_eq!(artist.top(), title.top());
+    assert_eq!(artist.left(), title.right());
 }

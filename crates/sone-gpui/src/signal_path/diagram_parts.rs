@@ -4,6 +4,8 @@ use super::flow::{CableSpec, CableState, NodeSpec};
 use super::view::{AMBER, AMBER_TEXT, GREEN, MONO, RED};
 use crate::appearance::{render_tracked_line, DerivedTheme};
 
+const CAPTION_OFFSET: f32 = 18.;
+
 fn cable_color(state: CableState) -> Rgba {
     match state {
         CableState::Pristine => rgb(GREEN),
@@ -127,8 +129,9 @@ pub(super) fn render_cable(cable: &CableSpec, theme: &DerivedTheme) -> impl Into
         .child(wire)
         .child(
             div()
+                .debug_selector(|| format!("signal-caption-{}", cable.caption))
                 .absolute()
-                .bottom(px(-4.))
+                .bottom(px(-CAPTION_OFFSET))
                 .whitespace_nowrap()
                 .font_family(MONO)
                 .text_size(px(9.))
@@ -147,6 +150,7 @@ pub(super) fn render_legend(theme: &DerivedTheme) -> impl IntoElement {
             .child(label)
     };
     div()
+        .debug_selector(|| "signal-legend".to_string())
         .mt(px(28.))
         .flex()
         .items_center()
