@@ -1,3 +1,4 @@
+use std::os::unix::fs::PermissionsExt;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
@@ -205,4 +206,51 @@ fn a_reader_never_sees_a_half_written_file() {
     is_done.store(true, Ordering::SeqCst);
 
     assert!(reader.join().unwrap() > 0);
+}
+
+fn mode_of(path: &std::path::Path) -> u32 {
+    std::fs::metadata(path).unwrap().permissions().mode() & 0o777
+}
+
+#[test]
+fn files_the_engine_creates_are_readable_by_the_owner_only() {
+    let fixture = Fixture::new();
+    let lock = fixture.path.with_extension("json.lock");
+    std::fs::write(&lock, b"").unwrap();
+    std::fs::set_permissions(&lock, std::fs::Permissions::from_mode(0o644)).unwrap();
+    let file = fixture.open();
+
+    file.update(|settings| settings.volume = 0.5).unwrap();
+
+    assert_eq!(mode_of(&fixture.path), 0o600);
+    assert_eq!(mode_of(&lock), 0o600);
+}
+
+#[test]
+fn a_looser_file_is_tightened_by_the_next_save() {
+    let fixture = Fixture::new();
+    fixture.write_raw(json!({"volume": 0.1}));
+    std::fs::set_permissions(&fixture.path, std::fs::Permissions::from_mode(0o644)).unwrap();
+
+    fixture
+        .open()
+        .update(|settings| settings.volume = 0.5)
+        .unwrap();
+
+    assert_eq!(mode_of(&fixture.path), 0o600);
+}
+
+#[test]
+fn a_stale_temporary_file_with_a_loose_mode_does_not_leak_into_the_save() {
+    let fixture = Fixture::new();
+    let stale = fixture.path.with_extension("json.tmp");
+    std::fs::write(&stale, b"old").unwrap();
+    std::fs::set_permissions(&stale, std::fs::Permissions::from_mode(0o666)).unwrap();
+
+    fixture
+        .open()
+        .update(|settings| settings.volume = 0.5)
+        .unwrap();
+
+    assert_eq!(mode_of(&fixture.path), 0o600);
 }

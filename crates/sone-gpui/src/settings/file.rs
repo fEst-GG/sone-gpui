@@ -1,5 +1,6 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::Write;
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -76,8 +77,11 @@ impl SettingsFile {
             .create(true)
             .truncate(false)
             .write(true)
+            .mode(0o600)
             .open(&lock_path)
             .map_err(|e| format!("{} could not be opened: {e}", lock_path.display()))?;
+        lock.set_permissions(fs::Permissions::from_mode(0o600))
+            .map_err(|e| format!("{} could not be secured: {e}", lock_path.display()))?;
         lock.lock()
             .map_err(|e| format!("{} could not be locked: {e}", lock_path.display()))?;
         Ok(lock)
@@ -108,7 +112,13 @@ impl SettingsFile {
             .map_err(|e| e.to_string())?;
         let temporary = self.sibling_path("tmp");
         let write = || -> std::io::Result<()> {
-            let mut file = File::create(&temporary)?;
+            let mut file = OpenOptions::new()
+                .create(true)
+                .truncate(true)
+                .write(true)
+                .mode(0o600)
+                .open(&temporary)?;
+            file.set_permissions(fs::Permissions::from_mode(0o600))?;
             file.write_all(&sealed)?;
             file.sync_all()?;
             fs::rename(&temporary, &*self.path)?;
