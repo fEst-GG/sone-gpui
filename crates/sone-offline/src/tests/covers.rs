@@ -28,7 +28,13 @@ async fn wait_for_cover_error(fixture: &mut Fixture, track_id: u64) {
 async fn wait_for_covers(fixture: &mut Fixture, count: usize) {
     fixture
         .wait_until(|fixture| {
-            fixture.list_cover_files().len() == count && fixture.list_cover_gaps().0.is_empty()
+            let rows = fixture.collection.store().offline_cover_files().unwrap();
+            let files = fixture
+                .list_cover_files()
+                .iter()
+                .filter(|path| path.extension().is_none())
+                .count();
+            rows.len() == count && files == count && fixture.list_cover_gaps().0.is_empty()
         })
         .await;
 }
