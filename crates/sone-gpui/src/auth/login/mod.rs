@@ -1,6 +1,5 @@
 mod view;
 
-use std::sync::Arc;
 use std::time::Duration;
 
 use gpui_kit::*;
@@ -124,7 +123,7 @@ impl Login {
         cx.notify();
         let token_user_id = tokens.user_id;
         let state = AppState::global(cx);
-        let settings = match store_login_tokens(&state.settings_path, &state.crypto, tokens) {
+        let settings = match store_login_tokens(&state.settings_file, tokens) {
             Ok(settings) => settings,
             Err(message) => {
                 self.fail(message, cx);
@@ -134,8 +133,7 @@ impl Login {
         configure_client(
             &state.tidal_client,
             &settings,
-            state.settings_path.clone(),
-            Arc::clone(&state.crypto),
+            state.settings_file.clone(),
             state.privileges.clone(),
         );
         let session = check_session(cx);

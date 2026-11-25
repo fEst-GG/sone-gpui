@@ -139,8 +139,7 @@ async fn start(settings: Settings) -> Fixture {
             discord: discord.clone(),
         },
         settings,
-        settings_path: settings_path.clone(),
-        crypto: crypto.clone(),
+        settings_file: crate::settings::SettingsFile::new(settings_path.clone(), crypto.clone()).0,
         http,
     };
     let (commands, receiver) = tokio::sync::mpsc::unbounded_channel();

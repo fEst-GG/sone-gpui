@@ -18,6 +18,7 @@ mod playback;
 mod player_bar;
 mod privileges;
 mod reports;
+mod settings;
 mod share;
 mod shell;
 mod smooth_scroll;
@@ -45,6 +46,7 @@ use offline::{Downloads, OfflineOpener};
 use playback::Player;
 use privileges::Privileges;
 use reports::PlayReports;
+use settings::AppSettings;
 use toast::Toaster;
 use tray::Tray;
 use window_chrome::TitleBarMode;
@@ -105,8 +107,7 @@ fn main() {
                 auth::configure_client(
                     &state.tidal_client,
                     &settings,
-                    settings_path,
-                    crypto,
+                    state.settings_file.clone(),
                     state.privileges.clone(),
                 );
             }
@@ -145,6 +146,7 @@ fn main() {
                 player.apply_gapless_settings(gapless, cx);
                 player.restore(cx);
             });
+            AppSettings::init(player.clone(), cx);
             MainWindow::init(player.clone(), title_bar_mode, is_signed_in, cx);
             MenuHost::init(player.clone(), cx);
             MediaSession::init(player.clone(), cx);

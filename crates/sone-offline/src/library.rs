@@ -167,6 +167,10 @@ impl OfflineLibrary {
         *ceiling = quality_ceiling.to_string();
     }
 
+    pub fn quality_ceiling(&self) -> String {
+        self.context.quality_ceiling()
+    }
+
     pub fn pause_reason(&self) -> Option<PauseReason> {
         self.context.pause_reason()
     }

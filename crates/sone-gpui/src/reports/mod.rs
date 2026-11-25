@@ -51,8 +51,7 @@ impl PlayReports {
         let context = WorkerContext {
             services,
             settings: settings.clone(),
-            settings_path: state.settings_path.clone(),
-            crypto: state.crypto.clone(),
+            settings_file: state.settings_file.clone(),
             http: state.http.clone(),
         };
         drop(state.spawn_detached(worker::run(context, commands)));

@@ -18,6 +18,7 @@ use tokio::task::AbortHandle;
 use crate::artwork::ImageDiskCache;
 use crate::playback::AudioCommandQueue;
 use crate::privileges::ClientHost;
+use crate::settings::{SettingsChange, SettingsFile};
 
 pub struct AppState {
     runtime: Runtime,
@@ -29,6 +30,8 @@ pub struct AppState {
     pub image_cache: Arc<ImageDiskCache>,
     offline_events: Mutex<Option<mpsc::UnboundedReceiver<OfflineEvent>>>,
     pub privileges: StreamingPrivileges,
+    pub settings_file: SettingsFile,
+    settings_changes: Mutex<Option<mpsc::UnboundedReceiver<SettingsChange>>>,
     privilege_notices: Mutex<Option<mpsc::UnboundedReceiver<Option<String>>>>,
     pub settings_path: PathBuf,
     pub crypto: Arc<Crypto>,
@@ -96,6 +99,8 @@ impl AppState {
                 log::warn!("[artwork] the image cache is unavailable: {e}");
             }
         });
+        let (settings_file, settings_changes) =
+            SettingsFile::new(settings_path.clone(), Arc::clone(&crypto));
         let (revoked, privilege_notices) = mpsc::unbounded_channel();
         let privileges = StreamingPrivileges::spawn(
             runtime.handle(),
@@ -114,6 +119,8 @@ impl AppState {
             offline_events: Mutex::new(Some(offline_events)),
             privileges,
             privilege_notices: Mutex::new(Some(privilege_notices)),
+            settings_file,
+            settings_changes: Mutex::new(Some(settings_changes)),
             settings_path,
             crypto,
             audio_commands,
@@ -188,6 +195,13 @@ impl AppState {
 
     pub fn take_offline_events(&self) -> Option<mpsc::UnboundedReceiver<OfflineEvent>> {
         self.offline_events
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take()
+    }
+
+    pub fn take_settings_changes(&self) -> Option<mpsc::UnboundedReceiver<SettingsChange>> {
+        self.settings_changes
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .take()

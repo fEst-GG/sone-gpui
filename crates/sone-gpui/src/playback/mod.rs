@@ -272,6 +272,18 @@ impl Player {
     }
 
     #[allow(dead_code)]
+    pub fn set_quality_ceiling(&mut self, quality_ceiling: String, cx: &mut Context<Self>) {
+        self.quality_ceiling = quality_ceiling;
+        self.gapless.reset();
+        self.refresh_gapless(cx);
+    }
+
+    #[cfg(test)]
+    pub fn quality_ceiling(&self) -> &str {
+        &self.quality_ceiling
+    }
+
+    #[allow(dead_code)]
     pub fn handle_proxy_change(&mut self, cx: &mut Context<Self>) {
         self.gapless.reset();
         self.refresh_gapless(cx);

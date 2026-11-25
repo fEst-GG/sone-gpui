@@ -196,8 +196,7 @@ pub(crate) fn attach_live_reports(
     let context = super::worker::WorkerContext {
         services,
         settings: tidal_client::settings::Settings::default(),
-        settings_path: dir.path().join("settings.json"),
-        crypto,
+        settings_file: crate::settings::SettingsFile::new(dir.path().join("settings.json"), crypto).0,
         http: blocked,
     };
     cx.update(|cx| {

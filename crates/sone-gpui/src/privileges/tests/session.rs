@@ -42,8 +42,7 @@ fn a_refreshed_token_reconnects(cx: &mut TestAppContext) {
         crate::auth::configure_client(
             &state.tidal_client,
             &settings,
-            state.settings_path.clone(),
-            state.crypto.clone(),
+            state.settings_file.clone(),
             state.privileges.clone(),
         );
         state.tidal_client.clone()
