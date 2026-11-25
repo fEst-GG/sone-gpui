@@ -10,8 +10,8 @@ async fn turning_play_reports_off_drops_the_play_in_progress() {
     fixture.commands.send(started).unwrap();
     wait_until_stored(&fixture, 1).await;
 
-    let disabled = ReportCommand::SetPlayReporting(false);
-    fixture.commands.send(disabled).unwrap();
+    let off_command = ReportCommand::SetPlayReporting(false);
+    fixture.commands.send(off_command).unwrap();
     fixture.settle().await;
 
     assert_eq!(fixture.store.offline_play_count().unwrap(), 0);
@@ -20,15 +20,15 @@ async fn turning_play_reports_off_drops_the_play_in_progress() {
 #[tokio::test]
 async fn plays_are_reported_only_while_play_reports_are_on() {
     let fixture = start(Settings::default()).await;
-    let disabled = ReportCommand::SetPlayReporting(false);
-    fixture.commands.send(disabled).unwrap();
+    let off_command = ReportCommand::SetPlayReporting(false);
+    fixture.commands.send(off_command).unwrap();
     let started = ReportCommand::Started(make_play(true));
     fixture.commands.send(started).unwrap();
     fixture.settle().await;
     assert_eq!(fixture.store.offline_play_count().unwrap(), 0);
 
-    let enabled = ReportCommand::SetPlayReporting(true);
-    fixture.commands.send(enabled).unwrap();
+    let on_command = ReportCommand::SetPlayReporting(true);
+    fixture.commands.send(on_command).unwrap();
     let started = ReportCommand::Started(make_play(true));
     fixture.commands.send(started).unwrap();
     wait_until_stored(&fixture, 1).await;

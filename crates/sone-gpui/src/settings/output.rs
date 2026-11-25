@@ -1,6 +1,7 @@
 use gpui_kit::Context;
 use tidal_client::settings::Settings;
 
+use super::previous_output::PreviousOutput;
 use super::AppSettings;
 use crate::backend::AppState;
 use crate::playback::GaplessSettings;
@@ -31,12 +32,6 @@ impl AudioMode {
             is_bit_perfect: self.is_bit_perfect,
         }
     }
-}
-
-#[derive(Debug, Clone, Copy)]
-pub(super) struct PreviousOutput {
-    volume: f32,
-    is_normalizing: bool,
 }
 
 #[allow(dead_code)]
@@ -75,7 +70,12 @@ impl AppSettings {
         }
         self.persist_then(
             move |settings| settings.exclusive_mode = is_enabled,
-            move |this, cx| this.change_mode(cx, |mode| mode.is_exclusive = is_enabled),
+            move |this, cx| {
+                this.change_mode(cx, |mode| mode.is_exclusive = is_enabled);
+                if is_enabled {
+                    this.select_default_device(cx);
+                }
+            },
             cx,
         );
     }
@@ -110,10 +110,12 @@ impl AppSettings {
     fn enter_bit_perfect(&mut self, cx: &mut Context<Self>) {
         self.is_output_switching = true;
         let volume = self.player.read(cx).volume();
-        self.previous_output = Some(PreviousOutput {
+        let previous = PreviousOutput {
             volume,
             is_normalizing: self.mode.is_normalizing,
-        });
+        };
+        previous.save(AppState::global(cx).collection.store());
+        self.previous_output = Some(previous);
         let ramp = self.ramp_volume(volume, 1., cx);
         cx.spawn(async move |this, cx| {
             ramp.await;
@@ -137,6 +139,7 @@ impl AppSettings {
             this.update(cx, |this, cx| {
                 this.is_output_switching = false;
                 if result.is_err() {
+                    PreviousOutput::clear(AppState::global(cx).collection.store());
                     let previous = this.previous_output.take();
                     let target = previous.map_or(volume, |previous| previous.volume);
                     this.ramp_volume(1., target, cx).detach();
@@ -147,6 +150,7 @@ impl AppSettings {
                     mode.is_exclusive = true;
                     mode.is_bit_perfect = true;
                 });
+                this.select_default_device(cx);
             })
             .ok();
         })
@@ -178,6 +182,7 @@ impl AppSettings {
 
     fn restore_previous_output(&mut self, cx: &mut Context<Self>) {
         let previous = self.previous_output.take();
+        PreviousOutput::clear(AppState::global(cx).collection.store());
         let target = previous.map_or(self.stored_volume, |previous| previous.volume);
         let current = self.player.read(cx).volume();
         let ramp = self.ramp_volume(current, target, cx);

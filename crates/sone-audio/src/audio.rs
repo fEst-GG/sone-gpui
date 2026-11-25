@@ -285,8 +285,8 @@ type Reply<T> = mpsc::Sender<T>;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct AudioDevice {
-    pub(crate) id: String,
-    pub(crate) name: String,
+    pub id: String,
+    pub name: String,
 }
 
 // ── PCM types ──────────────────────────────────────────────────────────

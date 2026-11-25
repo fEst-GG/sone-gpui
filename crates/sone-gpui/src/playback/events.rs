@@ -87,6 +87,10 @@ impl Player {
                 }
                 return;
             }
+            AudioEvent::CommandFailed { message } => {
+                Toaster::show(message, ToastKind::Error, cx);
+                return;
+            }
             AudioEvent::Pipeline { name, payload } => (name, payload),
         };
         if show_audio_notice(&name, &payload, cx) {

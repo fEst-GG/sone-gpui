@@ -1,30 +1,14 @@
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use gpui_kit::{TestAppContext, VisualTestContext};
 
-use super::setter_tests::{open, open_with, read_stored, Fixture};
+use super::setter_tests::{advance_until, open, open_with, read_stored, Fixture};
 use crate::backend::AppState;
 use crate::collection::test_support::wait_until;
 use crate::playback::AudioCall;
 
 fn calls(cx: &mut VisualTestContext) -> Vec<AudioCall> {
     cx.update(|_, cx| AppState::global(cx).audio_commands.calls())
-}
-
-fn advance_until(
-    cx: &mut VisualTestContext,
-    mut is_met: impl FnMut(&mut VisualTestContext) -> bool,
-) {
-    let deadline = Instant::now() + Duration::from_secs(10);
-    while Instant::now() < deadline {
-        cx.executor().advance_clock(Duration::from_millis(30));
-        cx.run_until_parked();
-        if is_met(cx) {
-            return;
-        }
-        std::thread::yield_now();
-    }
-    panic!("the condition was never met");
 }
 
 fn settle(cx: &mut VisualTestContext, fixture: &Fixture) {

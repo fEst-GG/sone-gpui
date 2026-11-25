@@ -1,17 +1,23 @@
 mod content;
 #[cfg(test)]
 mod content_tests;
+mod devices;
+#[cfg(test)]
+mod devices_tests;
 mod file;
 #[cfg(test)]
 mod listenbrainz_tests;
 mod output;
 #[cfg(test)]
 mod output_tests;
+mod previous_output;
 mod proxy;
 #[cfg(test)]
 mod proxy_tests;
 #[cfg(test)]
 mod report_tests;
+#[cfg(test)]
+mod restart_tests;
 mod scrobble;
 mod scrobble_flow;
 #[cfg(test)]
@@ -39,6 +45,7 @@ pub use scrobble::{Connection, ConnectionStep, Scrobbler, ScrobblerEndpoints};
 use crate::backend::AppState;
 use crate::playback::Player;
 use crate::toast::{ToastKind, Toaster};
+use previous_output::PreviousOutput;
 
 #[allow(dead_code)]
 #[derive(Debug, Clone)]
@@ -60,9 +67,10 @@ pub struct AppSettings {
     player: Entity<Player>,
     mode: output::AudioMode,
     device: Option<String>,
-    previous_output: Option<output::PreviousOutput>,
+    previous_output: Option<PreviousOutput>,
     scrobbler_state: scrobble::ScrobblerState,
     proxy_state: proxy::ProxyState,
+    devices: devices::DeviceList,
     is_output_switching: bool,
     stored_volume: f32,
     volume_task: Option<(f32, Task<()>)>,
@@ -115,9 +123,13 @@ impl AppSettings {
             saves,
             mode: output::AudioMode::from_settings(&current),
             device: current.exclusive_device.clone(),
-            previous_output: None,
+            previous_output: current
+                .bit_perfect
+                .then(|| PreviousOutput::load(AppState::global(cx).collection.store()))
+                .flatten(),
             scrobbler_state: scrobble::ScrobblerState::default(),
             proxy_state: proxy::ProxyState::default(),
+            devices: devices::DeviceList::default(),
             is_output_switching: false,
             stored_volume: current.volume,
             volume_task: None,

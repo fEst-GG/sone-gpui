@@ -1,4 +1,6 @@
 mod audio_engine;
+#[cfg(test)]
+mod audio_error_tests;
 mod content;
 #[cfg(test)]
 pub(crate) mod content_tests;

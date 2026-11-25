@@ -93,8 +93,8 @@ mod tests {
             .path()
             .join(format!("{PARENT_PREFIX}{}", std::process::id()));
         let unrelated = base.path().join("something-else");
-        let named_by_hand = base.path().join(format!("{PARENT_PREFIX}notes"));
-        for folder in [&dead, &alive, &unrelated, &named_by_hand] {
+        let user_folder = base.path().join(format!("{PARENT_PREFIX}notes"));
+        for folder in [&dead, &alive, &unrelated, &user_folder] {
             std::fs::create_dir(folder).unwrap();
             std::fs::write(folder.join("file"), b"x").unwrap();
         }
@@ -102,7 +102,7 @@ mod tests {
         remove_folders_of_dead_processes(base.path());
 
         assert!(!dead.exists());
-        assert!(alive.exists() && unrelated.exists() && named_by_hand.exists());
+        assert!(alive.exists() && unrelated.exists() && user_folder.exists());
     }
 
     #[test]

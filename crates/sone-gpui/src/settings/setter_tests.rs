@@ -1,5 +1,6 @@
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use fake_tidal::FakeTidal;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext};
@@ -80,6 +81,22 @@ fn finish_open(
 
 fn read_stored_in(cx: &mut TestAppContext) -> tidal_client::settings::Settings {
     cx.update(|cx| AppState::global(cx).settings_file.load().unwrap())
+}
+
+pub(super) fn advance_until(
+    cx: &mut VisualTestContext,
+    mut is_met: impl FnMut(&mut VisualTestContext) -> bool,
+) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < deadline {
+        cx.executor().advance_clock(Duration::from_millis(30));
+        cx.run_until_parked();
+        if is_met(cx) {
+            return;
+        }
+        std::thread::yield_now();
+    }
+    panic!("the condition was never met");
 }
 
 pub(super) fn read_stored(cx: &mut VisualTestContext) -> tidal_client::settings::Settings {

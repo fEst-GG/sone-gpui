@@ -19,6 +19,9 @@ pub enum AudioEvent {
         generation: u64,
         result: Result<(), String>,
     },
+    CommandFailed {
+        message: String,
+    },
 }
 
 type AudioCommand = Box<dyn FnOnce(&AudioPlayer) -> Result<(), String> + Send>;
@@ -206,7 +209,7 @@ impl AudioCommandQueue {
 
     pub fn set_gapless(&self, is_enabled: bool) {
         if !self.record(AudioCall::SetGapless { is_enabled }) {
-            self.send(move |audio_player| audio_player.set_gapless(is_enabled));
+            self.send_reported(move |audio_player| audio_player.set_gapless(is_enabled));
         }
     }
 
@@ -215,13 +218,15 @@ impl AudioCommandQueue {
             is_enabled,
             device: device.clone(),
         }) {
-            self.send(move |audio_player| audio_player.set_exclusive_mode(is_enabled, device));
+            self.send_reported(move |audio_player| {
+                audio_player.set_exclusive_mode(is_enabled, device)
+            });
         }
     }
 
     pub fn set_bit_perfect(&self, is_enabled: bool) {
         if !self.record(AudioCall::SetBitPerfect { is_enabled }) {
-            self.send(move |audio_player| audio_player.set_bit_perfect(is_enabled));
+            self.send_reported(move |audio_player| audio_player.set_bit_perfect(is_enabled));
         }
     }
 
@@ -314,11 +319,31 @@ impl AudioCommandQueue {
         });
     }
 
+    fn send_reported(
+        &self,
+        command: impl FnOnce(&AudioPlayer) -> Result<(), String> + Send + 'static,
+    ) {
+        let events = self.events.clone();
+        self.send(move |audio_player| report_failure(&events, command(audio_player)));
+    }
+
     pub fn send(&self, command: impl FnOnce(&AudioPlayer) -> Result<(), String> + Send + 'static) {
         if self.sender.send(Box::new(command)).is_err() {
             log::error!("[playback] the audio command thread is gone");
         }
     }
+}
+
+pub(super) fn report_failure(
+    events: &UnboundedSender<AudioEvent>,
+    result: Result<(), String>,
+) -> Result<(), String> {
+    if let Err(message) = &result {
+        let _ = events.send(AudioEvent::CommandFailed {
+            message: message.clone(),
+        });
+    }
+    result
 }
 
 pub struct AudioEngine {
