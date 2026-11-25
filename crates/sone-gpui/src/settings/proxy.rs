@@ -39,17 +39,16 @@ impl Default for ProxyState {
     }
 }
 
-#[allow(dead_code)]
 pub fn is_proxy_submittable(proxy: &ProxySettings) -> bool {
     !proxy.enabled || (!proxy.host.trim().is_empty() && proxy.port > 0)
 }
 
-#[allow(dead_code)]
 impl AppSettings {
     pub fn proxy_error(&self) -> Option<&str> {
         self.proxy_state.error.as_deref()
     }
 
+    #[allow(dead_code)]
     pub fn proxy_status(&self, cx: &App) -> ProxyStatus {
         let http = &AppState::global(cx).http;
         let block = http.client().err();
@@ -122,6 +121,7 @@ impl AppSettings {
         .detach();
     }
 
+    #[allow(dead_code)]
     pub fn turn_off_proxy(&mut self, cx: &mut Context<Self>) {
         let proxy = ProxySettings {
             enabled: false,
@@ -142,6 +142,7 @@ impl AppSettings {
         })
     }
 
+    #[allow(dead_code)]
     pub fn probe_proxy_reachability(&self, cx: &App) -> Task<()> {
         let http = AppState::global(cx).http.clone();
         let url = self.proxy_state.probe_url.clone();
