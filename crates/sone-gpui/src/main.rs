@@ -8,6 +8,7 @@ mod format;
 mod header;
 mod idle_inhibition;
 mod library;
+mod lyrics;
 mod main_window;
 mod media_session;
 mod menu;

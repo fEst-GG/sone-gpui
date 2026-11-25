@@ -1,5 +1,6 @@
 mod cover_column;
 mod credits;
+mod lyrics;
 mod queue;
 mod requests;
 mod row;

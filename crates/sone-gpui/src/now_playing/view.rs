@@ -6,6 +6,7 @@ use tidal_client::tidal_api::TidalTrack;
 
 use super::cover_column::parse_vibrant_color;
 use super::credits::CreditsView;
+use super::lyrics::LyricsView;
 use super::queue::QueueView;
 use super::state::{Drawer, DrawerTab};
 use super::suggested::SuggestedView;
@@ -109,7 +110,10 @@ impl DrawerView {
                 let view = cx.new(|cx| CreditsView::new(player, cx));
                 Some((tab, view.clone().into(), self.forward_selection(&view, cx)))
             }
-            DrawerTab::Lyrics => None,
+            DrawerTab::Lyrics => {
+                let view = cx.new(|cx| LyricsView::new(player, cx));
+                Some((tab, view.clone().into(), self.forward_selection(&view, cx)))
+            }
         };
     }
 
