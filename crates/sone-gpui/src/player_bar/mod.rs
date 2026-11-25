@@ -18,6 +18,7 @@ use crate::collection::{HeartButton, HeartTarget, Library};
 use crate::maximized_player::MaximizedPlayer;
 use crate::menu::{AnchorButton, MenuAnchor, MenuHost, MenuTarget, TrackTarget};
 use crate::mini_player::MiniPlayer;
+use crate::navigation::ViewSelected;
 use crate::now_playing::{Drawer, DrawerTab, Transition};
 use crate::playback::Player;
 use drawer_buttons::render_drawer_button;
@@ -38,6 +39,8 @@ pub struct PlayerBar {
     _drawer_observation: Subscription,
     _mini_player_observation: Subscription,
 }
+
+impl EventEmitter<ViewSelected> for PlayerBar {}
 
 impl PlayerBar {
     pub fn new(player: Entity<Player>, cx: &mut Context<Self>) -> Self {

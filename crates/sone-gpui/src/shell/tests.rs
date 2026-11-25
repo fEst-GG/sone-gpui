@@ -7,7 +7,7 @@ use gpui_kit::{
 use super::Layout;
 use crate::appearance::{apply_theme, DEFAULT_THEME};
 use crate::artwork::ArtworkCache;
-use crate::collection::test_support::open_library;
+use crate::collection::test_support::{connect_library, open_library, serve_next_stream};
 use crate::navigation::{AppView, ProfilePlaylistSummary};
 use crate::playback::Player;
 
@@ -18,6 +18,10 @@ pub(super) fn open_layout(cx: &mut TestAppContext) -> (Entity<Layout>, &mut Visu
         cx.set_global(ArtworkCache::default());
     });
     open_library(cx, |_| {});
+    build_layout(cx)
+}
+
+fn build_layout(cx: &mut TestAppContext) -> (Entity<Layout>, &mut VisualTestContext) {
     let (_, events) = tokio::sync::mpsc::unbounded_channel();
     let player = cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx));
     let layout = cx.new(|cx| Layout::without_network(player, cx));
@@ -152,5 +156,44 @@ fn going_back_restores_the_scroll_position_of_the_page(cx: &mut TestAppContext) 
     assert!(
         (restored_offset - scrolled_offset).abs() < 1.,
         "restored {restored_offset}, left at {scrolled_offset}"
+    );
+}
+
+#[gpui_kit::test]
+fn the_player_bar_title_opens_the_album_page(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        apply_theme(DEFAULT_THEME, cx);
+        cx.set_global(ArtworkCache::default());
+    });
+    let server = connect_library(cx, |_| {});
+    serve_next_stream(&server);
+    let (layout, cx) = build_layout(cx);
+    let track = serde_json::from_value(serde_json::json!({
+        "id": 1, "title": "Song", "duration": 180,
+        "artist": { "id": 2, "name": "Artist" },
+        "album": { "id": 3, "title": "Album" },
+    }))
+    .unwrap();
+    let source = crate::playback::PlaybackSource {
+        kind: "search".into(),
+        id: "q".into(),
+        name: "Query".into(),
+    };
+    layout.update(cx, |layout, cx| {
+        layout.player.update(cx, |player, cx| {
+            player.play_queue(vec![track], 0, source, cx)
+        });
+    });
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+
+    click(cx, "track-title");
+
+    assert_eq!(
+        current_view(&layout, cx),
+        AppView::Album {
+            album_id: 3,
+            title: "Album".into()
+        }
     );
 }

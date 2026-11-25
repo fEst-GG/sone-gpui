@@ -52,6 +52,7 @@ pub struct Layout {
     _page_subscription: Option<Subscription>,
     _menu_subscription: Subscription,
     _drawer_subscription: Subscription,
+    _player_bar_subscription: Subscription,
     _library_subscription: Subscription,
 }
 
@@ -88,6 +89,11 @@ impl Layout {
         let drawer_subscription = cx.subscribe(&drawer_view, |this, _, ViewSelected(view), cx| {
             this.navigate(view.clone(), cx);
         });
+        let player_bar = cx.new(|cx| PlayerBar::new(player.clone(), cx));
+        let player_bar_subscription =
+            cx.subscribe(&player_bar, |this, _, ViewSelected(view), cx| {
+                this.navigate(view.clone(), cx);
+            });
         let user_menu = cx.new(|_| UserMenu::new());
         let header_subscriptions = vec![
             cx.subscribe(&user_menu, |this, _, ViewSelected(view), cx| {
@@ -105,7 +111,7 @@ impl Layout {
         let mut layout = Self {
             history: NavigationHistory::new(current_view.clone()),
             sidebar,
-            player_bar: cx.new(|cx| PlayerBar::new(player.clone(), cx)),
+            player_bar,
             drawer_view,
             playlist_view: None,
             favorites_view: None,
@@ -125,6 +131,7 @@ impl Layout {
             _page_subscription: None,
             _menu_subscription: menu_subscription,
             _drawer_subscription: drawer_subscription,
+            _player_bar_subscription: player_bar_subscription,
             _library_subscription: library_subscription,
         };
         layout.show_current(cx);

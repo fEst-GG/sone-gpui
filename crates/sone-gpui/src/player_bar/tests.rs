@@ -13,6 +13,7 @@ use super::PlayerBar;
 use crate::collection::test_support::{connect_library, open_library, serve_next_stream};
 use crate::maximized_player::MaximizedPlayer;
 use crate::mini_player::MiniPlayer;
+use crate::navigation::{AppView, ViewSelected};
 use crate::now_playing::Drawer;
 use crate::playback::{GaplessSettings, Player};
 
@@ -228,15 +229,28 @@ fn the_volume_is_locked_at_full_while_bit_perfect_is_on(cx: &mut TestAppContext)
 }
 
 fn play_one_track(player: &Entity<Player>, cx: &mut VisualTestContext) {
-    let track = serde_json::from_value(serde_json::json!({
-        "id": 1, "title": "Song", "duration": 180,
-        "artist": { "id": 2, "name": "Artist" },
-        "album": { "id": 3, "title": "Album", "cover": "a-b-c" },
-    }))
-    .unwrap();
+    play_track(
+        player,
+        serde_json::json!({
+            "id": 1, "title": "Song", "duration": 180,
+            "artist": { "id": 2, "name": "Artist" },
+            "album": { "id": 3, "title": "Album", "cover": "a-b-c" },
+        }),
+        "playlist",
+        cx,
+    );
+}
+
+fn play_track(
+    player: &Entity<Player>,
+    track: serde_json::Value,
+    source_kind: &str,
+    cx: &mut VisualTestContext,
+) {
+    let track = serde_json::from_value(track).unwrap();
     let source = crate::playback::PlaybackSource {
-        kind: "playlist".into(),
-        id: "p".into(),
+        kind: source_kind.into(),
+        id: "7".into(),
         name: "Road".into(),
     };
     player.update(cx, |player, cx| {
@@ -348,4 +362,110 @@ fn the_next_cover_starts_at_rest_when_the_pointer_was_over_the_last_one_as_it_we
     play_one_track(&player, cx);
 
     assert_eq!(read_art_width(cx), 64.);
+}
+
+fn open_serving_player_bar(
+    cx: &mut TestAppContext,
+    stream_count: usize,
+) -> (Entity<Player>, Entity<PlayerBar>, &mut VisualTestContext) {
+    let server = connect_library(cx, |_| {});
+    for _ in 0..stream_count {
+        serve_next_stream(&server);
+    }
+    build_player_bar(cx)
+}
+
+fn record_selected_views(
+    player_bar: &Entity<PlayerBar>,
+    cx: &mut VisualTestContext,
+) -> Rc<RefCell<Vec<AppView>>> {
+    let views = Rc::new(RefCell::new(Vec::new()));
+    let recorded = views.clone();
+    cx.update(|_, cx| {
+        cx.subscribe(
+            player_bar,
+            move |_, ViewSelected(view): &ViewSelected, _| {
+                recorded.borrow_mut().push(view.clone());
+            },
+        )
+        .detach();
+    });
+    views
+}
+
+fn click_selector(cx: &mut VisualTestContext, selector: &'static str) {
+    let bounds = cx.debug_bounds(selector).unwrap();
+    cx.simulate_click(bounds.center(), Modifiers::default());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+}
+
+fn two_artist_track() -> serde_json::Value {
+    serde_json::json!({
+        "id": 1, "title": "Song", "duration": 180, "explicit": true,
+        "artist": { "id": 2, "name": "Artist" },
+        "artists": [{ "id": 2, "name": "Artist" }, { "id": 4, "name": "Guest" }],
+        "album": { "id": 3, "title": "Album", "cover": "a-b-c" },
+    })
+}
+
+#[gpui_kit::test]
+fn the_title_opens_the_album_and_each_artist_opens_its_page(cx: &mut TestAppContext) {
+    let (player, player_bar, cx) = open_serving_player_bar(cx, 2);
+    let views = record_selected_views(&player_bar, cx);
+    play_track(&player, two_artist_track(), "playlist", cx);
+
+    click_selector(cx, "track-title");
+    click_selector(cx, "artist-link-2-0");
+    click_selector(cx, "artist-link-4-1");
+
+    assert_eq!(
+        *views.borrow(),
+        vec![
+            AppView::Album {
+                album_id: 3,
+                title: "Album".into()
+            },
+            AppView::Artist {
+                artist_id: 2,
+                name: "Artist".into()
+            },
+            AppView::Artist {
+                artist_id: 4,
+                name: "Guest".into()
+            },
+        ]
+    );
+}
+
+#[gpui_kit::test]
+fn a_navigable_source_opens_and_another_one_is_plain_text(cx: &mut TestAppContext) {
+    let (player, player_bar, cx) = open_serving_player_bar(cx, 2);
+    let views = record_selected_views(&player_bar, cx);
+    play_track(&player, two_artist_track(), "album", cx);
+
+    click_selector(cx, "track-source");
+    assert_eq!(
+        *views.borrow(),
+        vec![AppView::Album {
+            album_id: 7,
+            title: "Road".into()
+        }]
+    );
+
+    play_track(&player, two_artist_track(), "search", cx);
+    click_selector(cx, "track-source");
+    assert_eq!(views.borrow().len(), 1);
+}
+
+#[gpui_kit::test]
+fn a_title_without_an_album_opens_nothing(cx: &mut TestAppContext) {
+    let (player, player_bar, cx) = open_serving_player_bar(cx, 2);
+    let views = record_selected_views(&player_bar, cx);
+    let mut track = two_artist_track();
+    track.as_object_mut().unwrap().remove("album");
+    play_track(&player, track, "playlist", cx);
+
+    click_selector(cx, "track-title");
+
+    assert!(views.borrow().is_empty());
 }
