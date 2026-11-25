@@ -68,5 +68,6 @@ impl AppSettings {
     #[cfg(test)]
     pub(crate) fn use_test_devices(&mut self, source: fn() -> Result<Vec<AudioDevice>, String>) {
         self.devices.source = source;
+        self.devices.cache = None;
     }
 }

@@ -250,9 +250,9 @@ fn the_last_of_two_quick_saves_decides_the_shared_client(cx: &mut TestAppContext
     wait_until(cx, |cx| {
         let last = proxy_calls(cx).pop();
         matches!(last, Some(AudioCall::SetProxy { is_enabled: true, port, .. }) if port != 0)
+            && is_http_open(cx)
     });
 
-    assert!(is_http_open(cx));
     assert!(read_stored(cx).proxy.enabled);
     assert_eq!(
         fixture

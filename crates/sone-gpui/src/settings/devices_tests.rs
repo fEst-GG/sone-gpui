@@ -140,6 +140,7 @@ fn no_device_or_a_failed_listing_selects_nothing(cx: &mut TestAppContext) {
     wait_until(cx, |cx| read_stored(cx).exclusive_mode);
     cx.run_until_parked();
     assert_eq!(read_stored(cx).exclusive_device, None);
+    assert!(run_listing(&fixture, cx).unwrap().is_empty());
 
     use_devices(&fixture, fail_listing, cx);
     assert_eq!(run_listing(&fixture, cx).err(), Some("no ALSA".to_string()));
