@@ -7,6 +7,7 @@ mod setting_row;
 mod switch;
 #[cfg(test)]
 mod tests;
+mod text_field;
 
 use std::rc::Rc;
 
@@ -21,6 +22,9 @@ pub use section::{render_description, render_section_header};
 pub use select::{Select, SelectOption};
 pub use setting_row::{SettingGroup, SettingRow};
 pub use switch::Switch;
+pub use text_field::TextField;
+
+pub const DISABLED_OPACITY: f32 = 0.5;
 
 pub type Handler = Rc<dyn Fn(&mut Window, &mut App)>;
 

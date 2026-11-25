@@ -28,6 +28,7 @@ pub use anchor_button::AnchorButton;
 use dialogs::{FolderDialog, FolderDraft, PlaylistDialog};
 
 pub use dialogs::{DeletionTarget, PlaylistDraft};
+pub use item::render_spinner;
 pub use target::{read_radio_id, MediaTarget, MenuTarget, PlaylistContext, TrackTarget};
 pub use triggers::{open_on_click, open_on_right_click, render_hover_more_button};
 

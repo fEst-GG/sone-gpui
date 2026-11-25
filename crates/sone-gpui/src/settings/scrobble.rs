@@ -3,7 +3,6 @@ use tidal_client::settings::Settings;
 
 use crate::reports::{AudioscrobblerEndpoint, ScrobblerOverview};
 
-#[allow(dead_code)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Scrobbler {
     Lastfm,

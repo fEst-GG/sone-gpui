@@ -4,6 +4,7 @@ mod header;
 mod host;
 mod nav;
 mod playback;
+mod scrobble;
 #[cfg(test)]
 mod tests;
 
@@ -19,6 +20,7 @@ use general::GeneralTab;
 use header::render_header;
 use nav::{render_group_label, NavTab, GROUPS};
 use playback::PlaybackTab;
+use scrobble::ScrobbleTab;
 
 pub use host::SettingsHost;
 pub use nav::TabId;
@@ -37,6 +39,7 @@ pub struct SheetClosed;
 enum TabView {
     Playback(Entity<PlaybackTab>),
     General(Entity<GeneralTab>),
+    Scrobble(Entity<ScrobbleTab>),
     TitleOnly,
 }
 
@@ -73,6 +76,7 @@ impl SettingsSheet {
                 TabView::Playback(cx.new(|cx| PlaybackTab::new(player, cx)))
             }
             TabId::General => TabView::General(cx.new(GeneralTab::new)),
+            TabId::Scrobble => TabView::Scrobble(cx.new(ScrobbleTab::new)),
             _ => TabView::TitleOnly,
         }
     }
@@ -160,6 +164,7 @@ impl SettingsSheet {
                             match &self.tab_view {
                                 TabView::Playback(tab) => tab.clone().into_any_element(),
                                 TabView::General(tab) => tab.clone().into_any_element(),
+                                TabView::Scrobble(tab) => tab.clone().into_any_element(),
                                 TabView::TitleOnly => {
                                     render_section_header(self.active_tab.label(), true, theme)
                                         .into_any_element()
@@ -181,7 +186,7 @@ impl Render for SettingsSheet {
         }
         let prompt = match &self.tab_view {
             TabView::Playback(tab) => tab.read(cx).render_prompt(tab),
-            TabView::General(_) | TabView::TitleOnly => None,
+            TabView::General(_) | TabView::Scrobble(_) | TabView::TitleOnly => None,
         };
         let panel = div()
             .id("settings-panel")

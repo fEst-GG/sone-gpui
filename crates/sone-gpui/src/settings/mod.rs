@@ -21,7 +21,7 @@ mod restart_tests;
 mod scrobble;
 mod scrobble_flow;
 #[cfg(test)]
-mod scrobble_tests;
+pub(crate) mod scrobble_tests;
 #[cfg(test)]
 mod setter_tests;
 mod setters;
@@ -41,8 +41,7 @@ use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 use tokio::sync::oneshot;
 
 pub use file::{SettingsChange, SettingsFile};
-#[allow(unused_imports)]
-pub use scrobble::{Connection, ConnectionStep, Scrobbler, ScrobblerEndpoints};
+pub use scrobble::{ConnectionStep, Scrobbler};
 pub use support::GaplessSupport;
 
 use crate::backend::AppState;
@@ -50,7 +49,6 @@ use crate::playback::Player;
 use crate::toast::{ToastKind, Toaster};
 use previous_output::PreviousOutput;
 
-#[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub struct SettingsChanged {
     pub keys: Vec<String>,

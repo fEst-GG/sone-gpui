@@ -322,7 +322,7 @@ fn the_prompt_names_the_kind_it_would_turn_off(cx: &mut TestAppContext) {
         .sheet
         .read_with(cx, |sheet, cx| match &sheet.tab_view {
             TabView::Playback(tab) => tab.read(cx).pending_off,
-            TabView::General(_) | TabView::TitleOnly => None,
+            TabView::General(_) | TabView::Scrobble(_) | TabView::TitleOnly => None,
         });
     assert_eq!(pending, Some(ContentKind::Explicit));
 }

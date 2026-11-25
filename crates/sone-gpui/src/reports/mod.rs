@@ -20,6 +20,8 @@ use tidal_client::settings::Settings;
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver};
 use tokio::sync::oneshot;
 
+#[cfg(test)]
+pub use command::ScrobblerStatus;
 pub use command::{NewScrobbler, ReportCommand, ScrobblerOverview, StartReport};
 pub use services::{AudioscrobblerEndpoint, DiscordSink, ReportNotice};
 

@@ -9,7 +9,6 @@ use super::{AppSettings, SettingsChanged};
 use crate::backend::AppState;
 use crate::reports::{NewScrobbler, PlayReports, ReportCommand, ScrobblerOverview};
 
-#[allow(dead_code)]
 impl AppSettings {
     pub fn scrobbler_connection(&self, scrobbler: Scrobbler) -> &Connection {
         &self.scrobbler_state.connections[scrobbler.index()]
@@ -19,15 +18,31 @@ impl AppSettings {
         &self.scrobbler_state.overview
     }
 
+    #[cfg(test)]
+    pub(crate) fn use_test_endpoints(&mut self, endpoints: super::scrobble::ScrobblerEndpoints) {
+        self.scrobbler_state.endpoints = endpoints;
+    }
+
+    pub fn reset_scrobbler_connections(&mut self, cx: &mut Context<Self>) {
+        for scrobbler in [
+            Scrobbler::Lastfm,
+            Scrobbler::Librefm,
+            Scrobbler::ListenBrainz,
+        ] {
+            self.begin_attempt(scrobbler);
+            self.set_connection(scrobbler, ConnectionStep::Idle, None, cx);
+        }
+    }
+
     pub fn refresh_scrobblers(&mut self, cx: &mut Context<Self>) {
         let (reply, overview) = oneshot::channel();
         PlayReports::send(ReportCommand::ListScrobblers(reply), cx);
         cx.spawn(async move |this, cx| {
-            let Ok(overview) = overview.await else {
-                return;
-            };
+            let overview = overview.await.ok();
             this.update(cx, |this, cx| {
-                this.scrobbler_state.overview = overview;
+                if let Some(overview) = overview {
+                    this.scrobbler_state.overview = overview;
+                }
                 cx.emit(SettingsChanged {
                     keys: vec!["scrobble".to_string()],
                 });

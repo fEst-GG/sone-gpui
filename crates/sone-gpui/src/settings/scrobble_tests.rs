@@ -12,7 +12,7 @@ fn leak(text: String) -> &'static str {
     Box::leak(text.into_boxed_str())
 }
 
-pub(super) fn make_endpoints(server: &FakeTidal) -> ScrobblerEndpoints {
+pub(crate) fn make_endpoints(server: &FakeTidal) -> ScrobblerEndpoints {
     let make_endpoint = |name: &'static str| AudioscrobblerEndpoint {
         name,
         api_url: leak(server.url("/media/audioscrobbler/")),
@@ -27,7 +27,7 @@ pub(super) fn make_endpoints(server: &FakeTidal) -> ScrobblerEndpoints {
     }
 }
 
-pub(super) fn serve(server: &FakeTidal, method: &str, path_part: &str, body: serde_json::Value) {
+pub(crate) fn serve(server: &FakeTidal, method: &str, path_part: &str, body: serde_json::Value) {
     server.fail_next(method, path_part, Fault::Status(200, body.to_string()));
 }
 

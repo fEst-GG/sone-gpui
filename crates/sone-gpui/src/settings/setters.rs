@@ -34,7 +34,6 @@ impl AppSettings {
         );
     }
 
-    #[allow(dead_code)]
     pub fn set_report_plays(&mut self, is_enabled: bool, cx: &mut Context<Self>) {
         self.persist_then(
             move |settings| settings.report_plays = is_enabled,

@@ -56,6 +56,12 @@ pub struct ScrobblerOverview {
     pub queue_size: usize,
 }
 
+impl ScrobblerOverview {
+    pub fn status(&self, name: &str) -> Option<&ScrobblerStatus> {
+        self.statuses.iter().find(|status| status.name == name)
+    }
+}
+
 #[derive(Debug)]
 pub enum ReportCommand {
     Started(Box<StartReport>),
