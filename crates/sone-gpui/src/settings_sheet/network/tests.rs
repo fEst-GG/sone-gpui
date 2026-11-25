@@ -76,7 +76,7 @@ fn read_tab(fixture: &Fixture, cx: &mut VisualTestContext) -> Entity<NetworkTab>
 
 fn read_banner(fixture: &Fixture, cx: &mut VisualTestContext) -> Banner {
     let tab = read_tab(fixture, cx);
-    cx.update(|_, cx| tab.read(cx).banner_to_show(cx))
+    cx.update(|_, cx| tab.read(cx).resolve_banner(cx))
 }
 
 fn wait_for_banner(

@@ -45,7 +45,7 @@ fn is_hex_color(text: &str) -> bool {
     digits.len() == 6 && digits.chars().all(|digit| digit.is_ascii_hexdigit())
 }
 
-fn fraction_along(start: Pixels, length: Pixels, position: Pixels) -> f32 {
+fn compute_fraction(start: Pixels, length: Pixels, position: Pixels) -> f32 {
     (f32::from(position - start) / f32::from(length)).clamp(0., 1.)
 }
 
@@ -104,14 +104,14 @@ impl ColorPicker {
             PickerDrag::Area => {
                 let bounds = self.area_bounds.get();
                 self.hsv.saturation =
-                    fraction_along(bounds.origin.x, bounds.size.width, position.x);
+                    compute_fraction(bounds.origin.x, bounds.size.width, position.x);
                 self.hsv.value =
-                    1. - fraction_along(bounds.origin.y, bounds.size.height, position.y);
+                    1. - compute_fraction(bounds.origin.y, bounds.size.height, position.y);
             }
             PickerDrag::Bar => {
                 let bounds = self.bar_bounds.get();
                 self.hsv.hue =
-                    fraction_along(bounds.origin.x, bounds.size.width, position.x) * 360.;
+                    compute_fraction(bounds.origin.x, bounds.size.width, position.x) * 360.;
             }
         }
         self.show_hex(window, cx);

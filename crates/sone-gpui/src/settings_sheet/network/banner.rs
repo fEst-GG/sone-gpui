@@ -43,7 +43,7 @@ impl Banner {
 }
 
 impl NetworkTab {
-    pub(super) fn banner_to_show(&self, cx: &App) -> Banner {
+    pub(super) fn resolve_banner(&self, cx: &App) -> Banner {
         if self.banner != Banner::Idle {
             return self.banner.clone();
         }
@@ -84,7 +84,7 @@ impl NetworkTab {
         let endpoint = format!(
             "{}://{}:{}",
             format_scheme(&self.proxy.proxy_type),
-            or_placeholder(&self.proxy.host, "host"),
+            use_placeholder(&self.proxy.host, "host"),
             match self.proxy.port {
                 0 => "port".to_string(),
                 port => port.to_string(),
@@ -144,7 +144,7 @@ pub(super) fn format_scheme(proxy_type: &ProxyType) -> &'static str {
     }
 }
 
-fn or_placeholder<'a>(value: &'a str, placeholder: &'a str) -> &'a str {
+fn use_placeholder<'a>(value: &'a str, placeholder: &'a str) -> &'a str {
     match value {
         "" => placeholder,
         value => value,

@@ -41,10 +41,10 @@ impl ThemeStore {
 
     pub fn load(&self) -> (String, String) {
         match self.sync.read(&self.path) {
-            Ok(file) => file.map_or_else(default_colors, |file| colors_of(&file)),
+            Ok(file) => file.map_or_else(make_default_colors, |file| resolve_colors(&file)),
             Err(message) => {
                 log::warn!("[theme] {message}; using the default theme");
-                default_colors()
+                make_default_colors()
             }
         }
     }
@@ -69,14 +69,14 @@ impl ThemeStore {
     }
 }
 
-fn default_colors() -> (String, String) {
+fn make_default_colors() -> (String, String) {
     (
         DEFAULT_THEME.accent.to_string(),
         DEFAULT_THEME.bg_base.to_string(),
     )
 }
 
-pub fn colors_of(file: &ThemeFile) -> (String, String) {
+pub fn resolve_colors(file: &ThemeFile) -> (String, String) {
     match PRESET_THEMES.iter().find(|theme| theme.name == file.preset) {
         Some(theme) if file.preset != CUSTOM_PRESET => {
             (theme.accent.to_string(), theme.bg_base.to_string())

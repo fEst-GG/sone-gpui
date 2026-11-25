@@ -3,7 +3,7 @@ use sone_core::theme_file::ThemeFile;
 use sone_core::theme_watch::{watch_theme_file, WatchGuard};
 use tokio::sync::mpsc::unbounded_channel;
 
-use super::store::colors_of;
+use super::store::resolve_colors;
 use super::{apply_colors, ActiveColors, ThemeStore};
 
 pub struct ThemeReloaded;
@@ -62,7 +62,7 @@ impl ThemeWatcher {
             }
             return;
         };
-        let (accent, bg_base) = colors_of(&file);
+        let (accent, bg_base) = resolve_colors(&file);
         apply_colors(&accent, &bg_base, cx);
         cx.refresh_windows();
         cx.emit(ThemeReloaded);

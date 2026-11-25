@@ -6,7 +6,7 @@ const HEIGHT: f32 = 214.;
 const COVER_GRADIENT_ANGLE: f32 = 140.;
 const COVER_SHADE: f32 = 0.22;
 
-fn tint(theme: &DerivedTheme, alpha: f32) -> Rgba {
+fn make_tint(theme: &DerivedTheme, alpha: f32) -> Rgba {
     theme.text_primary.alpha(alpha)
 }
 
@@ -49,7 +49,7 @@ fn render_title_bar(theme: &DerivedTheme) -> Div {
         .bg(theme.bg_sidebar)
         .border_b_1()
         .border_color(theme.border_subtle)
-        .children((0..3).map(|_| div().size(px(5.)).rounded_full().bg(tint(theme, 0.22))))
+        .children((0..3).map(|_| div().size(px(5.)).rounded_full().bg(make_tint(theme, 0.22))))
 }
 
 fn render_sidebar(theme: &DerivedTheme) -> Div {
@@ -71,8 +71,8 @@ fn render_sidebar(theme: &DerivedTheme) -> Div {
                 .bg(theme.accent),
         )
         .child(render_bar(0.8, 6., theme.accent))
-        .child(render_bar(0.9, 6., tint(theme, 0.13)))
-        .child(render_bar(0.9, 6., tint(theme, 0.13)))
+        .child(render_bar(0.9, 6., make_tint(theme, 0.13)))
+        .child(render_bar(0.9, 6., make_tint(theme, 0.13)))
         .child(
             div()
                 .h(px(1.))
@@ -80,7 +80,9 @@ fn render_sidebar(theme: &DerivedTheme) -> Div {
                 .mb(px(4.))
                 .bg(theme.border_subtle),
         )
-        .children([0.85, 0.78, 0.82, 0.68].map(|width| render_bar(width, 5., tint(theme, 0.09))))
+        .children(
+            [0.85, 0.78, 0.82, 0.68].map(|width| render_bar(width, 5., make_tint(theme, 0.09))),
+        )
 }
 
 fn render_header(theme: &DerivedTheme) -> Div {
@@ -91,7 +93,12 @@ fn render_header(theme: &DerivedTheme) -> Div {
         .items_center()
         .gap(px(7.))
         .px(px(12.))
-        .children((0..2).map(|_| div().size(px(13.)).rounded_full().bg(tint(theme, 0.09))))
+        .children((0..2).map(|_| {
+            div()
+                .size(px(13.))
+                .rounded_full()
+                .bg(make_tint(theme, 0.09))
+        }))
         .child(
             div()
                 .w(px(116.))
@@ -123,7 +130,7 @@ fn render_card(theme: &DerivedTheme) -> Div {
         .border_1()
         .border_color(theme.border_subtle)
         .child(render_cover(40., 5., theme))
-        .child(render_bar(0.72, 5., tint(theme, 0.22)))
+        .child(render_bar(0.72, 5., make_tint(theme, 0.22)))
 }
 
 fn render_content(theme: &DerivedTheme) -> Div {
@@ -141,7 +148,7 @@ fn render_content(theme: &DerivedTheme) -> Div {
                 .w(px(78.))
                 .h(px(9.))
                 .rounded(px(5.))
-                .bg(tint(theme, 0.72)),
+                .bg(make_tint(theme, 0.72)),
         )
         .child(
             div()
@@ -170,7 +177,7 @@ fn render_player(theme: &DerivedTheme) -> Div {
                 .left_0()
                 .right_0()
                 .h(px(2.))
-                .bg(tint(theme, 0.12))
+                .bg(make_tint(theme, 0.12))
                 .child(div().h_full().w(relative(0.35)).bg(theme.accent)),
         )
         .child(
@@ -185,8 +192,8 @@ fn render_player(theme: &DerivedTheme) -> Div {
                 .flex()
                 .flex_col()
                 .gap(px(4.))
-                .child(render_bar(0.72, 6., tint(theme, 0.6)))
-                .child(render_bar(0.46, 5., tint(theme, 0.25))),
+                .child(render_bar(0.72, 6., make_tint(theme, 0.6)))
+                .child(render_bar(0.46, 5., make_tint(theme, 0.25))),
         )
         .child(
             div()
@@ -194,9 +201,9 @@ fn render_player(theme: &DerivedTheme) -> Div {
                 .flex()
                 .items_center()
                 .gap(px(9.))
-                .child(div().size(px(8.)).rounded_full().bg(tint(theme, 0.3)))
+                .child(div().size(px(8.)).rounded_full().bg(make_tint(theme, 0.3)))
                 .child(div().size(px(20.)).rounded_full().bg(theme.accent))
-                .child(div().size(px(8.)).rounded_full().bg(tint(theme, 0.3))),
+                .child(div().size(px(8.)).rounded_full().bg(make_tint(theme, 0.3))),
         )
         .child(
             div()
@@ -204,7 +211,7 @@ fn render_player(theme: &DerivedTheme) -> Div {
                 .h(px(4.))
                 .ml_auto()
                 .rounded(px(2.))
-                .bg(tint(theme, 0.14)),
+                .bg(make_tint(theme, 0.14)),
         )
 }
 

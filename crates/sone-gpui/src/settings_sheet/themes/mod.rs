@@ -123,8 +123,8 @@ impl ThemesTab {
         self.accent = colors.accent;
         self.background = colors.bg_base;
         for target in [Target::Accent, Target::Background] {
-            let text = self.color_mut(target).clone();
-            if let Some(input) = self.input(target) {
+            let text = self.borrow_color(target).clone();
+            if let Some(input) = self.find_input(target) {
                 input.update(cx, |input, cx| input.set_value(text, window, cx));
             }
         }
@@ -132,14 +132,14 @@ impl ThemesTab {
         cx.notify();
     }
 
-    fn color_mut(&mut self, target: Target) -> &mut String {
+    fn borrow_color(&mut self, target: Target) -> &mut String {
         match target {
             Target::Accent => &mut self.accent,
             Target::Background => &mut self.background,
         }
     }
 
-    fn input(&self, target: Target) -> Option<&Entity<InputState>> {
+    fn find_input(&self, target: Target) -> Option<&Entity<InputState>> {
         self.inputs.as_ref().map(|inputs| match target {
             Target::Accent => &inputs.accent,
             Target::Background => &inputs.background,
@@ -154,15 +154,15 @@ impl ThemesTab {
         cx: &mut Context<Self>,
     ) {
         let text = input.read(cx).value().to_string();
-        if text == *self.color_mut(target) {
+        if text == *self.borrow_color(target) {
             return;
         }
         if !is_partial_color(&text) {
-            let previous = self.color_mut(target).clone();
+            let previous = self.borrow_color(target).clone();
             input.update(cx, |input, cx| input.set_value(previous, window, cx));
             return;
         }
-        *self.color_mut(target) = text.clone();
+        *self.borrow_color(target) = text.clone();
         if text.len() == COLOR_LENGTH {
             self.apply(Duration::ZERO, window, cx);
         }
@@ -198,8 +198,8 @@ impl ThemesTab {
         self.accent = accent.to_string();
         self.background = background.to_string();
         for target in [Target::Accent, Target::Background] {
-            let text = self.color_mut(target).clone();
-            if let Some(input) = self.input(target) {
+            let text = self.borrow_color(target).clone();
+            if let Some(input) = self.find_input(target) {
                 input.update(cx, |input, cx| input.set_value(text, window, cx));
             }
         }
@@ -221,14 +221,14 @@ impl ThemesTab {
             cx.notify();
             return;
         }
-        let hex = self.color_mut(target).clone();
+        let hex = self.borrow_color(target).clone();
         let view = cx.new(|cx| ColorPicker::new(&hex, window, cx));
         let subscription = cx.subscribe_in(
             &view,
             window,
             move |this, _, event: &ColorPicked, window, cx| {
-                *this.color_mut(target) = event.0.clone();
-                if let Some(input) = this.input(target) {
+                *this.borrow_color(target) = event.0.clone();
+                if let Some(input) = this.find_input(target) {
                     let text = event.0.clone();
                     input.update(cx, |input, cx| input.set_value(text, window, cx));
                 }

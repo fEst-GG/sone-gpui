@@ -86,8 +86,8 @@ impl NetworkTab {
                 }
                 assign_if_changed(&mut self.proxy.port, port)
             }
-            Field::Username => assign_if_changed(&mut self.proxy.username, non_empty(text)),
-            Field::Password => assign_if_changed(&mut self.proxy.password, non_empty(text)),
+            Field::Username => assign_if_changed(&mut self.proxy.username, wrap_non_empty(text)),
+            Field::Password => assign_if_changed(&mut self.proxy.password, wrap_non_empty(text)),
         };
         if is_changed {
             self.mark_edited(cx);
@@ -162,7 +162,7 @@ fn assign_if_changed<T: PartialEq>(slot: &mut T, value: T) -> bool {
     true
 }
 
-fn non_empty(text: String) -> Option<String> {
+fn wrap_non_empty(text: String) -> Option<String> {
     (!text.is_empty()).then_some(text)
 }
 
@@ -170,7 +170,7 @@ impl Render for NetworkTab {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
         let tab = cx.entity();
-        let banner = self.banner_to_show(cx);
+        let banner = self.resolve_banner(cx);
         let configuration = (self.proxy.enabled || banner.is_failure())
             .then(|| self.render_configuration(&banner, window, &theme, cx));
         div()
