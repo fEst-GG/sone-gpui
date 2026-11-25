@@ -2,6 +2,7 @@ mod background;
 mod bar;
 mod controls;
 mod cover;
+mod cursor;
 mod info;
 mod lyrics;
 mod state;

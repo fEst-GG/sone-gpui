@@ -35,7 +35,11 @@ impl BackdropLayer {
     }
 }
 
-pub fn render_background(layer: &BackdropLayer, theme: &DerivedTheme) -> impl IntoElement {
+pub fn render_background(
+    layer: &BackdropLayer,
+    viewport: Size<Pixels>,
+    theme: &DerivedTheme,
+) -> impl IntoElement {
     let base = if theme.is_dark {
         rgb(0x000000)
     } else {
@@ -52,14 +56,70 @@ pub fn render_background(layer: &BackdropLayer, theme: &DerivedTheme) -> impl In
         .overflow_hidden()
         .bg(base)
         .children(layer.image.as_ref().map(|image| {
-            let margin = (COVER_SCALE - 1.) / 2.;
+            let side = viewport.width.max(viewport.height) * COVER_SCALE;
             div()
+                .debug_selector(|| "maximized-backdrop".to_string())
                 .absolute()
-                .top(relative(-margin))
-                .left(relative(-margin))
-                .w(relative(COVER_SCALE))
-                .h(relative(COVER_SCALE))
+                .left((viewport.width - side) / 2.)
+                .top((viewport.height - side) / 2.)
+                .size(side)
                 .child(img(image.clone()).size_full().object_fit(ObjectFit::Cover))
         }))
         .child(div().absolute().inset_0().bg(scrim))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use gpui_kit::base::Root;
+    use gpui_kit::{
+        div, point, px, size, AppContext, Context, Image, ImageFormat, IntoElement, ParentElement,
+        Render, Styled, TestAppContext, Window,
+    };
+
+    use super::{render_background, BackdropLayer, COVER_SCALE};
+    use crate::appearance::{apply_theme, DerivedTheme, DEFAULT_THEME};
+
+    struct Harness {
+        layer: BackdropLayer,
+    }
+
+    impl Render for Harness {
+        fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let theme = *DerivedTheme::global(cx);
+            div().relative().size_full().child(render_background(
+                &self.layer,
+                window.viewport_size(),
+                &theme,
+            ))
+        }
+    }
+
+    #[gpui_kit::test]
+    fn the_backdrop_is_a_square_centered_on_the_window_at_every_aspect_ratio(
+        cx: &mut TestAppContext,
+    ) {
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            apply_theme(DEFAULT_THEME, cx);
+        });
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let harness = cx.new(|_| Harness {
+                layer: BackdropLayer {
+                    image: Some(Arc::new(Image::from_bytes(ImageFormat::Png, vec![0]))),
+                },
+            });
+            Root::new(harness, window, cx)
+        });
+        for (width, height) in [(1600., 900.), (700., 1200.), (900., 900.)] {
+            cx.simulate_resize(size(px(width), px(height)));
+            cx.update(|window, cx| window.draw(cx).clear(cx));
+            let art = cx.debug_bounds("maximized-backdrop").unwrap();
+            let side = width.max(height) * COVER_SCALE;
+            assert_eq!(f32::from(art.size.width), side);
+            assert_eq!(f32::from(art.size.height), side);
+            assert_eq!(art.center(), point(px(width / 2.), px(height / 2.)));
+        }
+    }
 }

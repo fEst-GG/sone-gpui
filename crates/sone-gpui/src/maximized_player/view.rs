@@ -6,6 +6,7 @@ use gpui_kit::*;
 use super::background::{render_background, BackdropLayer};
 use super::controls::{ControlsVisibility, HIDE_DELAY};
 use super::cover::{read_layers, render_cover, CoverLayers};
+use super::cursor::hide_cursor;
 use super::lyrics::MaximizedLyrics;
 use super::state::MaximizedPlayer;
 use super::tiers::Tier;
@@ -45,8 +46,12 @@ impl MaximizedView {
         let volume = cx.new(|cx| VolumeSlider::new(player.clone(), VOLUME_WIDTH, cx));
         let subscriptions = [
             cx.observe(&player, |_, _, cx| cx.notify()),
-            cx.observe(&transport, |this, _, cx| this.follow_drag(cx)),
-            cx.observe(&volume, |this, _, cx| this.follow_drag(cx)),
+            cx.observe_in(&transport, window, |this, _, window, cx| {
+                this.follow_drag(window, cx)
+            }),
+            cx.observe_in(&volume, window, |this, _, window, cx| {
+                this.follow_drag(window, cx)
+            }),
         ];
         Self {
             _state_observation: Self::observe_state(&state, window, cx),
@@ -100,7 +105,7 @@ impl MaximizedView {
         self.controls = ControlsVisibility::new();
         self.was_dragging = false;
         self.controls_fade = Transition::new(1., FADE_DURATION, ease_standard);
-        self.schedule_hide(cx);
+        self.schedule_hide(window, cx);
     }
 
     fn leave(&mut self, window: &mut Window, _: &mut Context<Self>) {
@@ -111,7 +116,12 @@ impl MaximizedView {
         self.lyrics = None;
     }
 
-    pub(super) fn wake(&mut self, pointer: Option<Point<Pixels>>, cx: &mut Context<Self>) {
+    pub(super) fn wake(
+        &mut self,
+        pointer: Option<Point<Pixels>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let was_visible = self.controls.is_visible();
         if !self.controls.wake(pointer) {
             return;
@@ -120,13 +130,14 @@ impl MaximizedView {
             self.controls_fade.retarget(1., Instant::now());
             cx.notify();
         }
-        self.schedule_hide(cx);
+        self.schedule_hide(window, cx);
     }
 
-    fn schedule_hide(&mut self, cx: &mut Context<Self>) {
-        self.hide_task = Some(cx.spawn(async move |this, cx| {
+    fn schedule_hide(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.hide_task = Some(cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(HIDE_DELAY).await;
-            this.update(cx, |this, cx| this.expire_controls(cx)).ok();
+            this.update_in(cx, |this, window, cx| this.expire_controls(window, cx))
+                .ok();
         }));
     }
 
@@ -134,21 +145,22 @@ impl MaximizedView {
         self.transport.read(cx).is_dragging() || self.volume.read(cx).is_dragging()
     }
 
-    fn expire_controls(&mut self, cx: &mut Context<Self>) {
+    fn expire_controls(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let is_dragging = self.is_dragging(cx);
         self.controls.expire(is_dragging);
         if !self.controls.is_visible() {
             self.controls_fade.retarget(0., Instant::now());
+            window.defer(cx, hide_cursor);
         }
         cx.notify();
     }
 
-    fn follow_drag(&mut self, cx: &mut Context<Self>) {
+    fn follow_drag(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let is_dragging = self.is_dragging(cx);
         let has_ended = self.was_dragging && !is_dragging;
         self.was_dragging = is_dragging;
         if has_ended {
-            self.wake(None, cx);
+            self.wake(None, window, cx);
         }
         cx.notify();
     }
@@ -230,10 +242,10 @@ impl Render for MaximizedView {
             .items_center()
             .justify_center()
             .bg(base)
-            .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, _, cx| {
-                this.wake(Some(event.position), cx);
+            .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, window, cx| {
+                this.wake(Some(event.position), window, cx);
             }))
-            .child(render_background(&self.backdrop, &theme))
+            .child(render_background(&self.backdrop, viewport, &theme))
             .child(center)
             .child(self.render_bar(&track, self.controls_fade.value(now), &theme, cx))
             .into_any_element()

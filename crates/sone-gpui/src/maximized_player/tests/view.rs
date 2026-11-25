@@ -5,6 +5,7 @@ use gpui_kit::{point, px, size, Modifiers, MouseButton, TestAppContext, VisualTe
 use super::{click, draw, is_fullscreen, is_open, open, open_root, open_root_in, Fixture};
 use crate::collection::test_support::wait_until;
 use crate::maximized_player::controls::HIDE_DELAY;
+use crate::maximized_player::cursor::HideCursorCount;
 use crate::menu::{MediaTarget, MenuAnchor, MenuHost, MenuTarget};
 use crate::navigation::{AppView, ViewSelected};
 use crate::now_playing::test_support::make_tracks;
@@ -45,6 +46,16 @@ fn the_controls_hide_after_three_seconds_and_a_pointer_move_brings_them_back(
 
     wait_hide(cx);
     assert!(are_controls_hidden(cx));
+}
+
+#[gpui_kit::test]
+fn hiding_the_controls_hides_the_cursor_until_the_pointer_moves(cx: &mut TestAppContext) {
+    let (fixture, cx) = open_root(cx, &[1]);
+    open(&fixture, cx);
+    assert_eq!(cx.update(|_, cx| cx.global::<HideCursorCount>().0), 0);
+    wait_hide(cx);
+    assert!(are_controls_hidden(cx));
+    assert_eq!(cx.update(|_, cx| cx.global::<HideCursorCount>().0), 1);
 }
 
 #[gpui_kit::test]

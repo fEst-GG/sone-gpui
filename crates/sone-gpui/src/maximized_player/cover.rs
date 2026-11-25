@@ -74,6 +74,13 @@ pub fn read_layers(layers: &mut CoverLayers, cover_id: Option<&str>, now: Instan
     layers.update(cover_id, low, high, now);
 }
 
+fn render_cover_image(image: &Arc<Image>) -> Img {
+    img(image.clone())
+        .size_full()
+        .rounded_lg()
+        .object_fit(ObjectFit::Cover)
+}
+
 pub fn render_cover(
     layers: &CoverLayers,
     size: f32,
@@ -82,10 +89,7 @@ pub fn render_cover(
 ) -> impl IntoElement {
     let high_opacity = layers.high_opacity(now);
     let low = match &layers.low {
-        Some(image) => img(image.clone())
-            .size_full()
-            .object_fit(ObjectFit::Cover)
-            .into_any_element(),
+        Some(image) => render_cover_image(image).into_any_element(),
         None => TidalImage::new(None, ImageKind::Album)
             .rounded(px(8.))
             .into_any_element(),
@@ -112,11 +116,9 @@ pub fn render_cover(
                 .overflow_hidden()
                 .child(low)
                 .children(layers.high.as_ref().map(|(image, _)| {
-                    img(image.clone())
+                    render_cover_image(image)
                         .absolute()
                         .inset_0()
-                        .size_full()
-                        .object_fit(ObjectFit::Cover)
                         .opacity(high_opacity)
                 })),
         )
@@ -127,9 +129,9 @@ mod tests {
     use std::sync::Arc;
     use std::time::{Duration, Instant};
 
-    use gpui_kit::{Image, ImageFormat};
+    use gpui_kit::{rems, Image, ImageFormat, Styled};
 
-    use super::CoverLayers;
+    use super::{render_cover_image, CoverLayers};
 
     fn make_image(tag: u8) -> Arc<Image> {
         Arc::new(Image::from_bytes(ImageFormat::Png, vec![tag]))
@@ -172,5 +174,19 @@ mod tests {
         layers.update(None, None, None, now);
         assert!(layers.low.is_none());
         assert!(!layers.is_high_shown());
+    }
+
+    #[test]
+    fn both_cover_layers_have_rounded_corners() {
+        let mut image = render_cover_image(&make_image(1));
+        let radii = &image.style().corner_radii;
+        for corner in [
+            radii.top_left,
+            radii.top_right,
+            radii.bottom_left,
+            radii.bottom_right,
+        ] {
+            assert_eq!(corner, Some(rems(0.5).into()));
+        }
     }
 }

@@ -76,8 +76,8 @@ impl MaximizedView {
                         .absolute()
                         .inset_0()
                         .occlude()
-                        .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, _, cx| {
-                            this.wake(Some(event.position), cx);
+                        .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, window, cx| {
+                            this.wake(Some(event.position), window, cx);
                         })),
                 )
             })

@@ -18,6 +18,7 @@ impl Global for GlobalMaximizedPlayer {}
 
 impl MaximizedPlayer {
     pub fn init(player: Entity<Player>, cx: &mut App) {
+        super::cursor::init(cx);
         let state = cx.new(|cx| Self {
             _player_observation: cx.observe(&player, |this: &mut Self, player, cx| {
                 if this.is_open && player.read(cx).current_track().is_none() {
