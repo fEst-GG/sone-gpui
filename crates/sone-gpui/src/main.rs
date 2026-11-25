@@ -207,6 +207,7 @@ fn main() {
             Privileges::init(player.clone(), cx);
             Tray::init(player.clone(), &settings, cx);
             MainWindow::show(cx);
+            allocator::trim_soon(cx);
         });
 }
 
