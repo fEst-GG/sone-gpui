@@ -15,7 +15,7 @@ use crate::backend::AppState;
 use crate::lyrics::{fetch_lyrics, find_active_line, LrcLine, Lyrics, LyricsCache, PositionClock};
 use crate::navigation::ViewSelected;
 use crate::pages::measure::MeasuredSize;
-use crate::playback::{Player, Seeked};
+use crate::playback::{Player, PositionChanged, Seeked};
 use crate::smooth_scroll::SmoothScroll;
 use layout::LyricsLayout;
 use scroll::AutoScroll;
@@ -47,6 +47,7 @@ pub struct LyricsView {
     request: Option<Task<()>>,
     _tick: Task<()>,
     _player_observation: Subscription,
+    _position_subscription: Subscription,
     _seek_subscription: Subscription,
 }
 
@@ -85,6 +86,9 @@ impl LyricsView {
             }),
             _player_observation: cx.observe(&player, |this, _, cx| {
                 this.follow_track(cx);
+                this.sync_clock(Instant::now(), cx);
+            }),
+            _position_subscription: cx.subscribe(&player, |this, _, _: &PositionChanged, cx| {
                 this.sync_clock(Instant::now(), cx);
             }),
             _seek_subscription: cx.subscribe(&player, |this, _, event: &Seeked, cx| {

@@ -28,7 +28,7 @@ pub use services::{AudioscrobblerEndpoint, DiscordSink, ReportNotice};
 
 use crate::backend::AppState;
 use crate::collection::Library;
-use crate::playback::{PlayEvent, Player, Seeked};
+use crate::playback::{PlayEvent, Player, PositionChanged, Seeked};
 use crate::toast::{ToastKind, Toaster};
 use services::build_services;
 use worker::{ServiceReports, WorkerContext};
@@ -86,7 +86,7 @@ impl PlayReports {
                 cx.subscribe(&player, |this, _, event: &PlayEvent, cx| {
                     this.handle_event(event, cx)
                 }),
-                cx.observe(&player, |this, _, _| {
+                cx.subscribe(&player, |this, _, _: &PositionChanged, _| {
                     if this.is_offline_play {
                         this.sink.send(ReportCommand::Checkpoint);
                     }

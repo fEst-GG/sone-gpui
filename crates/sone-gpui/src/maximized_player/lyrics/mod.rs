@@ -10,7 +10,7 @@ use crate::appearance::{ease_in_out, DerivedTheme};
 use crate::backend::AppState;
 use crate::lyrics::{fetch_lyrics, find_active_line, LrcLine, Lyrics, LyricsCache, PositionClock};
 use crate::now_playing::{LineAnimation, Look, Transition};
-use crate::playback::{Player, Seeked};
+use crate::playback::{Player, PositionChanged, Seeked};
 use layout::RowLayout;
 
 const TICK_INTERVAL: Duration = Duration::from_millis(50);
@@ -37,6 +37,7 @@ pub struct MaximizedLyrics {
     request: Option<Task<()>>,
     _tick: Task<()>,
     _player_observation: Subscription,
+    _position_subscription: Subscription,
     _seek_subscription: Subscription,
 }
 
@@ -67,6 +68,9 @@ impl MaximizedLyrics {
             }),
             _player_observation: cx.observe(&player, |this, _, cx| {
                 this.follow_track(cx);
+                this.sync_clock(Instant::now(), cx);
+            }),
+            _position_subscription: cx.subscribe(&player, |this, _, _: &PositionChanged, cx| {
                 this.sync_clock(Instant::now(), cx);
             }),
             _seek_subscription: cx.subscribe(&player, |this, _, event: &Seeked, cx| {

@@ -157,9 +157,11 @@ impl MaximizedView {
 
     fn follow_drag(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let is_dragging = self.is_dragging(cx);
-        let has_ended = self.was_dragging && !is_dragging;
+        if is_dragging == self.was_dragging {
+            return;
+        }
         self.was_dragging = is_dragging;
-        if has_ended {
+        if !is_dragging {
             self.wake(None, window, cx);
         }
         cx.notify();

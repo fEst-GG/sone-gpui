@@ -6,7 +6,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use crate::appearance::DerivedTheme;
-use crate::playback::{Player, Repeat};
+use crate::playback::{Player, PositionChanged, Repeat};
 use buttons::{render_mode_button, render_round_button};
 use scrubber::render_scrubber;
 
@@ -60,6 +60,7 @@ pub struct TransportControls {
     is_time_left_shown: bool,
     _seek_subscription: Subscription,
     _player_observation: Subscription,
+    _position_subscription: Subscription,
 }
 
 impl TransportControls {
@@ -85,6 +86,8 @@ impl TransportControls {
                 },
             );
         let player_observation = cx.observe(&player, |_, _, cx| cx.notify());
+        let position_subscription =
+            cx.subscribe(&player, |_, _, _: &PositionChanged, cx| cx.notify());
         Self {
             player,
             style,
@@ -93,6 +96,7 @@ impl TransportControls {
             is_time_left_shown: false,
             _seek_subscription: seek_subscription,
             _player_observation: player_observation,
+            _position_subscription: position_subscription,
         }
     }
 

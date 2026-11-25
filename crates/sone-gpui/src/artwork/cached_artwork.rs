@@ -6,7 +6,7 @@ use gpui_kit::RenderImage;
 use super::cover_side::CoverSide;
 use super::decode::DecodedImage;
 
-const RETRY_DELAY: Duration = Duration::from_secs(30);
+pub(super) const RETRY_DELAY: Duration = Duration::from_secs(30);
 
 #[derive(Clone)]
 pub(super) enum Artwork {
@@ -47,6 +47,10 @@ impl CachedArtwork {
 
     pub(super) fn wanted_side(&self) -> CoverSide {
         self.wanted_side
+    }
+
+    pub(super) fn awaits_retry(&self) -> bool {
+        self.retry_at.is_some()
     }
 
     pub(super) fn begin_load(&mut self, side: CoverSide) -> bool {

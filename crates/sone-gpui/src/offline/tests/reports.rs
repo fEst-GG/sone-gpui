@@ -141,7 +141,7 @@ fn an_offline_play_saves_its_progress_while_it_plays(cx: &mut TestAppContext) {
     live.settle(cx);
 
     live.clock.advance(12);
-    player.update(cx, |_, cx| cx.notify());
+    player.update(cx, |player, cx| player.apply_polled_position(12., cx));
     live.settle(cx);
 
     assert_eq!(list_played_secs(&live), [12.]);

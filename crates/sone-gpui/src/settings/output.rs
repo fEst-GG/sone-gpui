@@ -189,6 +189,7 @@ impl AppSettings {
             ramp.await;
             this.update(cx, |this, cx| {
                 this.is_output_switching = false;
+                this.schedule_volume_save(cx);
                 let Some(previous) = previous else {
                     return;
                 };

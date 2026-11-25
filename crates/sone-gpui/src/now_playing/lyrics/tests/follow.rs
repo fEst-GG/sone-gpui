@@ -64,6 +64,22 @@ fn the_highlight_follows_the_audio_between_two_position_polls(cx: &mut TestAppCo
 }
 
 #[gpui_kit::test]
+fn a_polled_position_moves_the_clock_before_the_next_tick(cx: &mut TestAppContext) {
+    let (harness, cx) = open_long(cx);
+    play_at(&harness, 1., cx);
+
+    harness
+        .player
+        .update(cx, |player, cx| player.apply_polled_position(20., cx));
+
+    let now = Instant::now();
+    let position_secs = harness
+        .view
+        .read_with(cx, |view, _| view.clock.position_secs(now));
+    assert!(position_secs >= 20., "{position_secs}");
+}
+
+#[gpui_kit::test]
 fn a_paused_player_keeps_the_highlight_where_it_was(cx: &mut TestAppContext) {
     let (harness, cx) = open_long(cx);
     play_at(&harness, 9.5, cx);

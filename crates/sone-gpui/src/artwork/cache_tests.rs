@@ -1,3 +1,4 @@
+mod retry;
 mod reuse;
 
 use std::sync::Arc;
@@ -26,11 +27,13 @@ struct CoverList {
     held_image: Option<Arc<RenderImage>>,
     cover_length: f32,
     max_zoom: f32,
+    render_count: usize,
 }
 
 impl Render for CoverList {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         ArtworkCache::begin_frame(cx);
+        self.render_count += 1;
         div()
             .id("covers")
             .size_full()
@@ -72,6 +75,7 @@ fn open_list(
             held_image: None,
             cover_length: 40.,
             max_zoom: 1.,
+            render_count: 0,
         });
         list = Some(view.clone());
         Root::new(view, window, cx)

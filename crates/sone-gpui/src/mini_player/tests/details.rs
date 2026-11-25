@@ -3,6 +3,7 @@ use gpui_kit::{point, px, size, Modifiers, MouseButton, TestAppContext};
 use super::controls::{click, collect_views, open_mini, read};
 use super::{open_fixture, open_main_window, play_tracks, toggle, view_of, visual_of};
 use crate::now_playing::test_support::draw;
+use crate::playback::notification_tests::count_notifications;
 use crate::playback::Repeat;
 use crate::toast::{ToastKind, Toaster};
 
@@ -130,4 +131,19 @@ fn the_body_layers_are_square_like_the_web_app(cx: &mut TestAppContext) {
         .collect();
 
     assert!(!radii.is_empty() && radii.iter().all(|radius| *radius == 0.));
+}
+
+#[gpui_kit::test]
+fn a_polled_position_reaches_the_progress_bar(cx: &mut TestAppContext) {
+    let fixture = open_fixture(cx, &[1]);
+    toggle(&fixture, cx);
+    let progress = view_of(&fixture, cx).read_with(cx, |view, _| view.progress.clone());
+
+    let count = count_notifications(&progress, cx, |cx| {
+        fixture
+            .player
+            .update(cx, |player, cx| player.apply_polled_position(2., cx));
+    });
+
+    assert_eq!(count, 1);
 }

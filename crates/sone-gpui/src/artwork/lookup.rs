@@ -3,7 +3,7 @@ use std::sync::Arc;
 use gpui_kit::*;
 
 use super::cache::ArtworkCache;
-use super::cached_artwork::Artwork;
+use super::cached_artwork::{Artwork, RETRY_DELAY};
 use super::cover_side::CoverSide;
 use super::decode::DecodedImage;
 use super::loader::ImageLoader;
@@ -29,6 +29,22 @@ impl ArtworkCache {
             Self::load(url.clone(), cx);
         }
         artwork
+    }
+
+    fn schedule_retry(key: &SharedString, cx: &mut App) {
+        if !cx.global::<Self>().awaits_retry(key) {
+            return;
+        }
+        let key = key.clone();
+        cx.spawn(async move |cx| {
+            cx.background_executor().timer(RETRY_DELAY).await;
+            cx.update(|cx| {
+                if cx.global::<Self>().is_shown(&key) {
+                    cx.refresh_windows();
+                }
+            });
+        })
+        .detach();
     }
 
     fn load(url: SharedString, cx: &mut App) {
@@ -57,6 +73,7 @@ impl ArtworkCache {
                 let is_shown = cx.global_mut::<Self>().finish_load(&url, decode_result);
                 cx.refresh_windows();
                 allocator::trim_soon(cx);
+                Self::schedule_retry(&url, cx);
                 is_shown
             });
             if !is_shown || !is_stale {

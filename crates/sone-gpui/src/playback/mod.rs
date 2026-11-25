@@ -14,6 +14,8 @@ mod normalization;
 #[cfg(test)]
 mod normalization_tests;
 mod notices;
+#[cfg(test)]
+pub(crate) mod notification_tests;
 mod persist;
 mod queue;
 mod queue_screen;
@@ -57,6 +59,9 @@ pub struct Seeked {
     pub position_secs: f32,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PositionChanged;
+
 pub struct Player {
     model: QueueModel,
     random: SystemRandom,
@@ -96,6 +101,7 @@ pub struct Player {
 }
 
 impl EventEmitter<Seeked> for Player {}
+impl EventEmitter<PositionChanged> for Player {}
 impl EventEmitter<PlayEvent> for Player {}
 
 impl Player {
@@ -133,9 +139,8 @@ impl Player {
             cx.read_global(|state: &AppState, _| state.audio_commands.query_position(reply));
             if let Ok(Ok(position_secs)) = position.await {
                 this.update(cx, |this, cx| {
-                    if this.position_generation == generation && this.is_playing {
-                        this.position_secs = position_secs;
-                        cx.notify();
+                    if this.position_generation == generation {
+                        this.apply_polled_position(position_secs, cx);
                     }
                 })
                 .ok();
@@ -229,6 +234,13 @@ impl Player {
         self.stream_info.as_ref()
     }
 
+    pub(crate) fn apply_polled_position(&mut self, position_secs: f32, cx: &mut Context<Self>) {
+        if self.is_playing {
+            self.position_secs = position_secs;
+            cx.emit(PositionChanged);
+        }
+    }
+
     pub fn toggle_play(&mut self, cx: &mut Context<Self>) {
         if self.model.current().is_none() || self.resume_task.is_some() {
             return;
@@ -307,6 +319,7 @@ impl Player {
             settings.is_gapless && !settings.is_exclusive && !settings.is_bit_perfect;
         self.is_bit_perfect = settings.is_bit_perfect;
         self.refresh_gapless(cx);
+        cx.notify();
     }
 
     #[allow(dead_code)]

@@ -5,7 +5,7 @@ use gpui_kit::*;
 
 use super::colors::VibrantColors;
 use crate::format::format_time;
-use crate::playback::Player;
+use crate::playback::{Player, PositionChanged};
 
 const ROW_HEIGHT: f32 = 14.;
 const TRACK_HEIGHT: f32 = 4.;
@@ -18,6 +18,7 @@ pub struct MiniProgress {
     slider: Entity<SliderState>,
     drag_ratio: Option<f32>,
     _slider_subscription: Subscription,
+    _position_subscription: Subscription,
 }
 
 impl MiniProgress {
@@ -37,11 +38,14 @@ impl MiniProgress {
             }
             cx.notify();
         });
+        let position_subscription =
+            cx.subscribe(&player, |_, _, _: &PositionChanged, cx| cx.notify());
         Self {
             player,
             slider,
             drag_ratio: None,
             _slider_subscription: subscription,
+            _position_subscription: position_subscription,
         }
     }
 }

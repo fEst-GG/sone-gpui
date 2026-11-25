@@ -32,6 +32,7 @@ fn open_panels(cx: &mut TestAppContext) -> (Entity<Panels>, &mut VisualTestConte
             held_image: None,
             cover_length: 40.,
             max_zoom: 1.,
+            render_count: 0,
         })
     };
     let (cached_list, list) = (build_list(cx, 0..3), build_list(cx, 0..0));

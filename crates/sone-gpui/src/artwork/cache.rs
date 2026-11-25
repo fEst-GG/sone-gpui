@@ -67,6 +67,16 @@ impl ArtworkCache {
             .map_or(CoverSide::FULL, CachedArtwork::wanted_side)
     }
 
+    pub(super) fn is_shown(&self, key: &SharedString) -> bool {
+        self.shown_keys.contains(key)
+    }
+
+    pub(super) fn awaits_retry(&self, key: &SharedString) -> bool {
+        self.entries
+            .get(key)
+            .is_some_and(CachedArtwork::awaits_retry)
+    }
+
     pub(super) fn is_loading(&self, key: &SharedString) -> bool {
         self.entries.get(key).is_some_and(|entry| entry.is_loading)
     }

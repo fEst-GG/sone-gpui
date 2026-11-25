@@ -7,12 +7,13 @@ use gpui_kit::{px, size, AppContext, Entity, Modifiers, TestAppContext, VisualTe
 
 use sone_services::mpris::MprisRequest;
 
-use super::MaximizedPlayer;
+use super::{MaximizedPlayer, MaximizedView};
 use crate::appearance::{apply_theme, DEFAULT_THEME};
 use crate::artwork::ArtworkCache;
 use crate::collection::test_support::{connect_library, serve_next_stream, wait_until};
 use crate::media_session::{MediaSession, MprisSink};
 use crate::now_playing::test_support::{draw, make_tracks};
+use crate::playback::notification_tests::count_notifications;
 use crate::playback::{PlaybackSource, Player};
 use crate::shell::RootView;
 use crate::window_chrome::TitleBarMode;
@@ -205,4 +206,18 @@ fn an_mpris_set_fullscreen_request_opens_and_closes_the_player(cx: &mut TestAppC
         cx.debug_bounds("maximized-player").is_none()
     });
     assert!(!is_fullscreen(cx));
+}
+
+#[gpui_kit::test]
+fn a_polled_position_does_not_notify_the_whole_view(cx: &mut TestAppContext) {
+    let (fixture, cx) = open_root(cx, &[1]);
+    let player = fixture.player.clone();
+    let (view, cx) =
+        cx.add_window_view(|window, cx| MaximizedView::new(player.clone(), window, cx));
+
+    let count = count_notifications(&view, cx, |cx| {
+        player.update(cx, |player, cx| player.apply_polled_position(2., cx));
+    });
+
+    assert_eq!(count, 0);
 }

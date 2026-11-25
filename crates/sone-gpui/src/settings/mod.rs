@@ -32,6 +32,8 @@ mod title_bar;
 #[cfg(test)]
 mod tray_tests;
 mod volume;
+#[cfg(test)]
+mod volume_tests;
 
 use std::future::Future;
 
