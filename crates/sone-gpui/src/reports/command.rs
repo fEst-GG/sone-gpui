@@ -52,6 +52,8 @@ pub enum ReportCommand {
     Checkpoint,
     Drain,
     SetPlayReporting(bool),
+    SetDiscordEnabled(bool),
+    SetDiscordStatusText(String),
     SignedIn,
     SignedOut,
     SessionEnded,

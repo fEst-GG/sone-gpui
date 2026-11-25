@@ -22,7 +22,7 @@ use super::worker::{run, WorkerContext};
 use super::ReportCommand;
 
 #[derive(Default)]
-struct RecordingDiscord(Mutex<Vec<String>>);
+pub(super) struct RecordingDiscord(Mutex<Vec<String>>);
 
 impl DiscordSink for RecordingDiscord {
     fn send(&self, command: DiscordCommand) {
@@ -43,7 +43,7 @@ impl DiscordSink for RecordingDiscord {
 }
 
 impl RecordingDiscord {
-    fn labels(&self) -> Vec<String> {
+    pub(super) fn labels(&self) -> Vec<String> {
         self.0.lock().unwrap().clone()
     }
 }
@@ -90,7 +90,7 @@ pub(super) struct Fixture {
     clock: Arc<FakeClock>,
     pub(super) store: Arc<LibraryStore>,
     tidal: Arc<TidalReporter>,
-    discord: Arc<RecordingDiscord>,
+    pub(super) discord: Arc<RecordingDiscord>,
     now_playing: Arc<Mutex<Vec<String>>>,
     manager: Arc<ScrobbleManager>,
     settings_path: std::path::PathBuf,

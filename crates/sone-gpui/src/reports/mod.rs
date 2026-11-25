@@ -115,9 +115,8 @@ impl PlayReports {
         })
     }
 
-    pub fn set_play_reporting(is_enabled: bool, cx: &App) {
+    pub fn send(command: ReportCommand, cx: &App) {
         if let Some(active) = cx.try_global::<ActiveReports>() {
-            let command = ReportCommand::SetPlayReporting(is_enabled);
             active.0.read(cx).sink.send(command);
         }
     }

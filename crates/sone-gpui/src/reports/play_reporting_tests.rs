@@ -33,3 +33,22 @@ async fn plays_are_reported_only_while_play_reports_are_on() {
     fixture.commands.send(started).unwrap();
     wait_until_stored(&fixture, 1).await;
 }
+
+#[tokio::test]
+async fn the_discord_commands_reach_the_presence() {
+    let fixture = start(Settings::default()).await;
+
+    for command in [
+        ReportCommand::SetDiscordStatusText("Listening".into()),
+        ReportCommand::SetDiscordEnabled(true),
+        ReportCommand::SetDiscordEnabled(false),
+    ] {
+        fixture.commands.send(command).unwrap();
+    }
+    fixture.settle().await;
+
+    assert_eq!(
+        fixture.discord.labels(),
+        ["status Listening", "connect", "disconnect"]
+    );
+}

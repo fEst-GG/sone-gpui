@@ -57,3 +57,20 @@ fn a_play_reports_setting_that_could_not_be_saved_is_not_applied(cx: &mut TestAp
     });
     assert!(sink.take().is_empty());
 }
+
+#[gpui_kit::test]
+fn the_discord_settings_are_saved_and_then_reach_the_presence(cx: &mut TestAppContext) {
+    let (fixture, cx) = open(cx);
+    let sink = watch_reports(&fixture, cx);
+
+    fixture.settings.update(cx, |settings, cx| {
+        settings.set_discord_status_text("Listening", cx);
+        settings.set_discord_rpc(true, cx);
+    });
+
+    wait_until(cx, |_| sink.labels.borrow().len() == 2);
+    let stored = read_stored(cx);
+    assert_eq!(stored.discord_status_text, "Listening");
+    assert!(stored.discord_rpc);
+    assert_eq!(sink.take(), ["discord text Listening", "discord true"]);
+}

@@ -162,6 +162,13 @@ async fn apply(context: &WorkerContext, command: ReportCommand) {
         }
         ReportCommand::Checkpoint => tidal.checkpoint().await,
         ReportCommand::Drain => drain(&context.services),
+        ReportCommand::SetDiscordEnabled(is_enabled) => discord.send(match is_enabled {
+            true => DiscordCommand::Connect,
+            false => DiscordCommand::Disconnect,
+        }),
+        ReportCommand::SetDiscordStatusText(text) => {
+            discord.send(DiscordCommand::SetStatusText { text })
+        }
         ReportCommand::SetPlayReporting(is_enabled) => {
             tidal.set_enabled(is_enabled);
             if is_enabled {
