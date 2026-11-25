@@ -9,6 +9,7 @@ mod playback;
 mod scrobble;
 #[cfg(test)]
 mod tests;
+mod themes;
 
 use std::time::Duration;
 
@@ -25,6 +26,7 @@ use nav::{render_group_label, NavTab, GROUPS};
 use network::NetworkTab;
 use playback::PlaybackTab;
 use scrobble::ScrobbleTab;
+use themes::ThemesTab;
 
 pub use host::SettingsHost;
 pub use nav::TabId;
@@ -46,6 +48,7 @@ enum TabView {
     Scrobble(Entity<ScrobbleTab>),
     Discord(Entity<DiscordTab>),
     Network(Entity<NetworkTab>),
+    Themes(Entity<ThemesTab>),
     TitleOnly,
 }
 
@@ -89,6 +92,7 @@ impl SettingsSheet {
                 TabView::Discord(cx.new(|cx| DiscordTab::new(player, is_snap, cx)))
             }
             TabId::Network => TabView::Network(cx.new(NetworkTab::new)),
+            TabId::Themes => TabView::Themes(cx.new(ThemesTab::new)),
             _ => TabView::TitleOnly,
         }
     }
@@ -179,6 +183,7 @@ impl SettingsSheet {
                                 TabView::Scrobble(tab) => tab.clone().into_any_element(),
                                 TabView::Discord(tab) => tab.clone().into_any_element(),
                                 TabView::Network(tab) => tab.clone().into_any_element(),
+                                TabView::Themes(tab) => tab.clone().into_any_element(),
                                 TabView::TitleOnly => {
                                     render_section_header(self.active_tab.label(), true, theme)
                                         .into_any_element()
@@ -204,6 +209,7 @@ impl Render for SettingsSheet {
             | TabView::Scrobble(_)
             | TabView::Discord(_)
             | TabView::Network(_)
+            | TabView::Themes(_)
             | TabView::TitleOnly => None,
         };
         let panel = div()

@@ -9,21 +9,47 @@ mod typescale;
 
 use gpui_kit::component::scroll::ScrollbarMode;
 use gpui_kit::component::theme::{Theme as KitTheme, ThemeMode};
-use gpui_kit::{px, App, SharedString};
+use gpui_kit::{px, App, Global, SharedString};
 
 pub use cover_glow::cover_glow;
 pub use easing::{ease_drawer, ease_emphasized, ease_in_out, ease_out, ease_standard};
 pub use loved_gradient::render_loved_icon;
-pub use palette::DerivedTheme;
-pub use presets::{Theme, DEFAULT_THEME};
+pub use palette::{derive_theme, DerivedTheme};
+pub use presets::{Theme, DEFAULT_THEME, PRESET_THEMES};
 pub use scrollbar::{has_overflow, render_scrollbar, SCROLLBAR_WIDTH};
 pub use tracked_text::{render_tracked_line, render_tracked_text};
 pub use typescale::TypeRole;
 
 pub const UI_FONT_FAMILY: &str = "Google Sans";
 
+pub struct ActiveColors {
+    pub accent: String,
+    pub bg_base: String,
+}
+
+impl Global for ActiveColors {}
+
+impl ActiveColors {
+    pub fn read(cx: &App) -> Self {
+        match cx.try_global::<Self>() {
+            Some(colors) => Self {
+                accent: colors.accent.clone(),
+                bg_base: colors.bg_base.clone(),
+            },
+            None => Self {
+                accent: DEFAULT_THEME.accent.to_string(),
+                bg_base: DEFAULT_THEME.bg_base.to_string(),
+            },
+        }
+    }
+}
+
 pub fn apply_theme(theme: Theme, cx: &mut App) {
-    let derived = palette::derive_theme(theme.accent, theme.bg_base);
+    apply_colors(theme.accent, theme.bg_base, cx);
+}
+
+pub fn apply_colors(accent: &str, bg_base: &str, cx: &mut App) {
+    let derived = palette::derive_theme(accent, bg_base);
     let mode = if derived.is_dark {
         ThemeMode::Dark
     } else {
@@ -82,6 +108,10 @@ pub fn apply_theme(theme: Theme, cx: &mut App) {
         colors.danger = derived.error.into();
         colors.success = derived.success.into();
         colors.warning = derived.warning.into();
+    });
+    cx.set_global(ActiveColors {
+        accent: accent.to_string(),
+        bg_base: bg_base.to_string(),
     });
     cx.set_global(derived);
 }
