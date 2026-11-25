@@ -10,6 +10,7 @@ use tokio_tungstenite::WebSocketStream;
 #[derive(Clone, Debug)]
 enum Order {
     Send(String),
+    Ping,
     Close,
     Stall,
 }
@@ -21,6 +22,7 @@ pub struct FakeSocket {
     received: Arc<Mutex<Vec<String>>>,
     accepted_total: Arc<watch::Sender<usize>>,
     closed_total: Arc<watch::Sender<usize>>,
+    pong_total: Arc<watch::Sender<usize>>,
     is_refusing: Arc<AtomicBool>,
     arrivals: Arc<watch::Sender<usize>>,
 }
@@ -36,6 +38,7 @@ impl FakeSocket {
             received: Arc::default(),
             accepted_total: Arc::new(watch::channel(0).0),
             closed_total: Arc::new(watch::channel(0).0),
+            pong_total: Arc::new(watch::channel(0).0),
             is_refusing: Arc::default(),
             arrivals: Arc::new(watch::channel(0).0),
         };
@@ -49,6 +52,10 @@ impl FakeSocket {
 
     pub fn send(&self, text: &str) {
         let _ = self.orders.send(Order::Send(text.to_string()));
+    }
+
+    pub fn ping_connections(&self) {
+        let _ = self.orders.send(Order::Ping);
     }
 
     pub fn close_connections(&self) {
@@ -76,6 +83,10 @@ impl FakeSocket {
 
     pub fn closed_count(&self) -> usize {
         *self.closed_total.borrow()
+    }
+
+    pub fn pong_count(&self) -> usize {
+        *self.pong_total.borrow()
     }
 
     pub async fn wait_for_connections(&self, total: usize) {
@@ -138,6 +149,11 @@ impl FakeSocket {
                             return;
                         }
                     }
+                    Ok(Order::Ping) => {
+                        if socket.send(Message::Ping(Default::default())).await.is_err() {
+                            return;
+                        }
+                    }
                     Ok(Order::Stall) => std::future::pending().await,
                     Ok(Order::Close) | Err(_) => {
                         let _ = socket.close(None).await;
@@ -152,6 +168,7 @@ impl FakeSocket {
                             .push(text.to_string());
                         self.arrivals.send_modify(|count| *count += 1);
                     }
+                    Some(Ok(Message::Pong(_))) => self.pong_total.send_modify(|count| *count += 1),
                     Some(Ok(_)) => {}
                     _ => return,
                 },

@@ -67,7 +67,12 @@ fn sign_in(fixture: &Fixture, cx: &mut VisualTestContext) {
         session.await;
     })
     .detach();
-    wait_until(cx, |_| fixture.server.socket().connection_count() == 1);
+    let socket = fixture.server.socket();
+    wait_until(cx, |_| socket.connection_count() == 1);
+    // The server counts a connection before the client finishes the handshake, and the client
+    // keeps only the last claim made until then.
+    socket.ping_connections();
+    wait_until(cx, |_| socket.pong_count() == 1);
 }
 
 fn count_settled_messages(fixture: &Fixture, cx: &mut VisualTestContext) -> usize {
