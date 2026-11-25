@@ -9,11 +9,11 @@ fn restart(fixture: &Fixture, cx: &mut VisualTestContext) -> gpui_kit::Entity<Ap
     let player = fixture.player.clone();
     let file = cx.update(|_, cx| AppState::global(cx).settings_file.clone());
     let current = file.load().unwrap();
-    let (reopened, changes) = super::SettingsFile::new(
+    let (restarted_file, changes) = super::SettingsFile::new(
         file.path().to_path_buf(),
         cx.update(|_, cx| AppState::global(cx).crypto.clone()),
     );
-    cx.update(|_, cx| cx.new(|cx| AppSettings::new(reopened, current, player, changes, cx)))
+    cx.update(|_, cx| cx.new(|cx| AppSettings::new(restarted_file, current, player, changes, cx)))
 }
 
 #[gpui_kit::test]
@@ -35,8 +35,8 @@ fn leaving_bit_perfect_after_a_restart_restores_the_normalization(cx: &mut TestA
     });
     assert!(!read_stored(cx).volume_normalization);
 
-    let reopened = restart(&fixture, cx);
-    reopened.update(cx, |settings, cx| settings.set_bit_perfect(false, cx));
+    let restarted_settings = restart(&fixture, cx);
+    restarted_settings.update(cx, |settings, cx| settings.set_bit_perfect(false, cx));
     advance_until(cx, |cx| read_stored(cx).volume_normalization);
 
     assert!(!read_stored(cx).bit_perfect);
