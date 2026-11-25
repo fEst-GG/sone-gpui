@@ -1,5 +1,7 @@
 mod scroll;
 
+use std::time::Duration;
+
 use gpui_kit::base::Root;
 use gpui_kit::{
     point, px, size, AppContext, Entity, Modifiers, MouseButton, MouseUpEvent, NavigationDirection,
@@ -7,6 +9,7 @@ use gpui_kit::{
 };
 
 use super::Layout;
+use crate::allocator::is_trim_pending;
 use crate::appearance::{apply_theme, DEFAULT_THEME};
 use crate::artwork::ArtworkCache;
 use crate::collection::test_support::{connect_library, open_library, serve_next_stream};
@@ -63,6 +66,18 @@ fn click(cx: &mut VisualTestContext, selector: &'static str) {
     let bounds = cx.debug_bounds(selector).unwrap();
     cx.simulate_click(bounds.center(), Modifiers::default());
     cx.update(|window, cx| window.draw(cx).clear(cx));
+}
+
+#[gpui_kit::test]
+fn leaving_a_view_asks_for_a_trim(cx: &mut TestAppContext) {
+    let (layout, cx) = open_layout(cx);
+    cx.executor().advance_clock(Duration::from_secs(2));
+    cx.run_until_parked();
+    assert!(!cx.update(|_, cx| is_trim_pending(cx)));
+
+    visit(&layout, cx, &[first_view()]);
+
+    assert!(cx.update(|_, cx| is_trim_pending(cx)));
 }
 
 #[gpui_kit::test]

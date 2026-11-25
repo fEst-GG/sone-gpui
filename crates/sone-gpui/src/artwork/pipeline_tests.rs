@@ -13,6 +13,7 @@ use super::cover_side::CoverSide;
 use super::decode::decode_image;
 use super::disk_cache::{FRESH_SECS, STALE_SECS};
 use super::{to_tidal_image_url, ArtworkCache};
+use crate::allocator::is_trim_pending;
 use crate::backend::AppState;
 use crate::collection::test_support::connect_library;
 
@@ -131,6 +132,16 @@ fn the_same_image_asked_for_twice_at_once_is_fetched_once(cx: &mut TestAppContex
     wait_for_image(cx, URL);
     assert!(matches!(read_status(cx, URL), Artwork::Ready(_)));
     assert_eq!(count_requests(&server), 1);
+}
+
+#[gpui_kit::test]
+fn a_loaded_image_asks_for_a_trim(cx: &mut TestAppContext) {
+    let _server = connect_library(cx, |_| {});
+    assert!(!cx.update(|cx| is_trim_pending(cx)));
+
+    wait_for_image(cx, URL);
+
+    assert!(cx.update(|cx| is_trim_pending(cx)));
 }
 
 #[gpui_kit::test]

@@ -1,3 +1,4 @@
+mod allocator;
 mod appearance;
 mod artwork;
 mod assets;
@@ -70,6 +71,7 @@ use tray::Tray;
 use window_chrome::TitleBarMode;
 
 fn main() {
+    allocator::limit_arenas();
     disable_opengl();
     if std::env::var_os("SOUP_FORCE_HTTP1").is_none() {
         std::env::set_var("SOUP_FORCE_HTTP1", "1");

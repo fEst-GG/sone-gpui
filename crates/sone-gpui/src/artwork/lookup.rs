@@ -7,6 +7,7 @@ use super::cached_artwork::Artwork;
 use super::cover_side::CoverSide;
 use super::decode::DecodedImage;
 use super::loader::ImageLoader;
+use crate::allocator;
 use crate::backend::AppState;
 
 impl ArtworkCache {
@@ -55,6 +56,7 @@ impl ArtworkCache {
             let is_shown = cx.update(|cx| {
                 let is_shown = cx.global_mut::<Self>().finish_load(&url, decode_result);
                 cx.refresh_windows();
+                allocator::trim_soon(cx);
                 is_shown
             });
             if !is_shown || !is_stale {

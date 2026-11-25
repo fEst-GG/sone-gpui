@@ -4,6 +4,7 @@ use gpui_kit::*;
 use sone_sync::{CollectionChanged, CollectionKind};
 
 use super::{Layout, SCROLL_RESTORE_TIMEOUT};
+use crate::allocator;
 use crate::library::{FavoritesView, PlaylistView};
 use crate::maximized_player::MaximizedPlayer;
 use crate::navigation::{AppView, ViewSelected};
@@ -149,6 +150,7 @@ impl Layout {
         }
         self.sidebar
             .update(cx, |sidebar, cx| sidebar.set_current_view(view, cx));
+        allocator::trim_soon(cx);
         cx.notify();
     }
 
