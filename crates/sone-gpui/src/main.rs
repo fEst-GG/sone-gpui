@@ -18,6 +18,7 @@ mod maximized_player;
 mod media_session;
 mod menu;
 mod mini_player;
+mod motion;
 mod navigation;
 mod now_playing;
 mod offline;

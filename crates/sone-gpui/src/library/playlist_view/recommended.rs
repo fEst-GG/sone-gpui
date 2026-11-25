@@ -1,5 +1,4 @@
 use std::rc::Rc;
-use std::time::Duration;
 
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -10,6 +9,7 @@ use crate::library::track_list::{render_page_column, ROW_HEIGHT};
 use crate::library::track_rows::{
     render_track_header, render_track_row, RowContent, RowPlayback, TrackColumns,
 };
+use crate::motion::spin;
 
 const ROW_ID_BASE: usize = 1_000_000;
 pub(super) const HEADING_HEIGHT: f32 = 83.;
@@ -139,16 +139,7 @@ impl PlaylistView {
             .path("icons/refresh-cw.svg")
             .size(px(16.))
             .text_color(theme.text_primary);
-        let icon = if is_loading {
-            icon.with_animation(
-                "recommendations-spinner",
-                Animation::new(Duration::from_secs(1)).repeat(),
-                |this, delta| this.with_transformation(Transformation::rotate(percentage(delta))),
-            )
-            .into_any_element()
-        } else {
-            icon.into_any_element()
-        };
+        let icon = if is_loading { spin(icon) } else { icon };
         render_page_column()
             .px_8()
             .pt_6()

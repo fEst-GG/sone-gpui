@@ -10,7 +10,7 @@ impl Picker {
     fn render_status(&self, id: &str, theme: &DerivedTheme) -> AnyElement {
         let hover_text = theme.text_primary;
         if self.busy_id.as_deref() == Some(id) {
-            return render_spinner("picker-spinner", 16., theme).into_any_element();
+            return render_spinner(16., theme).into_any_element();
         }
         if self.chosen_ids.contains(id) {
             let label = if self.is_folder_picker() {

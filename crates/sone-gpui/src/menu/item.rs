@@ -2,6 +2,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use crate::appearance::{DerivedTheme, TypeRole};
+use crate::motion::spin;
 
 pub const MENU_WIDTH: f32 = 240.;
 
@@ -91,17 +92,14 @@ pub fn render_divider(theme: &DerivedTheme) -> Div {
     div().my_1().border_t_1().border_color(theme.bg_inset)
 }
 
-pub fn render_spinner(id: &'static str, size: f32, theme: &DerivedTheme) -> impl IntoElement {
-    svg()
-        .path("icons/loader-circle.svg")
-        .size(px(size))
-        .flex_shrink_0()
-        .text_color(theme.text_muted)
-        .with_animation(
-            id,
-            Animation::new(std::time::Duration::from_secs(1)).repeat(),
-            |this, delta| this.with_transformation(Transformation::rotate(percentage(delta))),
-        )
+pub fn render_spinner(size: f32, theme: &DerivedTheme) -> impl IntoElement {
+    spin(
+        svg()
+            .path("icons/loader-circle.svg")
+            .size(px(size))
+            .flex_shrink_0()
+            .text_color(theme.text_muted),
+    )
 }
 
 pub fn render_item(
@@ -144,7 +142,7 @@ pub fn render_item(
             this.bg(hover_bg).text_color(hover_text)
         })
         .child(if is_busy {
-            render_spinner("menu-spinner", 18., theme).into_any_element()
+            render_spinner(18., theme).into_any_element()
         } else {
             svg()
                 .path(item.icon)

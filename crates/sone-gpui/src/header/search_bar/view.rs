@@ -5,6 +5,7 @@ use gpui_kit::*;
 use super::{Row, SearchBar, Step};
 use crate::appearance::{render_tracked_text, DerivedTheme, TypeRole};
 use crate::menu::MenuHost;
+use crate::motion::spin;
 
 const WIDE_WINDOW: f32 = 1024.;
 const DROPDOWN_WIDTH: f32 = 420.;
@@ -211,21 +212,12 @@ impl SearchBar {
                     .flex()
                     .justify_center()
                     .py_6()
-                    .child(
+                    .child(spin(
                         svg()
                             .path("icons/loader-circle.svg")
                             .size(px(18.))
-                            .text_color(theme.accent)
-                            .with_animation(
-                                "search-spinner",
-                                Animation::new(std::time::Duration::from_secs(1)).repeat(),
-                                |this, delta| {
-                                    this.with_transformation(Transformation::rotate(percentage(
-                                        delta,
-                                    )))
-                                },
-                            ),
-                    )
+                            .text_color(theme.accent),
+                    ))
                     .into_any_element(),
             );
         }

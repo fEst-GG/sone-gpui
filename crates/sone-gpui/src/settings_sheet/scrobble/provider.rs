@@ -63,7 +63,7 @@ impl ScrobbleTab {
                 .items_center()
                 .gap_2()
                 .text_color(theme.text_secondary)
-                .child(render_spinner("scrobble-waiting", 12., &theme))
+                .child(render_spinner(12., &theme))
                 .child("Opening browser…"),
             _ => render_muted("Not connected", &theme),
         };

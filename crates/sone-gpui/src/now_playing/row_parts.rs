@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use gpui_kit::*;
 use tidal_client::tidal_api::TidalTrack;
 
@@ -7,6 +5,7 @@ use crate::appearance::DerivedTheme;
 use crate::artwork::{to_tidal_image_url, ImageKind, TidalImage};
 use crate::library::track_cover_id;
 use crate::menu::{AnchorButton, MenuAnchor, MenuHost, MenuTarget, TrackTarget};
+use crate::motion::render_bounce_bars;
 
 const COVER_SIZE: f32 = 40.;
 
@@ -31,29 +30,7 @@ pub fn render_playing_bars(theme: &DerivedTheme) -> AnyElement {
         .items_center()
         .justify_center()
         .bg(rgba(0x00000066))
-        .child(
-            div()
-                .flex()
-                .items_end()
-                .gap(px(2.))
-                .h(px(14.))
-                .children((0..3u64).map(|bar| {
-                    div()
-                        .w(px(2.))
-                        .h_full()
-                        .rounded_full()
-                        .bg(theme.accent)
-                        .with_animation(
-                            ElementId::NamedInteger("drawer-playing-bar".into(), bar),
-                            Animation::new(Duration::from_millis(1000)).repeat(),
-                            move |this, delta| {
-                                let phase = (delta + bar as f32 * 0.2) % 1.;
-                                let scale = 0.3 + 0.7 * (1. - (2. * phase - 1.).abs());
-                                this.h(px(14. * scale))
-                            },
-                        )
-                })),
-        )
+        .child(render_bounce_bars(2., 14., 2., theme))
         .into_any_element()
 }
 

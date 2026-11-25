@@ -6,6 +6,7 @@ use gpui_kit::*;
 use super::layout::{mask_alpha, RowLayout};
 use super::{Content, MaximizedLyrics, SCROLL_DURATION};
 use crate::appearance::{ease_in_out, DerivedTheme, TypeRole};
+use crate::motion::SKELETON_MAX_FPS;
 use crate::now_playing::{LineAnimation, Transition};
 
 const SKELETON_WIDTHS: [f32; 7] = [72., 55., 85., 40., 68., 90., 50.];
@@ -162,7 +163,9 @@ fn render_skeleton(line_size: f32, line_height: f32, height: f32, theme: &Derive
             .bg(theme.hl_med)
             .with_animation(
                 ("max-lyrics-skeleton", index),
-                Animation::new(Duration::from_secs(2)).repeat(),
+                Animation::new(Duration::from_secs(2))
+                    .repeat()
+                    .with_max_fps(SKELETON_MAX_FPS),
                 move |this, delta| {
                     let phase = ((delta - index as f32 * SKELETON_DELAY) * std::f32::consts::TAU)
                         .cos()

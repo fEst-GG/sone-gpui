@@ -5,6 +5,7 @@ use gpui_kit::*;
 
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::lyrics::Lyrics;
+use crate::motion::SKELETON_MAX_FPS;
 use crate::now_playing::scroll_area::render_empty_state;
 
 const SKELETON_WIDTHS: [f32; 12] = [72., 55., 85., 40., 68., 90., 50., 75., 60., 45., 80., 35.];
@@ -19,7 +20,9 @@ pub fn render_skeleton(theme: &DerivedTheme) -> Div {
             .bg(theme.hl_med)
             .with_animation(
                 ("lyrics-skeleton", index),
-                Animation::new(Duration::from_secs(2)).repeat(),
+                Animation::new(Duration::from_secs(2))
+                    .repeat()
+                    .with_max_fps(SKELETON_MAX_FPS),
                 move |this, delta| {
                     let phase = ((delta - index as f32 * SKELETON_DELAY_STEP)
                         * std::f32::consts::TAU)

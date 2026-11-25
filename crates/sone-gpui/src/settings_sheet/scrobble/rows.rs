@@ -137,9 +137,7 @@ pub(super) fn render_pill_button(
             true => this.cursor_pointer().hover(move |style| style.bg(hover_bg)),
             false => this.opacity(DISABLED_OPACITY),
         })
-        .when(is_busy, |this| {
-            this.child(render_spinner("pill-busy", 13., theme))
-        })
+        .when(is_busy, |this| this.child(render_spinner(13., theme)))
         .child(label)
 }
 

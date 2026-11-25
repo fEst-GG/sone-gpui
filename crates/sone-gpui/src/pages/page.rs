@@ -3,6 +3,7 @@ use std::time::Duration;
 use gpui_kit::*;
 
 use crate::appearance::{DerivedTheme, TypeRole, SCROLLBAR_WIDTH};
+use crate::motion::SKELETON_MAX_FPS;
 
 pub const PAGE_MAX_WIDTH: f32 = 1520.;
 
@@ -50,7 +51,9 @@ pub fn animate_pulse<E: Styled + IntoElement + 'static>(element: E) -> AnyElemen
     element
         .with_animation(
             "pulse",
-            Animation::new(Duration::from_secs(2)).repeat(),
+            Animation::new(Duration::from_secs(2))
+                .repeat()
+                .with_max_fps(SKELETON_MAX_FPS),
             |this, delta| {
                 let phase = (delta * std::f32::consts::TAU).cos() * 0.5 + 0.5;
                 this.opacity(0.5 + 0.5 * phase)

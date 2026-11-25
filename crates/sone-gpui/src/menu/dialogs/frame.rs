@@ -148,9 +148,7 @@ pub fn render_save(is_enabled: bool, is_saving: bool, theme: &DerivedTheme) -> S
             true => this.cursor_pointer().hover(move |style| style.bg(hover_bg)),
             false => this.opacity(0.4).cursor_not_allowed(),
         })
-        .when(is_saving, |this| {
-            this.child(render_spinner("dialog-spinner", 16., theme))
-        })
+        .when(is_saving, |this| this.child(render_spinner(16., theme)))
         .child("Save")
 }
 

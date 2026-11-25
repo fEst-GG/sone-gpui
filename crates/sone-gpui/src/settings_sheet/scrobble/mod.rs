@@ -99,7 +99,7 @@ impl Render for ScrobbleTab {
                 .flex()
                 .justify_center()
                 .py_8()
-                .child(render_spinner("scrobble-loading", 24., &theme))
+                .child(render_spinner(24., &theme))
                 .into_any_element(),
             false => SettingGroup::new()
                 .inset_shadow()

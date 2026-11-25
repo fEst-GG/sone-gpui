@@ -1,5 +1,4 @@
 use std::rc::Rc;
-use std::time::Duration;
 
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder;
@@ -9,6 +8,7 @@ use tidal_client::tidal_api::{TidalArtist, TidalTrack};
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::collection::{HeartButton, HeartTarget};
 use crate::menu::{AnchorButton, MenuAnchor, MenuHost, MenuTarget, TrackTarget};
+use crate::motion::render_bounce_bars;
 use crate::playback::is_video;
 
 pub(crate) const PAGE_MAX_WIDTH: f32 = 1520.;
@@ -56,28 +56,7 @@ pub(crate) fn render_track_number(
     theme: &DerivedTheme,
 ) -> AnyElement {
     if is_playing_here {
-        return div()
-            .flex()
-            .items_end()
-            .gap(px(3.))
-            .h_4()
-            .children((0..3u64).map(|bar| {
-                div()
-                    .w(px(3.))
-                    .h_full()
-                    .rounded_full()
-                    .bg(theme.accent)
-                    .with_animation(
-                        ElementId::NamedInteger("playing-bar".into(), bar),
-                        Animation::new(Duration::from_millis(1000)).repeat(),
-                        move |this, delta| {
-                            let phase = (delta + bar as f32 * 0.2) % 1.;
-                            let scale = 0.3 + 0.7 * (1. - (2. * phase - 1.).abs());
-                            this.h(px(16. * scale))
-                        },
-                    )
-            }))
-            .into_any_element();
+        return render_bounce_bars(3., 16., 3., theme).into_any_element();
     }
     let number_color = if is_active {
         theme.accent
