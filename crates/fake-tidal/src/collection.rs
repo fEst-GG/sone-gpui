@@ -101,6 +101,8 @@ pub struct FakeState {
     pub media: BTreeMap<u64, FakeMedia>,
     pub media_token: String,
     pub origin: String,
+    pub session_id: Option<String>,
+    pub socket_url: String,
 }
 
 impl Default for FakeState {
@@ -122,6 +124,8 @@ impl Default for FakeState {
             media: BTreeMap::new(),
             media_token: "t0".into(),
             origin: String::new(),
+            session_id: Some("own-session".into()),
+            socket_url: String::new(),
         }
     }
 }
@@ -194,9 +198,12 @@ impl FakeState {
         let path = request.path.clone();
         let segments: Vec<&str> = path.trim_matches('/').split('/').collect();
         match (request.method.as_str(), segments.as_slice()) {
-            ("GET", ["v1", "sessions"]) => {
-                Reply::json(json!({ "userId": self.user_id, "countryCode": "DE" }))
-            }
+            ("GET", ["v1", "sessions"]) => Reply::json(json!({
+                "userId": self.user_id,
+                "countryCode": "DE",
+                "sessionId": self.session_id,
+            })),
+            ("POST", ["v1", "rt", "connect"]) => Reply::json(json!({ "url": self.socket_url })),
             ("GET", ["v1", "users", _, "favorites", "ids"]) => self.list_favorite_ids(),
             ("GET", ["v1", "users", _, "favorites", kind]) => self.list_favorites(kind, request),
             ("POST", ["v1", "users", _, "favorites", kind]) => self.add_favorites(kind, request),

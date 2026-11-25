@@ -16,6 +16,8 @@ base64 = { workspace = true }
 md5 = { workspace = true }
 log = { workspace = true }
 async-trait = "0.1"
+tokio-tungstenite = { version = "0.28", default-features = false, features = ["handshake"] }
+futures-util = "0.3"
 discord-rich-presence = "1.1"
 uuid = { version = "1", features = ["v4"] }
 libc = { workspace = true }
@@ -31,6 +33,7 @@ wayland-backend = { version = "0.3", features = ["client_system", "dlopen"] }
 wayland-protocols = { version = "0.32", features = ["client", "unstable"] }
 
 [dev-dependencies]
+fake-tidal = { path = "../fake-tidal" }
 tempfile = { workspace = true }
 sone-core = { path = "../sone-core", features = ["test-support"] }
 

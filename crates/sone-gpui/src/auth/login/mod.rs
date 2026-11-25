@@ -136,6 +136,7 @@ impl Login {
             &settings,
             state.settings_path.clone(),
             Arc::clone(&state.crypto),
+            state.privileges.clone(),
         );
         let session = check_session(cx);
         cx.spawn(async move |this, cx| {

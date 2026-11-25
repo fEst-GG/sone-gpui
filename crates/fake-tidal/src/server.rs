@@ -10,10 +10,11 @@ use tokio::sync::{oneshot, watch, Barrier};
 use crate::collection::{FakeState, Reply};
 use crate::fault::{Fault, PendingFault};
 use crate::request::{parse_pairs, FakeRequest};
+use crate::socket::FakeSocket;
 
 const MAX_BODY_BYTES: usize = 1 << 20;
 
-#[derive(Clone, Default)]
+#[derive(Clone)]
 struct ServerContext {
     state: Arc<Mutex<FakeState>>,
     requests: Arc<Mutex<Vec<FakeRequest>>>,
@@ -21,6 +22,7 @@ struct ServerContext {
     unauthorized_barrier: Arc<Mutex<Option<Arc<Barrier>>>>,
     held_replies: Arc<Mutex<Vec<PendingHold>>>,
     arrivals: Arc<watch::Sender<usize>>,
+    socket: FakeSocket,
 }
 
 struct PendingHold {
@@ -49,8 +51,17 @@ impl FakeTidal {
             .await
             .expect("no loopback port");
         let origin = format!("http://{}", listener.local_addr().expect("no address"));
-        let context = ServerContext::default();
+        let context = ServerContext {
+            state: Arc::default(),
+            requests: Arc::default(),
+            faults: Arc::default(),
+            unauthorized_barrier: Arc::default(),
+            held_replies: Arc::default(),
+            arrivals: Arc::default(),
+            socket: FakeSocket::start().await,
+        };
         lock(&context.state).origin = origin.clone();
+        lock(&context.state).socket_url = context.socket.url();
         let router = Router::new().fallback({
             let context = context.clone();
             move |request: Request<Body>| handle(context.clone(), request)
@@ -68,6 +79,10 @@ impl FakeTidal {
             context,
             shutdown: Some(shutdown),
         }
+    }
+
+    pub fn socket(&self) -> &FakeSocket {
+        &self.context.socket
     }
 
     pub fn url(&self, path: &str) -> String {

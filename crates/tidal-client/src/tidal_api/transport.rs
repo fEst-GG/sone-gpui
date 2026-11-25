@@ -55,6 +55,7 @@ pub(super) struct Session {
     persist: RwLock<Option<TokenPersist>>,
     credentials: RwLock<Credentials>,
     country_code: RwLock<String>,
+    session_id: RwLock<Option<String>>,
 }
 
 impl Session {
@@ -66,6 +67,7 @@ impl Session {
             persist: RwLock::default(),
             credentials: RwLock::default(),
             country_code: RwLock::new("US".into()),
+            session_id: RwLock::default(),
         })
     }
 
@@ -122,7 +124,18 @@ impl TidalClient {
         read(&self.session.tokens).tokens
     }
 
+    pub fn session_id(&self) -> Option<String> {
+        read(&self.session.session_id)
+    }
+
+    pub(super) fn set_session_id(&self, session_id: Option<String>) {
+        write(&self.session.session_id, session_id);
+    }
+
     pub fn set_tokens(&self, tokens: Option<AuthTokens>) {
+        if tokens.is_none() {
+            self.set_session_id(None);
+        }
         self.session.edit_tokens(|session_tokens| {
             session_tokens.generation += 1;
             session_tokens.tokens = tokens;

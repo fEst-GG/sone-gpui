@@ -6,6 +6,7 @@ use gpui_kit::{App, Global};
 use sone_core::crypto::Crypto;
 use sone_net::proxy_http::ProxiedHttp;
 use sone_offline::{OfflineEvent, OfflineLibrary, OfflineOptions};
+use sone_services::streaming_privileges::{PrivilegesOptions, StreamingPrivileges};
 use sone_store::LibraryStore;
 use sone_sync::{Collection, CollectionEvent, SyncScheduler};
 use tidal_client::settings::Settings;
@@ -16,6 +17,7 @@ use tokio::task::AbortHandle;
 
 use crate::artwork::ImageDiskCache;
 use crate::playback::AudioCommandQueue;
+use crate::privileges::ClientHost;
 
 pub struct AppState {
     runtime: Runtime,
@@ -26,6 +28,8 @@ pub struct AppState {
     pub offline: OfflineLibrary,
     pub image_cache: Arc<ImageDiskCache>,
     offline_events: Mutex<Option<mpsc::UnboundedReceiver<OfflineEvent>>>,
+    pub privileges: StreamingPrivileges,
+    privilege_notices: Mutex<Option<mpsc::UnboundedReceiver<Option<String>>>>,
     pub settings_path: PathBuf,
     pub crypto: Arc<Crypto>,
     pub audio_commands: AudioCommandQueue,
@@ -92,6 +96,13 @@ impl AppState {
                 log::warn!("[artwork] the image cache is unavailable: {e}");
             }
         });
+        let (revoked, privilege_notices) = mpsc::unbounded_channel();
+        let privileges = StreamingPrivileges::spawn(
+            runtime.handle(),
+            Arc::new(ClientHost::new(tidal_client.clone(), revoked)),
+            http.clone(),
+            PrivilegesOptions::default(),
+        );
         Self {
             runtime,
             http,
@@ -101,6 +112,8 @@ impl AppState {
             offline,
             image_cache,
             offline_events: Mutex::new(Some(offline_events)),
+            privileges,
+            privilege_notices: Mutex::new(Some(privilege_notices)),
             settings_path,
             crypto,
             audio_commands,
@@ -175,6 +188,13 @@ impl AppState {
 
     pub fn take_offline_events(&self) -> Option<mpsc::UnboundedReceiver<OfflineEvent>> {
         self.offline_events
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take()
+    }
+
+    pub fn take_privilege_notices(&self) -> Option<mpsc::UnboundedReceiver<Option<String>>> {
+        self.privilege_notices
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .take()

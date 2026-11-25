@@ -5,6 +5,7 @@ use std::sync::Arc;
 use gpui_kit::App;
 use sone_core::crypto::Crypto;
 use sone_core::SoneError;
+use sone_services::streaming_privileges::StreamingPrivileges;
 use tidal_client::settings::{self, AuthMethod, Settings};
 use tidal_client::tidal_api::{AuthTokens, TidalClient};
 
@@ -98,25 +99,28 @@ pub fn configure_client(
     settings: &Settings,
     settings_path: PathBuf,
     crypto: Arc<Crypto>,
+    privileges: StreamingPrivileges,
 ) {
     let (client_id, client_secret) = settings::resolve_credentials(settings);
     client.set_credentials(&client_id, &client_secret);
     client.set_tokens(settings.auth_tokens.clone());
     client.set_token_persist(Arc::new(move |tokens: &AuthTokens| {
         store_refreshed_tokens(&settings_path, &crypto, tokens);
+        privileges.notify_tokens_refreshed();
     }));
 }
 
 pub fn check_session(cx: &mut App) -> impl Future<Output = SessionStatus> {
     let state = AppState::global(cx);
     let client = state.tidal_client.clone();
+    let privileges = state.privileges.clone();
     let session = state.spawn(async move {
         let user_id = client.get_session_info().await?;
         client.set_user_id(user_id);
         Ok(user_id)
     });
     async move {
-        match session.await {
+        let status = match session.await {
             Ok(Ok(user_id)) => SessionStatus::Active { user_id },
             Ok(Err(e)) if is_auth_rejection(&e) => {
                 log::warn!("[auth] the saved session was rejected: {e}");
@@ -130,11 +134,16 @@ pub fn check_session(cx: &mut App) -> impl Future<Output = SessionStatus> {
                 log::warn!("[auth] session check did not finish: {message}");
                 SessionStatus::Unknown
             }
+        };
+        match status {
+            SessionStatus::Invalid => privileges.disconnect(),
+            SessionStatus::Active { .. } | SessionStatus::Unknown => privileges.connect(),
         }
+        status
     }
 }
 
-fn is_auth_rejection(error: &SoneError) -> bool {
+pub(crate) fn is_auth_rejection(error: &SoneError) -> bool {
     matches!(
         error,
         SoneError::NotAuthenticated

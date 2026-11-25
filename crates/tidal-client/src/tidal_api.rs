@@ -8,6 +8,7 @@ mod favorites;
 mod folders;
 mod manifest;
 mod playlist_items;
+mod streaming_privileges;
 #[cfg(test)]
 mod test_support;
 mod transport;
@@ -1718,12 +1719,16 @@ impl TidalClient {
             user_id: u64,
             #[serde(default)]
             country_code: Option<String>,
+            #[serde(default)]
+            session_id: Option<String>,
         }
 
         let data: SessionResponse =
             serde_json::from_str(&body).map_err(|e| SoneError::Parse(e.to_string()))?;
+        if data.session_id.is_some() {
+            self.set_session_id(data.session_id);
+        }
 
-        // Store the user's country code for all subsequent API calls
         if let Some(cc) = data.country_code {
             if !cc.is_empty() {
                 self.set_country_code(&cc);

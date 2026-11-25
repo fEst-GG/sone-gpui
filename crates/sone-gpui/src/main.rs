@@ -16,6 +16,7 @@ mod offline;
 mod pages;
 mod playback;
 mod player_bar;
+mod privileges;
 mod reports;
 mod share;
 mod shell;
@@ -42,6 +43,7 @@ use media_session::MediaSession;
 use menu::MenuHost;
 use offline::{Downloads, OfflineOpener};
 use playback::Player;
+use privileges::Privileges;
 use reports::PlayReports;
 use toast::Toaster;
 use tray::Tray;
@@ -100,7 +102,13 @@ fn main() {
             );
             let is_signed_in = settings.auth_tokens.is_some();
             if is_signed_in {
-                auth::configure_client(&state.tidal_client, &settings, settings_path, crypto);
+                auth::configure_client(
+                    &state.tidal_client,
+                    &settings,
+                    settings_path,
+                    crypto,
+                    state.privileges.clone(),
+                );
             }
             restore_country(&state);
             state.offline.set_quality_ceiling(&settings.max_quality);
@@ -141,6 +149,7 @@ fn main() {
             MenuHost::init(player.clone(), cx);
             MediaSession::init(player.clone(), cx);
             PlayReports::init(player.clone(), &settings, cx);
+            Privileges::init(player.clone(), cx);
             Tray::init(player.clone(), &settings, cx);
             IdleInhibition::init(Arc::new(NullIdleWindow), cx);
             MainWindow::show(cx);
