@@ -70,6 +70,9 @@ impl DownloadQueue {
                 }
             },
         };
+        if self.cover_tasks.is_empty() {
+            self.reconcile_covers();
+        }
         if is_changed {
             self.last_cover_event_at = Some(Instant::now());
             self.context.emit(OfflineEvent::Changed);

@@ -306,3 +306,37 @@ async fn a_damaged_cover_file_is_dropped_and_fetched_again() {
         .await;
     assert_eq!(fixture.server.requests_to("GET", &path).len(), 2);
 }
+
+#[tokio::test]
+async fn a_changed_cover_replaces_the_old_one_once_it_is_stored() {
+    let mut fixture = Fixture::start().await;
+    enable_playlist(&mut fixture, &[1]).await;
+    wait_for_covers(&mut fixture, 3).await;
+    let held_reply = fixture.server.hold_next("GET", &image_path("cv-50", 160));
+    fixture.server.state().albums.insert(
+        50,
+        FakeAlbum {
+            title: "Moved".into(),
+            track_ids: vec![1],
+        },
+    );
+    fixture
+        .server
+        .state()
+        .edit_playlist("p", |playlist| playlist.items = vec![1, 3]);
+
+    fixture.sync().await;
+    fixture
+        .wait_until(|fixture| fixture.read_cover("cv-102", 160).is_some())
+        .await;
+
+    assert!(fixture.read_cover("cv-101", 160).is_some());
+    assert_eq!(fixture.list_cover_gaps(), (vec![], vec![]));
+
+    held_reply.release();
+    fixture
+        .wait_until(|fixture| fixture.read_cover("cv-101", 160).is_none())
+        .await;
+    assert!(fixture.read_cover("cv-50", 160).is_some());
+    wait_for_covers(&mut fixture, 4).await;
+}

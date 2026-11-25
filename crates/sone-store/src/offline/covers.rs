@@ -1,8 +1,10 @@
 use std::collections::{HashMap, HashSet};
 
-use rusqlite::{params, OptionalExtension};
-use tidal_client::tidal_api::FavoriteKind;
+use rusqlite::{params, OptionalExtension, Transaction};
 
+use super::cover_selects::{
+    select_adopted, select_current, select_new_candidates, select_sizes, select_wanted,
+};
 use super::OfflineCollection;
 use crate::{LibraryStore, StoreError};
 
@@ -19,12 +21,13 @@ pub struct CoverKey {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct OfflineCoverChanges {
     pub added_count: usize,
+    pub adopted_count: usize,
     pub removed_file_ids: Vec<String>,
 }
 
 impl OfflineCoverChanges {
     pub fn is_empty(&self) -> bool {
-        self.added_count == 0 && self.removed_file_ids.is_empty()
+        self.added_count == 0 && self.adopted_count == 0 && self.removed_file_ids.is_empty()
     }
 }
 
@@ -34,61 +37,42 @@ pub struct CoverGaps {
     pub collections: HashSet<OfflineCollection>,
 }
 
-fn make_sizes(sizes: &[u32]) -> String {
-    let rows: Vec<_> = sizes
-        .iter()
-        .map(|size| format!("SELECT {size} AS size"))
-        .collect();
-    rows.join(" UNION ALL ")
-}
-
-fn select_owned_covers() -> String {
-    let track_sizes = make_sizes(&TRACK_COVER_SIZES);
-    let playlist_sizes = make_sizes(&PLAYLIST_COVER_SIZES);
-    let album_sizes = make_sizes(&ALBUM_COVER_SIZES);
-    format!(
-        "SELECT owner_kind, owner_id, cover_id, size FROM (
-            SELECT 'track' AS owner_kind, CAST(t.track_id AS TEXT) AS owner_id,
-                   json_extract(i.item, '$.album.cover') AS cover_id, s.size AS size
-            FROM offline_collection_items i
-            JOIN offline_tracks t ON t.track_id = i.track_id, ({track_sizes}) s
-            WHERE NOT i.is_video AND json_valid(i.item)
-            UNION
-            SELECT 'track', CAST(t.track_id AS TEXT),
-                   json_extract(f.item, '$.album.cover'), s.size
-            FROM favorites f
-            JOIN offline_tracks t ON t.track_id = CAST(f.item_id AS INTEGER), ({track_sizes}) s
-            WHERE f.kind = '{tracks}' AND json_valid(f.item)
-            UNION
-            SELECT 'playlist', c.id,
-                   COALESCE(NULLIF(json_extract(c.header, '$.squareImage'), ''),
-                            NULLIF(json_extract(c.header, '$.image'), '')),
-                   s.size
-            FROM offline_collections c, ({playlist_sizes}) s
-            WHERE c.kind = 'playlist' AND json_valid(c.header)
-            UNION
-            SELECT 'album', c.id, json_extract(c.header, '$.cover'), s.size
-            FROM offline_collections c, ({album_sizes}) s
-            WHERE c.kind = 'album' AND json_valid(c.header)
-         )
-         WHERE typeof(cover_id) = 'text' AND cover_id != '' AND cover_id NOT LIKE 'http%'
-           AND cover_id NOT GLOB '*[^0-9A-Za-z-]*'",
-        tracks = FavoriteKind::Track.as_str()
-    )
+fn adopt_covers(transaction: &Transaction) -> Result<usize, StoreError> {
+    let adopted: Vec<(String, String, String)> = transaction
+        .prepare(&select_adopted())?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+        .collect::<Result<_, _>>()?;
+    let mut track_update =
+        transaction.prepare("UPDATE offline_tracks SET cover_id = ?2 WHERE track_id = ?1")?;
+    let mut collection_update = transaction
+        .prepare("UPDATE offline_collections SET cover_id = ?3 WHERE kind = ?1 AND id = ?2")?;
+    let adopted_count = adopted.len();
+    for (owner_kind, owner_id, cover_id) in adopted {
+        match owner_kind.as_str() {
+            "track" => track_update.execute(params![owner_id, cover_id])?,
+            _ => collection_update.execute(params![owner_kind, owner_id, cover_id])?,
+        };
+    }
+    Ok(adopted_count)
 }
 
 impl LibraryStore {
     pub fn reconcile_offline_covers(&self) -> Result<OfflineCoverChanges, StoreError> {
         let mut connection = self.lock();
         let transaction = connection.transaction()?;
-        let wanted = format!(
-            "SELECT DISTINCT cover_id, size FROM ({})",
-            select_owned_covers()
-        );
+        transaction.execute(
+            &format!(
+                "CREATE TEMP TABLE cover_candidates AS {}",
+                select_new_candidates()
+            ),
+            [],
+        )?;
+        let wanted = select_wanted();
         let added_count = transaction.execute(
             &format!("INSERT OR IGNORE INTO offline_covers (cover_id, size) {wanted}"),
             [],
         )?;
+        let adopted_count = adopt_covers(&transaction)?;
         let mut statement = transaction.prepare(&format!(
             "DELETE FROM offline_covers WHERE (cover_id, size) NOT IN ({wanted})
              RETURNING file_id"
@@ -100,9 +84,11 @@ impl LibraryStore {
             .flatten()
             .collect();
         drop(statement);
+        transaction.execute("DROP TABLE cover_candidates", [])?;
         transaction.commit()?;
         Ok(OfflineCoverChanges {
             added_count,
+            adopted_count,
             removed_file_ids,
         })
     }
@@ -112,9 +98,11 @@ impl LibraryStore {
         let mut statement = connection.prepare(&format!(
             "SELECT o.owner_kind, o.owner_id, c.error
              FROM ({}) o
-             LEFT JOIN offline_covers c ON c.cover_id = o.cover_id AND c.size = o.size
+             JOIN ({}) s ON s.owner_kind = o.owner_kind
+             LEFT JOIN offline_covers c ON c.cover_id = o.cover_id AND c.size = s.size
              WHERE c.file_id IS NULL AND COALESCE(c.is_absent, 0) = 0",
-            select_owned_covers()
+            select_current(),
+            select_sizes()
         ))?;
         let rows = statement.query_map([], |row| {
             Ok((

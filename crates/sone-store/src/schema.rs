@@ -152,6 +152,32 @@ CREATE TABLE image_cache (
 ) WITHOUT ROWID;
 CREATE INDEX image_cache_by_use ON image_cache (last_used_secs);
 ",
+    "
+ALTER TABLE offline_tracks ADD COLUMN cover_id TEXT;
+ALTER TABLE offline_collections ADD COLUMN cover_id TEXT;
+UPDATE offline_tracks SET cover_id = (
+    SELECT MIN(cover_id) FROM (
+        SELECT json_extract(i.item, '$.album.cover') AS cover_id
+        FROM offline_collection_items i
+        WHERE i.track_id = offline_tracks.track_id AND NOT i.is_video AND json_valid(i.item)
+        UNION ALL
+        SELECT json_extract(f.item, '$.album.cover')
+        FROM favorites f
+        WHERE f.kind = 'tracks' AND CAST(f.item_id AS INTEGER) = offline_tracks.track_id
+          AND json_valid(f.item))
+    WHERE typeof(cover_id) = 'text' AND cover_id != '' AND cover_id NOT LIKE 'http%'
+      AND cover_id NOT GLOB '*[^0-9A-Za-z-]*');
+UPDATE offline_collections SET cover_id = (
+    SELECT cover_id FROM (
+        SELECT CASE kind
+            WHEN 'album' THEN json_extract(header, '$.cover')
+            ELSE COALESCE(NULLIF(json_extract(header, '$.squareImage'), ''),
+                          NULLIF(json_extract(header, '$.image'), ''))
+        END AS cover_id)
+    WHERE typeof(cover_id) = 'text' AND cover_id != '' AND cover_id NOT LIKE 'http%'
+      AND cover_id NOT GLOB '*[^0-9A-Za-z-]*')
+WHERE kind != 'loved_tracks' AND json_valid(header);
+",
 ];
 
 pub(crate) fn migrate(connection: &mut Connection) -> Result<(), StoreError> {

@@ -1,4 +1,5 @@
 mod collections;
+mod cover_selects;
 mod covers;
 mod plays;
 mod reconcile;
