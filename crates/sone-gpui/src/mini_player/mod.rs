@@ -14,6 +14,7 @@ mod volume;
 
 use std::time::Duration;
 
+use gpui_kit::base::Root;
 use gpui_kit::*;
 
 use crate::backend::AppState;
@@ -211,15 +212,20 @@ impl MiniPlayer {
             app_id: Some("sone-gpui".into()),
             ..Default::default()
         };
-        let result = gpui_kit::open_window(options, cx, move |window, cx| {
+        let result = cx.open_window(options, move |window, cx| {
             window.on_window_should_close(cx, |window, cx| {
                 Self::forget_window(window, cx);
                 true
             });
-            cx.new(|cx| MiniView::new(player, window, cx))
+            let view = cx.new(|cx| MiniView::new(player, window, cx));
+            cx.new(|cx| {
+                let mut root = Root::new(view, window, cx);
+                root.style().background = Some(transparent_black().into());
+                root
+            })
         });
         match result {
-            Ok((handle, _)) => self.handle = Some(handle),
+            Ok(handle) => self.handle = Some(handle.into()),
             Err(e) => {
                 log::error!("the miniplayer did not open: {e}");
                 self.is_open = false;
