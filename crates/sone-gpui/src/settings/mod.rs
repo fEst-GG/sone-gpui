@@ -7,6 +7,8 @@ mod setter_tests;
 mod setters;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tray_tests;
 mod volume;
 
 use std::future::Future;

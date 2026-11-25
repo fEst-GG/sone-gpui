@@ -2,6 +2,7 @@ use gpui_kit::Context;
 
 use super::AppSettings;
 use crate::backend::AppState;
+use crate::tray::Tray;
 
 const QUALITIES: [&str; 3] = ["HI_RES_LOSSLESS", "LOSSLESS", "HIGH"];
 
@@ -23,5 +24,13 @@ impl AppSettings {
             cx,
         );
         Ok(())
+    }
+
+    pub fn set_minimize_to_tray(&mut self, is_enabled: bool, cx: &mut Context<Self>) {
+        self.persist_then(
+            move |settings| settings.minimize_to_tray = is_enabled,
+            move |_, cx| Tray::set_minimize_enabled(is_enabled, cx),
+            cx,
+        );
     }
 }
