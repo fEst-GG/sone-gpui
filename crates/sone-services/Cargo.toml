@@ -22,7 +22,7 @@ libc = { workspace = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus = "5"
-ksni = "0.3"
+ksni = { version = "0.3", default-features = false, features = ["async-io"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 mpris-server = "0.9"
 x11rb = { version = "0.13.2", features = ["screensaver", "dpms"] }
