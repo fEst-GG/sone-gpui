@@ -51,6 +51,8 @@ impl Banner {
 }
 
 const TEXTURE_SIZE: usize = 128;
+// Sampling an enlarged texture at its edge blends in the neighbor it has in gpui's atlas.
+const CLIPPED_EDGE: f32 = 1. / (TEXTURE_SIZE as f32 - 2.);
 const PROFILE: [(f32, f32); 6] = [
     (0., 1.),
     (0.46, 0.98),
@@ -108,7 +110,16 @@ fn render_blob(blob: &Blob, texture: &Arc<Image>, time_secs: f32) -> Div {
         .w(relative(half[0] * 2.))
         .h(relative(half[1] * 2.))
         .opacity(state.opacity)
-        .child(img(texture.clone()).size_full().object_fit(ObjectFit::Fill))
+        .overflow_hidden()
+        .child(
+            img(texture.clone())
+                .absolute()
+                .left(relative(-CLIPPED_EDGE))
+                .top(relative(-CLIPPED_EDGE))
+                .w(relative(1. + 2. * CLIPPED_EDGE))
+                .h(relative(1. + 2. * CLIPPED_EDGE))
+                .object_fit(ObjectFit::Fill),
+        )
 }
 
 fn render_right_tint(base: Rgba) -> Div {
