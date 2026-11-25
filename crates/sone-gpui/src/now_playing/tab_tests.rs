@@ -5,6 +5,7 @@ use serde_json::json;
 use super::test_support::{draw, make_tracks, open_layout_with, Fixture};
 use super::{Drawer, DrawerTab};
 use crate::collection::test_support::wait_until;
+use crate::playback::ContentPrefs;
 use crate::toast::{ToastKind, Toaster};
 
 fn make_mix_response(ids: &[u64]) -> String {
@@ -191,7 +192,7 @@ fn a_blocked_suggested_track_cannot_be_queued(cx: &mut TestAppContext) {
     });
     fixture.player.update(cx, |player, cx| {
         player.set_content_prefs(
-            crate::playback::ContentPrefs {
+            ContentPrefs {
                 allow_explicit: false,
                 allow_ai: true,
             },

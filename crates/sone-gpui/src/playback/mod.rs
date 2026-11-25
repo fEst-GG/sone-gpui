@@ -31,8 +31,8 @@ use tokio::sync::oneshot;
 #[cfg(test)]
 pub use audio_engine::AudioCall;
 pub use audio_engine::{start_audio_engine, AudioCommandQueue, AudioEvent};
-pub use lifecycle::{PlayEvent, PlayStart};
 pub use content::BLOCKED_OPACITY;
+pub use lifecycle::{PlayEvent, PlayStart};
 pub use model::{is_unavailable_now, is_video, ContentPrefs, PlaybackSource, Repeat};
 
 use crate::backend::AppState;

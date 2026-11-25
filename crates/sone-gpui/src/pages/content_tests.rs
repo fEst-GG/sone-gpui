@@ -64,9 +64,9 @@ fn the_play_button_of_an_ai_card_does_nothing_while_ai_is_off(cx: &mut TestAppCo
             allow_ai: false,
         },
     );
-    let played = Rc::new(Cell::new(0));
+    let play_count = Rc::new(Cell::new(0));
     let page = cx.new(|_| AiCard {
-        played: played.clone(),
+        play_count: play_count.clone(),
     });
     let cx = open_page(cx, page.into());
     let card = read_bounds(cx, "card").center();
@@ -74,16 +74,16 @@ fn the_play_button_of_an_ai_card_does_nothing_while_ai_is_off(cx: &mut TestAppCo
 
     click(cx, "card-play");
 
-    assert_eq!(played.get(), 0);
+    assert_eq!(play_count.get(), 0);
 }
 
 struct AiCard {
-    played: Rc<Cell<usize>>,
+    play_count: Rc<Cell<usize>>,
 }
 
 impl Render for AiCard {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let played = self.played.clone();
+        let play_count = self.play_count.clone();
         let content = CardContent {
             title: "Album".into(),
             is_ai: true,
@@ -92,7 +92,7 @@ impl Render for AiCard {
         MediaCard::new("card", content)
             .selector("card".into())
             .width(200.)
-            .on_play(move |_, _, _| played.set(played.get() + 1))
+            .on_play(move |_, _, _| play_count.set(play_count.get() + 1))
     }
 }
 
