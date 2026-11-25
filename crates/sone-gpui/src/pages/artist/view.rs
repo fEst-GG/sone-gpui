@@ -205,6 +205,7 @@ impl ArtistView {
                                                     .text_size(px(14.))
                                                     .line_height(px(21.))
                                                     .text_color(theme.text_muted)
+                                                    .text_ellipsis()
                                                     .line_clamp(2)
                                                     .child(preview),
                                             )
