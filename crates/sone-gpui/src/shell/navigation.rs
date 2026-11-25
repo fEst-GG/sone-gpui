@@ -16,7 +16,7 @@ impl Layout {
         if &view == self.history.current() {
             return;
         }
-        self.remember_scroll_offset();
+        self.remember_scroll_offset(cx);
         self.history.push(view);
         self.show_current(cx);
     }
@@ -31,7 +31,7 @@ impl Layout {
     }
 
     pub fn go_back(&mut self, cx: &mut Context<Self>) {
-        self.remember_scroll_offset();
+        self.remember_scroll_offset(cx);
         if self.history.go_back() {
             self.close_player_overlays(cx);
             self.show_current(cx);
@@ -39,7 +39,7 @@ impl Layout {
     }
 
     pub fn go_forward(&mut self, cx: &mut Context<Self>) {
-        self.remember_scroll_offset();
+        self.remember_scroll_offset(cx);
         if self.history.go_forward() {
             self.close_player_overlays(cx);
             self.show_current(cx);
@@ -86,12 +86,19 @@ impl Layout {
         self.favorites_view = Some(favorites_view);
     }
 
-    pub(super) fn remember_scroll_offset(&mut self) {
-        if self.playlist_view.is_none()
-            && self.favorites_view.is_none()
-            && self.pending_restore.is_none()
-        {
-            let offset = -f32::from(self.scroll.0.offset().y);
+    pub(super) fn current_scroll_handle(&self, cx: &App) -> ScrollHandle {
+        if let Some(playlist_view) = &self.playlist_view {
+            return playlist_view.read(cx).scroll_handle().clone();
+        }
+        if let Some(favorites_view) = &self.favorites_view {
+            return favorites_view.read(cx).scroll_handle().clone();
+        }
+        self.scroll.0.clone()
+    }
+
+    pub(super) fn remember_scroll_offset(&mut self, cx: &App) {
+        if self.pending_restore.is_none() && !self.is_favorites_pending {
+            let offset = -f32::from(self.current_scroll_handle(cx).offset().y);
             self.history.record_scroll_offset(offset.max(0.));
         }
     }
@@ -129,11 +136,9 @@ impl Layout {
         if self.playlist_view.is_none() && !self.is_favorites_pending {
             self.page = pages::build_page(&view, &self.player, &self.scroll, cx);
             self.scroll.0.set_offset(point(px(0.), px(0.)));
-            let target = self.history.scroll_offset();
-            self.pending_restore = (target > 0.).then(|| (target, Instant::now()));
-        } else {
-            self.pending_restore = None;
         }
+        let target = self.history.scroll_offset();
+        self.pending_restore = (target > 0.).then(|| (target, Instant::now()));
         if let (AppView::Search { query, .. }, Some(search_bar)) = (&view, &self.search_bar) {
             search_bar.update(cx, |search_bar, cx| search_bar.set_query(query, cx));
         }
@@ -142,13 +147,19 @@ impl Layout {
         cx.notify();
     }
 
-    pub(super) fn restore_scroll(&mut self, window: &mut Window) {
+    pub(super) fn restore_scroll(&mut self, window: &mut Window, cx: &App) {
         let Some((target, since)) = self.pending_restore else {
             return;
         };
-        let reachable = f32::from(self.scroll.0.max_offset().y) >= target;
-        if reachable {
-            self.scroll.0.set_offset(point(px(0.), px(-target)));
+        let handle = self.current_scroll_handle(cx);
+        let is_scrolled = handle.offset().y != px(0.);
+        if is_scrolled {
+            self.pending_restore = None;
+            return;
+        }
+        let is_reachable = f32::from(handle.max_offset().y) >= target;
+        if is_reachable {
+            handle.set_offset(point(px(0.), px(-target)));
             self.pending_restore = None;
         } else if since.elapsed() > SCROLL_RESTORE_TIMEOUT {
             self.pending_restore = None;

@@ -144,6 +144,10 @@ impl FavoritesView {
         view
     }
 
+    pub fn scroll_handle(&self) -> &ScrollHandle {
+        self.scroll_handle.base_handle()
+    }
+
     pub fn attach_window(&mut self, window: &Window, cx: &mut Context<Self>) {
         let scroll_handle = self.scroll_handle.clone();
         self.banner = cx.new(|cx| Banner::new(scroll_handle, window, cx));
