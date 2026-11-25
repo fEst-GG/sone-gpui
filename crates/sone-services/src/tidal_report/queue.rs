@@ -80,7 +80,6 @@ impl ReportQueue {
 
     /// Remove and return up to `max` non-expired entries (with attempt counts)
     /// that belong to `user_id`, dropping any that exceeded the age/attempt caps.
-    /// Entries of other users, or of an unknown user, stay queued untouched.
     pub async fn take_batch(&self, max: usize, user_id: Option<u64>) -> Vec<(String, u32)> {
         let now = sone_core::now_secs() as i64;
         let mut entries = self.entries.lock().await;

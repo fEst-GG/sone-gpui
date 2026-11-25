@@ -120,3 +120,29 @@ fn the_first_track_row_starts_51_and_a_half_pixels_below_the_column_header(
 
     assert_eq!(f32::from(row.origin.y - header.origin.y), 51.5);
 }
+
+#[gpui_kit::test]
+fn the_download_toggle_of_an_album_header_enables_its_offline_copy(cx: &mut TestAppContext) {
+    connect_library(cx, |_| {});
+    let cx = open_album_page(
+        cx,
+        json!({
+            "album": { "id": 5, "title": "Discovery" },
+            "tracks": [{ "id": 1, "title": "One", "duration": 60 }],
+        }),
+    );
+    let list_enabled_collections = |cx: &mut gpui_kit::VisualTestContext| {
+        cx.update(|_, cx| {
+            let collection = crate::backend::AppState::global(cx).collection.clone();
+            collection.store().offline_collections().unwrap()
+        })
+    };
+    assert!(is_shown(cx, "playlist-Download"));
+
+    click(cx, "playlist-Download");
+
+    wait_until(cx, |cx| {
+        list_enabled_collections(cx) == [sone_store::OfflineCollection::Album(5)]
+    });
+    assert!(is_shown(cx, "playlist-Downloading") || is_shown(cx, "playlist-Downloaded"));
+}
