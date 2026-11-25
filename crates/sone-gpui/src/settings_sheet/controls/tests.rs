@@ -8,7 +8,7 @@ use gpui_kit::{
 
 use super::{
     ActionButton, ButtonKind, Choice, ChoiceList, ChoiceStyle, ConfirmPrompt, Handler, Select,
-    SelectOption, Switch,
+    SelectOption, SettingGroup, SettingRow, Switch,
 };
 use crate::appearance::{apply_theme, DEFAULT_THEME};
 use crate::settings_sheet::tests::{click, draw, press};
@@ -133,22 +133,26 @@ impl Render for Harness {
                         ChoiceStyle::Tiers,
                         select,
                     ))
-                    .child(Select::new(
-                        "test-select",
-                        vec![
-                            SelectOption {
-                                id: "a".into(),
-                                label: "Alpha".into(),
-                            },
-                            SelectOption {
-                                id: "b".into(),
-                                label: "Beta".into(),
-                            },
-                        ],
-                        self.picked.clone(),
-                        "Choose",
-                        pick,
-                    ))
+                    .child(
+                        SettingGroup::new().child(SettingRow::new("test-row", "Pick").control(
+                            Select::new(
+                                "test-select",
+                                vec![
+                                    SelectOption {
+                                        id: "a".into(),
+                                        label: "Alpha".into(),
+                                    },
+                                    SelectOption {
+                                        id: "b".into(),
+                                        label: "Beta".into(),
+                                    },
+                                ],
+                                self.picked.clone(),
+                                "Choose",
+                                pick,
+                            ),
+                        )),
+                    )
                     .child(ActionButton::new(
                         "test-button",
                         "Press",

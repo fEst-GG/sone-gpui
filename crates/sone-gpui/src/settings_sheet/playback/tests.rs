@@ -7,7 +7,7 @@ use sone_audio::audio::AudioDevice;
 use tidal_client::settings::Settings;
 
 use super::content::ContentKind;
-use super::rows::{gapless_reason, normalize_reason};
+use super::rows::{describe_gapless_block, describe_normalize_block};
 use crate::appearance::{apply_theme, DEFAULT_THEME};
 use crate::backend::AppState;
 use crate::collection::test_support::{open_library, wait_until};
@@ -182,31 +182,31 @@ fn a_toggle_answers_space_when_it_has_the_focus(cx: &mut TestAppContext) {
 #[test]
 fn the_gapless_reason_names_the_cause_without_a_version() {
     assert_eq!(
-        gapless_reason(false, false),
+        describe_gapless_block(false, false),
         Some("Not available with this GStreamer installation")
     );
     assert_eq!(
-        gapless_reason(false, true),
+        describe_gapless_block(false, true),
         Some("Not available with this GStreamer installation")
     );
     assert_eq!(
-        gapless_reason(true, true),
+        describe_gapless_block(true, true),
         Some("Available in normal mode only")
     );
-    assert_eq!(gapless_reason(true, false), None);
+    assert_eq!(describe_gapless_block(true, false), None);
 }
 
 #[test]
 fn normalization_is_blocked_by_bit_perfect_before_a_switch() {
     assert_eq!(
-        normalize_reason(true, true),
+        describe_normalize_block(true, true),
         Some("Disabled in bit-perfect mode")
     );
     assert_eq!(
-        normalize_reason(false, true),
+        describe_normalize_block(false, true),
         Some("The output is switching")
     );
-    assert_eq!(normalize_reason(false, false), None);
+    assert_eq!(describe_normalize_block(false, false), None);
 }
 
 #[gpui_kit::test]

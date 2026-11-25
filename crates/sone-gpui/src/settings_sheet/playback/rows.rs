@@ -25,8 +25,8 @@ impl PlaybackTab {
         let prefs = ContentPrefs::current(cx);
         let is_supported = AppSettings::is_gapless_supported(cx);
         let is_special_output = settings.exclusive_mode || settings.bit_perfect;
-        let gapless_reason = gapless_reason(is_supported, is_special_output);
-        let normalize_reason = normalize_reason(settings.bit_perfect, is_switching);
+        let gapless_reason = describe_gapless_block(is_supported, is_special_output);
+        let normalize_reason = describe_normalize_block(settings.bit_perfect, is_switching);
         let player = self.player.clone();
         let gapless_settings = self.settings.clone();
         let normalize_settings = self.settings.clone();
@@ -136,7 +136,10 @@ fn render_gapless_title(theme: &DerivedTheme) -> Div {
         )
 }
 
-pub(super) fn gapless_reason(is_supported: bool, is_special_output: bool) -> Option<&'static str> {
+pub(super) fn describe_gapless_block(
+    is_supported: bool,
+    is_special_output: bool,
+) -> Option<&'static str> {
     match (is_supported, is_special_output) {
         (false, _) => Some(NOT_SUPPORTED),
         (true, true) => Some(NORMAL_MODE_ONLY),
@@ -144,7 +147,10 @@ pub(super) fn gapless_reason(is_supported: bool, is_special_output: bool) -> Opt
     }
 }
 
-pub(super) fn normalize_reason(is_bit_perfect: bool, is_switching: bool) -> Option<&'static str> {
+pub(super) fn describe_normalize_block(
+    is_bit_perfect: bool,
+    is_switching: bool,
+) -> Option<&'static str> {
     match (is_bit_perfect, is_switching) {
         (true, _) => Some(BIT_PERFECT_ACTIVE),
         (false, true) => Some(SWITCHING),
