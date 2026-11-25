@@ -12,7 +12,7 @@ impl ProfileView {
         &self,
         data: &ProfileData,
         theme: &DerivedTheme,
-        window: &Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Div {
         let base = theme.bg_base;

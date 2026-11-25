@@ -14,7 +14,7 @@ const SATURATION: f32 = 1.2;
 
 pub fn lookup_backdrop(
     url: &SharedString,
-    window: &Window,
+    window: &mut Window,
     cx: &mut App,
 ) -> Option<Arc<RenderImage>> {
     let key = SharedString::from(format!("{url}#blur"));
@@ -25,7 +25,7 @@ pub(super) fn lookup_baked(
     url: &SharedString,
     key: SharedString,
     bake: impl FnOnce(&[u8], usize, usize) -> Option<(Vec<u8>, usize, usize)> + Send + 'static,
-    window: &Window,
+    window: &mut Window,
     cx: &mut App,
 ) -> Option<Arc<RenderImage>> {
     ArtworkCache::mark_key(&key, window, cx);

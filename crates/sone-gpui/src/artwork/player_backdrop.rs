@@ -13,7 +13,7 @@ pub fn lookup_player_backdrop(
     url: &SharedString,
     longest_side: f32,
     is_dark: bool,
-    window: &Window,
+    window: &mut Window,
     cx: &mut App,
 ) -> Option<Arc<RenderImage>> {
     let radius = player_blur_radius(longest_side);

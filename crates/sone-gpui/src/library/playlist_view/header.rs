@@ -15,7 +15,7 @@ impl PlaylistView {
     pub(super) fn render_header(
         &self,
         theme: &DerivedTheme,
-        window: &Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let cover = self

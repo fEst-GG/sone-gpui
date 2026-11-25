@@ -43,7 +43,7 @@ pub fn render_cover_banner(
     image: Option<SharedString>,
     variant: BannerVariant,
     theme: &DerivedTheme,
-    window: &Window,
+    window: &mut Window,
     cx: &mut App,
 ) -> Div {
     let base = theme.bg_base;

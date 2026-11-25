@@ -9,13 +9,13 @@ mod disk_cache;
 #[cfg(test)]
 mod disk_cache_tests;
 mod downscale;
-mod frame_usage;
 mod loader;
 mod lookup;
 #[cfg(test)]
 pub(crate) mod pipeline_tests;
 mod player_backdrop;
 mod png;
+mod usage;
 
 use std::sync::Arc;
 
@@ -91,7 +91,7 @@ pub enum ImageStatus {
 pub fn read_image_status(
     url: &SharedString,
     length: Pixels,
-    window: &Window,
+    window: &mut Window,
     cx: &mut App,
 ) -> ImageStatus {
     let side = CoverSide::for_length(length, window);

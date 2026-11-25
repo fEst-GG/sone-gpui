@@ -63,7 +63,7 @@ pub struct HeroImage {
     pub has_failed: bool,
 }
 
-pub fn resolve_hero_image(source: &HeroSource, window: &Window, cx: &mut App) -> HeroImage {
+pub fn resolve_hero_image(source: &HeroSource, window: &mut Window, cx: &mut App) -> HeroImage {
     let low = source
         .url(false)
         .map(|url| read_image_status(&url, px(HERO_HEIGHT), window, cx));

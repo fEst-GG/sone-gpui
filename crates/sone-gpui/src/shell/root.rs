@@ -314,7 +314,7 @@ impl RootView {
 
 impl Render for RootView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        ArtworkCache::begin_frame(window, cx);
+        ArtworkCache::begin_frame(cx);
         let theme = *DerivedTheme::global(cx);
         let content = match &self.screen {
             Screen::Login(login) => login.clone().into_any_element(),

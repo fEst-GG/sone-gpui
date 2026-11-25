@@ -14,7 +14,7 @@ impl ArtworkCache {
     pub(super) fn use_in_frame(
         key: &SharedString,
         side: CoverSide,
-        window: &Window,
+        window: &mut Window,
         cx: &mut App,
     ) -> Artwork {
         Self::mark_key(key, window, cx);

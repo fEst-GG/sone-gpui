@@ -1,3 +1,5 @@
+mod reuse;
+
 use std::sync::Arc;
 
 use fake_tidal::FakeTidal;
@@ -27,8 +29,8 @@ struct CoverList {
 }
 
 impl Render for CoverList {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        ArtworkCache::begin_frame(window, cx);
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        ArtworkCache::begin_frame(cx);
         div()
             .id("covers")
             .size_full()

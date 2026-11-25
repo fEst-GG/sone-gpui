@@ -20,7 +20,7 @@ impl BackdropLayer {
         cover_id: Option<&str>,
         longest_side: f32,
         is_dark: bool,
-        window: &Window,
+        window: &mut Window,
         cx: &mut App,
     ) {
         let Some(url) = cover_id.and_then(|id| to_tidal_image_url(id, 320)) else {

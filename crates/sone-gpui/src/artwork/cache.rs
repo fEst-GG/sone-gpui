@@ -6,7 +6,7 @@ use gpui_kit::*;
 use super::cached_artwork::{Artwork, CachedArtwork};
 use super::cover_side::CoverSide;
 use super::decode::DecodedImage;
-use super::frame_usage::{FrameUsage, WindowUsage};
+use super::usage::{UsageRegistry, UsageToken};
 
 const MAX_DECODED_BYTES: usize = 32 * 1024 * 1024;
 
@@ -15,7 +15,9 @@ pub struct ArtworkCache {
     total_bytes: usize,
     max_bytes: usize,
     use_counter: u64,
-    window_usage: WindowUsage,
+    shown_keys: UsageRegistry<SharedString>,
+    shown_images: UsageRegistry<ImageId>,
+    is_eviction_pending: bool,
     painted_images: HashMap<ImageId, Arc<RenderImage>>,
 }
 
@@ -34,7 +36,9 @@ impl ArtworkCache {
             total_bytes: 0,
             max_bytes,
             use_counter: 0,
-            window_usage: WindowUsage::default(),
+            shown_keys: UsageRegistry::default(),
+            shown_images: UsageRegistry::default(),
+            is_eviction_pending: false,
             painted_images: HashMap::new(),
         }
     }
@@ -44,6 +48,13 @@ impl ArtworkCache {
         let entry = self.entries.entry(key.clone()).or_default();
         entry.last_used = self.use_counter;
         entry
+    }
+
+    fn touch(&mut self, key: &SharedString) {
+        self.use_counter += 1;
+        if let Some(entry) = self.entries.get_mut(key) {
+            entry.last_used = self.use_counter;
+        }
     }
 
     pub(super) fn peek(&self, key: &SharedString) -> Option<Artwork> {
@@ -84,7 +95,7 @@ impl ArtworkCache {
         true
     }
 
-    fn evict_to_fit(&mut self, usage: &FrameUsage) {
+    fn evict_to_fit(&mut self) {
         if self.total_bytes <= self.max_bytes {
             return;
         }
@@ -93,7 +104,9 @@ impl ArtworkCache {
             .iter()
             .filter(|(key, entry)| {
                 let image = entry.image();
-                image.is_some_and(|image| !usage.contains(key, image.id))
+                image.is_some_and(|image| {
+                    !self.shown_keys.contains(key) && !self.shown_images.contains(&image.id)
+                })
             })
             .map(|(key, entry)| (entry.last_used, key.clone()))
             .collect();
@@ -108,54 +121,56 @@ impl ArtworkCache {
         }
     }
 
-    fn take_released(&mut self, usage: &FrameUsage) -> Vec<Arc<RenderImage>> {
+    fn take_released_images(&mut self) -> Vec<Arc<RenderImage>> {
         let cached_ids: HashSet<_> = self
             .entries
             .values()
             .filter_map(|entry| entry.image().map(|image| image.id))
             .collect();
+        let shown_images = &self.shown_images;
         self.painted_images
-            .extract_if(|id, _| !cached_ids.contains(id) && !usage.images.contains(id))
+            .extract_if(|id, _| !cached_ids.contains(id) && !shown_images.contains(id))
             .map(|(_, image)| image)
             .collect()
     }
 
-    fn finish_frame(window_id: WindowId, cx: &mut App) {
-        let open_windows = cx.windows().iter().map(|w| w.window_id()).collect();
+    fn finish_frame(cx: &mut App) {
         let cache = cx.global_mut::<Self>();
-        let usage = cache.window_usage.finish_frame(window_id, &open_windows);
-        cache.evict_to_fit(&usage);
-        for image in cache.take_released(&usage) {
+        cache.is_eviction_pending = false;
+        cache.shown_images.take_released();
+        for key in cache.shown_keys.take_released() {
+            cache.touch(&key);
+        }
+        cache.evict_to_fit();
+        for image in cache.take_released_images() {
             cx.drop_image(image, None);
         }
     }
 
-    pub(super) fn mark_key(key: &SharedString, window: &Window, cx: &mut App) {
-        let usage = Self::begin_usage(window, cx);
-        usage.keys.insert(key.clone());
+    pub(super) fn mark_key(key: &SharedString, window: &mut Window, cx: &mut App) {
+        Self::begin_frame(cx);
+        let cache = cx.global_mut::<Self>();
+        hold_token(key.clone().into(), window, || {
+            cache.shown_keys.acquire(key.clone())
+        });
     }
 
-    pub(super) fn mark_painted(image: &Arc<RenderImage>, window: &Window, cx: &mut App) {
-        let usage = Self::begin_usage(window, cx);
-        usage.images.insert(image.id);
+    pub(super) fn mark_painted(image: &Arc<RenderImage>, window: &mut Window, cx: &mut App) {
+        Self::begin_frame(cx);
         let cache = cx.global_mut::<Self>();
         cache.painted_images.insert(image.id, image.clone());
+        hold_token(
+            ElementId::named_usize("artwork", image.id.0),
+            window,
+            || cache.shown_images.acquire(image.id),
+        );
     }
 
-    pub fn begin_frame(window: &Window, cx: &mut App) {
-        Self::begin_usage(window, cx);
-    }
-
-    fn begin_usage<'a>(window: &Window, cx: &'a mut App) -> &'a mut FrameUsage {
-        let window_id = window.window_handle().window_id();
-        if !cx
-            .default_global::<Self>()
-            .window_usage
-            .is_drawing(window_id)
-        {
-            cx.defer(move |cx| Self::finish_frame(window_id, cx));
+    pub fn begin_frame(cx: &mut App) {
+        let cache = cx.default_global::<Self>();
+        if !std::mem::replace(&mut cache.is_eviction_pending, true) {
+            cx.defer(Self::finish_frame);
         }
-        cx.global_mut::<Self>().window_usage.drawing_mut(window_id)
     }
 
     #[cfg(test)]
@@ -174,9 +189,20 @@ impl ArtworkCache {
     }
 }
 
+fn hold_token(id: ElementId, window: &mut Window, acquire: impl FnOnce() -> UsageToken) {
+    window.with_global_id(id, |id, window| {
+        window.with_element_state(id, |token: Option<UsageToken>, _| {
+            ((), token.unwrap_or_else(acquire))
+        })
+    })
+}
+
 pub fn clear_images(cx: &mut App) {
     cx.defer(|cx| {
-        let previous = std::mem::take(cx.global_mut::<ArtworkCache>());
+        let cache = cx.global_mut::<ArtworkCache>();
+        let previous = std::mem::take(cache);
+        cache.shown_keys = previous.shown_keys;
+        cache.shown_images = previous.shown_images;
         for image in previous.painted_images.into_values() {
             cx.drop_image(image, None);
         }

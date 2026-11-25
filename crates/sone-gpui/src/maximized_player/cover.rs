@@ -70,7 +70,7 @@ pub fn read_layers(
     cover_id: Option<&str>,
     cover_size: f32,
     now: Instant,
-    window: &Window,
+    window: &mut Window,
     cx: &mut App,
 ) {
     let mut read = |size: u32| {
