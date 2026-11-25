@@ -1,3 +1,4 @@
+mod about_modal;
 mod appearance;
 mod artwork;
 mod assets;

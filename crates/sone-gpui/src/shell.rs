@@ -3,6 +3,7 @@ use std::time::{Duration, Instant};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
+use crate::about_modal::AboutModal;
 use crate::appearance::{has_overflow, render_scrollbar, DerivedTheme, TypeRole, SCROLLBAR_WIDTH};
 use crate::collection::Library;
 use crate::header::{render_header, EntryOpened, LogOutRequested, MenuEntry, SearchBar, UserMenu};
@@ -21,7 +22,6 @@ use crate::smooth_scroll::SmoothScroll;
 const PAGE_MAX_WIDTH: f32 = 1520.;
 const SCROLL_RESTORE_TIMEOUT: Duration = Duration::from_secs(15);
 
-mod menu_overlay;
 mod navigation;
 pub(crate) mod pointer_exit;
 mod root;
@@ -46,7 +46,7 @@ pub struct Layout {
     has_scrollbar_gutter: bool,
     search_bar: Option<Entity<SearchBar>>,
     user_menu: Entity<UserMenu>,
-    open_entry: Option<MenuEntry>,
+    about_modal: Entity<AboutModal>,
     player: Entity<Player>,
     focus_handle: FocusHandle,
     _sidebar_subscription: Subscription,
@@ -124,7 +124,7 @@ impl Layout {
             has_scrollbar_gutter: false,
             search_bar: None,
             user_menu,
-            open_entry: None,
+            about_modal: cx.new(AboutModal::new),
             player,
             focus_handle: cx.focus_handle(),
             _sidebar_subscription: subscription,
@@ -145,7 +145,7 @@ impl Layout {
             MenuEntry::Shortcuts => {
                 ShortcutsModal::global(cx).update(cx, |modal, cx| modal.open(cx))
             }
-            _ => self.open_entry = Some(entry),
+            MenuEntry::About => self.about_modal.update(cx, |modal, cx| modal.open(cx)),
         }
         cx.notify();
     }
@@ -274,7 +274,7 @@ impl Render for Layout {
             .child(header)
             .child(page_content)
             .into_any_element();
-        let mut layout = render_layout(
+        let layout = render_layout(
             &theme,
             self.sidebar.clone(),
             content,
@@ -313,13 +313,10 @@ impl Render for Layout {
             MouseButton::Navigate(NavigationDirection::Forward),
             cx.listener(|this, _, _, cx| this.go_forward(cx)),
         );
-        layout = layout
-            .child(self.drawer_view.clone())
-            .child(ShortcutsModal::global(cx));
-        if let Some(entry) = self.open_entry {
-            layout = layout.child(self.render_overlay(entry, &theme, cx));
-        }
         layout
+            .child(self.drawer_view.clone())
+            .child(ShortcutsModal::global(cx))
+            .child(self.about_modal.clone())
     }
 }
 

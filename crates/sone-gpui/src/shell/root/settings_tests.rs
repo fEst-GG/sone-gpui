@@ -53,7 +53,6 @@ fn the_settings_entry_opens_the_sheet_and_escape_closes_it(cx: &mut TestAppConte
 
     open_settings(&layout, cx);
     assert!(is_sheet_shown(cx));
-    assert_eq!(layout.read_with(cx, |layout, _| layout.open_entry), None);
 
     cx.simulate_keystrokes("escape");
     cx.update(|window, cx| window.draw(cx).clear(cx));
@@ -61,7 +60,7 @@ fn the_settings_entry_opens_the_sheet_and_escape_closes_it(cx: &mut TestAppConte
 }
 
 #[gpui_kit::test]
-fn the_other_menu_entries_keep_the_placeholder_card(cx: &mut TestAppContext) {
+fn the_about_entry_opens_the_about_modal(cx: &mut TestAppContext) {
     let (_root, layout, cx) = open_signed_in_root(cx);
 
     layout.update(cx, |layout, cx| {
@@ -70,10 +69,7 @@ fn the_other_menu_entries_keep_the_placeholder_card(cx: &mut TestAppContext) {
     cx.update(|window, cx| window.draw(cx).clear(cx));
 
     assert!(!is_sheet_shown(cx));
-    assert_eq!(
-        layout.read_with(cx, |layout, _| layout.open_entry),
-        Some(MenuEntry::About)
-    );
+    assert!(layout.read_with(cx, |layout, cx| layout.about_modal.read(cx).is_open()));
 }
 
 #[gpui_kit::test]
