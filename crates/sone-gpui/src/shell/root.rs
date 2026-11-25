@@ -21,7 +21,7 @@ use crate::now_playing::Drawer;
 use crate::pages::CurrentUser;
 use crate::playback::Player;
 use crate::reports::PlayReports;
-use crate::settings_sheet::{SettingsHost, SettingsSheet, SheetClosed, TabId};
+use crate::settings_sheet::{RefreshRequested, SettingsHost, SettingsSheet, SheetClosed, TabId};
 use crate::signal_path::SignalPathView;
 use crate::toast::Toaster;
 use crate::window_chrome::{render_resize_edges, render_title_bar, TitleBarMode};
@@ -43,6 +43,7 @@ pub struct RootView {
     session_retry: SessionRetry,
     _library_subscription: Subscription,
     _settings_subscription: Subscription,
+    _refresh_subscription: Subscription,
     _window_subscriptions: Vec<Subscription>,
     _login_subscription: Option<Subscription>,
     _logout_subscription: Option<Subscription>,
@@ -66,6 +67,14 @@ impl RootView {
         let settings_subscription = cx.observe(&SettingsHost::global(cx), |this, host, cx| {
             this.sync_settings_sheet(host.read(cx).open_tab(), cx);
         });
+        let refresh_subscription = cx.subscribe(
+            &SettingsHost::global(cx),
+            |this, _, _: &RefreshRequested, cx| {
+                if let Screen::Library(layout) = &this.screen {
+                    layout.update(cx, |layout, cx| layout.refresh_page(cx));
+                }
+            },
+        );
         let maximized = cx.new(|cx| MaximizedView::new(player.clone(), window, cx));
         let signal_path = cx.new(|cx| SignalPathView::new(player.clone(), cx));
         let mut root = Self {
@@ -80,6 +89,7 @@ impl RootView {
             session_retry: SessionRetry::default(),
             _library_subscription: library_subscription,
             _settings_subscription: settings_subscription,
+            _refresh_subscription: refresh_subscription,
             _window_subscriptions: Self::observe_window(window, cx),
             _login_subscription: None,
             _logout_subscription: None,

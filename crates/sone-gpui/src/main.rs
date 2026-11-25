@@ -8,6 +8,7 @@ mod format;
 mod header;
 mod idle_inhibition;
 mod library;
+mod logging;
 mod lyrics;
 mod main_window;
 mod maximized_player;
@@ -71,15 +72,14 @@ fn main() {
     if std::env::var_os("SOUP_FORCE_HTTP1").is_none() {
         std::env::set_var("SOUP_FORCE_HTTP1", "1");
     }
-    if let Err(e) = flexi_logger::Logger::try_with_env_or_str("info").and_then(|l| l.start()) {
-        eprintln!("[sone-gpui] logger unavailable: {e}");
-    }
-
     let config_dir = dirs::config_dir()
         .unwrap_or_else(|| PathBuf::from("."))
         .join("sone");
-    if let Err(e) = std::fs::create_dir_all(&config_dir) {
-        log::warn!("could not create {}: {e}", config_dir.display());
+    let _ = std::fs::create_dir_all(&config_dir);
+    let log_settings = logging::LogSettings::new(&config_dir);
+    let _logger = log_settings.start();
+    if !config_dir.is_dir() {
+        log::warn!("could not create {}", config_dir.display());
     }
     let crypto = Arc::new(Crypto::new(&config_dir).expect("crypto initialization failed"));
     let settings_path = config_dir.join("settings.json");
@@ -116,6 +116,7 @@ fn main() {
             let theme_store = appearance::ThemeStore::new(theme_path);
             let (accent, bg_base) = theme_store.load();
             appearance::apply_colors(&accent, &bg_base, cx);
+            log_settings.init(cx);
             theme_store.clone().init(cx);
             appearance::ThemeWatcher::start(theme_store, cx);
             let state = AppState::new(

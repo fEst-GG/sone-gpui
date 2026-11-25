@@ -10,6 +10,7 @@ mod scrobble;
 #[cfg(test)]
 mod tests;
 mod themes;
+mod utilities;
 
 use std::time::Duration;
 
@@ -27,8 +28,9 @@ use network::NetworkTab;
 use playback::PlaybackTab;
 use scrobble::ScrobbleTab;
 use themes::ThemesTab;
+use utilities::UtilitiesTab;
 
-pub use host::SettingsHost;
+pub use host::{RefreshRequested, SettingsHost};
 pub use nav::TabId;
 
 const PANEL_MAX_WIDTH: f32 = 800.;
@@ -49,6 +51,7 @@ pub(super) enum TabView {
     Discord(Entity<DiscordTab>),
     Network(Entity<NetworkTab>),
     Themes(Entity<ThemesTab>),
+    Utilities(Entity<UtilitiesTab>),
     TitleOnly,
 }
 
@@ -93,6 +96,7 @@ impl SettingsSheet {
             }
             TabId::Network => TabView::Network(cx.new(NetworkTab::new)),
             TabId::Themes => TabView::Themes(cx.new(ThemesTab::new)),
+            TabId::Utilities => TabView::Utilities(cx.new(UtilitiesTab::new)),
             _ => TabView::TitleOnly,
         }
     }
@@ -184,6 +188,7 @@ impl SettingsSheet {
                                 TabView::Discord(tab) => tab.clone().into_any_element(),
                                 TabView::Network(tab) => tab.clone().into_any_element(),
                                 TabView::Themes(tab) => tab.clone().into_any_element(),
+                                TabView::Utilities(tab) => tab.clone().into_any_element(),
                                 TabView::TitleOnly => {
                                     render_section_header(self.active_tab.label(), true, theme)
                                         .into_any_element()
@@ -210,6 +215,7 @@ impl Render for SettingsSheet {
             | TabView::Discord(_)
             | TabView::Network(_)
             | TabView::Themes(_)
+            | TabView::Utilities(_)
             | TabView::TitleOnly => None,
         };
         let panel = div()
