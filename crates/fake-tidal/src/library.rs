@@ -61,6 +61,19 @@ impl FakeState {
                     playlist.revision,
                 )
             }
+            ("GET", ["recommendations", "items"]) => {
+                let items: Vec<Value> = playlist
+                    .recommended
+                    .iter()
+                    .skip(request.number("offset", 0))
+                    .take(request.number("limit", 50))
+                    .map(|id| json!({ "item": self.describe("tracks", &id.to_string()), "type": "track" }))
+                    .collect();
+                Reply::json(json!({
+                    "items": items,
+                    "totalNumberOfItems": playlist.recommended.len(),
+                }))
+            }
             ("POST", ["items"]) => {
                 let ids: Vec<u64> = request
                     .form("trackIds")

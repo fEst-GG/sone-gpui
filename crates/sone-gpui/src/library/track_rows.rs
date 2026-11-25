@@ -4,7 +4,7 @@ use tidal_client::tidal_api::TidalTrack;
 
 use super::track_list::{
     format_display_title, render_ai_badge, render_cell, render_explicit_badge,
-    render_track_actions, render_track_grid, render_track_number, Column,
+    render_track_actions, render_track_grid, render_track_number, AddHandler, Column,
 };
 use crate::appearance::{render_tracked_line, DerivedTheme, TypeRole};
 use crate::artwork::{to_tidal_image_url, ImageKind, TidalImage};
@@ -131,6 +131,7 @@ pub struct RowContent {
     pub index: usize,
     pub number: Option<usize>,
     pub target: TrackTarget,
+    pub on_add: Option<AddHandler>,
 }
 
 impl RowContent {
@@ -142,6 +143,7 @@ impl RowContent {
                 track: track.clone(),
                 playlist: None,
             },
+            on_add: None,
         }
     }
 }
@@ -158,6 +160,7 @@ pub fn render_track_row<V: EventEmitter<ViewSelected> + 'static>(
         index,
         number: number_override,
         target,
+        on_add,
     } = content;
     let track = &target.track;
     let menu_target = target.clone();
@@ -352,6 +355,7 @@ pub fn render_track_row<V: EventEmitter<ViewSelected> + 'static>(
             group,
             index,
             target.clone(),
+            on_add,
             theme,
         )))
 }

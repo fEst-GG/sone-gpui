@@ -1,5 +1,7 @@
+use std::rc::Rc;
 use std::time::Duration;
 
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use tidal_client::tidal_api::{TidalArtist, TidalTrack};
@@ -198,10 +200,37 @@ pub fn format_display_title(track: &TidalTrack) -> String {
     }
 }
 
+pub(super) type AddHandler = Rc<dyn Fn(&mut App)>;
+
+fn render_add_to_current(index: usize, on_add: AddHandler, theme: &DerivedTheme) -> Stateful<Div> {
+    let group = SharedString::from(format!("track-add-current-{index}"));
+    let hover_color = theme.accent;
+    div()
+        .id(("track-add-current", index))
+        .debug_selector(|| format!("track-add-current-{index}"))
+        .group(group.clone())
+        .p(px(6.))
+        .rounded_full()
+        .cursor_pointer()
+        .tooltip(|window, cx| Tooltip::new("Add to this playlist").build(window, cx))
+        .child(
+            svg()
+                .path("icons/list-plus.svg")
+                .size(px(18.))
+                .text_color(theme.text_muted)
+                .group_hover(group, move |style| style.text_color(hover_color)),
+        )
+        .on_click(move |_, _, cx| {
+            cx.stop_propagation();
+            on_add(cx);
+        })
+}
+
 pub(super) fn render_track_actions(
     group: SharedString,
     index: usize,
     target: TrackTarget,
+    on_add: Option<AddHandler>,
     theme: &DerivedTheme,
 ) -> Div {
     let heart = HeartButton::for_row(
@@ -226,14 +255,18 @@ pub(super) fn render_track_actions(
         let target = MenuTarget::Track(Box::new(target.clone()));
         MenuHost::open(target, MenuAnchor::Button(bounds), window, cx);
     });
-    let add_button = render_button(
-        ("track-add", index).into(),
-        "icons/plus.svg",
-        "Add to playlist",
-    )
-    .render(theme, move |bounds, window, cx| {
-        MenuHost::open_playlist_picker(vec![track_id], bounds, window, cx);
-    });
+    let add_button = match on_add {
+        Some(on_add) => render_add_to_current(index, on_add, theme).into_any_element(),
+        None => render_button(
+            ("track-add", index).into(),
+            "icons/plus.svg",
+            "Add to playlist",
+        )
+        .render(theme, move |bounds, window, cx| {
+            MenuHost::open_playlist_picker(vec![track_id], bounds, window, cx);
+        })
+        .into_any_element(),
+    };
     div()
         .flex()
         .items_center()
