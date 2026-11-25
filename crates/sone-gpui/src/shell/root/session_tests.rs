@@ -26,6 +26,7 @@ fn open_root(
     });
     let (_, events) = unbounded_channel();
     let player = cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx));
+    cx.update(|cx| crate::settings::AppSettings::init(player.clone(), cx));
     let sink = RecordingSink::default();
     let (_notices, receiver) = unbounded_channel();
     let reports = cx

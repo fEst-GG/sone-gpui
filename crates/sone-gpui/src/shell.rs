@@ -141,7 +141,8 @@ impl Layout {
     }
 
     fn open_settings(&mut self, tab: TabId, cx: &mut Context<Self>) {
-        let sheet = cx.new(|cx| SettingsSheet::new(tab, cx));
+        let player = self.player.clone();
+        let sheet = cx.new(|cx| SettingsSheet::new(tab, player, cx));
         let subscription = cx.subscribe(&sheet, |this, _, _: &SheetClosed, cx| {
             this.settings_sheet = None;
             cx.notify();

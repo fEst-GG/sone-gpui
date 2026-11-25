@@ -18,7 +18,6 @@ impl Default for DeviceList {
     }
 }
 
-#[allow(dead_code)]
 impl AppSettings {
     pub fn list_output_devices(
         &mut self,

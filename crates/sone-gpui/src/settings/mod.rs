@@ -25,6 +25,7 @@ mod scrobble_tests;
 #[cfg(test)]
 mod setter_tests;
 mod setters;
+mod support;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -41,6 +42,7 @@ use tokio::sync::oneshot;
 pub use file::{SettingsChange, SettingsFile};
 #[allow(unused_imports)]
 pub use scrobble::{Connection, ConnectionStep, Scrobbler, ScrobblerEndpoints};
+pub use support::GaplessSupport;
 
 use crate::backend::AppState;
 use crate::playback::Player;
@@ -60,7 +62,6 @@ struct SaveJob {
     completion: oneshot::Sender<Result<(), String>>,
 }
 
-#[allow(dead_code)]
 pub struct AppSettings {
     saves: UnboundedSender<SaveJob>,
     current: Settings,
@@ -141,12 +142,10 @@ impl AppSettings {
         }
     }
 
-    #[allow(dead_code)]
     pub fn global(cx: &App) -> Entity<Self> {
         cx.global::<ActiveSettings>().0.clone()
     }
 
-    #[allow(dead_code)]
     pub fn get(&self) -> &Settings {
         &self.current
     }

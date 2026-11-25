@@ -1,4 +1,12 @@
+mod action_button;
+mod choice_list;
+mod confirm_prompt;
 mod section;
+mod select;
+mod setting_row;
+mod switch;
+#[cfg(test)]
+mod tests;
 
 use std::rc::Rc;
 
@@ -6,7 +14,13 @@ use gpui_kit::*;
 
 use crate::appearance::DerivedTheme;
 
-pub use section::render_section_header;
+pub use action_button::{ActionButton, ButtonKind};
+pub use choice_list::{Choice, ChoiceList, ChoiceStyle};
+pub use confirm_prompt::ConfirmPrompt;
+pub use section::{render_description, render_section_header};
+pub use select::{Select, SelectOption};
+pub use setting_row::{SettingGroup, SettingRow};
+pub use switch::Switch;
 
 pub type Handler = Rc<dyn Fn(&mut Window, &mut App)>;
 

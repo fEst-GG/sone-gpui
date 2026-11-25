@@ -7,7 +7,6 @@ use crate::tray::Tray;
 
 const QUALITIES: [&str; 3] = ["HI_RES_LOSSLESS", "LOSSLESS", "HIGH"];
 
-#[allow(dead_code)]
 impl AppSettings {
     pub fn set_max_quality(&mut self, quality: &str, cx: &mut Context<Self>) -> Result<(), String> {
         if !QUALITIES.contains(&quality) {
@@ -27,6 +26,7 @@ impl AppSettings {
         Ok(())
     }
 
+    #[allow(dead_code)]
     pub fn set_minimize_to_tray(&mut self, is_enabled: bool, cx: &mut Context<Self>) {
         self.persist_then(
             move |settings| settings.minimize_to_tray = is_enabled,
@@ -35,6 +35,7 @@ impl AppSettings {
         );
     }
 
+    #[allow(dead_code)]
     pub fn set_report_plays(&mut self, is_enabled: bool, cx: &mut Context<Self>) {
         self.persist_then(
             move |settings| settings.report_plays = is_enabled,
@@ -43,6 +44,7 @@ impl AppSettings {
         );
     }
 
+    #[allow(dead_code)]
     pub fn set_discord_rpc(&mut self, is_enabled: bool, cx: &mut Context<Self>) {
         self.persist_then(
             move |settings| settings.discord_rpc = is_enabled,
@@ -51,6 +53,7 @@ impl AppSettings {
         );
     }
 
+    #[allow(dead_code)]
     pub fn set_discord_status_text(&mut self, text: &str, cx: &mut Context<Self>) {
         let text = text.to_string();
         let stored = text.clone();

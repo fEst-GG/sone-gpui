@@ -1,6 +1,7 @@
 mod controls;
 mod header;
 mod nav;
+mod playback;
 #[cfg(test)]
 mod tests;
 
@@ -9,10 +10,12 @@ use std::time::Duration;
 use gpui_kit::*;
 
 use crate::appearance::{ease_out, has_overflow, render_scrollbar, DerivedTheme, SCROLLBAR_WIDTH};
+use crate::playback::Player;
 use crate::smooth_scroll::SmoothScroll;
 use controls::render_section_header;
 use header::render_header;
 use nav::{render_group_label, NavTab, GROUPS};
+use playback::PlaybackTab;
 
 pub use nav::TabId;
 
@@ -27,10 +30,16 @@ const PANEL_OFFSET: f32 = 10.;
 
 pub struct SheetClosed;
 
+enum TabView {
+    Playback(Entity<PlaybackTab>),
+    TitleOnly,
+}
+
 pub struct SettingsSheet {
-    active: TabId,
+    active_tab: TabId,
+    tab_view: TabView,
+    player: Entity<Player>,
     focus_handle: FocusHandle,
-    is_focus_pending: bool,
     content_scroll: ScrollHandle,
     smooth_scroll: SmoothScroll,
     nav_scroll: ScrollHandle,
@@ -39,15 +48,26 @@ pub struct SettingsSheet {
 impl EventEmitter<SheetClosed> for SettingsSheet {}
 
 impl SettingsSheet {
-    pub fn new(initial_tab: TabId, cx: &mut Context<Self>) -> Self {
+    pub fn new(initial_tab: TabId, player: Entity<Player>, cx: &mut Context<Self>) -> Self {
         let content_scroll = ScrollHandle::new();
         Self {
-            active: initial_tab,
+            active_tab: initial_tab,
+            tab_view: Self::build_tab_view(initial_tab, &player, cx),
+            player,
             focus_handle: cx.focus_handle(),
-            is_focus_pending: true,
             smooth_scroll: SmoothScroll::new(&content_scroll),
             content_scroll,
             nav_scroll: ScrollHandle::new(),
+        }
+    }
+
+    fn build_tab_view(tab: TabId, player: &Entity<Player>, cx: &mut Context<Self>) -> TabView {
+        match tab {
+            TabId::Playback => {
+                let player = player.clone();
+                TabView::Playback(cx.new(|cx| PlaybackTab::new(player, cx)))
+            }
+            _ => TabView::TitleOnly,
         }
     }
 
@@ -56,10 +76,11 @@ impl SettingsSheet {
     }
 
     fn select(&mut self, tab: TabId, cx: &mut Context<Self>) {
-        if self.active == tab {
+        if self.active_tab == tab {
             return;
         }
-        self.active = tab;
+        self.active_tab = tab;
+        self.tab_view = Self::build_tab_view(tab, &self.player, cx);
         cx.notify();
     }
 
@@ -89,7 +110,7 @@ impl SettingsSheet {
                             .enumerate()
                             .flat_map(|(index, (label, tabs))| {
                                 let sheet = sheet.clone();
-                                let active = self.active;
+                                let active = self.active_tab;
                                 std::iter::once(
                                     render_group_label(label, index == 0, theme).into_any_element(),
                                 )
@@ -129,11 +150,15 @@ impl SettingsSheet {
                     .pr(px(24. + gutter))
                     .py_6()
                     .child(
-                        div()
-                            .w_full()
-                            .max_w(px(CONTENT_MAX_WIDTH))
-                            .mx_auto()
-                            .child(render_section_header(self.active.label(), true, theme)),
+                        div().w_full().max_w(px(CONTENT_MAX_WIDTH)).mx_auto().child(
+                            match &self.tab_view {
+                                TabView::Playback(tab) => tab.clone().into_any_element(),
+                                TabView::TitleOnly => {
+                                    render_section_header(self.active_tab.label(), true, theme)
+                                        .into_any_element()
+                                }
+                            },
+                        ),
                     ),
             )
             .child(self.smooth_scroll.render_listener())
@@ -144,10 +169,13 @@ impl SettingsSheet {
 impl Render for SettingsSheet {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
-        if self.is_focus_pending {
-            self.is_focus_pending = false;
+        if window.focused(cx).is_none() {
             window.focus(&self.focus_handle, cx);
         }
+        let prompt = match &self.tab_view {
+            TabView::Playback(tab) => tab.read(cx).render_prompt(tab),
+            TabView::TitleOnly => None,
+        };
         let panel = div()
             .id("settings-panel")
             .debug_selector(|| "settings-panel".into())
@@ -209,6 +237,7 @@ impl Render for SettingsSheet {
                 }
             }))
             .child(panel)
+            .children(prompt)
             .with_animation(
                 "settings-sheet-in",
                 Animation::new(FADE_DURATION).with_easing(ease_out),

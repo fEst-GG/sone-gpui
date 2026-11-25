@@ -52,7 +52,7 @@ use offline::{Downloads, OfflineOpener};
 use playback::Player;
 use privileges::Privileges;
 use reports::PlayReports;
-use settings::AppSettings;
+use settings::{AppSettings, GaplessSupport};
 use toast::Toaster;
 use tray::Tray;
 use window_chrome::TitleBarMode;
@@ -155,6 +155,7 @@ fn main() {
                 player.apply_gapless_settings(gapless, cx);
                 player.restore(cx);
             });
+            cx.set_global(GaplessSupport(sone_audio::audio::gapless_supported()));
             AppSettings::init(player.clone(), cx);
             MainWindow::init(player.clone(), title_bar_mode, is_signed_in, cx);
             MenuHost::init(player.clone(), cx);

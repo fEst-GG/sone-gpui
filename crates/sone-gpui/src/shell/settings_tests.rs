@@ -85,8 +85,8 @@ fn escape_with_the_focus_behind_the_sheet_still_closes_only_the_sheet(cx: &mut T
         layout.open_entry_view(MenuEntry::Settings, cx)
     });
     cx.update(|window, cx| window.draw(cx).clear(cx));
-    let behind = layout.read_with(cx, |layout, _| layout.focus_handle.clone());
-    cx.update(|window, cx| window.focus(&behind, cx));
+    let layout_focus = layout.read_with(cx, |layout, _| layout.focus_handle.clone());
+    cx.update(|window, cx| window.focus(&layout_focus, cx));
 
     cx.simulate_keystrokes("escape");
     cx.update(|window, cx| window.draw(cx).clear(cx));

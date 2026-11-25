@@ -20,6 +20,7 @@ pub(super) fn open_layout(cx: &mut TestAppContext) -> (Entity<Layout>, &mut Visu
     open_library(cx, |_| {});
     let (_, events) = tokio::sync::mpsc::unbounded_channel();
     let player = cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx));
+    cx.update(|cx| crate::settings::AppSettings::init(player.clone(), cx));
     let layout = cx.new(|cx| Layout::without_network(player, cx));
     let layout_view = layout.clone();
     let (_, cx) = cx.add_window_view(|window, cx| Root::new(layout_view, window, cx));

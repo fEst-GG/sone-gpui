@@ -5,7 +5,6 @@ use crate::backend::AppState;
 use crate::playback::ContentPrefs;
 use crate::toast::{ToastKind, Toaster};
 
-#[allow(dead_code)]
 impl AppSettings {
     pub fn set_allow_explicit(&mut self, is_allowed: bool, cx: &mut Context<Self>) {
         let prefs = ContentPrefs {

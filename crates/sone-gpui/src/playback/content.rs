@@ -58,6 +58,12 @@ impl Player {
         cx.notify();
     }
 
+    pub fn has_playback(&self) -> bool {
+        self.model.current_track().is_some()
+            || !self.model.manual().is_empty()
+            || !self.model.context().is_empty()
+    }
+
     pub fn reset_for_content_change(&mut self, cx: &mut Context<Self>) {
         self.stop(cx);
         self.position_secs = 0.;

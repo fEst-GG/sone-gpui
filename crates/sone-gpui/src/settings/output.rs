@@ -34,7 +34,6 @@ impl AudioMode {
     }
 }
 
-#[allow(dead_code)]
 impl AppSettings {
     pub fn set_volume_normalization(
         &mut self,

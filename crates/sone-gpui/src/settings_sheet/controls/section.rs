@@ -12,3 +12,12 @@ pub fn render_section_header(text: &str, is_first: bool, theme: &DerivedTheme) -
         .text_color(theme.text_faint)
         .child(render_tracked_line(&text.to_uppercase(), 10.5, 0.1333))
 }
+
+pub fn render_description(text: &'static str, theme: &DerivedTheme) -> Div {
+    div()
+        .mt(px(10.))
+        .text_size(px(11.))
+        .font_weight(TypeRole::BodyMedium.weight())
+        .text_color(theme.text_muted)
+        .child(text)
+}
