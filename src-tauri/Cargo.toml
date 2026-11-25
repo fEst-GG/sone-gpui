@@ -40,7 +40,6 @@ base64 = { workspace = true }
 dirs = "5"
 tauri-plugin-window-state = "=2.4.1"
 tauri-plugin-oauth = "=2.0.0"
-rand = "0.10.1"
 sha2 = "0.10.9"
 async-trait = "0.1"
 log = { workspace = true }

@@ -12,6 +12,7 @@ use super::Library;
 use crate::appearance::{apply_theme, DEFAULT_THEME};
 use crate::artwork::ArtworkCache;
 use crate::backend::AppState;
+use crate::deep_link::DeepLinks;
 use crate::idle_inhibition::IdleInhibition;
 use crate::maximized_player::MaximizedPlayer;
 use crate::menu::MenuHost;
@@ -47,6 +48,7 @@ fn install(state: AppState, cx: &mut App, fill: impl FnOnce(&LibraryStore)) {
     SignalPathPanel::init(cx);
     SettingsHost::init(cx);
     ShortcutsModal::init(cx);
+    DeepLinks::init(cx);
     MaximizedPlayer::init(player.clone(), cx);
     MiniPlayer::init(player.clone(), cx);
     MenuHost::init(player, cx);

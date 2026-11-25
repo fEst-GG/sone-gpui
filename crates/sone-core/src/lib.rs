@@ -1,5 +1,6 @@
 pub mod crypto;
 pub mod error;
+pub mod percent;
 pub mod sealed_file;
 pub mod sub_status;
 pub mod theme_file;

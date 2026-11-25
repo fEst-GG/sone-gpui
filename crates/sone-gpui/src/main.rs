@@ -1,3 +1,4 @@
+mod about_modal;
 mod allocator;
 mod appearance;
 mod artwork;
@@ -5,6 +6,7 @@ mod assets;
 mod auth;
 mod backend;
 mod collection;
+mod deep_link;
 mod format;
 mod header;
 mod idle_inhibition;
@@ -24,6 +26,7 @@ mod pages;
 mod playback;
 mod player_bar;
 mod privileges;
+mod proxy_notice;
 mod reports;
 mod runtime;
 mod settings;
@@ -52,6 +55,7 @@ use artwork::ArtworkCache;
 use assets::AppAssets;
 use backend::AppState;
 use collection::Library;
+use deep_link::DeepLinks;
 use idle_inhibition::{IdleInhibition, NullIdleWindow};
 use main_window::MainWindow;
 use maximized_player::MaximizedPlayer;
@@ -76,6 +80,12 @@ fn main() {
     disable_opengl();
     if std::env::var_os("SOUP_FORCE_HTTP1").is_none() {
         std::env::set_var("SOUP_FORCE_HTTP1", "1");
+    }
+    let deep_link = deep_link::find_in_args(std::env::args().skip(1));
+    if let Some(url) = &deep_link {
+        if sone_services::mpris::forward_open_uri(url) {
+            return;
+        }
     }
     let config_dir = dirs::config_dir()
         .unwrap_or_else(|| PathBuf::from("."))
@@ -182,6 +192,10 @@ fn main() {
             SignalPathPanel::init(cx);
             SettingsHost::init(cx);
             ShortcutsModal::init(cx);
+            DeepLinks::init(cx);
+            if let Some(url) = deep_link {
+                DeepLinks::global(cx).update(cx, |deep_links, cx| deep_links.receive(url, cx));
+            }
             cx.set_global(SignalPathSource(refresh_signal_path));
             MaximizedPlayer::init(player.clone(), cx);
             AppSettings::init(player.clone(), cx);

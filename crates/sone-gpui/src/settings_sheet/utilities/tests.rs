@@ -87,6 +87,16 @@ fn refreshing_clears_the_caches_and_asks_the_page_to_reload(cx: &mut TestAppCont
     assert!(cx.update(|_, cx| LyricsCache::read(1, cx)).is_none());
 }
 
+#[gpui_kit::test]
+fn the_utility_buttons_are_outlined_and_sized_like_react(cx: &mut TestAppContext) {
+    let (_, cx) = open_tab(cx);
+
+    let heights = ["open-log-folder", "refresh-app-button"]
+        .map(|selector| f32::from(cx.debug_bounds(selector).unwrap().size.height));
+
+    assert_eq!(heights, [34., 26.]);
+}
+
 #[test]
 fn a_path_is_encoded_for_a_file_url() {
     assert_eq!(

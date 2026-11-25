@@ -4,6 +4,7 @@ mod tests;
 
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
+use sone_core::percent;
 
 use super::controls::{render_section_header, ActionButton, ButtonKind, SettingRow, Switch};
 use crate::appearance::{DerivedTheme, TypeRole};
@@ -48,14 +49,12 @@ fn open_log_folder(cx: &mut App) {
 }
 
 fn encode_path(path: &std::path::Path) -> String {
-    path.to_string_lossy()
-        .bytes()
-        .map(|byte| match byte {
-            b'/' | b'-' | b'.' | b'_' | b'~' => char::from(byte).to_string(),
-            byte if byte.is_ascii_alphanumeric() => char::from(byte).to_string(),
-            byte => format!("%{byte:02X}"),
-        })
-        .collect()
+    let segments: Vec<String> = path
+        .to_string_lossy()
+        .split('/')
+        .map(percent::encode)
+        .collect();
+    segments.join("/")
 }
 
 fn render_log_folder(theme: &DerivedTheme) -> Div {
@@ -114,7 +113,7 @@ impl Render for UtilitiesTab {
                                 .child(ActionButton::new(
                                     "open-log-folder",
                                     "Open folder",
-                                    ButtonKind::Quiet,
+                                    ButtonKind::Outlined,
                                     std::rc::Rc::new(|_, cx| open_log_folder(cx)),
                                 )),
                         ),
@@ -124,12 +123,15 @@ impl Render for UtilitiesTab {
                 div().border_t_1().border_color(theme.border_subtle).child(
                     SettingRow::new("refresh-app", "Refresh App")
                         .subtitle("Clear cache and reload the application")
-                        .control(ActionButton::new(
-                            "refresh-app-button",
-                            "Refresh",
-                            ButtonKind::Quiet,
-                            std::rc::Rc::new(|_, cx| refresh_app(cx)),
-                        )),
+                        .control(
+                            ActionButton::new(
+                                "refresh-app-button",
+                                "Refresh",
+                                ButtonKind::Outlined,
+                                std::rc::Rc::new(|_, cx| refresh_app(cx)),
+                            )
+                            .compact(),
+                        ),
                 ),
             )
     }

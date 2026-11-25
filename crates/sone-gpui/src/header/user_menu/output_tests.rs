@@ -233,7 +233,11 @@ fn turning_exclusive_off_and_on_lists_the_devices_again_after_a_failure(cx: &mut
     });
 
     click(cx, "user-menu-exclusive");
-    wait_until(cx, |cx| !read_stored(cx).exclusive_mode);
+    wait_until(cx, |cx| {
+        fixture
+            .settings
+            .read_with(cx, |settings, _| !settings.get().exclusive_mode)
+    });
     settle(cx);
     click(cx, "user-menu-exclusive");
 

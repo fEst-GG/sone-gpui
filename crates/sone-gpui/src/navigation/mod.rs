@@ -13,8 +13,8 @@ pub use library_sort::LibrarySort;
 pub use sort_dropdown::{SortChanged, SortDropdown};
 
 pub use library_items::{
-    format_folder_subtitle, format_playlist_count, resolve_creator_name, PlaylistFolder,
-    PlaylistSummary,
+    format_folder_subtitle, format_playlist_count, is_own_playlist, resolve_creator_name,
+    PlaylistFolder, PlaylistSummary,
 };
 pub use sidebar::Sidebar;
 

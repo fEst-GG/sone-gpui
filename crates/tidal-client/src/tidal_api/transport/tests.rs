@@ -5,6 +5,7 @@ use sone_core::{now_secs, ErrorKind, SoneError};
 
 use super::super::test_support::{connect, connect_to, make_tokens, USER_ID};
 use super::AuthTokens;
+use crate::pkce::REDIRECT_URI;
 
 const CONCURRENT_REQUESTS: usize = 8;
 
@@ -245,6 +246,27 @@ async fn a_malformed_credential_response_is_reported_without_its_tokens() {
             assert!(!error.to_string().contains(SECRET), "{error}");
         }
     }
+}
+
+#[tokio::test]
+async fn a_pkce_code_is_exchanged_with_exactly_these_fields() {
+    let server = FakeTidal::start().await;
+    let client = connect(&server, "token-0");
+    let body = r#"{"access_token":"a","refresh_token":"r","expires_in":60,"token_type":"Bearer"}"#;
+    server.fail_next("POST", "/auth/token", Fault::Status(200, body.into()));
+
+    let tokens = client
+        .exchange_pkce_code("co/de", "verifier", REDIRECT_URI, "00ff")
+        .await
+        .unwrap();
+
+    assert_eq!(tokens.refresh_token, "r");
+    assert_eq!(
+        server.requests_to("POST", "/auth/token")[0].body,
+        "code=co%2Fde&client_id=client&grant_type=authorization_code\
+         &redirect_uri=https%3A%2F%2Ftidal.com%2Fandroid%2Flogin%2Fauth\
+         &scope=r_usr%2Bw_usr%2Bw_sub&code_verifier=verifier&client_unique_key=00ff"
+    );
 }
 
 #[tokio::test]

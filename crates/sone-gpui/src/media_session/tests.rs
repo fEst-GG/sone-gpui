@@ -2,12 +2,13 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use gpui_kit::{AppContext, Entity, TestAppContext};
-use sone_services::mpris::MprisCommand;
+use sone_services::mpris::{MprisCommand, MprisRequest};
 use tidal_client::tidal_api::TidalTrack;
-use tokio::sync::mpsc::unbounded_channel;
+use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
 
 use super::{MediaSession, MprisSink};
 use crate::collection::test_support::open_library;
+use crate::deep_link::DeepLinks;
 use crate::maximized_player::MaximizedPlayer;
 use crate::playback::{PlaybackSource, Player, Seeked};
 
@@ -29,6 +30,7 @@ impl RecordingSink {
 struct Fixture {
     player: Entity<Player>,
     sink: RecordingSink,
+    requests: UnboundedSender<MprisRequest>,
     _session: Entity<MediaSession>,
 }
 
@@ -48,13 +50,14 @@ fn open_session(cx: &mut TestAppContext) -> Fixture {
     let (_, events) = unbounded_channel();
     let player = cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx));
     let sink = RecordingSink::default();
-    let (_requests, receiver) = unbounded_channel();
+    let (requests, receiver) = unbounded_channel();
     cx.update(|cx| MaximizedPlayer::init(player.clone(), cx));
     let session = cx
         .update(|cx| MediaSession::with_sink(Box::new(sink.clone()), receiver, player.clone(), cx));
     Fixture {
         player,
         sink,
+        requests,
         _session: session,
     }
 }
@@ -165,4 +168,21 @@ fn opening_and_closing_the_maximized_player_is_published_as_fullscreen(cx: &mut 
         setup.sink.take(),
         [MprisCommand::SetFullscreen { fullscreen: false }]
     );
+}
+
+#[gpui_kit::test]
+fn a_tidal_link_opened_over_mpris_reaches_the_deep_links(cx: &mut TestAppContext) {
+    let fixture = open_session(cx);
+
+    fixture
+        .requests
+        .send(MprisRequest::OpenUri {
+            uri: "tidal://album/7".into(),
+        })
+        .unwrap();
+    cx.run_until_parked();
+
+    let pending =
+        cx.update(|cx| DeepLinks::global(cx).update(cx, |deep_links, _| deep_links.take_pending()));
+    assert_eq!(pending.as_deref(), Some("tidal://album/7"));
 }

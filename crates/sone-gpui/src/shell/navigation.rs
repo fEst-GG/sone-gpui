@@ -105,6 +105,7 @@ impl Layout {
     }
 
     pub(crate) fn refresh_page(&mut self, cx: &mut Context<Self>) {
+        self.remember_scroll_offset(cx);
         self.show_current(cx);
         cx.notify();
     }

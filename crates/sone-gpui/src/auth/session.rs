@@ -4,6 +4,7 @@ use std::sync::Arc;
 use gpui_kit::App;
 use sone_core::SoneError;
 use sone_services::streaming_privileges::StreamingPrivileges;
+use tidal_client::embedded_config;
 use tidal_client::settings::{self, AuthMethod, Settings};
 use tidal_client::tidal_api::{AuthTokens, TidalClient};
 
@@ -17,15 +18,75 @@ pub enum SessionStatus {
     Unknown,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct ClientCredentials {
+    pub(super) client_id: String,
+    pub(super) client_secret: String,
+}
+
+impl ClientCredentials {
+    pub(super) fn from_embedded_config() -> Self {
+        Self {
+            client_id: embedded_config::stream_key_a(),
+            client_secret: embedded_config::stream_key_b(),
+        }
+    }
+
+    pub(super) fn from_embedded_pkce_config() -> Self {
+        Self {
+            client_id: embedded_config::stream_key_c(),
+            client_secret: embedded_config::stream_key_d(),
+        }
+    }
+}
+
 pub(super) fn store_login_tokens(
     file: &SettingsFile,
     tokens: AuthTokens,
+    credentials: &ClientCredentials,
 ) -> Result<Settings, String> {
+    store_tokens(file, tokens, credentials, Some(AuthMethod::LoginCode))
+}
+
+pub(super) fn store_pkce_tokens(
+    file: &SettingsFile,
+    tokens: AuthTokens,
+    credentials: &ClientCredentials,
+) -> Result<Settings, String> {
+    store_tokens(file, tokens, credentials, Some(AuthMethod::Pkce))
+}
+
+pub(super) fn store_imported_tokens(
+    file: &SettingsFile,
+    tokens: AuthTokens,
+    credentials: &ClientCredentials,
+) -> Result<Settings, String> {
+    store_tokens(file, tokens, credentials, None)
+}
+
+fn store_tokens(
+    file: &SettingsFile,
+    tokens: AuthTokens,
+    credentials: &ClientCredentials,
+    auth_method: Option<AuthMethod>,
+) -> Result<Settings, String> {
+    let credentials = (
+        credentials.client_id.clone(),
+        credentials.client_secret.clone(),
+    );
     file.update(|stored_settings| {
         stored_settings.auth_tokens = Some(tokens);
-        stored_settings.auth_method = AuthMethod::LoginCode;
-        stored_settings.client_id = String::new();
-        stored_settings.client_secret = String::new();
+        if let Some(auth_method) = auth_method {
+            stored_settings.auth_method = auth_method;
+        }
+        if auth_method == Some(AuthMethod::Pkce) {
+            stored_settings.legacy_auth_notice_count = 0;
+        }
+        stored_settings.client_id.clear();
+        stored_settings.client_secret.clear();
+        if settings::resolve_credentials(stored_settings) != credentials {
+            (stored_settings.client_id, stored_settings.client_secret) = credentials;
+        }
     })
     .map(|change| change.settings)
 }
@@ -149,16 +210,26 @@ pub(crate) fn is_auth_rejection(error: &SoneError) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{clear_session, store_login_tokens, store_refreshed_tokens};
+    use super::{
+        clear_session, store_imported_tokens, store_login_tokens, store_pkce_tokens,
+        store_refreshed_tokens, ClientCredentials,
+    };
     use crate::settings::SettingsFile;
     use sone_core::crypto::Crypto;
     use std::fs;
     use std::sync::Arc;
-    use tidal_client::settings::{AuthMethod, Settings};
+    use tidal_client::settings::{resolve_credentials, AuthMethod, Settings};
     use tidal_client::tidal_api::AuthTokens;
 
     fn open_file(path: std::path::PathBuf, crypto: Crypto) -> SettingsFile {
         SettingsFile::new(path, Arc::new(crypto)).0
+    }
+
+    fn make_credentials() -> ClientCredentials {
+        ClientCredentials {
+            client_id: "typed-id".into(),
+            client_secret: "typed-secret".into(),
+        }
     }
 
     fn make_tokens() -> AuthTokens {
@@ -193,7 +264,7 @@ mod tests {
         };
         file.update(|stored| *stored = existing_settings).unwrap();
 
-        store_login_tokens(&file, make_tokens()).unwrap();
+        store_login_tokens(&file, make_tokens(), &make_credentials()).unwrap();
 
         let stored_settings = file.load().unwrap();
         assert_eq!(
@@ -201,11 +272,60 @@ mod tests {
             "refresh"
         );
         assert_eq!(stored_settings.auth_method, AuthMethod::LoginCode);
-        assert_eq!(stored_settings.client_id, "");
+        assert_eq!(stored_settings.client_id, "typed-id");
+        assert_eq!(stored_settings.client_secret, "typed-secret");
         assert_eq!(stored_settings.volume, 0.25);
         assert_eq!(stored_settings.max_quality, "LOSSLESS");
         assert_eq!(stored_settings.proxy.host, "proxy.example");
         assert_eq!(stored_settings.proxy.port, 3128);
+    }
+
+    #[test]
+    fn imported_tokens_keep_the_auth_method_and_save_the_credentials() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = open_file(dir.path().join("settings.json"), Crypto::for_tests());
+        file.update(|stored| stored.auth_method = AuthMethod::Pkce)
+            .unwrap();
+
+        store_imported_tokens(&file, make_tokens(), &make_credentials()).unwrap();
+
+        let stored_settings = file.load().unwrap();
+        assert_eq!(stored_settings.auth_method, AuthMethod::Pkce);
+        assert_eq!(stored_settings.client_id, "typed-id");
+        assert_eq!(
+            stored_settings.auth_tokens.unwrap().refresh_token,
+            "refresh"
+        );
+    }
+
+    #[test]
+    fn only_the_credentials_the_login_method_falls_back_to_are_left_out() {
+        type TokenWriter =
+            fn(&SettingsFile, AuthTokens, &ClientCredentials) -> Result<Settings, String>;
+        let code_credentials = ClientCredentials::from_embedded_config();
+        let pkce_credentials = ClientCredentials::from_embedded_pkce_config();
+        let cases: [(TokenWriter, &ClientCredentials, bool); 4] = [
+            (store_login_tokens, &code_credentials, false),
+            (store_login_tokens, &pkce_credentials, true),
+            (store_pkce_tokens, &pkce_credentials, false),
+            (store_pkce_tokens, &code_credentials, true),
+        ];
+        for (write, credentials, is_kept) in cases {
+            let dir = tempfile::tempdir().unwrap();
+            let file = open_file(dir.path().join("settings.json"), Crypto::for_tests());
+
+            let settings = write(&file, make_tokens(), credentials).unwrap();
+
+            assert_eq!(!settings.client_id.is_empty(), is_kept);
+            assert_eq!(!settings.client_secret.is_empty(), is_kept);
+            assert_eq!(
+                resolve_credentials(&settings),
+                (
+                    credentials.client_id.clone(),
+                    credentials.client_secret.clone()
+                )
+            );
+        }
     }
 
     #[test]
@@ -214,7 +334,7 @@ mod tests {
         let path = dir.path().join("settings.json");
         let file = open_file(path, Crypto::for_tests());
 
-        store_login_tokens(&file, make_tokens()).unwrap();
+        store_login_tokens(&file, make_tokens(), &make_credentials()).unwrap();
 
         let stored_settings = file.load().unwrap();
         assert_eq!(stored_settings.auth_tokens.unwrap().user_id, Some(42));
@@ -230,7 +350,7 @@ mod tests {
 
         let file = open_file(path.clone(), Crypto::for_tests());
 
-        let result = store_login_tokens(&file, make_tokens());
+        let result = store_login_tokens(&file, make_tokens(), &make_credentials());
 
         assert!(result.is_err());
         assert_eq!(fs::read(&path).unwrap(), foreign_bytes);

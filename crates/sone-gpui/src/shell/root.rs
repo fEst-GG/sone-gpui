@@ -11,6 +11,7 @@ use crate::artwork::{clear_images, ArtworkCache};
 use crate::auth::{self, Login, SessionStatus, SignedIn};
 use crate::backend::AppState;
 use crate::collection::{Library, SessionRejected};
+use crate::deep_link::DeepLinks;
 use crate::header::DisplayName;
 use crate::idle_inhibition::IdleInhibition;
 use crate::lyrics::LyricsCache;
@@ -21,6 +22,7 @@ use crate::navigation::FeedUnseen;
 use crate::now_playing::Drawer;
 use crate::pages::CurrentUser;
 use crate::playback::Player;
+use crate::proxy_notice::{NetworkSettingsRequested, ProxyNotice};
 use crate::reports::PlayReports;
 use crate::settings_sheet::{RefreshRequested, SettingsHost, SettingsSheet, SheetClosed, TabId};
 use crate::signal_path::SignalPathView;
@@ -38,6 +40,7 @@ pub struct RootView {
     player: Entity<Player>,
     maximized: Entity<MaximizedView>,
     signal_path: Entity<SignalPathView>,
+    proxy_notice: Entity<ProxyNotice>,
     settings_sheet: Option<(Entity<SettingsSheet>, Subscription)>,
     is_signing_out: bool,
     title_bar_mode: TitleBarMode,
@@ -45,6 +48,8 @@ pub struct RootView {
     _library_subscription: Subscription,
     _settings_subscription: Subscription,
     _refresh_subscription: Subscription,
+    _proxy_notice_subscription: Subscription,
+    _deep_link_subscription: Subscription,
     _window_subscriptions: Vec<Subscription>,
     _login_subscription: Option<Subscription>,
     _logout_subscription: Option<Subscription>,
@@ -78,11 +83,20 @@ impl RootView {
         );
         let maximized = cx.new(|cx| MaximizedView::new(player.clone(), window, cx));
         let signal_path = cx.new(|cx| SignalPathView::new(player.clone(), cx));
+        let proxy_notice = cx.new(|cx| ProxyNotice::new(is_signed_in, cx));
+        let proxy_notice_subscription =
+            cx.subscribe(&proxy_notice, |_, _, _: &NetworkSettingsRequested, cx| {
+                SettingsHost::global(cx).update(cx, |host, cx| host.open(TabId::Network, cx));
+            });
+        let deep_link_subscription = cx.observe(&DeepLinks::global(cx), |this, _, cx| {
+            this.open_pending_deep_link(cx)
+        });
         let mut root = Self {
             window_handle: window.window_handle(),
             screen: Screen::Login(cx.new(|_| Login::new())),
             maximized,
             signal_path,
+            proxy_notice,
             settings_sheet: None,
             player,
             is_signing_out: false,
@@ -91,6 +105,8 @@ impl RootView {
             _library_subscription: library_subscription,
             _settings_subscription: settings_subscription,
             _refresh_subscription: refresh_subscription,
+            _proxy_notice_subscription: proxy_notice_subscription,
+            _deep_link_subscription: deep_link_subscription,
             _window_subscriptions: Self::observe_window(window, cx),
             _login_subscription: None,
             _logout_subscription: None,
@@ -162,9 +178,23 @@ impl RootView {
             this.sign_out(cx);
         }));
         self.screen = Screen::Library(layout);
+        self.proxy_notice
+            .update(cx, |notice, cx| notice.set_offers_settings(true, cx));
         self._login_subscription = None;
+        self.open_pending_deep_link(cx);
         self.verify_session(true, cx);
         cx.notify();
+    }
+
+    fn open_pending_deep_link(&mut self, cx: &mut Context<Self>) {
+        let Screen::Library(layout) = &self.screen else {
+            return;
+        };
+        let layout = layout.clone();
+        let url = DeepLinks::global(cx).update(cx, |deep_links, _| deep_links.take_pending());
+        if let Some(url) = url {
+            layout.update(cx, |layout, cx| layout.open_deep_link(&url, cx));
+        }
     }
 
     fn verify_session(&mut self, is_sync_due: bool, cx: &mut Context<Self>) {
@@ -276,6 +306,8 @@ impl RootView {
             }));
         self._logout_subscription = None;
         self.screen = Screen::Login(login);
+        self.proxy_notice
+            .update(cx, |notice, cx| notice.set_offers_settings(false, cx));
         cx.notify();
     }
 }
@@ -299,6 +331,7 @@ impl Render for RootView {
         if self.title_bar_mode.has_title_bar() {
             root = root.child(render_title_bar(window, &theme));
         }
+        root = root.child(self.proxy_notice.clone());
         root = root.child(div().flex_1().min_h_0().overflow_hidden().child(content));
         if self.title_bar_mode.has_resize_edges() {
             root = root.children(render_resize_edges(window));

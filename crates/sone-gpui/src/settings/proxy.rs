@@ -48,7 +48,6 @@ impl AppSettings {
         self.proxy_state.error.as_deref()
     }
 
-    #[allow(dead_code)]
     pub fn proxy_status(&self, cx: &App) -> ProxyStatus {
         let http = &AppState::global(cx).http;
         let block = http.client().err();
@@ -61,6 +60,10 @@ impl AppSettings {
     }
 
     pub fn set_proxy(&mut self, proxy: ProxySettings, cx: &mut Context<Self>) {
+        self.apply_proxy(proxy, cx).detach();
+    }
+
+    fn apply_proxy(&mut self, proxy: ProxySettings, cx: &mut Context<Self>) -> Task<()> {
         let caps = self.refresh_host_caps();
         let http = AppState::global(cx).http.clone();
         let stored = proxy.clone();
@@ -118,16 +121,14 @@ impl AppSettings {
             })
             .ok();
         })
-        .detach();
     }
 
-    #[allow(dead_code)]
-    pub fn turn_off_proxy(&mut self, cx: &mut Context<Self>) {
+    pub fn turn_off_proxy(&mut self, cx: &mut Context<Self>) -> Task<()> {
         let proxy = ProxySettings {
             enabled: false,
             ..self.current.proxy.clone()
         };
-        self.set_proxy(proxy, cx);
+        self.apply_proxy(proxy, cx)
     }
 
     pub fn test_proxy(&self, proxy: ProxySettings, cx: &App) -> Task<Result<String, String>> {
@@ -142,7 +143,6 @@ impl AppSettings {
         })
     }
 
-    #[allow(dead_code)]
     pub fn probe_proxy_reachability(&self, cx: &App) -> Task<()> {
         let http = AppState::global(cx).http.clone();
         let url = self.proxy_state.probe_url.clone();

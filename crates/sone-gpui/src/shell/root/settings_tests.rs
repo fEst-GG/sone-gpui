@@ -2,13 +2,15 @@ use gpui_kit::{px, size, Entity, TestAppContext, VisualTestContext};
 
 use super::session_tests::open_root;
 use super::{RootView, Screen};
-use crate::collection::test_support::{connect_library, serve_next_stream};
+use crate::collection::test_support::{connect_library, serve_next_stream, wait_until};
+use crate::deep_link::DeepLinks;
 use crate::header::MenuEntry;
 use crate::maximized_player::MaximizedPlayer;
 use crate::now_playing::test_support::make_tracks;
 use crate::now_playing::Drawer;
 use crate::playback::PlaybackSource;
-use crate::settings_sheet::SettingsHost;
+use crate::settings::AppSettings;
+use crate::settings_sheet::{SettingsHost, TabId};
 use crate::shell::Layout;
 use crate::signal_path::SignalPathPanel;
 
@@ -53,7 +55,6 @@ fn the_settings_entry_opens_the_sheet_and_escape_closes_it(cx: &mut TestAppConte
 
     open_settings(&layout, cx);
     assert!(is_sheet_shown(cx));
-    assert_eq!(layout.read_with(cx, |layout, _| layout.open_entry), None);
 
     cx.simulate_keystrokes("escape");
     cx.update(|window, cx| window.draw(cx).clear(cx));
@@ -61,7 +62,7 @@ fn the_settings_entry_opens_the_sheet_and_escape_closes_it(cx: &mut TestAppConte
 }
 
 #[gpui_kit::test]
-fn the_other_menu_entries_keep_the_placeholder_card(cx: &mut TestAppContext) {
+fn the_about_entry_opens_the_about_modal(cx: &mut TestAppContext) {
     let (_root, layout, cx) = open_signed_in_root(cx);
 
     layout.update(cx, |layout, cx| {
@@ -70,9 +71,51 @@ fn the_other_menu_entries_keep_the_placeholder_card(cx: &mut TestAppContext) {
     cx.update(|window, cx| window.draw(cx).clear(cx));
 
     assert!(!is_sheet_shown(cx));
+    assert!(layout.read_with(cx, |layout, cx| layout.about_modal.read(cx).is_open()));
+}
+
+#[gpui_kit::test]
+fn the_proxy_bar_opens_the_network_tab_of_the_sheet(cx: &mut TestAppContext) {
+    let (_root, _layout, cx) = open_signed_in_root(cx);
+    let unusable = sone_net::ProxySettings {
+        enabled: true,
+        host: "proxy.example".into(),
+        port: 0,
+        ..Default::default()
+    };
+    cx.update(|_, cx| {
+        AppSettings::global(cx).update(cx, |settings, cx| settings.set_proxy(unusable, cx))
+    });
+    wait_until(cx, |cx| {
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.debug_bounds("proxy-notice-settings").is_some()
+    });
+
+    let position = cx.debug_bounds("proxy-notice-settings").unwrap().center();
+    cx.simulate_click(position, Default::default());
+
     assert_eq!(
-        layout.read_with(cx, |layout, _| layout.open_entry),
-        Some(MenuEntry::About)
+        cx.update(|_, cx| SettingsHost::global(cx).read(cx).open_tab()),
+        Some(TabId::Network)
+    );
+}
+
+#[gpui_kit::test]
+fn a_link_received_while_signed_in_opens_its_page(cx: &mut TestAppContext) {
+    let (_root, layout, cx) = open_signed_in_root(cx);
+
+    cx.update(|_, cx| {
+        DeepLinks::global(cx).update(cx, |deep_links, cx| {
+            deep_links.receive("tidal://album/9".into(), cx)
+        })
+    });
+
+    assert_eq!(
+        layout.read_with(cx, |layout, _| layout.current_view().clone()),
+        crate::navigation::AppView::Album {
+            album_id: 9,
+            title: String::new()
+        }
     );
 }
 

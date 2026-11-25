@@ -1,5 +1,7 @@
 use std::net::IpAddr;
 
+use sone_core::percent;
+
 use super::Target;
 use crate::proxy::{
     scrubbed_env, system_proxy_from_env, Creds, Route, SystemProxyEnv, PROXY_ENV_VARS,
@@ -80,8 +82,8 @@ pub(crate) fn parse_proxy(value: &str) -> Option<SystemProxy> {
     let creds = login.and_then(|login| {
         let (user, pass) = login.split_once(':')?;
         (!pass.is_empty()).then(|| Creds {
-            user: decode_percent(user),
-            pass: decode_percent(pass),
+            user: percent::decode(user),
+            pass: percent::decode(pass),
         })
     });
     Some(SystemProxy {
@@ -123,29 +125,6 @@ fn split_location(location: &str) -> Option<(Option<&str>, Option<&str>)> {
         None if is_plain(location) => Some((Some(location), None)),
         _ => Some((None, None)),
     }
-}
-
-fn decode_percent(text: &str) -> String {
-    let bytes = text.as_bytes();
-    let mut decoded = Vec::with_capacity(bytes.len());
-    let mut index = 0;
-    while index < bytes.len() {
-        let pair = bytes
-            .get(index + 1..index + 3)
-            .filter(|pair| pair.iter().all(u8::is_ascii_hexdigit))
-            .and_then(|pair| u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok());
-        match (bytes[index], pair) {
-            (b'%', Some(byte)) => {
-                decoded.push(byte);
-                index += 3;
-            }
-            (byte, _) => {
-                decoded.push(byte);
-                index += 1;
-            }
-        }
-    }
-    String::from_utf8_lossy(&decoded).into_owned()
 }
 
 pub(super) fn find_system_route(

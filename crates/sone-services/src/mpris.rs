@@ -69,6 +69,34 @@ pub trait MprisHost: Send + Sync {
     fn position_secs(&self) -> Option<f64>;
 }
 
+// snapd's mpris interface rejects dotted names, and the snap's desktop file is
+// exported as <snap>_<app>. Everything else keeps the reverse-DNS app id
+// (Flathub requires it).
+fn resolve_bus_names() -> (&'static str, &'static str) {
+    if std::env::var("SNAP").is_ok() {
+        ("sone", "sone_sone")
+    } else {
+        ("io.github.lullabyX.sone", "io.github.lullabyX.sone")
+    }
+}
+
+pub fn forward_open_uri(uri: &str) -> bool {
+    let (bus_name, _) = resolve_bus_names();
+    let Ok(connection) = zbus::blocking::Connection::session() else {
+        return false;
+    };
+    let destination = format!("org.mpris.MediaPlayer2.{bus_name}");
+    connection
+        .call_method(
+            Some(destination.as_str()),
+            "/org/mpris/MediaPlayer2",
+            Some("org.mpris.MediaPlayer2.Player"),
+            "OpenUri",
+            &(uri,),
+        )
+        .is_ok()
+}
+
 pub struct MprisHandle {
     tx: mpsc::UnboundedSender<MprisCommand>,
 }
@@ -86,14 +114,7 @@ impl MprisHandle {
             let local = tokio::task::LocalSet::new();
 
             local.block_on(&rt, async move {
-                // snapd's mpris interface rejects dotted names, and the snap's
-                // desktop file is exported as <snap>_<app>. Everything else keeps
-                // the reverse-DNS app id (Flathub requires it).
-                let (bus_name, desktop_entry) = if std::env::var("SNAP").is_ok() {
-                    ("sone", "sone_sone")
-                } else {
-                    ("io.github.lullabyX.sone", "io.github.lullabyX.sone")
-                };
+                let (bus_name, desktop_entry) = resolve_bus_names();
                 let player = match Player::builder(bus_name)
                     .can_play(true)
                     .can_pause(true)
