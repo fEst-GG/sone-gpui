@@ -25,6 +25,7 @@ mod playback;
 mod player_bar;
 mod privileges;
 mod reports;
+mod runtime;
 mod settings;
 mod settings_sheet;
 mod share;
@@ -92,7 +93,7 @@ fn main() {
     let host_caps = sone_audio::audio::probe_host_caps();
     let http = ProxiedHttp::from_settings(&settings.proxy, &host_caps);
     let store = open_library_store(&config_dir);
-    let runtime = tokio::runtime::Runtime::new().expect("tokio runtime failed to start");
+    let runtime = runtime::build_runtime().expect("tokio runtime failed to start");
     let audio_engine = playback::start_audio_engine(settings.proxy.clone());
     let audio_player = audio_engine.audio_player;
     let refresh_signal_path = audio_engine.refresh_signal_path;

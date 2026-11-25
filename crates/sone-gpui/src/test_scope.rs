@@ -6,6 +6,8 @@ use std::time::Duration;
 use tempfile::TempDir;
 use tokio::runtime::{Handle, Runtime};
 
+use crate::runtime::build_runtime;
+
 const PARENT_PREFIX: &str = "sone-gpui-tests-";
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -40,7 +42,7 @@ extern "C" fn remove_process_folder() {
 
 pub fn open() -> (Handle, PathBuf) {
     let folder = tempfile::tempdir_in(process_folder()).expect("no temporary directory");
-    let runtime = Runtime::new().expect("tokio runtime failed to start");
+    let runtime = build_runtime().expect("tokio runtime failed to start");
     let handle = runtime.handle().clone();
     let path = folder.path().to_path_buf();
     SCOPES.with(|scopes| {
