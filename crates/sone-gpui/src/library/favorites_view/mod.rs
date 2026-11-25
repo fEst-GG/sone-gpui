@@ -10,11 +10,10 @@ mod view;
 
 use std::cell::Cell;
 use std::rc::Rc;
-use std::sync::Arc;
 
 use gpui_kit::component::VirtualListScrollHandle;
 use gpui_kit::*;
-use sone_store::Favorite;
+use sone_store::{Favorite, StoreError};
 use tidal_client::tidal_api::{FavoriteKind, TidalTrack};
 use tokio::sync::oneshot;
 
@@ -62,12 +61,13 @@ struct TrackMatch {
 
 #[derive(Default)]
 struct FavoriteTracks {
-    rows: Arc<Vec<Favorite>>,
+    revision: Option<usize>,
     tracks: Vec<TidalTrack>,
     loved_positions: Vec<usize>,
     matches: Vec<TrackMatch>,
     is_parsed: bool,
-    _parse_task: Option<Task<()>>,
+    is_read_failed: bool,
+    _read_task: Option<Task<()>>,
 }
 
 pub struct FavoritesView {
@@ -89,17 +89,17 @@ pub struct FavoritesView {
 
 impl EventEmitter<ViewSelected> for FavoritesView {}
 
-fn parse_rows(rows: &[Favorite], item_type: &str) -> Vec<TidalTrack> {
-    rows.iter()
+fn parse_rows(rows: Vec<Favorite>, item_type: &str) -> Vec<TidalTrack> {
+    rows.into_iter()
         .filter_map(|row| {
-            let mut item = row.item.clone();
+            let mut item = row.item;
             let fields = item.as_object_mut()?;
             if fields.get("duration").is_none_or(|value| value.is_null()) {
                 fields.insert("duration".into(), 0.into());
             }
             let mut track: TidalTrack = serde_json::from_value(item).ok()?;
             track.backfill_artist();
-            track.date_added = Some(row.added_at.clone());
+            track.date_added = Some(row.added_at);
             track.item_type = Some(item_type.to_string());
             Some(track)
         })
@@ -171,36 +171,43 @@ impl FavoritesView {
         if library.is_loading_favorites(kind) {
             return;
         }
-        let rows = library.favorites(kind);
-        let collection = self.collection_mut(kind);
-        let is_read = collection._parse_task.is_some() && Arc::ptr_eq(&collection.rows, &rows);
-        if is_read {
+        let revision = Some(library.favorites_revision(kind));
+        let collection = library.collection().clone();
+        let shown = self.collection_mut(kind);
+        if shown.revision == revision {
             return;
         }
-        collection.rows = rows.clone();
+        shown.revision = revision;
         let item_type = match kind {
             FavoriteKind::Video => "video",
             _ => "track",
         };
-        let parse_result = cx
-            .background_executor()
-            .spawn(async move { parse_rows(&rows, item_type) });
+        let read_task = cx.background_executor().spawn(async move {
+            let rows = collection.store().favorites(kind)?;
+            Ok::<_, StoreError>(parse_rows(rows, item_type))
+        });
         let task = cx.spawn(async move |this, cx| {
-            let tracks = parse_result.await;
+            let read_result = read_task.await;
             this.update(cx, |this, cx| {
                 let sort = match kind {
                     FavoriteKind::Video => TrackSort::default(),
                     _ => this.sort,
                 };
-                let collection = this.collection_mut(kind);
-                collection.tracks = tracks;
-                collection.is_parsed = true;
-                sort.apply(&mut collection.tracks);
+                let shown = this.collection_mut(kind);
+                shown.is_parsed = true;
+                shown.is_read_failed = read_result.is_err();
+                match read_result {
+                    Ok(mut tracks) => {
+                        sort.apply(&mut tracks);
+                        shown.tracks = tracks;
+                    }
+                    Err(e) => log::warn!("[library] {e}"),
+                }
                 this.update_matches(cx);
             })
             .ok();
         });
-        self.collection_mut(kind)._parse_task = Some(task);
+        self.collection_mut(kind)._read_task = Some(task);
     }
 
     fn update_matches(&mut self, cx: &mut Context<Self>) {

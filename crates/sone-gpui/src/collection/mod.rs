@@ -1,5 +1,6 @@
 mod edits;
 mod failure;
+mod favorites;
 mod heart;
 mod recents;
 #[cfg(test)]
@@ -9,16 +10,16 @@ mod tests;
 
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
-use std::sync::Arc;
 
 use gpui_kit::*;
 use sone_core::ErrorKind;
-use sone_store::{Favorite, FolderEntry, FolderItem, StoreError, ROOT_FOLDER_ID};
+use sone_store::{FolderEntry, FolderItem, StoreError, ROOT_FOLDER_ID};
 use sone_sync::{Collection, CollectionChanged, CollectionEvent, CollectionKind, SyncTrigger};
 use tidal_client::tidal_api::FavoriteKind;
 
 pub use edits::{show_failure, toggle_favorite, toggle_favorite_with_notice};
 pub use failure::describe_failure;
+use favorites::{read_favorites, FavoriteRows, StoredFavorites};
 pub use heart::{HeartButton, HeartTarget};
 pub use recents::RecentKind;
 
@@ -37,14 +38,14 @@ pub struct PlaylistItemRemoved {
 
 #[derive(Default)]
 struct LibraryRows {
-    favorites: HashMap<FavoriteKind, Vec<Favorite>>,
+    favorites: HashMap<FavoriteKind, FavoriteRows>,
     folders: HashMap<String, Vec<FolderEntry>>,
 }
 
 pub struct Library {
     collection: Collection,
     favorite_ids: HashMap<FavoriteKind, HashSet<String>>,
-    favorites: HashMap<FavoriteKind, Arc<Vec<Favorite>>>,
+    favorites: HashMap<FavoriteKind, StoredFavorites>,
     folders: HashMap<String, Rc<Vec<FolderEntry>>>,
     is_restored: bool,
     has_synced: bool,
@@ -127,25 +128,6 @@ impl Library {
         !self.is_restored || (!self.has_synced && self.root_entries().is_empty())
     }
 
-    pub fn is_loading_favorites(&self, kind: FavoriteKind) -> bool {
-        let is_reloading = self
-            .pending_reloads
-            .contains(&CollectionKind::Favorites(kind));
-        match self.favorites.get(&kind) {
-            Some(rows) => rows.is_empty() && (!self.has_synced || is_reloading),
-            None => is_reloading,
-        }
-    }
-
-    pub fn favorites_error(&self, kind: FavoriteKind) -> Option<ErrorKind> {
-        let is_empty = self.favorites.get(&kind).is_none_or(|rows| rows.is_empty());
-        let is_read_failed = self.failed_reads.contains(&CollectionKind::Favorites(kind));
-        match is_read_failed {
-            true => Some(ErrorKind::Internal),
-            false => self.sync_error.filter(|_| is_empty),
-        }
-    }
-
     pub fn is_unreachable(&self) -> bool {
         self.sync_error == Some(ErrorKind::Network)
     }
@@ -160,16 +142,6 @@ impl Library {
 
     pub fn sync_count(&self) -> usize {
         self.sync_count
-    }
-
-    pub fn is_favorite(&self, kind: FavoriteKind, id: &str) -> bool {
-        self.favorite_ids
-            .get(&kind)
-            .is_some_and(|ids| ids.contains(id))
-    }
-
-    pub fn favorites(&self, kind: FavoriteKind) -> Arc<Vec<Favorite>> {
-        self.favorites.get(&kind).cloned().unwrap_or_default()
     }
 
     pub fn folder_entries(&self, folder_id: &str) -> Rc<Vec<FolderEntry>> {
@@ -216,10 +188,8 @@ impl Library {
     }
 
     fn replace_rows(&mut self, rows: LibraryRows, cx: &mut Context<Self>) {
-        for (kind, favorites) in rows.favorites {
-            let ids = favorites.iter().map(|row| row.id.clone()).collect();
-            self.favorite_ids.insert(kind, ids);
-            self.favorites.insert(kind, Arc::new(favorites));
+        for (kind, rows) in rows.favorites {
+            self.replace_favorites(kind, rows);
         }
         if !rows.folders.is_empty() {
             self.folders = rows
@@ -274,7 +244,7 @@ fn read_rows(collection: &Collection, kind: CollectionKind) -> Result<LibraryRow
     let mut rows = LibraryRows::default();
     match kind {
         CollectionKind::Favorites(kind) => {
-            rows.favorites.insert(kind, store.favorites(kind)?);
+            rows.favorites.insert(kind, read_favorites(store, kind)?);
         }
         CollectionKind::Library => {
             let mut folder_ids = vec![ROOT_FOLDER_ID.to_string()];

@@ -7,6 +7,7 @@ use gpui_kit::{
     div, px, size, AppContext, Context, Entity, IntoElement, Modifiers, ParentElement, Render,
     Styled, TestAppContext, VisualTestContext, Window,
 };
+use sone_store::Favorite;
 use sone_sync::{SyncMode, SyncScope};
 use tidal_client::tidal_api::{FavoriteKind, TidalTrack};
 
@@ -77,20 +78,21 @@ fn a_click_fills_the_heart_at_once_and_reaches_the_server(cx: &mut TestAppContex
     let server = connect_library(cx, |_| {});
     let held_reply = server.hold_next("POST", "favorites/tracks");
     let cx = open_heart(cx);
+    let read_revision = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| {
+            Library::global(cx)
+                .read(cx)
+                .favorites_revision(FavoriteKind::Track)
+        })
+    };
+    let revision = read_revision(cx);
 
     click_heart(cx);
     assert!(is_heart_filled(cx));
 
     held_reply.release();
     wait_until(cx, |_| server.state().is_liked("tracks", 7));
-    wait_until(cx, |cx| {
-        cx.update(|_, cx| {
-            !Library::global(cx)
-                .read(cx)
-                .favorites(FavoriteKind::Track)
-                .is_empty()
-        })
-    });
+    wait_until(cx, |cx| read_revision(cx) > revision);
     assert!(is_heart_filled(cx));
     assert!(list_toasts(cx).is_empty());
 }
@@ -187,6 +189,34 @@ fn favorites_count_as_loading_until_their_rows_are_read(cx: &mut TestAppContext)
 }
 
 #[gpui_kit::test]
+fn the_rows_of_loved_tracks_stay_in_the_store(cx: &mut TestAppContext) {
+    let kinds = [
+        FavoriteKind::Track,
+        FavoriteKind::Video,
+        FavoriteKind::Album,
+    ];
+    open_library(cx, |store| {
+        for kind in kinds {
+            let favorite = Favorite {
+                id: "7".into(),
+                added_at: "2026-01-01".into(),
+                item: serde_json::json!({ "id": 7, "title": "Song" }),
+            };
+            store.upsert_favorites(kind, &[favorite]).unwrap();
+        }
+    });
+    let library = cx.update(|cx| Library::global(cx));
+    cx.run_until_parked();
+
+    let kept_row_counts = library.read_with(cx, |library, _| {
+        assert!(kinds.iter().all(|kind| library.is_favorite(*kind, "7")));
+        kinds.map(|kind| library.favorites[&kind].kept_rows.len())
+    });
+
+    assert_eq!(kept_row_counts, [0, 0, 1]);
+}
+
+#[gpui_kit::test]
 fn signing_out_empties_the_hearts_and_the_recents(cx: &mut TestAppContext) {
     let server = connect_library(cx, |_| {});
     server.state().like("tracks", 7);
@@ -210,6 +240,6 @@ fn signing_out_empties_the_hearts_and_the_recents(cx: &mut TestAppContext) {
     cx.update(|_, cx| {
         let library = Library::global(cx).read(cx);
         assert!(library.recent_ids(RecentKind::Playlists).is_empty());
-        assert!(library.favorites(FavoriteKind::Track).is_empty());
+        assert!(!library.is_favorite(FavoriteKind::Track, "7"));
     });
 }

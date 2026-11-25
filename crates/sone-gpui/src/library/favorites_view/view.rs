@@ -3,6 +3,7 @@ use std::rc::Rc;
 use gpui_kit::base::ElementExt;
 use gpui_kit::component::v_virtual_list;
 use gpui_kit::*;
+use sone_core::ErrorKind;
 use tidal_client::tidal_api::FavoriteKind;
 
 use super::header::{COLUMN_HEADER_HEIGHT, HEADER_HEIGHT, TABS_HEIGHT};
@@ -145,7 +146,14 @@ impl FavoritesView {
     fn render_empty(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> AnyElement {
         let is_filtered = !self.videos.loved_positions.is_empty();
         let kind = self.tab.kind();
-        let error = Library::global(cx).read(cx).favorites_error(kind);
+        let shown = match self.tab {
+            FavoritesTab::Tracks => &self.tracks,
+            FavoritesTab::Videos => &self.videos,
+        };
+        let error = match shown.is_read_failed {
+            true => Some(ErrorKind::Internal),
+            false => Library::global(cx).read(cx).favorites_error(kind),
+        };
         let (icon, title, text) = match (self.tab, is_filtered) {
             _ if error.is_some() => (
                 Some("icons/heart.svg"),
