@@ -74,7 +74,8 @@ fn count_settled_messages(fixture: &Fixture, cx: &mut VisualTestContext) -> usiz
     let connections = fixture.server.socket().connection_count();
     cx.update(|_, cx| AppState::global(cx).privileges.notify_tokens_refreshed());
     wait_until(cx, |_| {
-        fixture.server.socket().connection_count() == connections + 1
+        let socket = fixture.server.socket();
+        socket.connection_count() == connections + 1 && socket.closed_count() >= connections
     });
     fixture.server.socket().messages().len()
 }
