@@ -17,6 +17,7 @@ use crate::navigation::FeedUnseen;
 use crate::pages::CurrentUser;
 use crate::playback::Player;
 use crate::reports::PlayReports;
+use crate::signal_path::SignalPathView;
 use crate::toast::Toaster;
 use crate::window_chrome::{render_resize_edges, render_title_bar, TitleBarMode};
 
@@ -30,6 +31,7 @@ pub struct RootView {
     screen: Screen,
     player: Entity<Player>,
     maximized: Entity<MaximizedView>,
+    signal_path: Entity<SignalPathView>,
     is_signing_out: bool,
     title_bar_mode: TitleBarMode,
     session_retry: SessionRetry,
@@ -55,10 +57,12 @@ impl RootView {
                 }
             });
         let maximized = cx.new(|cx| MaximizedView::new(player.clone(), window, cx));
+        let signal_path = cx.new(|cx| SignalPathView::new(player.clone(), cx));
         let mut root = Self {
             window_handle: window.window_handle(),
             screen: Screen::Login(cx.new(|_| Login::new())),
             maximized,
+            signal_path,
             player,
             is_signing_out: false,
             title_bar_mode,
@@ -247,6 +251,7 @@ impl Render for RootView {
             root = root.children(render_resize_edges(window));
         }
         root.child(self.maximized.clone())
+            .child(self.signal_path.clone())
             .child(render_pointer_exit_listener())
             .child(Toaster::global(cx))
             .child(MenuHost::global(cx))

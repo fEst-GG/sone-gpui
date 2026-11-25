@@ -5,7 +5,10 @@ use super::failure::DEVICE_BUSY;
 use super::model::AdvanceOptions;
 use super::notices::{describe_audio_error, show_audio_notice};
 use super::{AudioEvent, Player};
+use crate::signal_path::SignalPathPanel;
 use crate::toast::{ToastKind, Toaster};
+
+const SIGNAL_PATH_EVENT: &str = "signal-path-changed";
 
 impl Player {
     #[cfg(test)]
@@ -89,6 +92,10 @@ impl Player {
             }
             AudioEvent::Pipeline { name, payload } => (name, payload),
         };
+        if name == SIGNAL_PATH_EVENT {
+            SignalPathPanel::global(cx).update(cx, |panel, cx| panel.apply_event(&payload, cx));
+            return;
+        }
         if show_audio_notice(&name, &payload, cx) {
             return;
         }

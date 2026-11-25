@@ -4,61 +4,61 @@
 //! 2 s heartbeat. Runs in the Tauri command handler thread — never on
 //! the audio thread.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct DacHwParams {
-    pub(crate) card_index: u32,
-    pub(crate) card_name: String,
-    pub(crate) pcm_device: String,
-    pub(crate) format: String,
-    pub(crate) rate: u32,
-    pub(crate) channels: u32,
-    pub(crate) period_size: u32,
-    pub(crate) buffer_size: u32,
-    pub(crate) state: HwParamsState,
+pub struct DacHwParams {
+    pub card_index: u32,
+    pub card_name: String,
+    pub pcm_device: String,
+    pub format: String,
+    pub rate: u32,
+    pub channels: u32,
+    pub period_size: u32,
+    pub buffer_size: u32,
+    pub state: HwParamsState,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-pub(crate) enum HwParamsState {
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum HwParamsState {
     Active,
     Closed,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct OsMixerInfo {
-    pub(crate) server: String,
-    pub(crate) default_sink_name: String,
+pub struct OsMixerInfo {
+    pub server: String,
+    pub default_sink_name: String,
     /// Sink SONE's stream feeds.
-    pub(crate) sink_name: String,
+    pub sink_name: String,
     /// Empty when unknown.
-    pub(crate) sink_format: String,
+    pub sink_format: String,
     /// Rate the mixer runs at; None when it can't be determined.
-    pub(crate) sink_rate: Option<u32>,
-    pub(crate) sink_channels: u32,
+    pub sink_rate: Option<u32>,
+    pub sink_channels: u32,
     /// Linear amplitude multiplier the OS applies along the route (our
     /// stream, virtual sinks, the device) before the kernel write. 1.0 =
     /// unity. 0.0 = mute.
-    pub(crate) sink_volume: f32,
+    pub sink_volume: f32,
     /// `sink_volume` on the cubic slider scale `pactl` and the GNOME/KDE
     /// volume widgets use. 100 = unity.
-    pub(crate) sink_volume_percent: u32,
-    pub(crate) sink_muted: bool,
+    pub sink_volume_percent: u32,
+    pub sink_muted: bool,
     /// Virtual sinks between `sink_name` and the device, in order.
-    pub(crate) virtual_route: Vec<VirtualHop>,
+    pub virtual_route: Vec<VirtualHop>,
     /// Rate at the device; None when unknown.
-    pub(crate) device_rate: Option<u32>,
+    pub device_rate: Option<u32>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct VirtualHop {
-    pub(crate) name: String,
+pub struct VirtualHop {
+    pub name: String,
     /// Rate this hop runs at; None when unknown.
-    pub(crate) rate: Option<u32>,
+    pub rate: Option<u32>,
 }
 
 /// Pad-caps snapshot from an audio pipeline probe.

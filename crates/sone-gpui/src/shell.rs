@@ -14,6 +14,7 @@ use crate::now_playing::{Drawer, DrawerView};
 use crate::pages::{CurrentUser, Page, PageScroll};
 use crate::playback::Player;
 use crate::player_bar::PlayerBar;
+use crate::signal_path::SignalPathPanel;
 use crate::smooth_scroll::SmoothScroll;
 
 const PAGE_MAX_WIDTH: f32 = 1520.;
@@ -268,6 +269,9 @@ impl Render for Layout {
                 "escape" if cx.has_active_drag() => {
                     cx.stop_active_drag(window);
                 }
+                "escape" if is_signal_path_open(cx) && !MenuHost::global(cx).read(cx).is_open() => {
+                    SignalPathPanel::global(cx).update(cx, |panel, cx| panel.close(cx));
+                }
                 "escape" if is_maximized_open(cx) && !MenuHost::global(cx).read(cx).is_open() => {
                     MaximizedPlayer::global(cx).update(cx, |state, cx| state.set_open(false, cx));
                 }
@@ -300,6 +304,10 @@ impl Render for Layout {
 
 #[cfg(test)]
 mod tests;
+
+fn is_signal_path_open(cx: &App) -> bool {
+    SignalPathPanel::global(cx).read(cx).is_open()
+}
 
 fn is_maximized_open(cx: &App) -> bool {
     MaximizedPlayer::global(cx).read(cx).is_open()

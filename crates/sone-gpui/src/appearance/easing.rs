@@ -46,6 +46,10 @@ pub fn ease_out(progress: f32) -> f32 {
     cubic_bezier(progress, 0., 0., 0.2, 1.)
 }
 
+pub fn ease_emphasized(progress: f32) -> f32 {
+    cubic_bezier(progress, 0.22, 1., 0.36, 1.)
+}
+
 pub fn ease_standard(progress: f32) -> f32 {
     cubic_bezier(progress, 0.4, 0., 0.2, 1.)
 }

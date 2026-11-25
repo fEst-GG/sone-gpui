@@ -22,6 +22,7 @@ mod player_bar;
 mod reports;
 mod share;
 mod shell;
+mod signal_path;
 mod smooth_scroll;
 mod toast;
 mod tray;
@@ -48,6 +49,7 @@ use now_playing::Drawer;
 use offline::{Downloads, OfflineOpener};
 use playback::Player;
 use reports::PlayReports;
+use signal_path::{SignalPathPanel, SignalPathSource};
 use toast::Toaster;
 use tray::Tray;
 use window_chrome::TitleBarMode;
@@ -75,6 +77,7 @@ fn main() {
     let runtime = tokio::runtime::Runtime::new().expect("tokio runtime failed to start");
     let audio_engine = playback::start_audio_engine(settings.proxy.clone());
     let audio_player = audio_engine.audio_player;
+    let refresh_signal_path = audio_engine.refresh_signal_path;
     if settings.exclusive_mode || settings.bit_perfect {
         audio_player
             .set_exclusive_mode(settings.exclusive_mode, settings.exclusive_device.clone())
@@ -144,6 +147,8 @@ fn main() {
                 player.restore(cx);
             });
             IdleInhibition::init(Arc::new(NullIdleWindow), cx);
+            SignalPathPanel::init(cx);
+            cx.set_global(SignalPathSource(refresh_signal_path));
             MaximizedPlayer::init(player.clone(), cx);
             MainWindow::init(player.clone(), title_bar_mode, is_signed_in, cx);
             MenuHost::init(player.clone(), cx);
