@@ -265,8 +265,10 @@ impl Render for FeedView {
                 div()
                     .child(
                         div()
+                            .debug_selector(|| "feed-group-label".into())
                             .mb_3()
                             .text_size(px(14.))
+                            .line_height(px(20.))
                             .font_weight(TypeRole::LabelLarge.emphasized_weight())
                             .text_color(theme.text_secondary)
                             .child(group.label),

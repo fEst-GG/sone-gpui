@@ -83,3 +83,24 @@ fn a_feed_row_is_no_longer_marked_open_after_its_menu_closes(cx: &mut TestAppCon
 
     assert_eq!(feed.read_with(cx, |feed, _| feed.menu_row), None);
 }
+
+#[gpui_kit::test]
+fn a_feed_group_label_is_as_tall_as_the_web_heading(cx: &mut TestAppContext) {
+    let player = open_player(cx);
+    cx.update(|cx| cx.set_global(CurrentUser(Some(1))));
+    let feed = cx.new(|cx| FeedView::new(player, cx));
+    let cx = open_page(cx, feed.clone().into());
+    wait_until(cx, |cx| {
+        feed.read_with(cx, |feed, _| feed.has_finished_marking_seen())
+    });
+    let items = json!({ "items": [{
+        "kind": "album",
+        "occurredAt": "2026-11-01T00:00:00Z",
+        "item": { "id": 5, "title": "Discovery" }
+    }] });
+    feed.update(cx, |feed, cx| feed.apply(Ok(items), cx));
+
+    let label = read_bounds(cx, "feed-group-label");
+
+    assert_eq!(f32::from(label.size.height), 20.);
+}
