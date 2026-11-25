@@ -7,7 +7,7 @@ use crate::collection::test_support::wait_until;
 use crate::reports::test_support::RecordingSink;
 use crate::reports::PlayReports;
 
-fn watch_reports(fixture: &Fixture, cx: &mut TestAppContext) -> RecordingSink {
+pub(super) fn watch_reports(fixture: &Fixture, cx: &mut TestAppContext) -> RecordingSink {
     let sink = RecordingSink::default();
     let (_, notices) = unbounded_channel();
     let player = fixture.player.clone();

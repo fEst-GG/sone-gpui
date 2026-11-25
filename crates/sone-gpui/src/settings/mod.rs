@@ -2,11 +2,17 @@ mod content;
 #[cfg(test)]
 mod content_tests;
 mod file;
+#[cfg(test)]
+mod listenbrainz_tests;
 mod output;
 #[cfg(test)]
 mod output_tests;
 #[cfg(test)]
 mod report_tests;
+mod scrobble;
+mod scrobble_flow;
+#[cfg(test)]
+mod scrobble_tests;
 #[cfg(test)]
 mod setter_tests;
 mod setters;
@@ -24,6 +30,8 @@ use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 use tokio::sync::oneshot;
 
 pub use file::{SettingsChange, SettingsFile};
+#[allow(unused_imports)]
+pub use scrobble::{Connection, ConnectionStep, Scrobbler, ScrobblerEndpoints};
 
 use crate::backend::AppState;
 use crate::playback::Player;
@@ -50,6 +58,7 @@ pub struct AppSettings {
     mode: output::AudioMode,
     device: Option<String>,
     previous_output: Option<output::PreviousOutput>,
+    scrobbler_state: scrobble::ScrobblerState,
     is_output_switching: bool,
     stored_volume: f32,
     volume_task: Option<(f32, Task<()>)>,
@@ -103,6 +112,7 @@ impl AppSettings {
             mode: output::AudioMode::from_settings(&current),
             device: current.exclusive_device.clone(),
             previous_output: None,
+            scrobbler_state: scrobble::ScrobblerState::default(),
             is_output_switching: false,
             stored_volume: current.volume,
             volume_task: None,

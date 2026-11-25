@@ -1,11 +1,12 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use fake_tidal::FakeTidal;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext};
 
 use super::{AppSettings, SettingsChanged};
 use crate::backend::AppState;
-use crate::collection::test_support::{open_library, wait_until};
+use crate::collection::test_support::{connect_library, open_library, wait_until};
 use crate::playback::Player;
 
 pub(super) struct Fixture {
@@ -23,6 +24,21 @@ pub(super) fn open_with(
     edit: impl FnOnce(&mut tidal_client::settings::Settings),
 ) -> (Fixture, &mut VisualTestContext) {
     open_library(cx, |_| {});
+    finish_open(cx, edit)
+}
+
+pub(super) fn open_connected(
+    cx: &mut TestAppContext,
+) -> (Fixture, FakeTidal, &mut VisualTestContext) {
+    let server = connect_library(cx, |_| {});
+    let (fixture, cx) = finish_open(cx, |_| {});
+    (fixture, server, cx)
+}
+
+fn finish_open(
+    cx: &mut TestAppContext,
+    edit: impl FnOnce(&mut tidal_client::settings::Settings),
+) -> (Fixture, &mut VisualTestContext) {
     cx.update(|cx| AppState::global(cx).settings_file.update(edit).unwrap());
     let (_, audio_events) = tokio::sync::mpsc::unbounded_channel();
     let stored = read_stored_in(cx);

@@ -6,7 +6,9 @@ use sone_services::tidal_report::TidalReporter;
 use tidal_client::settings::{ScrobbleSettings, Settings};
 use tokio::sync::mpsc::UnboundedReceiver;
 
-use super::command::{DiscordTrack, ReportCommand, StartReport, TidalPlay};
+use super::command::{
+    DiscordTrack, ReportCommand, ScrobblerOverview, ScrobblerStatus, StartReport, TidalPlay,
+};
 use super::services::{configure_discord, register_providers, ReportServices};
 use super::ReportSink;
 use crate::settings::SettingsFile;
@@ -168,6 +170,22 @@ async fn apply(context: &WorkerContext, command: ReportCommand) {
         }),
         ReportCommand::SetDiscordStatusText(text) => {
             discord.send(DiscordCommand::SetStatusText { text })
+        }
+        ReportCommand::AddScrobbler(provider) => manager.add_provider(provider.0).await,
+        ReportCommand::RemoveScrobbler(name) => manager.remove_provider(&name).await,
+        ReportCommand::ListScrobblers(reply) => {
+            let statuses = manager.provider_statuses().await.into_iter();
+            let overview = ScrobblerOverview {
+                statuses: statuses
+                    .map(|status| ScrobblerStatus {
+                        name: status.name,
+                        is_connected: status.connected,
+                        username: status.username,
+                    })
+                    .collect(),
+                queue_size: manager.queue_size().await,
+            };
+            let _ = reply.send(overview);
         }
         ReportCommand::SetPlayReporting(is_enabled) => {
             tidal.set_enabled(is_enabled);

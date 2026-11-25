@@ -125,33 +125,60 @@ async fn register_audioscrobbler(
 }
 
 fn make_audioscrobbler(name: &'static str, http: &ProxiedHttp) -> Option<AudioscrobblerProvider> {
-    let (has_keys, key_a, key_b, api_url, auth_url) = match name {
-        "lastfm" => (
-            embedded_lastfm::has_stream_keys(),
-            embedded_lastfm::stream_key_a(),
-            embedded_lastfm::stream_key_b(),
-            "https://ws.audioscrobbler.com/2.0/",
-            "https://www.last.fm/api/auth/",
-        ),
-        "librefm" => (
-            embedded_librefm::has_stream_keys(),
-            embedded_librefm::stream_key_a(),
-            embedded_librefm::stream_key_b(),
-            LIBREFM_API_URL,
-            "https://libre.fm/api/auth/",
-        ),
-        _ => return None,
-    };
-    if !has_keys {
+    let endpoint = AudioscrobblerEndpoint::embedded(name);
+    if endpoint.is_none() {
         log::warn!("[reports] {name} has a saved account but this build has no {name} keys");
-        return None;
     }
-    Some(AudioscrobblerProvider::new(
-        name,
-        api_url,
-        auth_url,
-        key_a,
-        key_b,
-        http.clone(),
-    ))
+    endpoint.map(|endpoint| endpoint.make_provider(http))
+}
+
+#[derive(Clone)]
+pub struct AudioscrobblerEndpoint {
+    pub name: &'static str,
+    pub api_url: &'static str,
+    pub auth_url: &'static str,
+    pub key_a: String,
+    pub key_b: String,
+}
+
+impl AudioscrobblerEndpoint {
+    pub fn embedded(name: &str) -> Option<Self> {
+        let (name, has_keys, key_a, key_b, api_url, auth_url) = match name {
+            "lastfm" => (
+                "lastfm",
+                embedded_lastfm::has_stream_keys(),
+                embedded_lastfm::stream_key_a(),
+                embedded_lastfm::stream_key_b(),
+                "https://ws.audioscrobbler.com/2.0/",
+                "https://www.last.fm/api/auth/",
+            ),
+            "librefm" => (
+                "librefm",
+                embedded_librefm::has_stream_keys(),
+                embedded_librefm::stream_key_a(),
+                embedded_librefm::stream_key_b(),
+                LIBREFM_API_URL,
+                "https://libre.fm/api/auth/",
+            ),
+            _ => return None,
+        };
+        has_keys.then_some(Self {
+            name,
+            api_url,
+            auth_url,
+            key_a,
+            key_b,
+        })
+    }
+
+    pub fn make_provider(&self, http: &ProxiedHttp) -> AudioscrobblerProvider {
+        AudioscrobblerProvider::new(
+            self.name,
+            self.api_url,
+            self.auth_url,
+            self.key_a.clone(),
+            self.key_b.clone(),
+            http.clone(),
+        )
+    }
 }

@@ -2,6 +2,8 @@ mod command;
 mod outbox;
 #[cfg(test)]
 mod play_reporting_tests;
+#[cfg(test)]
+mod scrobbler_tests;
 mod services;
 #[cfg(test)]
 pub(crate) mod test_support;
@@ -18,8 +20,8 @@ use tidal_client::settings::Settings;
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver};
 use tokio::sync::oneshot;
 
-pub use command::{ReportCommand, StartReport};
-pub use services::{DiscordSink, ReportNotice};
+pub use command::{NewScrobbler, ReportCommand, ScrobblerOverview, StartReport};
+pub use services::{AudioscrobblerEndpoint, DiscordSink, ReportNotice};
 
 use crate::backend::AppState;
 use crate::collection::Library;
