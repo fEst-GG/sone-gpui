@@ -7,14 +7,17 @@ mod track_info;
 mod transport;
 mod volume_slider;
 
+use std::time::Duration;
+
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
-use crate::appearance::DerivedTheme;
+use crate::appearance::{ease_standard, DerivedTheme};
 use crate::collection::{HeartButton, HeartTarget, Library};
 use crate::maximized_player::MaximizedPlayer;
 use crate::menu::{AnchorButton, MenuAnchor, MenuHost, MenuTarget, TrackTarget};
-use crate::now_playing::{Drawer, DrawerTab};
+use crate::now_playing::{Drawer, DrawerTab, Transition};
 use crate::playback::Player;
 use drawer_buttons::render_drawer_button;
 use mini_button::render_mini_player_button;
@@ -22,10 +25,13 @@ use quality_badge::{render_quality_badge, resolve_quality_badge};
 pub(crate) use transport::{TransportControls, TransportStyle};
 pub(crate) use volume_slider::VolumeSlider;
 
+const COVER_ZOOM_DURATION: Duration = Duration::from_millis(500);
+
 pub struct PlayerBar {
     player: Entity<Player>,
     volume_slider: Entity<VolumeSlider>,
     transport: Entity<TransportControls>,
+    cover_zoom: Transition,
     _player_observation: Subscription,
     _library_observation: Subscription,
     _drawer_observation: Subscription,
@@ -41,6 +47,7 @@ impl PlayerBar {
             transport: cx
                 .new(|cx| TransportControls::new(player.clone(), TransportStyle::PLAYER_BAR, cx)),
             player,
+            cover_zoom: Transition::new(0., COVER_ZOOM_DURATION, ease_standard),
             _player_observation: player_observation,
             _library_observation: library_observation,
             _drawer_observation: drawer_observation,
@@ -49,7 +56,7 @@ impl PlayerBar {
 }
 
 impl Render for PlayerBar {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
         let player = self.player.read(cx);
         let has_track = player.current_track().is_some();
@@ -81,7 +88,7 @@ impl Render for PlayerBar {
                     .flex()
                     .items_center()
                     .gap_3()
-                    .child(self.render_track_info(&theme, cx))
+                    .child(self.render_track_info(&theme, window, cx))
                     .when_some(heart_target, |this, target| {
                         this.child(
                             div()
@@ -123,11 +130,16 @@ impl Render for PlayerBar {
                     })
                     .when(has_track, |this| {
                         this.child(
-                            render_icon_button("maximize", "icons/maximize-2.svg", &theme)
-                                .on_click(|_, _, cx| {
-                                    MaximizedPlayer::global(cx)
-                                        .update(cx, |state, cx| state.set_open(true, cx));
-                                }),
+                            render_icon_button(
+                                "maximize",
+                                "icons/maximize-2.svg",
+                                "Fullscreen player",
+                                &theme,
+                            )
+                            .on_click(|_, _, cx| {
+                                MaximizedPlayer::global(cx)
+                                    .update(cx, |state, cx| state.set_open(true, cx));
+                            }),
                         )
                     }),
             )
@@ -152,10 +164,24 @@ fn render_menu_button(target: TrackTarget, theme: &DerivedTheme) -> impl IntoEle
         }))
 }
 
-fn render_icon_button(id: &'static str, icon: &'static str, theme: &DerivedTheme) -> Stateful<Div> {
+fn render_icon_button(
+    id: &'static str,
+    icon: &'static str,
+    tooltip: &'static str,
+    theme: &DerivedTheme,
+) -> Stateful<Div> {
+    let hover_text = theme.text_primary;
     div()
         .id(id)
         .debug_selector(|| id.to_string())
+        .group(id)
         .cursor_pointer()
-        .child(svg().path(icon).size(px(16.)).text_color(theme.text_faint))
+        .tooltip(move |window, cx| Tooltip::new(tooltip).build(window, cx))
+        .child(
+            svg()
+                .path(icon)
+                .size(px(16.))
+                .text_color(theme.text_faint)
+                .group_hover(id, move |style| style.text_color(hover_text)),
+        )
 }
