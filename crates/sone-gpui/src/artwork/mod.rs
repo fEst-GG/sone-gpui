@@ -1,15 +1,19 @@
 mod backdrop;
 mod cache;
+#[cfg(test)]
+mod cache_tests;
+mod decode;
 mod disk_cache;
 #[cfg(test)]
 mod disk_cache_tests;
+mod frame_usage;
 mod loader;
 #[cfg(test)]
 pub(crate) mod pipeline_tests;
 mod player_backdrop;
 mod png;
 
-use std::time::Instant;
+use std::sync::Arc;
 
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -18,7 +22,7 @@ use crate::appearance::DerivedTheme;
 
 pub use backdrop::lookup_backdrop;
 use cache::Artwork;
-pub use cache::ArtworkCache;
+pub use cache::{clear_images, ArtworkCache};
 pub use disk_cache::ImageDiskCache;
 pub use player_backdrop::lookup_player_backdrop;
 pub use png::encode_rgba_png;
@@ -75,16 +79,24 @@ pub fn to_tidal_promo_image_url(id: &str) -> Option<SharedString> {
 
 pub enum ImageStatus {
     Pending,
-    Ready(std::sync::Arc<Image>),
+    Ready(Arc<RenderImage>),
     Failed,
 }
 
-pub fn read_image_status(url: &SharedString, cx: &mut App) -> ImageStatus {
-    match ArtworkCache::lookup(url, cx) {
+pub fn read_image_status(url: &SharedString, window: &Window, cx: &mut App) -> ImageStatus {
+    match ArtworkCache::use_in_frame(url, window, cx) {
         Artwork::Pending => ImageStatus::Pending,
         Artwork::Ready(image) => ImageStatus::Ready(image),
         Artwork::Unavailable { .. } => ImageStatus::Failed,
     }
+}
+
+pub fn render_image(image: &Arc<RenderImage>) -> Img {
+    let image = image.clone();
+    img(move |window: &mut Window, cx: &mut App| {
+        ArtworkCache::mark_painted(&image, window, cx);
+        Some(Ok(image.clone()))
+    })
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -146,40 +158,34 @@ impl TidalImage {
 impl RenderOnce for TidalImage {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
-        let artwork = match &self.url {
-            Some(url) => ArtworkCache::lookup(url, cx),
-            None => Artwork::Unavailable {
-                retry_at: Instant::now(),
-            },
-        };
         let corners = self.corners;
         let frame = div()
+            .relative()
             .size_full()
             .overflow_hidden()
             .map(|this| match corners {
                 Some(corners) => round_corners(this, corners),
                 None => this,
             });
-        match artwork {
-            Artwork::Ready(image) => frame.child(
-                img(image)
-                    .size_full()
-                    .object_fit(ObjectFit::Cover)
-                    .map(|this| match corners {
-                        Some(corners) => round_corners(this, corners),
-                        None => this,
-                    }),
-            ),
-            Artwork::Pending => frame.bg(theme.bg_surface_hover),
-            Artwork::Unavailable { .. } => {
-                let icon = match self.kind {
-                    ImageKind::Album => "icons/list-music.svg",
-                    ImageKind::Playlist => "icons/play.svg",
-                    ImageKind::Artist => "icons/user.svg",
-                    ImageKind::Folder => "icons/folder-open.svg",
-                };
-                frame
-                    .flex()
+        let icon = match self.kind {
+            ImageKind::Album => "icons/list-music.svg",
+            ImageKind::Playlist => "icons/play.svg",
+            ImageKind::Artist => "icons/user.svg",
+            ImageKind::Folder => "icons/folder-open.svg",
+        };
+        let cached_artwork = match &self.url {
+            Some(url) => cx.global::<ArtworkCache>().peek(url),
+            None => None,
+        };
+        let is_ready = matches!(cached_artwork, Some(Artwork::Ready(_)));
+        let is_unavailable =
+            self.url.is_none() || matches!(cached_artwork, Some(Artwork::Unavailable { .. }));
+        frame
+            .when(!is_ready && !is_unavailable, |this| {
+                this.bg(theme.bg_surface_hover)
+            })
+            .when(is_unavailable, |this| {
+                this.flex()
                     .items_center()
                     .justify_center()
                     .bg(linear_gradient(
@@ -188,11 +194,39 @@ impl RenderOnce for TidalImage {
                         linear_color_stop(theme.bg_surface, 1.),
                     ))
                     .child(svg().path(icon).size(px(24.)).text_color(rgb(GRAY_600)))
-            }
-        }
+            })
+            .when_some(self.url, |this, url| {
+                this.child(render_cover(url, corners.unwrap_or_default()))
+            })
     }
 }
 
+fn render_cover(url: SharedString, corners: Corners<Pixels>) -> impl IntoElement {
+    canvas(
+        move |bounds, window, cx| {
+            let viewport = Bounds {
+                origin: Point::default(),
+                size: window.viewport_size(),
+            };
+            let is_near = bounds.intersects(&viewport.dilate(PRELOAD_DISTANCE));
+            is_near.then(|| ArtworkCache::use_in_frame(&url, window, cx))
+        },
+        move |bounds, artwork, window, cx| {
+            let Some(Artwork::Ready(image)) = artwork else {
+                return;
+            };
+            ArtworkCache::mark_painted(&image, window, cx);
+            let image_bounds = ObjectFit::Cover.get_bounds(bounds, image.size(0));
+            if let Err(e) = window.paint_image(bounds, image_bounds, corners, image, 0, false) {
+                log::warn!("[artwork] a cover was not painted: {e}");
+            }
+        },
+    )
+    .absolute()
+    .inset_0()
+}
+
+const PRELOAD_DISTANCE: Pixels = px(320.);
 const GRAY_600: u32 = 0x4a5565;
 
 #[cfg(test)]

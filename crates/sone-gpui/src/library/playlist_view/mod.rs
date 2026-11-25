@@ -271,10 +271,10 @@ impl Render for PlaylistView {
                             view,
                             "playlist-tracks",
                             self.item_sizes(),
-                            move |this, range, _, cx| {
+                            move |this, range, window, cx| {
                                 range
                                     .map(|item| match item {
-                                        0 => this.render_header(&theme, cx),
+                                        0 => this.render_header(&theme, window, cx),
                                         1 => this.render_filter(),
                                         2 => this.render_column_header(&theme, cx),
                                         item => {

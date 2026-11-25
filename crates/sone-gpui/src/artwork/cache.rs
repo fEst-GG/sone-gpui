@@ -1,27 +1,52 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui_kit::*;
 
+use super::decode::count_decoded_bytes;
+use super::frame_usage::{FrameUsage, WindowUsage};
 use super::loader::ImageLoader;
 use crate::backend::AppState;
 
-const RETRY_DELAY: Duration = Duration::from_secs(30);
-const MAX_CACHE_BYTES: usize = 200 * 1024 * 1024;
-const EVICTION_TARGET_PERCENT: usize = 90;
+pub(super) const RETRY_DELAY: Duration = Duration::from_secs(30);
+const MAX_DECODED_BYTES: usize = 64 * 1024 * 1024;
 
 #[derive(Clone)]
 pub(super) enum Artwork {
     Pending,
-    Ready(Arc<Image>),
+    Ready(Arc<RenderImage>),
     Unavailable { retry_at: Instant },
+}
+
+impl Artwork {
+    pub(super) fn unavailable() -> Self {
+        Self::Unavailable {
+            retry_at: Instant::now() + RETRY_DELAY,
+        }
+    }
+
+    fn decoded_bytes(&self) -> usize {
+        match self {
+            Self::Ready(image) => count_decoded_bytes(image),
+            Self::Pending | Self::Unavailable { .. } => 0,
+        }
+    }
 }
 
 struct CachedArtwork {
     artwork: Artwork,
-    size_bytes: usize,
+    decoded_bytes: usize,
     last_used: u64,
+}
+
+impl CachedArtwork {
+    fn image(&self) -> Option<&Arc<RenderImage>> {
+        match &self.artwork {
+            Artwork::Ready(image) => Some(image),
+            Artwork::Pending | Artwork::Unavailable { .. } => None,
+        }
+    }
 }
 
 pub struct ArtworkCache {
@@ -29,11 +54,13 @@ pub struct ArtworkCache {
     total_bytes: usize,
     max_bytes: usize,
     use_counter: u64,
+    window_usage: WindowUsage,
+    painted_images: HashMap<ImageId, Arc<RenderImage>>,
 }
 
 impl Default for ArtworkCache {
     fn default() -> Self {
-        Self::with_limit(MAX_CACHE_BYTES)
+        Self::with_limit(MAX_DECODED_BYTES)
     }
 }
 
@@ -46,69 +73,136 @@ impl ArtworkCache {
             total_bytes: 0,
             max_bytes,
             use_counter: 0,
+            window_usage: WindowUsage::default(),
+            painted_images: HashMap::new(),
         }
     }
 
-    fn get(&mut self, url: &SharedString) -> Option<Artwork> {
+    pub(super) fn get(&mut self, key: &SharedString) -> Option<Artwork> {
         self.use_counter += 1;
-        let slot = self.entries.get_mut(url)?;
+        let slot = self.entries.get_mut(key)?;
         slot.last_used = self.use_counter;
         Some(slot.artwork.clone())
     }
 
-    fn insert(&mut self, url: SharedString, artwork: Artwork, size_bytes: usize) {
-        if let Some(previous) = self.entries.remove(&url) {
-            self.total_bytes -= previous.size_bytes;
-        }
-        self.evict_to_fit(size_bytes);
-        self.use_counter += 1;
-        self.total_bytes += size_bytes;
-        self.entries.insert(
-            url,
-            CachedArtwork {
-                artwork,
-                size_bytes,
-                last_used: self.use_counter,
-            },
-        );
+    pub(super) fn peek(&self, key: &SharedString) -> Option<&Artwork> {
+        self.entries.get(key).map(|slot| &slot.artwork)
     }
 
-    fn evict_to_fit(&mut self, incoming_bytes: usize) {
-        if self.total_bytes + incoming_bytes <= self.max_bytes {
+    pub(super) fn insert(&mut self, key: SharedString, artwork: Artwork) {
+        self.use_counter += 1;
+        let decoded_bytes = artwork.decoded_bytes();
+        let slot = CachedArtwork {
+            artwork,
+            decoded_bytes,
+            last_used: self.use_counter,
+        };
+        if let Some(previous) = self.entries.insert(key, slot) {
+            self.total_bytes -= previous.decoded_bytes;
+        }
+        self.total_bytes += decoded_bytes;
+    }
+
+    pub(super) fn replace(&mut self, key: SharedString, artwork: Artwork) -> bool {
+        let is_cached = self.entries.contains_key(&key);
+        if is_cached {
+            self.insert(key, artwork);
+        }
+        is_cached
+    }
+
+    fn evict_to_fit(&mut self, usage: &FrameUsage) {
+        if self.total_bytes <= self.max_bytes {
             return;
         }
-        let target = self.max_bytes / 100 * EVICTION_TARGET_PERCENT;
         let mut by_age: Vec<_> = self
             .entries
             .iter()
-            .filter(|(_, slot)| slot.size_bytes > 0)
-            .map(|(url, slot)| (slot.last_used, url.clone()))
+            .filter(|(key, slot)| {
+                let image = slot.image();
+                image.is_some_and(|image| !usage.contains(key, image.id))
+            })
+            .map(|(key, slot)| (slot.last_used, key.clone()))
             .collect();
         by_age.sort_unstable();
-        for (_, url) in by_age {
-            if self.total_bytes + incoming_bytes <= target {
+        for (_, key) in by_age {
+            if self.total_bytes <= self.max_bytes {
                 break;
             }
-            if let Some(slot) = self.entries.remove(&url) {
-                self.total_bytes -= slot.size_bytes;
+            if let Some(slot) = self.entries.remove(&key) {
+                self.total_bytes -= slot.decoded_bytes;
             }
         }
     }
 
-    #[cfg(test)]
-    pub(crate) fn has_ready(&self, url: &SharedString) -> bool {
-        let slot = self.entries.get(url);
-        slot.is_some_and(|slot| matches!(slot.artwork, Artwork::Ready(_)))
+    fn take_released(&mut self, usage: &FrameUsage) -> Vec<Arc<RenderImage>> {
+        let cached_ids: HashSet<_> = self
+            .entries
+            .values()
+            .filter_map(|slot| slot.image().map(|image| image.id))
+            .collect();
+        self.painted_images
+            .extract_if(|id, _| !cached_ids.contains(id) && !usage.images.contains(id))
+            .map(|(_, image)| image)
+            .collect()
+    }
+
+    fn finish_frame(window_id: WindowId, cx: &mut App) {
+        let open_windows = cx.windows().iter().map(|w| w.window_id()).collect();
+        let cache = cx.global_mut::<Self>();
+        let usage = cache.window_usage.finish_frame(window_id, &open_windows);
+        cache.evict_to_fit(&usage);
+        for image in cache.take_released(&usage) {
+            cx.drop_image(image, None);
+        }
+    }
+
+    pub(super) fn mark_key(key: &SharedString, window: &Window, cx: &mut App) {
+        let usage = Self::begin_usage(window, cx);
+        usage.keys.insert(key.clone());
+    }
+
+    pub(super) fn mark_painted(image: &Arc<RenderImage>, window: &Window, cx: &mut App) {
+        let usage = Self::begin_usage(window, cx);
+        usage.images.insert(image.id);
+        let cache = cx.global_mut::<Self>();
+        cache.painted_images.insert(image.id, image.clone());
+    }
+
+    pub fn begin_frame(window: &Window, cx: &mut App) {
+        Self::begin_usage(window, cx);
+    }
+
+    fn begin_usage<'a>(window: &Window, cx: &'a mut App) -> &'a mut FrameUsage {
+        let window_id = window.window_handle().window_id();
+        if !cx
+            .default_global::<Self>()
+            .window_usage
+            .is_drawing(window_id)
+        {
+            cx.defer(move |cx| Self::finish_frame(window_id, cx));
+        }
+        cx.global_mut::<Self>().window_usage.drawing_mut(window_id)
     }
 
     #[cfg(test)]
-    fn len(&self) -> usize {
-        self.entries.len()
+    pub(crate) fn has_ready(&self, key: &SharedString) -> bool {
+        matches!(self.peek(key), Some(Artwork::Ready(_)))
     }
 
     #[cfg(test)]
-    fn total_bytes(&self) -> usize {
+    pub(super) fn total_bytes(&self) -> usize {
         self.total_bytes
+    }
+
+    #[cfg(test)]
+    pub(super) fn painted_count(&self) -> usize {
+        self.painted_images.len()
+    }
+
+    pub(super) fn use_in_frame(key: &SharedString, window: &Window, cx: &mut App) -> Artwork {
+        Self::mark_key(key, window, cx);
+        Self::lookup(key, cx)
     }
 
     pub(super) fn lookup(url: &SharedString, cx: &mut App) -> Artwork {
@@ -118,7 +212,7 @@ impl ArtworkCache {
             None => {}
         }
         cx.global_mut::<Self>()
-            .insert(url.clone(), Artwork::Pending, 0);
+            .insert(url.clone(), Artwork::Pending);
         let state = AppState::global(cx);
         let loader = ImageLoader {
             offline: state.offline.clone(),
@@ -127,23 +221,35 @@ impl ArtworkCache {
         };
         let load_url = url.to_string();
         let load_loader = loader.clone();
-        let loaded = state.spawn(async move { load_loader.load(&load_url).await });
+        let load_result = state.spawn(async move { load_loader.load(&load_url).await });
+        let renderer = cx.svg_renderer();
         let url = url.clone();
         cx.spawn(async move |cx| {
-            let loaded = loaded.await.and_then(|result| result);
-            let is_stale = loaded.as_ref().is_ok_and(|loaded| loaded.is_stale);
-            let (artwork, size_bytes) = match loaded {
-                Ok(loaded) => make_ready(loaded.bytes),
-                Err(message) => {
-                    log::warn!("[artwork] {url}: {message}");
-                    let retry_at = Instant::now() + RETRY_DELAY;
-                    (Artwork::Unavailable { retry_at }, 0)
+            let load_result = load_result.await.and_then(|result| result);
+            let is_stale = load_result
+                .as_ref()
+                .is_ok_and(|loaded_image| loaded_image.is_stale);
+            let decode_result = match load_result {
+                Ok(loaded_image) => {
+                    let (loader, url, renderer) = (loader.clone(), url.clone(), renderer.clone());
+                    let decode = async move { loader.decode(&url, loaded_image.bytes, renderer) };
+                    cx.background_spawn(decode).await
                 }
+                Err(message) => Err(message),
             };
+            let artwork = decode_result.map_or_else(
+                |message| {
+                    log::warn!("[artwork] {url}: {message}");
+                    Artwork::unavailable()
+                },
+                Artwork::Ready,
+            );
             let refresh = cx.update(|cx| {
-                cx.global_mut::<Self>()
-                    .insert(url.clone(), artwork, size_bytes);
+                if !cx.global_mut::<Self>().replace(url.clone(), artwork) {
+                    return None;
+                }
                 cx.refresh_windows();
+                let loader = loader.clone();
                 let refresh_url = url.to_string();
                 is_stale.then(|| {
                     AppState::global(cx).spawn(async move { loader.refresh(&refresh_url).await })
@@ -152,14 +258,20 @@ impl ArtworkCache {
             let Some(refresh) = refresh else {
                 return;
             };
-            match refresh.await.and_then(|result| result) {
+            let refresh_result = match refresh.await.and_then(|result| result) {
                 Ok(bytes) => {
-                    let (artwork, size_bytes) = make_ready(bytes);
-                    cx.update(|cx| {
-                        cx.global_mut::<Self>().insert(url, artwork, size_bytes);
-                        cx.refresh_windows();
-                    });
+                    let url = url.clone();
+                    let decode = async move { loader.decode(&url, bytes, renderer) };
+                    cx.background_spawn(decode).await
                 }
+                Err(message) => Err(message),
+            };
+            match refresh_result {
+                Ok(image) => cx.update(|cx| {
+                    if cx.global_mut::<Self>().replace(url, Artwork::Ready(image)) {
+                        cx.refresh_windows();
+                    }
+                }),
                 Err(message) => log::warn!("[artwork] {url} was not refreshed: {message}"),
             }
         })
@@ -168,78 +280,12 @@ impl ArtworkCache {
     }
 }
 
-fn make_ready(bytes: Vec<u8>) -> (Artwork, usize) {
-    let size_bytes = bytes.len();
-    let image = Image::from_bytes(detect_image_format(&bytes), bytes);
-    (Artwork::Ready(Arc::new(image)), size_bytes)
-}
-
-pub(super) fn detect_image_format(bytes: &[u8]) -> ImageFormat {
-    if bytes.starts_with(b"\x89PNG") {
-        ImageFormat::Png
-    } else if bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
-        ImageFormat::Webp
-    } else {
-        ImageFormat::Jpeg
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{detect_image_format, Artwork, ArtworkCache};
-    use gpui_kit::{ImageFormat, SharedString};
-
-    fn fill(cache: &mut ArtworkCache, name: &str, size_bytes: usize) {
-        cache.insert(
-            SharedString::from(name.to_string()),
-            Artwork::Pending,
-            size_bytes,
-        );
-    }
-
-    #[test]
-    fn the_cache_drops_the_least_recently_used_covers_past_its_limit() {
-        let mut cache = ArtworkCache::with_limit(1000);
-        fill(&mut cache, "a", 400);
-        fill(&mut cache, "b", 400);
-        cache.get(&"a".into());
-        fill(&mut cache, "c", 400);
-        assert!(cache.get(&"b".into()).is_none(), "b was the oldest cover");
-        assert!(cache.get(&"a".into()).is_some());
-        assert!(cache.get(&"c".into()).is_some());
-        assert!(cache.total_bytes() <= 1000);
-    }
-
-    #[test]
-    fn eviction_leaves_headroom_below_the_limit() {
-        let mut cache = ArtworkCache::with_limit(1000);
-        for index in 0..10 {
-            fill(&mut cache, &format!("cover-{index}"), 100);
+pub fn clear_images(cx: &mut App) {
+    cx.defer(|cx| {
+        let previous = std::mem::take(cx.global_mut::<ArtworkCache>());
+        for image in previous.painted_images.into_values() {
+            cx.drop_image(image, None);
         }
-        fill(&mut cache, "next", 100);
-        assert!(cache.total_bytes() <= 900, "{}", cache.total_bytes());
-        assert!(cache.get(&"next".into()).is_some());
-    }
-
-    #[test]
-    fn replacing_a_cover_does_not_double_count_its_size() {
-        let mut cache = ArtworkCache::with_limit(1000);
-        fill(&mut cache, "a", 300);
-        fill(&mut cache, "a", 500);
-        assert_eq!(cache.total_bytes(), 500);
-        assert_eq!(cache.len(), 1);
-    }
-
-    #[test]
-    fn the_image_format_comes_from_the_bytes() {
-        assert_eq!(detect_image_format(b"\x89PNG\r\n\x1a\n"), ImageFormat::Png);
-        assert_eq!(
-            detect_image_format(b"RIFF\0\0\0\0WEBPVP8 "),
-            ImageFormat::Webp
-        );
-        assert_eq!(
-            detect_image_format(&[0xff, 0xd8, 0xff, 0xe0]),
-            ImageFormat::Jpeg
-        );
-    }
+        cx.refresh_windows();
+    });
 }

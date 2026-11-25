@@ -3,7 +3,7 @@ use std::time::Duration;
 use gpui_kit::*;
 
 use crate::appearance::DerivedTheme;
-use crate::artwork::{lookup_backdrop, TidalImage};
+use crate::artwork::{lookup_backdrop, render_image, TidalImage};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum BannerVariant {
@@ -43,6 +43,7 @@ pub fn render_cover_banner(
     image: Option<SharedString>,
     variant: BannerVariant,
     theme: &DerivedTheme,
+    window: &Window,
     cx: &mut App,
 ) -> Div {
     let base = theme.bg_base;
@@ -62,7 +63,7 @@ pub fn render_cover_banner(
     };
     let art = match variant {
         BannerVariant::Blur => {
-            let Some(backdrop) = lookup_backdrop(&url, cx) else {
+            let Some(backdrop) = lookup_backdrop(&url, window, cx) else {
                 return banner;
             };
             div()
@@ -71,7 +72,11 @@ pub fn render_cover_banner(
                 .left_0()
                 .w_full()
                 .aspect_square()
-                .child(img(backdrop).size_full().object_fit(ObjectFit::Fill))
+                .child(
+                    render_image(&backdrop)
+                        .size_full()
+                        .object_fit(ObjectFit::Fill),
+                )
         }
         BannerVariant::Dark => div()
             .debug_selector(|| "banner-art".to_string())
@@ -139,7 +144,7 @@ mod tests {
     struct BannerHarness;
 
     impl Render for BannerHarness {
-        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
             let theme = *DerivedTheme::global(cx);
             div()
                 .debug_selector(|| "banner-box".to_string())
@@ -150,6 +155,7 @@ mod tests {
                     Some("https://example.com/cover.jpg".into()),
                     BannerVariant::Dark,
                     &theme,
+                    window,
                     cx,
                 ))
         }

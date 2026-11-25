@@ -100,8 +100,6 @@ impl MaximizedView {
         if !window.is_fullscreen() {
             window.toggle_fullscreen();
         }
-        self.cover.reset();
-        self.backdrop.reset();
         self.controls = ControlsVisibility::new();
         self.was_dragging = false;
         self.controls_fade = Transition::new(1., FADE_DURATION, ease_standard);
@@ -114,6 +112,8 @@ impl MaximizedView {
         }
         self.hide_task = None;
         self.lyrics = None;
+        self.cover.reset();
+        self.backdrop.reset();
     }
 
     pub(super) fn wake(
@@ -190,9 +190,9 @@ impl Render for MaximizedView {
         let (width, height) = (f32::from(viewport.width), f32::from(viewport.height));
         let tier = Tier::for_width(width).config();
         let cover_id = track_cover_id(&track);
-        read_layers(&mut self.cover, cover_id, now, cx);
+        read_layers(&mut self.cover, cover_id, now, window, cx);
         self.backdrop
-            .update(cover_id, width.max(height), theme.is_dark, cx);
+            .update(cover_id, width.max(height), theme.is_dark, window, cx);
         let is_lyrics_shown = self.state.read(cx).is_lyrics_shown();
         let cover_size = tier.cover_size(is_lyrics_shown, width, height);
         let fading = self.cover.is_fading(now) || self.controls_fade.is_running(now);

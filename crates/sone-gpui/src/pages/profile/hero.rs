@@ -1,6 +1,6 @@
 use super::{format_meta_line, ProfileData, ProfileView, HERO_HEIGHT};
 use crate::appearance::{DerivedTheme, TypeRole};
-use crate::artwork::{read_image_status, ImageStatus};
+use crate::artwork::{read_image_status, render_image, ImageStatus};
 use crate::navigation::{AppView, ViewSelected};
 use crate::pages::artist::bio::render_bio;
 use crate::pages::page::render_page_container;
@@ -12,16 +12,17 @@ impl ProfileView {
         &self,
         data: &ProfileData,
         theme: &DerivedTheme,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> Div {
         let base = theme.bg_base;
-        let tiles = data
-            .hero
-            .as_ref()
-            .and_then(|(url, aspect)| match read_image_status(url, cx) {
-                ImageStatus::Ready(image) => Some((image, *aspect)),
-                _ => None,
-            });
+        let tiles =
+            data.hero
+                .as_ref()
+                .and_then(|(url, aspect)| match read_image_status(url, window, cx) {
+                    ImageStatus::Ready(image) => Some((image, *aspect)),
+                    _ => None,
+                });
         let meta = format_meta_line(data.handle.as_deref(), data.fan_count);
         let has_artist = data.artist_id.is_some();
         let share = data
@@ -91,7 +92,11 @@ impl ProfileView {
                                 .w(px(tile_width))
                                 .flex_shrink_0()
                                 .when(tile != 3, |this| this.opacity(0.4))
-                                .child(img(image.clone()).size_full().object_fit(ObjectFit::Cover))
+                                .child(
+                                    render_image(&image)
+                                        .size_full()
+                                        .object_fit(ObjectFit::Cover),
+                                )
                         })),
                 )
             })

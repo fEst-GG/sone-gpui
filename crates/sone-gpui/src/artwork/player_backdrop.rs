@@ -13,14 +13,16 @@ pub fn lookup_player_backdrop(
     url: &SharedString,
     longest_side: f32,
     is_dark: bool,
+    window: &Window,
     cx: &mut App,
-) -> Option<Arc<Image>> {
+) -> Option<Arc<RenderImage>> {
     let radius = player_blur_radius(longest_side);
     let key = SharedString::from(format!("{url}#player-{radius}-{is_dark}"));
     lookup_baked(
         url,
         key,
         move |bgra, width, height| bake_player_backdrop(bgra, width, height, radius, is_dark),
+        window,
         cx,
     )
 }

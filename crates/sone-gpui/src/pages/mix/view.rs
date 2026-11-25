@@ -251,7 +251,7 @@ impl MixView {
 }
 
 impl Render for MixView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
         match &self.state {
             LoadState::Loading => {
@@ -281,6 +281,7 @@ impl Render for MixView {
                             self.image().map(|url| to_low_resolution_url(&url).into()),
                             BannerVariant::Blur,
                             &theme,
+                            window,
                             cx,
                         ))
                         .child(self.render_header(data, &theme, cx))

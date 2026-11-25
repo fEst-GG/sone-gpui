@@ -5,7 +5,9 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use crate::appearance::{ease_out, DerivedTheme};
-use crate::artwork::{read_image_status, to_tidal_image_url, ImageKind, ImageStatus, TidalImage};
+use crate::artwork::{
+    read_image_status, render_image, to_tidal_image_url, ImageKind, ImageStatus, TidalImage,
+};
 
 const FADE_DURATION: Duration = Duration::from_millis(700);
 const SHADOW_ALPHA: f32 = 0.6;
@@ -13,16 +15,16 @@ const SHADOW_ALPHA: f32 = 0.6;
 #[derive(Default)]
 pub struct CoverLayers {
     cover_id: Option<String>,
-    low: Option<Arc<Image>>,
-    high: Option<(Arc<Image>, Instant)>,
+    low: Option<Arc<RenderImage>>,
+    high: Option<(Arc<RenderImage>, Instant)>,
 }
 
 impl CoverLayers {
     pub fn update(
         &mut self,
         cover_id: Option<&str>,
-        low: Option<Arc<Image>>,
-        high: Option<Arc<Image>>,
+        low: Option<Arc<RenderImage>>,
+        high: Option<Arc<RenderImage>>,
         now: Instant,
     ) {
         if self.cover_id.as_deref() != cover_id {
@@ -62,10 +64,16 @@ impl CoverLayers {
     }
 }
 
-pub fn read_layers(layers: &mut CoverLayers, cover_id: Option<&str>, now: Instant, cx: &mut App) {
+pub fn read_layers(
+    layers: &mut CoverLayers,
+    cover_id: Option<&str>,
+    now: Instant,
+    window: &Window,
+    cx: &mut App,
+) {
     let mut read = |size: u32| {
         let url = cover_id.and_then(|id| to_tidal_image_url(id, size))?;
-        match read_image_status(&url, cx) {
+        match read_image_status(&url, window, cx) {
             ImageStatus::Ready(image) => Some(image),
             ImageStatus::Pending | ImageStatus::Failed => None,
         }
@@ -74,8 +82,8 @@ pub fn read_layers(layers: &mut CoverLayers, cover_id: Option<&str>, now: Instan
     layers.update(cover_id, low, high, now);
 }
 
-fn render_cover_image(image: &Arc<Image>) -> Img {
-    img(image.clone())
+fn render_cover_image(image: &Arc<RenderImage>) -> Img {
+    render_image(image)
         .size_full()
         .rounded_lg()
         .object_fit(ObjectFit::Cover)
@@ -129,17 +137,17 @@ mod tests {
     use std::sync::Arc;
     use std::time::{Duration, Instant};
 
-    use gpui_kit::{rems, Image, ImageFormat, Styled};
+    use gpui_kit::{rems, RenderImage, Styled};
 
     use super::{render_cover_image, CoverLayers};
 
-    fn make_image(tag: u8) -> Arc<Image> {
-        Arc::new(Image::from_bytes(ImageFormat::Png, vec![tag]))
+    fn make_image() -> Arc<RenderImage> {
+        Arc::new(RenderImage::new(Vec::new()))
     }
 
     #[test]
     fn the_previous_low_cover_stays_until_the_next_one_is_ready() {
-        let (old, new) = (make_image(1), make_image(2));
+        let (old, new) = (make_image(), make_image());
         let mut layers = CoverLayers::default();
         let now = Instant::now();
         layers.update(Some("a"), Some(old.clone()), None, now);
@@ -153,7 +161,7 @@ mod tests {
     fn a_cover_change_drops_the_high_cover_and_the_next_one_fades_in_over_700_ms() {
         let mut layers = CoverLayers::default();
         let start = Instant::now();
-        layers.update(Some("a"), Some(make_image(1)), Some(make_image(2)), start);
+        layers.update(Some("a"), Some(make_image()), Some(make_image()), start);
         assert!(layers.is_high_shown());
         assert!(layers.high_opacity(start) < 0.001);
         assert!(layers.is_fading(start));
@@ -161,7 +169,7 @@ mod tests {
         assert!(layers.high_opacity(done) > 0.999);
         assert!(!layers.is_fading(done));
 
-        layers.update(Some("b"), Some(make_image(3)), None, done);
+        layers.update(Some("b"), Some(make_image()), None, done);
         assert!(!layers.is_high_shown());
         assert_eq!(layers.high_opacity(done), 0.);
     }
@@ -170,7 +178,7 @@ mod tests {
     fn a_track_without_a_cover_shows_no_cover() {
         let mut layers = CoverLayers::default();
         let now = Instant::now();
-        layers.update(Some("a"), Some(make_image(1)), Some(make_image(2)), now);
+        layers.update(Some("a"), Some(make_image()), Some(make_image()), now);
         layers.update(None, None, None, now);
         assert!(layers.low.is_none());
         assert!(!layers.is_high_shown());
@@ -178,7 +186,7 @@ mod tests {
 
     #[test]
     fn both_cover_layers_have_rounded_corners() {
-        let mut image = render_cover_image(&make_image(1));
+        let mut image = render_cover_image(&make_image());
         let radii = &image.style().corner_radii;
         for corner in [
             radii.top_left,

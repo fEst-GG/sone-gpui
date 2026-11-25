@@ -179,7 +179,7 @@ impl ProfileView {
 }
 
 impl Render for ProfileView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
         match &self.state {
             LoadState::Loading => render_profile_skeleton(&theme).into_any_element(),
@@ -230,7 +230,7 @@ impl Render for ProfileView {
                     .into_any_element()
             }
             LoadState::Ready(data) => {
-                let hero = self.render_hero(data, &theme, cx);
+                let hero = self.render_hero(data, &theme, window, cx);
                 render_page_root(&theme)
                     .child(hero)
                     .child(

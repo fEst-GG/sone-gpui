@@ -1,87 +1,64 @@
-use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::Instant;
 
 use gpui_kit::*;
 
 use super::cache::{Artwork, ArtworkCache};
+use super::decode::decode_image;
 use super::png::encode_rgba_png;
 
 pub(super) const BAKE_WIDTH: usize = 128;
 const BLUR_RADIUS: usize = 5;
 const SATURATION: f32 = 1.2;
-const MAX_ENTRIES: usize = 64;
 
-struct BackdropEntry {
-    image: Option<Arc<Image>>,
-    last_used: u64,
-}
-
-#[derive(Default)]
-pub struct BackdropCache {
-    entries: HashMap<SharedString, BackdropEntry>,
-    use_counter: u64,
-}
-
-impl Global for BackdropCache {}
-
-impl BackdropCache {
-    fn insert(&mut self, url: SharedString, image: Option<Arc<Image>>) {
-        self.use_counter += 1;
-        if self.entries.len() >= MAX_ENTRIES {
-            let oldest = self
-                .entries
-                .iter()
-                .min_by_key(|(_, entry)| entry.last_used)
-                .map(|(url, _)| url.clone());
-            if let Some(oldest) = oldest {
-                self.entries.remove(&oldest);
-            }
-        }
-        self.entries.insert(
-            url,
-            BackdropEntry {
-                image,
-                last_used: self.use_counter,
-            },
-        );
-    }
-}
-
-pub fn lookup_backdrop(url: &SharedString, cx: &mut App) -> Option<Arc<Image>> {
-    lookup_baked(url, url.clone(), bake_blurred, cx)
+pub fn lookup_backdrop(
+    url: &SharedString,
+    window: &Window,
+    cx: &mut App,
+) -> Option<Arc<RenderImage>> {
+    let key = SharedString::from(format!("{url}#blur"));
+    lookup_baked(url, key, bake_blurred, window, cx)
 }
 
 pub(super) fn lookup_baked(
     url: &SharedString,
     key: SharedString,
     bake: impl FnOnce(&[u8], usize, usize) -> Option<(Vec<u8>, usize, usize)> + Send + 'static,
+    window: &Window,
     cx: &mut App,
-) -> Option<Arc<Image>> {
-    cx.default_global::<BackdropCache>().use_counter += 1;
-    let counter = cx.global::<BackdropCache>().use_counter;
-    if let Some(entry) = cx.global_mut::<BackdropCache>().entries.get_mut(&key) {
-        entry.last_used = counter;
-        return entry.image.clone();
+) -> Option<Arc<RenderImage>> {
+    ArtworkCache::mark_key(&key, window, cx);
+    match cx.global_mut::<ArtworkCache>().get(&key) {
+        Some(Artwork::Ready(backdrop)) => return Some(backdrop),
+        Some(Artwork::Pending) => return None,
+        Some(Artwork::Unavailable { retry_at }) if Instant::now() < retry_at => return None,
+        Some(Artwork::Unavailable { .. }) | None => {}
     }
-    let Artwork::Ready(cover) = ArtworkCache::lookup(url, cx) else {
+    let Artwork::Ready(cover) = ArtworkCache::use_in_frame(url, window, cx) else {
         return None;
     };
-    cx.global_mut::<BackdropCache>().insert(key.clone(), None);
+    cx.global_mut::<ArtworkCache>()
+        .insert(key.clone(), Artwork::Pending);
     let renderer = cx.svg_renderer();
     let backdrop = cx.background_spawn(async move {
-        let image = (*cover).clone();
-        let pixels = image.to_image_data(renderer).ok()?;
-        let size = pixels.size(0);
-        let bytes = pixels.as_bytes(0)?;
+        let size = cover.size(0);
+        let bytes = cover.as_bytes(0)?;
         let (rgba, width, height) = bake(bytes, size.width.0 as usize, size.height.0 as usize)?;
-        let png = encode_rgba_png(&rgba, width as u32, height as u32);
-        Some(Arc::new(Image::from_bytes(ImageFormat::Png, png)))
+        decode_image(
+            encode_rgba_png(&rgba, width as u32, height as u32),
+            renderer,
+        )
+        .ok()
     });
     cx.spawn(async move |cx| {
-        let image = backdrop.await;
+        let artwork = match backdrop.await {
+            Some(backdrop) => Artwork::Ready(backdrop),
+            None => Artwork::unavailable(),
+        };
         cx.update(|cx| {
-            cx.global_mut::<BackdropCache>().insert(key, image);
-            cx.refresh_windows();
+            if cx.global_mut::<ArtworkCache>().replace(key, artwork) {
+                cx.refresh_windows();
+            }
         });
     })
     .detach();

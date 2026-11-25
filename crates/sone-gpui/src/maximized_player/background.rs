@@ -3,7 +3,7 @@ use std::sync::Arc;
 use gpui_kit::*;
 
 use crate::appearance::DerivedTheme;
-use crate::artwork::{lookup_player_backdrop, to_tidal_image_url};
+use crate::artwork::{lookup_player_backdrop, render_image, to_tidal_image_url};
 
 const COVER_SCALE: f32 = 1.1;
 const DARK_SCRIM_ALPHA: f32 = 0.6;
@@ -11,7 +11,7 @@ const LIGHT_SCRIM_ALPHA: f32 = 0.45;
 
 #[derive(Default)]
 pub struct BackdropLayer {
-    image: Option<Arc<Image>>,
+    image: Option<Arc<RenderImage>>,
 }
 
 impl BackdropLayer {
@@ -20,12 +20,13 @@ impl BackdropLayer {
         cover_id: Option<&str>,
         longest_side: f32,
         is_dark: bool,
+        window: &Window,
         cx: &mut App,
     ) {
         let Some(url) = cover_id.and_then(|id| to_tidal_image_url(id, 320)) else {
             return;
         };
-        if let Some(image) = lookup_player_backdrop(&url, longest_side, is_dark, cx) {
+        if let Some(image) = lookup_player_backdrop(&url, longest_side, is_dark, window, cx) {
             self.image = Some(image);
         }
     }
@@ -63,7 +64,7 @@ pub fn render_background(
                 .left((viewport.width - side) / 2.)
                 .top((viewport.height - side) / 2.)
                 .size(side)
-                .child(img(image.clone()).size_full().object_fit(ObjectFit::Cover))
+                .child(render_image(image).size_full().object_fit(ObjectFit::Cover))
         }))
         .child(div().absolute().inset_0().bg(scrim))
 }
@@ -74,8 +75,8 @@ mod tests {
 
     use gpui_kit::base::Root;
     use gpui_kit::{
-        div, point, px, size, AppContext, Context, Image, ImageFormat, IntoElement, ParentElement,
-        Render, Styled, TestAppContext, Window,
+        div, point, px, size, AppContext, Context, IntoElement, ParentElement, Render, RenderImage,
+        Styled, TestAppContext, Window,
     };
 
     use super::{render_background, BackdropLayer, COVER_SCALE};
@@ -107,7 +108,7 @@ mod tests {
         let (_, cx) = cx.add_window_view(|window, cx| {
             let harness = cx.new(|_| Harness {
                 layer: BackdropLayer {
-                    image: Some(Arc::new(Image::from_bytes(ImageFormat::Png, vec![0]))),
+                    image: Some(Arc::new(RenderImage::new(Vec::new()))),
                 },
             });
             Root::new(harness, window, cx)

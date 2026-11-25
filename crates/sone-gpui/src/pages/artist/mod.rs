@@ -264,7 +264,7 @@ impl ArtistView {
             return None;
         };
         let source = self.current_hero_source(content)?;
-        let hero_image = resolve_hero_image(&source, cx);
+        let hero_image = resolve_hero_image(&source, window, cx);
         if hero_image.has_failed && self.hero_index + 1 < content.hero_sources.len() {
             self.hero_index += 1;
             window.request_animation_frame();

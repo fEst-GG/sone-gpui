@@ -4,7 +4,7 @@ use gpui_kit::*;
 
 use crate::appearance::DerivedTheme;
 use crate::artwork::{
-    read_image_status, to_tidal_artist_image_url, to_tidal_image_url, ImageStatus,
+    read_image_status, render_image, to_tidal_artist_image_url, to_tidal_image_url, ImageStatus,
 };
 use crate::pages::measure::MeasuredWidth;
 
@@ -59,13 +59,17 @@ pub fn hero_sources(
 }
 
 pub struct HeroImage {
-    pub image: Option<Arc<Image>>,
+    pub image: Option<Arc<RenderImage>>,
     pub has_failed: bool,
 }
 
-pub fn resolve_hero_image(source: &HeroSource, cx: &mut App) -> HeroImage {
-    let low = source.url(false).map(|url| read_image_status(&url, cx));
-    let high = source.url(true).map(|url| read_image_status(&url, cx));
+pub fn resolve_hero_image(source: &HeroSource, window: &Window, cx: &mut App) -> HeroImage {
+    let low = source
+        .url(false)
+        .map(|url| read_image_status(&url, window, cx));
+    let high = source
+        .url(true)
+        .map(|url| read_image_status(&url, window, cx));
     let ready = |status: Option<ImageStatus>| match status {
         Some(ImageStatus::Ready(image)) => Some(image),
         _ => None,
@@ -78,7 +82,7 @@ pub fn resolve_hero_image(source: &HeroSource, cx: &mut App) -> HeroImage {
 }
 
 pub fn render_hero_background(
-    image: Option<Arc<Image>>,
+    image: Option<Arc<RenderImage>>,
     width: &MeasuredWidth,
     theme: &DerivedTheme,
 ) -> Div {
@@ -100,7 +104,7 @@ pub fn render_hero_background(
                     .top_0()
                     .left(px(center_left + copy as f32 * copy_width))
                     .size(px(copy_width))
-                    .child(img(image.clone()).size_full().object_fit(ObjectFit::Fill))
+                    .child(render_image(&image).size_full().object_fit(ObjectFit::Fill))
             }))
             .child(
                 div()

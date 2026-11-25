@@ -10,7 +10,7 @@ use sone_store::LibraryStore;
 
 pub const FRESH_SECS: u64 = 30 * 24 * 60 * 60;
 pub const STALE_SECS: u64 = 90 * 24 * 60 * 60;
-pub const MAX_CACHE_BYTES: u64 = 500 * 1024 * 1024;
+pub const MAX_CACHE_BYTES: u64 = 1024 * 1024 * 1024;
 const PURPOSE: &str = "image-cache";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -64,18 +64,19 @@ impl ImageDiskCache {
     pub fn sweep(&self) -> io::Result<()> {
         let _guard = self.write_lock.lock().unwrap_or_else(|e| e.into_inner());
         self.create_directory()?;
-        let known_keys = self.store.image_cache_keys().map_err(io::Error::other)?;
-        let mut file_keys = std::collections::HashSet::new();
+        let mut unmatched_keys = self.store.image_cache_keys().map_err(io::Error::other)?;
         for entry in fs::read_dir(&self.directory)? {
             let entry = entry?;
             let name = entry.file_name().to_string_lossy().into_owned();
-            if known_keys.contains(&name) && entry.file_type()?.is_file() {
-                file_keys.insert(name);
-            } else if let Err(e) = remove_entry(&entry) {
+            let is_known = entry.file_type()?.is_file() && unmatched_keys.remove(&name);
+            if is_known {
+                continue;
+            }
+            if let Err(e) = remove_entry(&entry) {
                 log::warn!("[artwork] {name} was not deleted: {e}");
             }
         }
-        for key in known_keys.difference(&file_keys) {
+        for key in &unmatched_keys {
             self.store
                 .remove_image_cache_entry(key)
                 .map_err(io::Error::other)?;
@@ -122,14 +123,23 @@ impl ImageDiskCache {
         Ok(())
     }
 
+    pub fn remove(&self, url: &str) {
+        let _guard = self.write_lock.lock().unwrap_or_else(|e| e.into_inner());
+        self.remove_key(&hash_name(&[url]));
+    }
+
+    fn remove_key(&self, key: &str) {
+        let _ = self.store.remove_image_cache_entry(key);
+        let _ = fs::remove_file(self.directory.join(key));
+    }
+
     fn forget(&self, key: &str, stored_at_secs: u64) {
         let _guard = self.write_lock.lock().unwrap_or_else(|e| e.into_inner());
         let current = self.store.image_cache_entry(key).ok().flatten();
         if current.is_some_and(|entry| entry.stored_at_secs != stored_at_secs) {
             return;
         }
-        let _ = self.store.remove_image_cache_entry(key);
-        let _ = fs::remove_file(self.directory.join(key));
+        self.remove_key(key);
     }
 }
 

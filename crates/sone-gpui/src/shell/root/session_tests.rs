@@ -4,6 +4,7 @@ use tokio::sync::mpsc::unbounded_channel;
 
 use super::{RootView, Screen};
 use crate::appearance::{apply_theme, DEFAULT_THEME};
+use crate::artwork::pipeline_tests::wait_for_image;
 use crate::artwork::ArtworkCache;
 use crate::collection::test_support::{connect_library, serve_next_stream, wait_until};
 use crate::lyrics::{Lyrics, LyricsCache};
@@ -70,6 +71,21 @@ fn signing_out_signs_the_reports_out(cx: &mut TestAppContext) {
     let labels = sink.take();
     assert_eq!(labels.first().map(String::as_str), Some("signed out"));
     assert!(!labels.iter().any(|label| label == "session ended"));
+}
+
+#[gpui_kit::test]
+fn signing_out_forgets_the_decoded_covers(cx: &mut TestAppContext) {
+    let _server = connect_library(cx, |_| {});
+    let url = "https://resources.tidal.com/images/aa/bb/320x320.jpg";
+    let (root, _sink, _reports, cx) = open_root(cx);
+    wait_for_image(cx, url);
+
+    root.update(cx, |root, cx| root.sign_out(cx));
+    wait_until(cx, |cx| {
+        root.read_with(cx, |root, _| matches!(root.screen, Screen::Login(_)))
+    });
+
+    assert!(!cx.update(|_, cx| cx.global::<ArtworkCache>().has_ready(&url.into())));
 }
 
 #[gpui_kit::test]

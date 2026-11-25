@@ -7,6 +7,7 @@ use super::pointer_exit::render_pointer_exit_listener;
 use super::session_retry::SessionRetry;
 use super::{Layout, LoggedOut};
 use crate::appearance::DerivedTheme;
+use crate::artwork::{clear_images, ArtworkCache};
 use crate::auth::{self, Login, SessionStatus, SignedIn};
 use crate::backend::AppState;
 use crate::collection::{Library, SessionRejected};
@@ -246,6 +247,7 @@ impl RootView {
         cx.set_global(DisplayName(None));
         crate::pages::reset_caches(cx);
         cx.set_global(LyricsCache::default());
+        clear_images(cx);
         Drawer::global(cx).update(cx, |drawer, cx| drawer.close(cx));
         MaximizedPlayer::global(cx).update(cx, |state, cx| state.set_open(false, cx));
         MiniPlayer::global(cx).update(cx, |mini, cx| mini.close(cx));
@@ -270,6 +272,7 @@ impl RootView {
 
 impl Render for RootView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        ArtworkCache::begin_frame(window, cx);
         let theme = *DerivedTheme::global(cx);
         let content = match &self.screen {
             Screen::Login(login) => login.clone().into_any_element(),

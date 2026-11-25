@@ -1,9 +1,11 @@
 use std::sync::Arc;
 
+use gpui_kit::{RenderImage, SvgRenderer};
 use sone_core::now_secs;
 use sone_net::proxy_http::ProxiedHttp;
 use sone_offline::{parse_cover_url, OfflineLibrary, IMAGE_BASE_URL};
 
+use super::decode::decode_image;
 use super::disk_cache::{CachedImage, Freshness, ImageDiskCache};
 
 const MAX_IMAGE_BYTES: usize = 8 * 1024 * 1024;
@@ -79,6 +81,15 @@ impl ImageLoader {
             log::warn!("[artwork] {url} was not cached: {error}");
         }
         Ok(bytes)
+    }
+
+    pub(super) fn decode(
+        &self,
+        url: &str,
+        bytes: Vec<u8>,
+        renderer: SvgRenderer,
+    ) -> Result<Arc<RenderImage>, String> {
+        decode_image(bytes, renderer).inspect_err(|_| self.disk_cache.remove(url))
     }
 
     async fn read_offline_cover(&self, url: &str) -> Option<Vec<u8>> {

@@ -325,7 +325,7 @@ impl AlbumView {
 }
 
 impl Render for AlbumView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
         match &self.state {
             LoadState::Loading => {
@@ -358,7 +358,13 @@ impl Render for AlbumView {
                     .child(
                         div()
                             .relative()
-                            .child(render_cover_banner(cover, BannerVariant::Dark, &theme, cx))
+                            .child(render_cover_banner(
+                                cover,
+                                BannerVariant::Dark,
+                                &theme,
+                                window,
+                                cx,
+                            ))
                             .child(self.render_header(data, &theme, cx))
                             .child(self.render_controls(&theme, cx)),
                     )

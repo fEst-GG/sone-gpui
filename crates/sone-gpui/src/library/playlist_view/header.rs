@@ -12,7 +12,12 @@ use crate::pages::banner::{render_cover_banner, BannerVariant};
 const LONG_DESCRIPTION_LENGTH: usize = 120;
 
 impl PlaylistView {
-    pub(super) fn render_header(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn render_header(
+        &self,
+        theme: &DerivedTheme,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let cover = self
             .playlist
             .image
@@ -22,7 +27,13 @@ impl PlaylistView {
             .relative()
             .w_full()
             .h(px(HEADER_HEIGHT))
-            .child(render_cover_banner(cover, BannerVariant::Blur, theme, cx))
+            .child(render_cover_banner(
+                cover,
+                BannerVariant::Blur,
+                theme,
+                window,
+                cx,
+            ))
             .child(
                 render_page_column()
                     .h_full()

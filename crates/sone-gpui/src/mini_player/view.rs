@@ -10,6 +10,7 @@ use super::progress::MiniProgress;
 use super::volume::MiniVolume;
 use super::MiniPlayer;
 use crate::appearance::ease_standard;
+use crate::artwork::ArtworkCache;
 use crate::collection::Library;
 use crate::now_playing::Transition;
 use crate::playback::Player;
@@ -158,6 +159,7 @@ impl MiniView {
 
 impl Render for MiniView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        ArtworkCache::begin_frame(window, cx);
         let now = Instant::now();
         let viewport = window.viewport_size();
         let inset = 2. * SHADOW_PADDING;
