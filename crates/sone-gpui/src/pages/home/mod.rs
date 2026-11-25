@@ -36,9 +36,9 @@ pub struct HomeFeedCache {
 
 impl Global for HomeFeedCache {}
 
-#[derive(Clone, Default)]
+#[derive(Default)]
 struct Feed {
-    sections: Vec<Value>,
+    sections: Vec<Box<str>>,
     cursor: Option<String>,
     has_paginated: bool,
 }
@@ -59,8 +59,17 @@ pub struct Home {
 
 impl EventEmitter<ViewSelected> for Home {}
 
-fn parse_sections(value: &Value) -> Vec<Value> {
-    value.list("sections").to_vec()
+fn serialize_sections(page: &Value) -> impl Iterator<Item = Box<str>> + '_ {
+    page.list("sections")
+        .iter()
+        .map(|section| section.to_string().into())
+}
+
+fn parse_sections(sections: &[Box<str>]) -> Vec<Value> {
+    sections
+        .iter()
+        .filter_map(|section| serde_json::from_str(section).ok())
+        .collect()
 }
 
 fn parse_tabs(value: &Value) -> Vec<HomeTab> {
@@ -141,7 +150,7 @@ impl Home {
                     cache.tabs = tabs;
                 }
                 cache.feeds.entry(slug.clone()).or_insert_with(|| Feed {
-                    sections: parse_sections(&page),
+                    sections: serialize_sections(&page).collect(),
                     cursor: page.text("cursor").map(str::to_string),
                     has_paginated: false,
                 });
@@ -227,7 +236,7 @@ impl Home {
                     Ok(page) => {
                         let cache = cx.global_mut::<HomeFeedCache>();
                         if let Some(feed) = cache.feeds.get_mut(&slug) {
-                            feed.sections.extend(parse_sections(&page));
+                            feed.sections.extend(serialize_sections(&page));
                             feed.cursor = page.text("cursor").map(str::to_string);
                             feed.has_paginated = true;
                         }
@@ -248,16 +257,11 @@ impl Home {
     fn rebuild_sections(&mut self, cx: &mut Context<Self>) {
         self.sections.clear();
         self._subscriptions.clear();
-        let Some(feed) = cx
-            .global::<HomeFeedCache>()
-            .feeds
-            .get(&self.active_slug)
-            .cloned()
-        else {
+        let Some(feed) = cx.global::<HomeFeedCache>().feeds.get(&self.active_slug) else {
             return;
         };
-        let shortcut = feed
-            .sections
+        let sections = parse_sections(&feed.sections);
+        let shortcut = sections
             .iter()
             .find(|section| section.text("sectionType") == Some("SHORTCUT_LIST"));
         self.has_shortcuts = shortcut.is_some();
@@ -274,7 +278,7 @@ impl Home {
         let prefix = format!("home-{}", self.active_slug);
         let player = self.player.clone();
         let (sections, subscriptions) =
-            build_sections(&prefix, &feed.sections, Some("SHORTCUT_LIST"), &player, cx);
+            build_sections(&prefix, &sections, Some("SHORTCUT_LIST"), &player, cx);
         self.sections = sections;
         self._subscriptions = subscriptions;
     }
