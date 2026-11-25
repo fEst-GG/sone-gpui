@@ -146,11 +146,11 @@ impl FavoritesView {
     fn render_empty(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> AnyElement {
         let is_filtered = !self.videos.loved_positions.is_empty();
         let kind = self.tab.kind();
-        let shown = match self.tab {
+        let tab_tracks = match self.tab {
             FavoritesTab::Tracks => &self.tracks,
             FavoritesTab::Videos => &self.videos,
         };
-        let error = match shown.is_read_failed {
+        let error = match tab_tracks.is_read_failed {
             true => Some(ErrorKind::Internal),
             false => Library::global(cx).read(cx).favorites_error(kind),
         };

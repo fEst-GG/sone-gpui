@@ -173,11 +173,11 @@ impl FavoritesView {
         }
         let revision = Some(library.favorites_revision(kind));
         let collection = library.collection().clone();
-        let shown = self.collection_mut(kind);
-        if shown.revision == revision {
+        let tab_tracks = self.collection_mut(kind);
+        if tab_tracks.revision == revision {
             return;
         }
-        shown.revision = revision;
+        tab_tracks.revision = revision;
         let item_type = match kind {
             FavoriteKind::Video => "video",
             _ => "track",
@@ -193,13 +193,13 @@ impl FavoritesView {
                     FavoriteKind::Video => TrackSort::default(),
                     _ => this.sort,
                 };
-                let shown = this.collection_mut(kind);
-                shown.is_parsed = true;
-                shown.is_read_failed = read_result.is_err();
+                let tab_tracks = this.collection_mut(kind);
+                tab_tracks.is_parsed = true;
+                tab_tracks.is_read_failed = read_result.is_err();
                 match read_result {
                     Ok(mut tracks) => {
                         sort.apply(&mut tracks);
-                        shown.tracks = tracks;
+                        tab_tracks.tracks = tracks;
                     }
                     Err(e) => log::warn!("[library] {e}"),
                 }

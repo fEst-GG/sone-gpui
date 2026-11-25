@@ -26,7 +26,9 @@ impl Library {
             .pending_reloads
             .contains(&CollectionKind::Favorites(kind));
         match self.favorites.get(&kind) {
-            Some(stored) => stored.is_empty && (!self.has_synced || is_reloading),
+            Some(stored_favorites) => {
+                stored_favorites.is_empty && (!self.has_synced || is_reloading)
+            }
             None => is_reloading,
         }
     }
@@ -35,7 +37,7 @@ impl Library {
         let is_empty = self
             .favorites
             .get(&kind)
-            .is_none_or(|stored| stored.is_empty);
+            .is_none_or(|stored_favorites| stored_favorites.is_empty);
         let is_read_failed = self.failed_reads.contains(&CollectionKind::Favorites(kind));
         match is_read_failed {
             true => Some(ErrorKind::Internal),
@@ -53,23 +55,23 @@ impl Library {
         debug_assert!(keeps_rows(kind), "{kind:?} rows stay in the store");
         self.favorites
             .get(&kind)
-            .map(|stored| stored.kept_rows.clone())
+            .map(|stored_favorites| stored_favorites.kept_rows.clone())
             .unwrap_or_default()
     }
 
     pub fn favorites_revision(&self, kind: FavoriteKind) -> usize {
         self.favorites
             .get(&kind)
-            .map_or(0, |stored| stored.revision)
+            .map_or(0, |stored_favorites| stored_favorites.revision)
     }
 
     pub(super) fn replace_favorites(&mut self, kind: FavoriteKind, rows: FavoriteRows) {
-        let stored = StoredFavorites {
+        let stored_favorites = StoredFavorites {
             revision: self.favorites_revision(kind) + 1,
             is_empty: rows.ids.is_empty(),
             kept_rows: Arc::new(rows.kept_rows),
         };
-        self.favorites.insert(kind, stored);
+        self.favorites.insert(kind, stored_favorites);
         self.favorite_ids.insert(kind, rows.ids);
     }
 }
