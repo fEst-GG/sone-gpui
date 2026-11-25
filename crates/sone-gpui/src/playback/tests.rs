@@ -15,13 +15,13 @@ fn make_tracks(ids: &[u64]) -> Vec<TidalTrack> {
         .collect()
 }
 
-fn open_player(cx: &mut TestAppContext) -> Entity<Player> {
+pub(super) fn open_player(cx: &mut TestAppContext) -> Entity<Player> {
     open_library(cx, |_| {});
     let (_, events) = tokio::sync::mpsc::unbounded_channel();
     cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx))
 }
 
-fn make_source() -> PlaybackSource {
+pub(crate) fn make_source() -> PlaybackSource {
     PlaybackSource {
         kind: "playlist".into(),
         id: "source".into(),
@@ -35,7 +35,7 @@ fn play(player: &Entity<Player>, ids: &[u64], cx: &mut TestAppContext) {
     });
 }
 
-fn list_ids(player: &Entity<Player>, cx: &mut TestAppContext) -> (Vec<u64>, Vec<u64>) {
+pub(super) fn list_ids(player: &Entity<Player>, cx: &mut TestAppContext) -> (Vec<u64>, Vec<u64>) {
     player.read_with(cx, |player, _| {
         let ids =
             |entries: &[super::model::QueueEntry]| entries.iter().map(|e| e.track.id).collect();
@@ -43,7 +43,7 @@ fn list_ids(player: &Entity<Player>, cx: &mut TestAppContext) -> (Vec<u64>, Vec<
     })
 }
 
-fn current_id(player: &Entity<Player>, cx: &mut TestAppContext) -> Option<u64> {
+pub(super) fn current_id(player: &Entity<Player>, cx: &mut TestAppContext) -> Option<u64> {
     player.read_with(cx, |player, _| player.current_track().map(|track| track.id))
 }
 
@@ -145,7 +145,7 @@ fn a_queue_comes_back_paused_at_its_saved_position_after_a_restart(cx: &mut Test
     });
 }
 
-fn wait_for_save(cx: &mut TestAppContext) {
+pub(super) fn wait_for_save(cx: &mut TestAppContext) {
     wait_for_preference("playback_queue", |value| !value.is_null(), cx);
 }
 

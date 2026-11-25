@@ -81,13 +81,16 @@ impl QueueModel {
             .max()
             .unwrap_or_default();
         self.next_qid = self.next_qid.max(max_qid);
-        self.current = snapshot.current.map(|entry| PlayedTrack {
-            entry,
-            source: None,
-            context_source: None,
-            has_failed: false,
-            has_source: false,
-        });
+        self.current = snapshot
+            .current
+            .filter(|entry| !content_prefs.blocks(&entry.track))
+            .map(|entry| PlayedTrack {
+                entry,
+                source: None,
+                context_source: None,
+                has_failed: false,
+                has_source: false,
+            });
         self.manual = keep(snapshot.manual);
         self.context = keep(snapshot.context);
         self.history = keep(snapshot.history)

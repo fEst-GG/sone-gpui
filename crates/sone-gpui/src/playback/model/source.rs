@@ -71,9 +71,30 @@ impl Default for ContentPrefs {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BlockReason {
+    Ai,
+    Explicit,
+}
+
+impl BlockReason {
+    pub fn message(self) -> &'static str {
+        match self {
+            Self::Ai => "AI content is turned off in Settings",
+            Self::Explicit => "Explicit content is turned off in Settings",
+        }
+    }
+}
+
 impl ContentPrefs {
+    pub fn block_reason(&self, track: &TidalTrack) -> Option<BlockReason> {
+        if !self.allow_ai && track.ai == Some(true) {
+            return Some(BlockReason::Ai);
+        }
+        (!self.allow_explicit && track.explicit == Some(true)).then_some(BlockReason::Explicit)
+    }
+
     pub fn blocks(&self, track: &TidalTrack) -> bool {
-        (!self.allow_ai && track.ai == Some(true))
-            || (!self.allow_explicit && track.explicit == Some(true))
+        self.block_reason(track).is_some()
     }
 }

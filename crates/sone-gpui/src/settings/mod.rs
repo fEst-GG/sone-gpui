@@ -1,3 +1,6 @@
+mod content;
+#[cfg(test)]
+mod content_tests;
 mod file;
 mod output;
 #[cfg(test)]

@@ -3,7 +3,7 @@ use std::time::Duration;
 use gpui_kit::*;
 use serde_json::{json, Value};
 
-use super::model::{QueueSnapshot, Repeat};
+use super::model::{ContentPrefs, QueueSnapshot, Repeat};
 use super::Player;
 use crate::backend::AppState;
 
@@ -126,6 +126,7 @@ impl Player {
             self.model
                 .set_shuffled(modes["shuffle"].as_bool().unwrap_or(false));
         }
+        self.set_content_prefs(ContentPrefs::load(&store), cx);
         let user_id = store
             .account()
             .ok()

@@ -1,4 +1,7 @@
 mod audio_engine;
+mod content;
+#[cfg(test)]
+pub(crate) mod content_tests;
 mod events;
 mod failure;
 mod gapless;
@@ -15,7 +18,7 @@ mod queue_screen;
 mod source;
 mod start;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use std::time::Duration;
 
@@ -29,7 +32,7 @@ use tokio::sync::oneshot;
 pub use audio_engine::AudioCall;
 pub use audio_engine::{start_audio_engine, AudioCommandQueue, AudioEvent};
 pub use lifecycle::{PlayEvent, PlayStart};
-pub use model::{is_unavailable_now, is_video, PlaybackSource, Repeat};
+pub use model::{is_unavailable_now, is_video, ContentPrefs, PlaybackSource, Repeat};
 
 use crate::backend::AppState;
 use gapless::GaplessSlot;

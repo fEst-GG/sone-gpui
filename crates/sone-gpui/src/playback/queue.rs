@@ -18,6 +18,13 @@ impl Player {
         source: PlaybackSource,
         cx: &mut Context<Self>,
     ) {
+        let blocked = queue
+            .get(index)
+            .and_then(|track| self.content_prefs().block_reason(track));
+        if let Some(reason) = blocked {
+            Self::show_blocked(reason, cx);
+            return;
+        }
         let pending = self
             .model
             .play_from_source(queue, index, source, &mut self.random);
@@ -33,11 +40,15 @@ impl Player {
         is_shuffled: bool,
         cx: &mut Context<Self>,
     ) {
+        let prefs = self.content_prefs();
+        let reason = queue.iter().find_map(|track| prefs.block_reason(track));
         let pending = self
             .model
             .play_all(queue, source, is_shuffled, &mut self.random);
-        if let Some(pending) = pending {
-            self.begin_pending(pending, cx);
+        match (pending, reason) {
+            (Some(pending), _) => self.begin_pending(pending, cx),
+            (None, Some(reason)) => Self::show_blocked(reason, cx),
+            (None, None) => {}
         }
     }
 
