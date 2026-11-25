@@ -6,11 +6,12 @@ use crate::collection::Library;
 use crate::header::{render_header, EntryOpened, LogOutRequested, MenuEntry, SearchBar, UserMenu};
 use crate::library::{FavoritesView, PlaylistView};
 use crate::menu::MenuHost;
-use crate::navigation::{AppView, NavigationHistory, Sidebar, ViewSelected};
-use crate::now_playing::DrawerView;
+use crate::navigation::{render_sidebar, AppView, NavigationHistory, Sidebar, ViewSelected};
+use crate::now_playing::{DrawerView, PLAYER_BAR_HEIGHT};
 use crate::pages::{CurrentUser, Page};
 use crate::playback::Player;
 use crate::player_bar::PlayerBar;
+use crate::redraw::render_cached;
 use crate::settings_sheet::{SettingsHost, TabId};
 use crate::shortcuts::{self, ActionId};
 use crate::shortcuts_modal::ShortcutsModal;
@@ -110,7 +111,7 @@ impl Layout {
             favorites_view: None,
             is_favorites_pending: false,
             page: None,
-            page_area: cx.new(|_| PageArea::new()),
+            page_area: cx.new(|cx| PageArea::new(&player, cx)),
             search_bar: None,
             user_menu,
             about_modal: cx.new(AboutModal::new),
@@ -207,7 +208,7 @@ impl Render for Layout {
             Box::new(cx.listener(|this, _, _, cx| this.go_forward(cx))),
             &theme,
         );
-        let page_area = div().child(self.page_area.clone());
+        let page_area = render_cached(self.page_area.clone(), window);
         let content = div()
             .size_full()
             .flex()
@@ -217,9 +218,12 @@ impl Render for Layout {
             .into_any_element();
         let layout = render_layout(
             &theme,
-            self.sidebar.clone(),
+            render_sidebar(&self.sidebar, window, cx),
             content,
-            self.player_bar.clone(),
+            render_cached(self.player_bar.clone(), window)
+                .w_full()
+                .h(px(PLAYER_BAR_HEIGHT))
+                .flex_shrink_0(),
         )
         .relative()
         .track_focus(&self.focus_handle)
@@ -255,7 +259,14 @@ impl Render for Layout {
             cx.listener(|this, _, _, cx| this.go_forward(cx)),
         );
         layout
-            .child(self.drawer_view.clone())
+            .child(
+                render_cached(self.drawer_view.clone(), window)
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .right_0()
+                    .bottom(px(PLAYER_BAR_HEIGHT)),
+            )
             .child(ShortcutsModal::global(cx))
             .child(self.about_modal.clone())
     }

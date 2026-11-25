@@ -5,6 +5,8 @@ mod row;
 mod tests;
 mod view;
 
+use std::time::Duration;
+
 use gpui_kit::*;
 
 use serde_json::json;
@@ -12,15 +14,18 @@ use serde_json::json;
 use super::{
     AppView, FeedUnseen, LibraryFilter, LibrarySort, SortChanged, SortDropdown, ViewSelected,
 };
+use crate::appearance::ease_in_out;
 use crate::backend::AppState;
 use crate::collection::Library;
+use crate::now_playing::Transition;
 use crate::offline::Downloads;
+use crate::redraw::render_cached;
 use crate::smooth_scroll::SmoothScroll;
 
 pub struct Sidebar {
     current_view: AppView,
     is_collapsed: bool,
-    collapse_count: u32,
+    width: Transition,
     feed_unseen: Entity<FeedUnseen>,
     _restore_task: Option<Task<()>>,
     active_filter: LibraryFilter,
@@ -37,8 +42,28 @@ pub struct Sidebar {
 const COLLAPSED_PREFERENCE: &str = "sidebar-collapsed";
 const EXPANDED_WIDTH: f32 = 280.;
 const COLLAPSED_WIDTH: f32 = 60.;
+const WIDTH_DURATION: Duration = Duration::from_millis(300);
 
 impl EventEmitter<ViewSelected> for Sidebar {}
+
+fn resolve_width(is_collapsed: bool) -> f32 {
+    match is_collapsed {
+        true => COLLAPSED_WIDTH,
+        false => EXPANDED_WIDTH,
+    }
+}
+
+pub fn render_sidebar(sidebar: &Entity<Sidebar>, window: &Window, cx: &App) -> Div {
+    let now = cx.background_executor().now();
+    let width = sidebar.read(cx).width;
+    if width.is_running(now) {
+        window.request_animation_frame();
+    }
+    render_cached(sidebar.clone(), window)
+        .w(px(width.value(now)))
+        .h_full()
+        .flex_shrink_0()
+}
 
 impl Sidebar {
     pub fn new(current_view: AppView, cx: &mut Context<Self>) -> Self {
@@ -56,7 +81,7 @@ impl Sidebar {
         let mut sidebar = Self {
             current_view,
             is_collapsed: false,
-            collapse_count: 0,
+            width: Transition::new(EXPANDED_WIDTH, WIDTH_DURATION, ease_in_out),
             feed_unseen: feed_unseen.clone(),
             _restore_task: None,
             active_filter: LibraryFilter::Playlists,
@@ -83,6 +108,8 @@ impl Sidebar {
             this.update(cx, |this, cx| match result {
                 Ok(value) => {
                     this.is_collapsed = value.and_then(|value| value.as_bool()).unwrap_or(false);
+                    let width = resolve_width(this.is_collapsed);
+                    this.width = Transition::new(width, WIDTH_DURATION, ease_in_out);
                     cx.notify();
                 }
                 Err(e) => log::warn!("[sidebar] {e}"),
@@ -91,9 +118,17 @@ impl Sidebar {
         }));
     }
 
+    fn animate_width(&mut self, cx: &App) {
+        let width = resolve_width(self.is_collapsed);
+        match cx.reduce_motion() {
+            true => self.width = Transition::new(width, WIDTH_DURATION, ease_in_out),
+            false => self.width.retarget(width, cx.background_executor().now()),
+        }
+    }
+
     fn toggle_collapsed(&mut self, cx: &mut Context<Self>) {
         self.is_collapsed = !self.is_collapsed;
-        self.collapse_count += 1;
+        self.animate_width(cx);
         let collection = Library::global(cx).read(cx).collection().clone();
         let is_collapsed = self.is_collapsed;
         cx.background_executor()

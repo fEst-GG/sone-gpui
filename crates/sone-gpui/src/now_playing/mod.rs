@@ -26,4 +26,4 @@ pub(crate) use lyrics::{LineAnimation, Look};
 pub(crate) use source_link::resolve_source_view;
 pub use state::{Drawer, DrawerTab};
 pub(crate) use transition::Transition;
-pub use view::DrawerView;
+pub use view::{DrawerView, PLAYER_BAR_HEIGHT};

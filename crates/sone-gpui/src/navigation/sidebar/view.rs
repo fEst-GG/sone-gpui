@@ -2,10 +2,8 @@ use crate::appearance::new_tooltip;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
-use std::time::Duration;
-
-use super::{Sidebar, COLLAPSED_WIDTH, EXPANDED_WIDTH};
-use crate::appearance::{ease_in_out, render_scrollbar, DerivedTheme, TypeRole};
+use super::Sidebar;
+use crate::appearance::{render_scrollbar, DerivedTheme, TypeRole};
 use crate::navigation::{AppView, LibraryFilter};
 use crate::offline::render_sidebar_status;
 
@@ -115,22 +113,17 @@ impl Sidebar {
 
 impl Render for Sidebar {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        #[cfg(test)]
+        crate::redraw::record_render(cx);
         let theme = *DerivedTheme::global(cx);
         let library_hover = theme.text_primary;
         let show_all_hover = theme.text_primary;
-        let (from_width, to_width) = if self.is_collapsed {
-            (EXPANDED_WIDTH, COLLAPSED_WIDTH)
-        } else {
-            (COLLAPSED_WIDTH, EXPANDED_WIDTH)
-        };
-        let sidebar = div()
+        div()
             .id("sidebar")
             .debug_selector(|| "sidebar".into())
-            .h_full()
+            .size_full()
             .flex()
             .flex_col()
-            .flex_shrink_0()
-            .w(px(to_width))
             .bg(theme.bg_sidebar)
             .border_r_1()
             .border_color(theme.border_subtle)
@@ -285,16 +278,6 @@ impl Render for Sidebar {
                             .child(render_scrollbar(&self.scroll_handle, &theme)),
                     ),
             )
-            .children(render_sidebar_status(self.is_collapsed, &theme, cx));
-        let from_width = if self.collapse_count == 0 {
-            to_width
-        } else {
-            from_width
-        };
-        sidebar.with_animation(
-            ("sidebar-width", self.collapse_count),
-            Animation::new(Duration::from_millis(300)).with_easing(ease_in_out),
-            move |this, progress| this.w(px(from_width + (to_width - from_width) * progress)),
-        )
+            .children(render_sidebar_status(self.is_collapsed, &theme, cx))
     }
 }

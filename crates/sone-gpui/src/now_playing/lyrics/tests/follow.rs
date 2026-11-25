@@ -6,6 +6,7 @@ use super::behavior::read_roles;
 use super::{make_lyrics_body, open_lyrics, play_at, tick_at, wait_for_content, Harness};
 use crate::collection::test_support::wait_until;
 use crate::now_playing::test_support::draw;
+use crate::playback::notification_tests::count_notifications;
 
 fn long_body() -> String {
     let names: Vec<String> = (0..40)
@@ -68,10 +69,13 @@ fn a_polled_position_moves_the_clock_before_the_next_tick(cx: &mut TestAppContex
     let (harness, cx) = open_long(cx);
     play_at(&harness, 1., cx);
 
-    harness
-        .player
-        .update(cx, |player, cx| player.apply_polled_position(20., cx));
+    let count = count_notifications(&harness.view, cx, |cx| {
+        harness
+            .player
+            .update(cx, |player, cx| player.apply_polled_position(20., cx))
+    });
 
+    assert_eq!(count, 0);
     let now = Instant::now();
     let position_secs = harness
         .view

@@ -228,6 +228,7 @@ impl MiniPlayer {
             Err(e) => {
                 log::error!("the miniplayer did not open: {e}");
                 self.is_open = false;
+                cx.notify();
             }
         }
     }

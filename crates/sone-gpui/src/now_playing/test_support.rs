@@ -35,7 +35,10 @@ pub(crate) fn make_tracks(ids: &[u64]) -> Vec<TidalTrack> {
 
 pub(crate) fn draw(cx: &mut VisualTestContext) {
     for _ in 0..3 {
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| {
+            window.simulate_next_frame(cx);
+            window.draw(cx).clear(cx);
+        });
     }
 }
 

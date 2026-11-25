@@ -13,7 +13,7 @@ use sone_store::{
 };
 use tidal_client::tidal_api::FavoriteKind;
 
-use super::Sidebar;
+use super::{render_sidebar, Sidebar};
 use crate::appearance::DerivedTheme;
 use crate::collection::test_support::{open_library, sync_library};
 use crate::collection::Library;
@@ -27,11 +27,11 @@ struct Harness {
 }
 
 impl Render for Harness {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
         div().size_full().child(render_layout(
             &theme,
-            self.sidebar.clone(),
+            render_sidebar(&self.sidebar, window, cx),
             div().flex_1().into_any_element(),
             div().h(px(90.)),
         ))
@@ -185,6 +185,31 @@ fn the_library_button_collapses_the_sidebar_over_300_ms_and_remembers_it(cx: &mu
     cx.run_until_parked();
     assert!(restored_sidebar.read_with(cx, |sidebar, _| sidebar.is_collapsed));
     drop(sidebar);
+}
+
+#[gpui_kit::test]
+fn a_second_toggle_turns_the_sidebar_around_where_it_is(cx: &mut TestAppContext) {
+    let (_, cx) = open_sidebar(cx, |_| {});
+    let toggle = cx.debug_bounds("library-toggle").unwrap().center();
+    cx.simulate_click(toggle, Modifiers::default());
+    cx.executor().advance_clock(Duration::from_millis(150));
+    let halfway = measure_sidebar_width(cx);
+
+    cx.simulate_click(point(px(30.), toggle.y), Modifiers::default());
+    assert_eq!(measure_sidebar_width(cx), halfway);
+    cx.executor().advance_clock(Duration::from_millis(350));
+    assert_eq!(measure_sidebar_width(cx), 280.);
+}
+
+#[gpui_kit::test]
+fn the_sidebar_collapses_at_once_with_reduced_motion(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let (_, cx) = open_sidebar(cx, |_| {});
+    let toggle = cx.debug_bounds("library-toggle").unwrap().center();
+
+    cx.simulate_click(toggle, Modifiers::default());
+
+    assert_eq!(measure_sidebar_width(cx), 60.);
 }
 
 #[gpui_kit::test]

@@ -1,5 +1,6 @@
 mod deep_link;
 mod scroll;
+mod view_cache;
 
 use std::time::Duration;
 

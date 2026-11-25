@@ -13,6 +13,7 @@ use super::suggested::SuggestedView;
 use crate::appearance::DerivedTheme;
 use crate::navigation::ViewSelected;
 use crate::pages::measure::MeasuredSize;
+use crate::pages::CurrentUser;
 use crate::playback::Player;
 
 pub const PLAYER_BAR_HEIGHT: f32 = 90.;
@@ -27,6 +28,7 @@ pub struct DrawerView {
     tab_content: Option<(DrawerTab, AnyView, Subscription)>,
     _drawer_observation: Subscription,
     _player_observation: Subscription,
+    _user_observation: Subscription,
 }
 
 impl EventEmitter<ViewSelected> for DrawerView {}
@@ -37,6 +39,7 @@ impl DrawerView {
         Self {
             _drawer_observation: cx.observe(&drawer, |_, _, cx| cx.notify()),
             _player_observation: cx.observe(&player, |_, _, cx| cx.notify()),
+            _user_observation: cx.observe_global::<CurrentUser>(|_, cx| cx.notify()),
             player,
             drawer,
             column: MeasuredSize::default(),
@@ -47,6 +50,8 @@ impl DrawerView {
 
 impl Render for DrawerView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        #[cfg(test)]
+        crate::redraw::record_render(cx);
         let theme = *DerivedTheme::global(cx);
         let now = Instant::now();
         let drawer = self.drawer.read(cx);
@@ -65,11 +70,8 @@ impl Render for DrawerView {
         div()
             .id("now-playing-drawer")
             .debug_selector(|| "now-playing-drawer".to_string())
-            .absolute()
-            .top_0()
-            .left_0()
-            .right_0()
-            .bottom(px(PLAYER_BAR_HEIGHT))
+            .relative()
+            .size_full()
             .overflow_hidden()
             .occlude()
             .child(

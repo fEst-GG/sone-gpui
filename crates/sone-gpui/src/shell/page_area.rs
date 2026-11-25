@@ -3,7 +3,10 @@ use std::time::{Duration, Instant};
 use gpui_kit::*;
 
 use crate::appearance::{render_scrollbar, DerivedTheme, ScrollGutter};
-use crate::pages::PageScroll;
+use crate::collection::Library;
+use crate::offline::Downloads;
+use crate::pages::{CurrentUser, PageScroll};
+use crate::playback::Player;
 use crate::smooth_scroll::SmoothScroll;
 
 const SCROLL_RESTORE_TIMEOUT: Duration = Duration::from_secs(15);
@@ -22,10 +25,11 @@ pub struct PageArea {
     smooth_scroll: SmoothScroll,
     gutter: ScrollGutter,
     pending_restore: Option<(f32, Instant)>,
+    _observations: [Subscription; 4],
 }
 
 impl PageArea {
-    pub fn new() -> Self {
+    pub fn new(player: &Entity<Player>, cx: &mut Context<Self>) -> Self {
         let scroll = PageScroll(ScrollHandle::new());
         Self {
             content: None,
@@ -33,6 +37,12 @@ impl PageArea {
             scroll,
             gutter: ScrollGutter::default(),
             pending_restore: None,
+            _observations: [
+                cx.observe(player, |_, _, cx| cx.notify()),
+                cx.observe(&Library::global(cx), |_, _, cx| cx.notify()),
+                cx.observe(&Downloads::global(cx), |_, _, cx| cx.notify()),
+                cx.observe_global::<CurrentUser>(|_, cx| cx.notify()),
+            ],
         }
     }
 
@@ -108,6 +118,8 @@ impl PageArea {
 
 impl Render for PageArea {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        #[cfg(test)]
+        crate::redraw::record_render(cx);
         self.advance_restore(window);
         let theme = *DerivedTheme::global(cx);
         match &self.content {

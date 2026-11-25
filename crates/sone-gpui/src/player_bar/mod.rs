@@ -19,7 +19,8 @@ use crate::maximized_player::MaximizedPlayer;
 use crate::menu::{AnchorButton, MenuAnchor, MenuHost, MenuTarget, TrackTarget};
 use crate::mini_player::MiniPlayer;
 use crate::navigation::ViewSelected;
-use crate::now_playing::{Drawer, DrawerTab, Transition};
+use crate::now_playing::{Drawer, DrawerTab, Transition, PLAYER_BAR_HEIGHT};
+use crate::pages::CurrentUser;
 use crate::playback::Player;
 use drawer_buttons::render_drawer_button;
 use mini_button::render_mini_player_button;
@@ -38,6 +39,7 @@ pub struct PlayerBar {
     _library_observation: Subscription,
     _drawer_observation: Subscription,
     _mini_player_observation: Subscription,
+    _user_observation: Subscription,
 }
 
 impl EventEmitter<ViewSelected> for PlayerBar {}
@@ -48,6 +50,7 @@ impl PlayerBar {
         let library_observation = cx.observe(&Library::global(cx), |_, _, cx| cx.notify());
         let drawer_observation = cx.observe(&Drawer::global(cx), |_, _, cx| cx.notify());
         let mini_player_observation = cx.observe(&MiniPlayer::global(cx), |_, _, cx| cx.notify());
+        let user_observation = cx.observe_global::<CurrentUser>(|_, cx| cx.notify());
         Self {
             volume_slider: cx.new(|cx| VolumeSlider::new(player.clone(), 120., cx)),
             transport: cx
@@ -58,12 +61,15 @@ impl PlayerBar {
             _library_observation: library_observation,
             _drawer_observation: drawer_observation,
             _mini_player_observation: mini_player_observation,
+            _user_observation: user_observation,
         }
     }
 }
 
 impl Render for PlayerBar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        #[cfg(test)]
+        crate::redraw::record_render(cx);
         let theme = *DerivedTheme::global(cx);
         let player = self.player.read(cx);
         let has_track = player.current_track().is_some();
@@ -80,7 +86,8 @@ impl Render for PlayerBar {
                 .and_then(|track| track.audio_quality.as_deref()),
         );
         div()
-            .h(px(90.))
+            .w_full()
+            .h(px(PLAYER_BAR_HEIGHT))
             .flex_shrink_0()
             .bg(theme.bg_elevated)
             .border_t_1()

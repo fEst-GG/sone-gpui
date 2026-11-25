@@ -25,7 +25,7 @@ use crate::backend::AppState;
 use crate::collection::test_support::wait_until;
 use crate::library::FavoritesView;
 use crate::menu::MenuHost;
-use crate::navigation::{AppView, Sidebar};
+use crate::navigation::{render_sidebar, AppView, Sidebar};
 use crate::playback::Player;
 
 struct Harness {
@@ -37,12 +37,12 @@ struct Harness {
 type AnyPage = Box<dyn Fn() -> AnyElement>;
 
 impl Render for Harness {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .relative()
             .size_full()
             .flex()
-            .child(self.sidebar.clone())
+            .child(render_sidebar(&self.sidebar, window, cx))
             .child(div().flex_1().min_w_0().child((self.page)()))
             .child(self.host.clone())
     }
