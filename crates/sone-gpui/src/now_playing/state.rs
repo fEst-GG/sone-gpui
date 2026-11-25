@@ -107,6 +107,12 @@ impl Drawer {
         cx.notify();
     }
 
+    #[cfg(test)]
+    pub fn hold_slide(&mut self, progress: f32, cx: &mut Context<Self>) {
+        self.slide = Transition::new(progress, SLIDE_DURATION, ease_drawer);
+        cx.notify();
+    }
+
     pub fn toggle(&mut self, cx: &mut Context<Self>) {
         self.set_open(!self.is_open, cx);
     }

@@ -139,11 +139,16 @@ fn the_close_button_and_a_backdrop_click_close_the_drawer(cx: &mut TestAppContex
         cx.debug_bounds("drawer-panel").is_none()
     });
 
-    cx.update(|_, cx| Drawer::global(cx).update(cx, |drawer, cx| drawer.set_open(true, cx)));
+    cx.update(|_, cx| {
+        Drawer::global(cx).update(cx, |drawer, cx| {
+            drawer.set_open(true, cx);
+            drawer.hold_slide(0.5, cx);
+        })
+    });
     draw(cx);
     let panel = cx.debug_bounds("drawer-panel").unwrap();
-    assert!(panel.origin.y > px(300.), "the panel is still sliding in");
-    cx.simulate_click(point(px(600.), px(100.)), Modifiers::default());
+    assert!(panel.origin.y > px(100.), "the panel is still sliding in");
+    cx.simulate_click(point(px(600.), px(10.)), Modifiers::default());
     assert!(!is_open(cx));
 }
 
