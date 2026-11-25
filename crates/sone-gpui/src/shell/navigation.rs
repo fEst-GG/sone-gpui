@@ -6,10 +6,12 @@ use sone_sync::{CollectionChanged, CollectionKind};
 use super::{Layout, SCROLL_RESTORE_TIMEOUT};
 use crate::library::{FavoritesView, PlaylistView};
 use crate::navigation::{AppView, ViewSelected};
+use crate::now_playing::Drawer;
 use crate::pages;
 
 impl Layout {
     pub(crate) fn navigate(&mut self, view: AppView, cx: &mut Context<Self>) {
+        self.close_drawer(cx);
         if &view == self.history.current() {
             return;
         }
@@ -22,9 +24,14 @@ impl Layout {
         self.history.replace_current(view);
     }
 
+    fn close_drawer(&self, cx: &mut Context<Self>) {
+        Drawer::global(cx).update(cx, |drawer, cx| drawer.close(cx));
+    }
+
     pub fn go_back(&mut self, cx: &mut Context<Self>) {
         self.remember_scroll_offset();
         if self.history.go_back() {
+            self.close_drawer(cx);
             self.show_current(cx);
         }
     }
@@ -32,6 +39,7 @@ impl Layout {
     pub fn go_forward(&mut self, cx: &mut Context<Self>) {
         self.remember_scroll_offset();
         if self.history.go_forward() {
+            self.close_drawer(cx);
             self.show_current(cx);
         }
     }

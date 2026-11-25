@@ -12,6 +12,7 @@ mod main_window;
 mod media_session;
 mod menu;
 mod navigation;
+mod now_playing;
 mod offline;
 mod pages;
 mod playback;
@@ -40,6 +41,7 @@ use idle_inhibition::{IdleInhibition, NullIdleWindow};
 use main_window::MainWindow;
 use media_session::MediaSession;
 use menu::MenuHost;
+use now_playing::Drawer;
 use offline::{Downloads, OfflineOpener};
 use playback::Player;
 use reports::PlayReports;
@@ -106,6 +108,7 @@ fn main() {
             state.offline.set_quality_ceiling(&settings.max_quality);
             cx.set_global(state);
             Toaster::init(cx);
+            Drawer::init(cx);
             Library::init(cx);
             Downloads::init(cx);
             audio_player.set_media_opener(Arc::new(OfflineOpener::new(

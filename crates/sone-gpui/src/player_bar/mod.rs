@@ -1,3 +1,4 @@
+mod drawer_buttons;
 pub(crate) mod quality_badge;
 #[cfg(test)]
 mod tests;
@@ -12,7 +13,9 @@ use gpui_kit::*;
 use crate::appearance::DerivedTheme;
 use crate::collection::{HeartButton, HeartTarget, Library};
 use crate::menu::{AnchorButton, MenuAnchor, MenuHost, MenuTarget, TrackTarget};
+use crate::now_playing::{Drawer, DrawerTab};
 use crate::playback::Player;
+use drawer_buttons::render_drawer_button;
 use quality_badge::{render_quality_badge, resolve_quality_badge};
 use volume_slider::VolumeSlider;
 
@@ -25,6 +28,7 @@ pub struct PlayerBar {
     _seek_subscription: Subscription,
     _player_observation: Subscription,
     _library_observation: Subscription,
+    _drawer_observation: Subscription,
 }
 
 impl PlayerBar {
@@ -51,6 +55,7 @@ impl PlayerBar {
             );
         let player_observation = cx.observe(&player, |_, _, cx| cx.notify());
         let library_observation = cx.observe(&Library::global(cx), |_, _, cx| cx.notify());
+        let drawer_observation = cx.observe(&Drawer::global(cx), |_, _, cx| cx.notify());
         Self {
             volume_slider: cx.new(|cx| VolumeSlider::new(player.clone(), cx)),
             player,
@@ -60,6 +65,7 @@ impl PlayerBar {
             _seek_subscription: seek_subscription,
             _player_observation: player_observation,
             _library_observation: library_observation,
+            _drawer_observation: drawer_observation,
         }
     }
 }
@@ -121,9 +127,19 @@ impl Render for PlayerBar {
                     .when_some(badge, |this, badge| {
                         this.child(render_quality_badge(&badge, &theme))
                     })
-                    .child(render_icon_button("lyrics", "icons/mic-vocal.svg", &theme))
+                    .child(render_drawer_button(
+                        DrawerTab::Lyrics,
+                        "Lyrics",
+                        &theme,
+                        cx,
+                    ))
                     .child(self.volume_slider.clone())
-                    .child(render_icon_button("queue", "icons/list-music.svg", &theme))
+                    .child(render_drawer_button(
+                        DrawerTab::Queue,
+                        "Play queue",
+                        &theme,
+                        cx,
+                    ))
                     .when(has_track, |this| {
                         this.child(render_icon_button(
                             "maximize",

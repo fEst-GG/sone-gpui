@@ -12,6 +12,7 @@ use super::Library;
 use crate::appearance::{apply_theme, DEFAULT_THEME};
 use crate::backend::AppState;
 use crate::menu::MenuHost;
+use crate::now_playing::Drawer;
 use crate::offline::Downloads;
 use crate::playback::Player;
 use crate::toast::Toaster;
@@ -29,6 +30,7 @@ fn install(state: AppState, cx: &mut App, fill: impl FnOnce(&LibraryStore)) {
     apply_theme(DEFAULT_THEME, cx);
     cx.set_global(state);
     Toaster::init(cx);
+    Drawer::init(cx);
     Library::init(cx);
     Downloads::init(cx);
     let (_, events) = tokio::sync::mpsc::unbounded_channel();
