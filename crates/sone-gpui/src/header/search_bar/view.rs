@@ -169,8 +169,10 @@ impl SearchBar {
             .filter(|row| matches!(row, Row::Text(_)))
             .count();
         let hit_count = rows.iter().filter(|row| matches!(row, Row::Hit(_))).count();
+        let has_divider = text_count > 0 && hit_count > 0;
+        let last_index = rows.len().saturating_sub(1);
         for (index, row) in rows.iter().enumerate() {
-            if index == text_count && text_count > 0 && hit_count > 0 {
+            if index == text_count && has_divider {
                 children.push(
                     div()
                         .mx_3()
@@ -179,13 +181,29 @@ impl SearchBar {
                         .into_any_element(),
                 );
             }
-            children.push(self.render_row(
-                index,
-                row,
-                self.highlighted_index == Some(index),
-                theme,
-                cx,
-            ));
+            let starts_group = index == 0 && !matches!(row, Row::History(_))
+                || index == text_count && hit_count > 0;
+            let ends_group = index == last_index && !matches!(row, Row::History(_))
+                || index + 1 == text_count && !has_divider;
+            children.push(
+                div()
+                    .when(starts_group, |this| {
+                        this.mt(px(if has_divider && index == text_count {
+                            8.
+                        } else {
+                            4.
+                        }))
+                    })
+                    .when(ends_group, |this| this.mb_1())
+                    .child(self.render_row(
+                        index,
+                        row,
+                        self.highlighted_index == Some(index),
+                        theme,
+                        cx,
+                    ))
+                    .into_any_element(),
+            );
         }
         if self.is_searching && hit_count == 0 {
             children.push(
