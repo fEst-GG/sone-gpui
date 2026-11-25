@@ -131,6 +131,53 @@ UPDATE offline_plays SET
     duration_secs = CAST(end_position_secs AS INTEGER),
     played_secs = end_position_secs;
 ",
+    "
+CREATE TABLE offline_covers (
+    cover_id TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    file_id TEXT,
+    is_absent INTEGER NOT NULL DEFAULT 0,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    error TEXT,
+    retry_at_secs INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (cover_id, size)
+) WITHOUT ROWID;
+",
+    "
+CREATE TABLE image_cache (
+    key TEXT PRIMARY KEY,
+    size_bytes INTEGER NOT NULL,
+    stored_at_secs INTEGER NOT NULL,
+    last_used_secs INTEGER NOT NULL
+) WITHOUT ROWID;
+CREATE INDEX image_cache_by_use ON image_cache (last_used_secs);
+",
+    "
+ALTER TABLE offline_tracks ADD COLUMN cover_id TEXT;
+ALTER TABLE offline_collections ADD COLUMN cover_id TEXT;
+UPDATE offline_tracks SET cover_id = (
+    SELECT MIN(cover_id) FROM (
+        SELECT json_extract(i.item, '$.album.cover') AS cover_id
+        FROM offline_collection_items i
+        WHERE i.track_id = offline_tracks.track_id AND NOT i.is_video AND json_valid(i.item)
+        UNION ALL
+        SELECT json_extract(f.item, '$.album.cover')
+        FROM favorites f
+        WHERE f.kind = 'tracks' AND CAST(f.item_id AS INTEGER) = offline_tracks.track_id
+          AND json_valid(f.item))
+    WHERE typeof(cover_id) = 'text' AND cover_id != '' AND cover_id NOT LIKE 'http%'
+      AND cover_id NOT GLOB '*[^0-9A-Za-z-]*');
+UPDATE offline_collections SET cover_id = (
+    SELECT cover_id FROM (
+        SELECT CASE kind
+            WHEN 'album' THEN json_extract(header, '$.cover')
+            ELSE COALESCE(NULLIF(json_extract(header, '$.squareImage'), ''),
+                          NULLIF(json_extract(header, '$.image'), ''))
+        END AS cover_id)
+    WHERE typeof(cover_id) = 'text' AND cover_id != '' AND cover_id NOT LIKE 'http%'
+      AND cover_id NOT GLOB '*[^0-9A-Za-z-]*')
+WHERE kind != 'loved_tracks' AND json_valid(header);
+",
 ];
 
 pub(crate) fn migrate(connection: &mut Connection) -> Result<(), StoreError> {
@@ -161,7 +208,7 @@ mod tests {
     use tidal_client::tidal_api::FavoriteKind;
 
     use super::{migrate_to, MIGRATIONS};
-    use crate::{Account, LibraryStore, StoreError};
+    use crate::{Account, LibraryStore, OfflineCollection, OfflineState, StoreError};
 
     #[test]
     fn a_database_of_version_one_keeps_its_rows() {
@@ -190,6 +237,72 @@ mod tests {
         assert!(store.preference("recent").unwrap().is_some());
         assert!(store.offline_collections().unwrap().is_empty());
         assert_eq!(store.session_verified_at_secs().unwrap(), 0);
+    }
+
+    #[test]
+    fn a_database_of_the_version_before_covers_keeps_its_downloads_and_wants_their_covers() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("library.sqlite");
+        let mut connection = Connection::open(&path).unwrap();
+        migrate_to(&mut connection, 3).unwrap();
+        connection
+            .execute_batch(
+                "INSERT INTO account VALUES (1, 7, 'DE', 55);
+                 INSERT INTO offline_collections (kind, id, enabled_at_secs, header, synced_at_secs)
+                    VALUES ('playlist', 'p', 10, '{\"squareImage\":\"pl-img\"}', 20);
+                 INSERT INTO offline_collection_items VALUES
+                    ('playlist', 'p', 0, 5, 0, '{\"id\":5,\"album\":{\"cover\":\"al-cv\"}}');
+                 INSERT INTO offline_tracks (track_id, queue_position, state, file_id, size_bytes,
+                    queued_at_secs, downloaded_at_secs)
+                    VALUES (5, 1, 'ready', 'abc', 99, 11, 12);
+                 INSERT INTO offline_plays (track_id, started_at_secs, ended_at_secs,
+                    end_position_secs) VALUES (5, 1, 2, 1.5);",
+            )
+            .unwrap();
+        drop(connection);
+
+        let store = LibraryStore::open(&path).unwrap();
+
+        let track = store.offline_track(5).unwrap().unwrap();
+        assert_eq!(track.state, OfflineState::Ready);
+        assert_eq!(track.file_id.as_deref(), Some("abc"));
+        assert_eq!(track.media.size_bytes, 99);
+        assert_eq!(store.session_verified_at_secs().unwrap(), 55);
+        assert_eq!(store.offline_collections().unwrap().len(), 1);
+        assert_eq!(store.offline_plays().unwrap().len(), 1);
+        assert!(store.offline_cover_files().unwrap().is_empty());
+        let changes = store.reconcile_offline_covers().unwrap();
+        assert_eq!(changes.added_count, 5);
+        let gaps = store.offline_cover_gaps().unwrap();
+        assert!(gaps.track_errors.contains_key(&5));
+        assert!(gaps
+            .collections
+            .contains(&OfflineCollection::Playlist("p".into())));
+    }
+
+    #[test]
+    fn a_database_of_the_version_before_the_image_cache_keeps_its_rows() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("library.sqlite");
+        let mut connection = Connection::open(&path).unwrap();
+        migrate_to(&mut connection, 4).unwrap();
+        connection
+            .execute_batch(
+                "INSERT INTO account VALUES (1, 7, 'DE', 55);
+                 INSERT INTO offline_covers (cover_id, size, file_id) VALUES ('a-b', 160, 'file');
+                 INSERT INTO preferences VALUES ('recent', '[]');",
+            )
+            .unwrap();
+        drop(connection);
+
+        let store = LibraryStore::open(&path).unwrap();
+
+        assert_eq!(store.offline_cover_file_ids().unwrap().len(), 1);
+        assert!(store.preference("recent").unwrap().is_some());
+        assert_eq!(store.session_verified_at_secs().unwrap(), 55);
+        assert!(store.image_cache_keys().unwrap().is_empty());
+        store.put_image_cache_entry("key", 10, 100, 1000).unwrap();
+        assert_eq!(store.image_cache_keys().unwrap().len(), 1);
     }
 
     #[test]

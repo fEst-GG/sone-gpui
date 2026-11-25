@@ -10,6 +10,7 @@ use tidal_client::tidal_api::{AuthTokens, BaseUrls, TidalClient};
 
 use super::Library;
 use crate::appearance::{apply_theme, DEFAULT_THEME};
+use crate::artwork::ArtworkCache;
 use crate::backend::AppState;
 use crate::menu::MenuHost;
 use crate::now_playing::Drawer;
@@ -29,6 +30,7 @@ fn install(state: AppState, cx: &mut App, fill: impl FnOnce(&LibraryStore)) {
     gpui_kit::init(cx);
     apply_theme(DEFAULT_THEME, cx);
     cx.set_global(state);
+    cx.set_global(ArtworkCache::default());
     Toaster::init(cx);
     Drawer::init(cx);
     Library::init(cx);
@@ -69,7 +71,13 @@ pub fn connect_library(cx: &mut TestAppContext, fill: impl FnOnce(&LibraryStore)
         issued_at_secs: None,
     }));
     cx.executor().allow_parking();
-    cx.update(|cx| install(state.with_tidal_client(client, http), cx, fill));
+    cx.update(|cx| {
+        install(
+            state.with_tidal_client(client, http, server.url("/images")),
+            cx,
+            fill,
+        )
+    });
     cx.run_until_parked();
     server
 }

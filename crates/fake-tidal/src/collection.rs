@@ -286,12 +286,20 @@ impl FakeState {
         match kind {
             "playlists" => self.describe_playlist(id),
             "artists" => json!({ "id": number, "name": format!("artists {id}") }),
-            _ => json!({
-                "id": number,
-                "title": format!("{kind} {id}"),
-                "duration": 180,
-                "artist": { "id": 1, "name": "Artist" },
-            }),
+            _ => {
+                let album_id = self.track_album_id(number);
+                json!({
+                    "id": number,
+                    "title": format!("{kind} {id}"),
+                    "duration": 180,
+                    "artist": { "id": 1, "name": "Artist" },
+                    "album": {
+                        "id": album_id,
+                        "title": format!("Album {album_id}"),
+                        "cover": self.album_cover_id(album_id),
+                    },
+                })
+            }
         }
     }
 

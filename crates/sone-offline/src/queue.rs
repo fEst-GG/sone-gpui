@@ -1,3 +1,5 @@
+mod cleanup;
+mod covers;
 mod outcome;
 
 use std::collections::HashMap;
@@ -5,13 +7,13 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sone_core::{now_secs, ErrorKind};
-use sone_store::{OfflineState, OfflineTrack, RemovedTrack};
+use sone_store::{CoverKey, OfflineTrack, RemovedTrack};
 use sone_sync::CollectionEvent;
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinSet;
 use tokio::time::Instant;
 
-use crate::download::{DownloadReport, TrackDownload};
+use crate::download::{CoverReport, DownloadReport, TrackDownload};
 use crate::event::{OfflineEvent, PauseReason};
 use crate::library::OfflineContext;
 use crate::OfflineError;
@@ -22,6 +24,10 @@ pub struct DownloadQueue {
     context: Arc<OfflineContext>,
     collection_events: mpsc::UnboundedReceiver<CollectionEvent>,
     downloads: JoinSet<DownloadReport>,
+    cover_downloads: JoinSet<CoverReport>,
+    cover_tasks: HashMap<tokio::task::Id, CoverKey>,
+    last_cover_event_at: Option<Instant>,
+    cover_paused_until_secs: u64,
     cancel_signals: HashMap<u64, watch::Sender<bool>>,
     paused_until: Option<Instant>,
     network_retry: Duration,
@@ -40,6 +46,10 @@ impl DownloadQueue {
             context,
             collection_events,
             downloads: JoinSet::new(),
+            cover_downloads: JoinSet::new(),
+            cover_tasks: HashMap::new(),
+            last_cover_event_at: None,
+            cover_paused_until_secs: 0,
             cancel_signals: HashMap::new(),
             paused_until: None,
             failures_in_a_row: 0,
@@ -61,6 +71,9 @@ impl DownloadQueue {
             if let Err(error) = self.start_downloads() {
                 log::warn!("[offline] {error}");
             }
+            if let Err(error) = self.start_covers() {
+                log::warn!("[offline] {error}");
+            }
             let delay = self.next_delay();
             let context = self.context.clone();
             tokio::select! {
@@ -72,6 +85,10 @@ impl DownloadQueue {
                     Ok(report) => self.finish_download(report),
                     Err(e) => self.recover_crashed_download(&e),
                 },
+                Some(report) = self.cover_downloads.join_next() => match report {
+                    Ok(report) => self.finish_cover(report),
+                    Err(e) => self.recover_crashed_cover(&e),
+                },
                 _ = context.wake_signal.notified() => {}
                 _ = tokio::time::sleep(delay) => {}
             }
@@ -80,13 +97,16 @@ impl DownloadQueue {
 
     fn prepare(&self) -> Result<(), OfflineError> {
         self.context.directory.create()?;
+        self.context.covers.create()?;
         self.context
             .collection
             .store()
             .requeue_interrupted_tracks()?;
         self.reconcile();
         self.discard_missing_files()?;
-        self.remove_orphans()
+        self.remove_orphans()?;
+        self.discard_missing_covers()?;
+        self.remove_orphan_covers()
     }
 
     fn next_delay(&self) -> Duration {
@@ -97,20 +117,24 @@ impl DownloadQueue {
         if let Some(paused_until) = self.paused_until {
             return paused_until.saturating_duration_since(Instant::now());
         }
-        let retry_at_secs = self
-            .context
-            .collection
-            .store()
-            .next_offline_retry_at_secs()
-            .ok()
-            .flatten();
+        let store = self.context.collection.store();
+        let track_retry_at_secs = store.next_offline_retry_at_secs().ok().flatten();
+        let cover_retry_at_secs = store.next_offline_cover_retry_at_secs().ok().flatten();
         let is_full = self.downloads.len() >= self.context.options.parallel_count;
-        match retry_at_secs {
-            Some(retry_at_secs) if !is_full => {
+        let track_retry_at_secs = track_retry_at_secs.filter(|_| !is_full);
+        let cover_retry_at_secs = cover_retry_at_secs
+            .filter(|_| self.cover_tasks.is_empty())
+            .map(|secs| secs.max(self.cover_paused_until_secs));
+        match track_retry_at_secs
+            .into_iter()
+            .chain(cover_retry_at_secs)
+            .min()
+        {
+            Some(retry_at_secs) => {
                 let delay = Duration::from_secs(retry_at_secs.saturating_sub(now_secs()));
                 delay.clamp(Duration::from_millis(200), MAX_IDLE)
             }
-            _ => MAX_IDLE,
+            None => MAX_IDLE,
         }
     }
 
@@ -181,6 +205,7 @@ impl DownloadQueue {
                 if let Err(error) = self.remove_orphans() {
                     log::warn!("[offline] unused files were not deleted: {error}");
                 }
+                self.reconcile_covers();
                 self.context.emit(OfflineEvent::Changed);
             }
             CollectionEvent::SyncFailed(kind) => {
@@ -238,6 +263,21 @@ impl DownloadQueue {
             }
             Err(e) => log::warn!("[offline] {e}"),
         }
+        self.reconcile_covers();
+    }
+
+    fn reconcile_covers(&self) {
+        match self.context.collection.store().reconcile_offline_covers() {
+            Ok(changes) => {
+                for file_id in &changes.removed_file_ids {
+                    self.context.covers.remove(file_id);
+                }
+                if !changes.is_empty() {
+                    self.context.emit(OfflineEvent::Changed);
+                }
+            }
+            Err(e) => log::warn!("[offline] {e}"),
+        }
     }
 
     fn remove(&self, track: &RemovedTrack) {
@@ -248,30 +288,5 @@ impl DownloadQueue {
             (None, Some(file_id)) => self.context.directory.remove(file_id),
             (None, None) => {}
         }
-    }
-
-    fn remove_orphans(&self) -> Result<(), OfflineError> {
-        let directory = &self.context.directory;
-        // A download stores its file id before it creates the file, so files listed
-        // before the ids are read are never mistaken for orphans.
-        let file_ids = directory.list_file_ids()?;
-        let known_ids = self.context.collection.store().offline_file_ids()?;
-        let orphans = file_ids.difference(&known_ids);
-        orphans.for_each(|file_id| directory.remove(file_id));
-        Ok(())
-    }
-
-    fn discard_missing_files(&self) -> Result<(), OfflineError> {
-        let store = self.context.collection.store();
-        for track in store.offline_tracks()? {
-            let file_id = track.file_id.filter(|_| track.state == OfflineState::Ready);
-            let Some(file_id) = file_id else {
-                continue;
-            };
-            if !self.context.directory.file_path(&file_id).try_exists()? {
-                store.discard_offline_file(track.track_id, &file_id)?;
-            }
-        }
-        Ok(())
     }
 }

@@ -133,6 +133,7 @@ impl Player {
             }
             AdvanceResult::NeedsRadio => self.start_radio(cx),
             AdvanceResult::Ended => {
+                self.position_secs = 0.;
                 self.stop(cx);
                 self.notify_queue_changed(cx);
             }

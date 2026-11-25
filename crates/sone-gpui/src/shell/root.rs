@@ -171,7 +171,7 @@ impl RootView {
         let clear_task = auth::clear_library(cx);
         cx.spawn(async move |this, cx| {
             if let Err(message) = clear_task.await {
-                log::error!("[auth] the library was not clear_task: {message}");
+                log::error!("[auth] the library was not cleared: {message}");
             }
             this.update(cx, |this, cx| {
                 this.is_signing_out = false;

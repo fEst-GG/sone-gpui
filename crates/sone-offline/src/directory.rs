@@ -6,7 +6,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 
-const PARTIAL_SUFFIX: &str = ".part";
+use sone_core::sealed_file::PARTIAL_SUFFIX;
 
 #[derive(Debug, Clone)]
 pub(crate) struct OfflineDirectory {
@@ -54,13 +54,17 @@ impl OfflineDirectory {
     }
 
     pub(crate) fn list_file_ids(&self) -> io::Result<HashSet<String>> {
-        fs::read_dir(&self.path)?
-            .map(|entry| {
-                let name = entry?.file_name().to_string_lossy().into_owned();
-                let file_id = name.strip_suffix(PARTIAL_SUFFIX).unwrap_or(&name);
-                Ok(file_id.to_string())
-            })
-            .collect()
+        let mut file_ids = HashSet::new();
+        for entry in fs::read_dir(&self.path)? {
+            let entry = entry?;
+            if entry.file_type()?.is_dir() {
+                continue;
+            }
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let file_id = name.strip_suffix(PARTIAL_SUFFIX).unwrap_or(&name);
+            file_ids.insert(file_id.to_string());
+        }
+        Ok(file_ids)
     }
 }
 
@@ -100,5 +104,18 @@ mod tests {
         directory.remove("second");
         assert!(directory.list_file_ids().unwrap().is_empty());
         assert!(read_free_bytes(directory.path()).unwrap() > 0);
+    }
+
+    #[test]
+    fn a_folder_inside_the_directory_is_not_a_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let directory = OfflineDirectory::new(dir.path().to_path_buf());
+        fs::create_dir(directory.path().join("covers")).unwrap();
+        fs::write(directory.path().join("file"), "x").unwrap();
+
+        assert_eq!(
+            directory.list_file_ids().unwrap(),
+            ["file".to_string()].into()
+        );
     }
 }

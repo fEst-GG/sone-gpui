@@ -1,5 +1,11 @@
 mod backdrop;
 mod cache;
+mod disk_cache;
+#[cfg(test)]
+mod disk_cache_tests;
+mod loader;
+#[cfg(test)]
+pub(crate) mod pipeline_tests;
 mod png;
 
 use std::time::Instant;
@@ -12,6 +18,7 @@ use crate::appearance::DerivedTheme;
 pub use backdrop::lookup_backdrop;
 use cache::Artwork;
 pub use cache::ArtworkCache;
+pub use disk_cache::ImageDiskCache;
 pub use png::encode_rgba_png;
 
 pub fn to_tidal_image_url(id: &str, size: u32) -> Option<SharedString> {

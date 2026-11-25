@@ -1,3 +1,4 @@
+mod cover;
 mod directory;
 mod download;
 mod error;
@@ -11,6 +12,7 @@ mod snapshot;
 #[cfg(test)]
 mod tests;
 
+pub use cover::{make_cover_url, parse_cover_url, IMAGE_BASE_URL};
 pub use error::OfflineError;
 pub use event::{OfflineEvent, PauseReason};
 pub use file::{EncryptedReader, FileIdentity};

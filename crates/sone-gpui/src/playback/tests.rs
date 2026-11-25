@@ -404,3 +404,33 @@ fn clearing_the_queue_keeps_the_current_track_and_forgets_the_source(cx: &mut Te
     assert_eq!(list_ids(&player, cx), (vec![], vec![]));
     player.read_with(cx, |player, _| assert!(player.source().is_none()));
 }
+
+#[gpui_kit::test]
+fn a_queue_that_ended_is_saved_at_the_start_of_its_last_track(cx: &mut TestAppContext) {
+    let player = open_player(cx);
+    play(&player, &[1], cx);
+    player.update(cx, |player, cx| {
+        player.position_secs = 41.;
+        player.save_position(cx).detach();
+    });
+    wait_for_preference(
+        "playback_position",
+        |value| value["position_secs"] == 41.0,
+        cx,
+    );
+
+    player.update(cx, |player, cx| {
+        let options = super::model::AdvanceOptions {
+            is_explicit: false,
+            is_context_first: false,
+        };
+        player.advance(options, cx);
+        player.save_position(cx).detach();
+    });
+
+    wait_for_preference(
+        "playback_position",
+        |value| value["position_secs"] == 0.0,
+        cx,
+    );
+}

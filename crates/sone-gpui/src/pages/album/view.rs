@@ -1,5 +1,6 @@
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
+use sone_store::OfflineCollection;
 
 use super::{AlbumData, AlbumView};
 use crate::appearance::{render_tracked_text, DerivedTheme, TypeRole};
@@ -10,6 +11,7 @@ use crate::library::track_rows::{
 };
 use crate::menu::{MediaTarget, MenuTarget};
 use crate::navigation::{AppView, ViewSelected};
+use crate::offline::DownloadToggle;
 use crate::pages::banner::{render_cover_banner, BannerVariant};
 use crate::pages::controls::{render_action_buttons, render_source_buttons, ActionButton};
 use crate::pages::detail::{render_cover_box, render_detail_title, render_load_failure};
@@ -22,6 +24,7 @@ use crate::pages::skeleton::{render_detail_skeleton, DetailKind};
 use crate::pages::text::{
     format_long_release_date, format_track_count, release_year, resolve_quality_tier,
 };
+use crate::playback::is_video;
 use crate::player_bar::quality_badge::QualityTier;
 
 fn render_quality_pill(
@@ -195,17 +198,45 @@ impl AlbumView {
                     |this: &mut Self, cx| this.play(None, false, cx),
                     |this: &mut Self, cx| this.play(None, true, cx),
                 ))
-                .child(render_action_buttons(
-                    vec![
-                        ActionButton::add_to_library(self.heart_target(), cx),
-                        ActionButton::share(format!("https://tidal.com/album/{album_id}")),
-                        ActionButton::more(MenuTarget::Media(MediaTarget::Album {
-                            album_id,
-                            title: self.title(),
-                        })),
-                    ],
-                    theme,
-                )),
+                .child(
+                    div()
+                        .flex()
+                        .items_end()
+                        .gap_6()
+                        .child(render_action_buttons(
+                            vec![ActionButton::add_to_library(self.heart_target(), cx)],
+                            theme,
+                        ))
+                        .child(self.render_download())
+                        .child(render_action_buttons(
+                            vec![
+                                ActionButton::share(format!("https://tidal.com/album/{album_id}")),
+                                ActionButton::more(MenuTarget::Media(MediaTarget::Album {
+                                    album_id,
+                                    title: self.title(),
+                                })),
+                            ],
+                            theme,
+                        )),
+                ),
+        )
+    }
+
+    fn render_download(&self) -> DownloadToggle {
+        let track_ids = match &self.state {
+            LoadState::Ready(data) => Some(
+                data.tracks
+                    .iter()
+                    .filter(|track| !is_video(track))
+                    .map(|track| track.id)
+                    .collect(),
+            ),
+            _ => None,
+        };
+        DownloadToggle::for_header(
+            OfflineCollection::Album(self.album_id),
+            self.title(),
+            track_ids,
         )
     }
 

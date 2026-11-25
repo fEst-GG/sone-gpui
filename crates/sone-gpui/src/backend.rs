@@ -14,6 +14,7 @@ use tokio::runtime::Runtime;
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::AbortHandle;
 
+use crate::artwork::ImageDiskCache;
 use crate::playback::AudioCommandQueue;
 
 pub struct AppState {
@@ -23,6 +24,7 @@ pub struct AppState {
     pub collection: Collection,
     collection_events: Mutex<Option<mpsc::UnboundedReceiver<CollectionEvent>>>,
     pub offline: OfflineLibrary,
+    pub image_cache: Arc<ImageDiskCache>,
     offline_events: Mutex<Option<mpsc::UnboundedReceiver<OfflineEvent>>>,
     pub settings_path: PathBuf,
     pub crypto: Arc<Crypto>,
@@ -44,6 +46,7 @@ impl AppState {
     ) -> Self {
         let tidal_client = TidalClient::new(http.clone());
         Self::with_client(
+            None,
             tidal_client,
             runtime,
             http,
@@ -54,7 +57,9 @@ impl AppState {
         )
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn with_client(
+        image_base_url: Option<String>,
         tidal_client: TidalClient,
         runtime: Runtime,
         http: ProxiedHttp,
@@ -66,13 +71,27 @@ impl AppState {
         let (requester, scheduler) = SyncScheduler::new();
         let (collection, events) = Collection::new(tidal_client.clone(), store, requester);
         runtime.spawn(scheduler.run(collection.clone()));
-        let options = OfflineOptions::new(
+        let mut options = OfflineOptions::new(
             settings_path.with_file_name("offline"),
             Settings::default().max_quality,
         );
+        if let Some(image_base_url) = image_base_url {
+            options.image_base_url = image_base_url;
+        }
         let (offline, download_queue, offline_events) =
             OfflineLibrary::new(collection.clone(), http.clone(), crypto.clone(), options);
         runtime.spawn(download_queue.run());
+        let image_cache = Arc::new(ImageDiskCache::new(
+            collection.store().clone(),
+            crypto.clone(),
+            settings_path.with_file_name("cache").join("covers"),
+        ));
+        let sweeping_cache = image_cache.clone();
+        runtime.spawn_blocking(move || {
+            if let Err(e) = sweeping_cache.sweep() {
+                log::warn!("[artwork] the image cache is unavailable: {e}");
+            }
+        });
         Self {
             runtime,
             http,
@@ -80,6 +99,7 @@ impl AppState {
             collection,
             collection_events: Mutex::new(Some(events)),
             offline,
+            image_cache,
             offline_events: Mutex::new(Some(offline_events)),
             settings_path,
             crypto,
@@ -108,9 +128,15 @@ impl AppState {
     }
 
     #[cfg(test)]
-    pub fn with_tidal_client(self, tidal_client: TidalClient, http: ProxiedHttp) -> Self {
+    pub fn with_tidal_client(
+        self,
+        tidal_client: TidalClient,
+        http: ProxiedHttp,
+        image_base_url: String,
+    ) -> Self {
         let test_dir = self._test_dir.expect("only tests connect a state");
         let state = Self::with_client(
+            Some(image_base_url),
             tidal_client,
             self.runtime,
             http,

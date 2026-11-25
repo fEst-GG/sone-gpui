@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use gpui_kit::*;
 use sone_core::ErrorKind;
-use sone_offline::{OfflineEvent, OfflineLibrary, OfflineSnapshot, PauseReason};
+use sone_offline::{OfflineEvent, OfflineLibrary, OfflineSnapshot, PauseReason, TrackStatus};
 use sone_store::{OfflineCollection, OfflineState};
 use sone_sync::CollectionError;
 
@@ -116,10 +116,13 @@ impl Downloads {
     pub fn track(&self, track_id: u64) -> Option<TrackDownload> {
         let status = self.snapshot.tracks.get(&track_id)?;
         let error = status.error.clone().unwrap_or_default();
-        Some(match status.state {
+        Some(match describe_state(status) {
             OfflineState::Queued => TrackDownload::Queued,
             OfflineState::Downloading => TrackDownload::Downloading {
-                percent: self.progress.get(&track_id).copied().unwrap_or_default(),
+                percent: match status.state {
+                    OfflineState::Ready => 100,
+                    _ => self.progress.get(&track_id).copied().unwrap_or_default(),
+                },
             },
             OfflineState::Ready => TrackDownload::Ready,
             OfflineState::Failed => TrackDownload::Failed { error },
@@ -128,7 +131,12 @@ impl Downloads {
     }
 
     pub fn is_ready(&self, track_id: u64) -> bool {
-        self.track(track_id) == Some(TrackDownload::Ready)
+        let status = self.snapshot.tracks.get(&track_id);
+        status.is_some_and(|status| status.state == OfflineState::Ready)
+    }
+
+    pub fn is_cover_missing(&self, collection: &OfflineCollection) -> bool {
+        self.snapshot.collections_without_cover.contains(collection)
     }
 
     pub fn is_playable(&self, track_id: u64, cx: &App) -> bool {
@@ -158,7 +166,9 @@ impl Downloads {
 
     pub fn count(&self, state: OfflineState) -> usize {
         let tracks = self.snapshot.tracks.values();
-        tracks.filter(|track| track.state == state).count()
+        tracks
+            .filter(|track| describe_state(track) == state)
+            .count()
     }
 
     pub fn set_enabled(
@@ -200,5 +210,61 @@ impl Downloads {
                 error.kind()
             })
         })
+    }
+}
+
+fn describe_state(status: &TrackStatus) -> OfflineState {
+    match (status.state, status.is_cover_missing) {
+        (OfflineState::Ready, true) => OfflineState::Downloading,
+        (state, _) => state,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use sone_offline::TrackStatus;
+    use sone_store::OfflineState;
+
+    use super::describe_state;
+
+    fn make_status(
+        state: OfflineState,
+        is_cover_missing: bool,
+        error: Option<&str>,
+    ) -> TrackStatus {
+        TrackStatus {
+            state,
+            error: error.map(str::to_string),
+            is_cover_missing,
+        }
+    }
+
+    #[test]
+    fn a_finished_track_never_fails_because_of_its_cover() {
+        let cases = [
+            (
+                make_status(OfflineState::Ready, true, Some("500")),
+                OfflineState::Downloading,
+            ),
+            (
+                make_status(OfflineState::Ready, true, None),
+                OfflineState::Downloading,
+            ),
+            (
+                make_status(OfflineState::Ready, false, None),
+                OfflineState::Ready,
+            ),
+            (
+                make_status(OfflineState::Failed, true, Some("503")),
+                OfflineState::Failed,
+            ),
+            (
+                make_status(OfflineState::Unavailable, true, None),
+                OfflineState::Unavailable,
+            ),
+        ];
+        for (status, expected) in cases {
+            assert_eq!(describe_state(&status), expected, "{status:?}");
+        }
     }
 }

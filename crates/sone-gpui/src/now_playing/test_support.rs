@@ -51,6 +51,14 @@ pub(in crate::now_playing) fn open_layout_with(
     playing: Vec<TidalTrack>,
 ) -> (Fixture, &mut VisualTestContext) {
     let server = connect_library(cx, |_| {});
+    open_layout_on(cx, server, playing)
+}
+
+pub(in crate::now_playing) fn open_layout_on(
+    cx: &mut TestAppContext,
+    server: FakeTidal,
+    playing: Vec<TidalTrack>,
+) -> (Fixture, &mut VisualTestContext) {
     cx.update(|cx| {
         gpui_kit::init(cx);
         apply_theme(DEFAULT_THEME, cx);

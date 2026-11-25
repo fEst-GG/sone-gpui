@@ -2,6 +2,7 @@ mod account;
 mod changes;
 mod favorites;
 mod folders;
+mod image_cache;
 mod offline;
 mod playlists;
 mod preferences;
@@ -17,10 +18,12 @@ pub use account::Account;
 pub use changes::ItemChanges;
 pub use favorites::Favorite;
 pub use folders::{Folder, FolderContents, FolderEntry, FolderItem, ROOT_FOLDER_ID};
+pub use image_cache::ImageCacheEntry;
 pub use offline::{
-    ListedTrack, Normalization, OfflineCollection, OfflineMedia, OfflinePlay, OfflineState,
-    OfflineTrack, OfflineTrackChanges, PartialFile, PlayProgress, RemovedTrack, StoredOfflinePlay,
-    TrackList, TrackListState,
+    CoverGaps, CoverKey, ListedTrack, Normalization, OfflineCollection, OfflineCoverChanges,
+    OfflineMedia, OfflinePlay, OfflineState, OfflineTrack, OfflineTrackChanges, PartialFile,
+    PlayProgress, RemovedTrack, StoredOfflinePlay, TrackList, TrackListState, ALBUM_COVER_SIZES,
+    PLAYLIST_COVER_SIZES, TRACK_COVER_SIZES,
 };
 pub use playlists::Playlist;
 pub use sync_state::SyncState;

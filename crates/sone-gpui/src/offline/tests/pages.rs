@@ -198,3 +198,73 @@ fn a_list_that_is_not_loaded_is_not_called_downloaded(cx: &mut TestAppContext) {
 
     wait_until_shown(cx, "playlist-Downloaded");
 }
+
+#[gpui_kit::test]
+fn a_playlist_is_downloaded_only_with_its_cover(cx: &mut TestAppContext) {
+    let server = connect_library(cx, |_| {});
+    server.state().add_playlist("p", "Road", &[1]);
+    let held_covers = [(); 2].map(|_| server.hold_next("GET", "/images/pl/p/640x640.jpg"));
+    let player = make_player(cx);
+    let playlist = PlaylistSummary {
+        uuid: "p".into(),
+        title: "Road".into(),
+        ..Default::default()
+    };
+    let view = cx.new(|cx| PlaylistView::new(playlist, true, player.clone(), cx));
+    let page = view.clone();
+    let cx = open_page(cx, Box::new(move || page.clone().into_any_element()));
+    view.update(cx, |view, cx| view.load_tracks(cx));
+    wait_until_shown(cx, "track-row-0");
+
+    enable(cx, OfflineCollection::Playlist("p".into()));
+
+    wait_until_ready(cx, &[1]);
+    assert!(is_shown(cx, "playlist-Downloading"));
+    assert!(!is_shown(cx, "playlist-Downloaded"));
+
+    held_covers.into_iter().for_each(|reply| reply.release());
+
+    wait_until_shown(cx, "playlist-Downloaded");
+}
+
+#[gpui_kit::test]
+fn a_row_is_downloading_until_its_cover_is_stored(cx: &mut TestAppContext) {
+    let server = connect_library(cx, |_| {});
+    let held_covers = [(); 2].map(|_| server.hold_next("GET", "/images/cv/101/160x160.jpg"));
+    let player = make_player(cx);
+    let (_, cx) = open_favorites(cx, player);
+    love(cx, &server, &[1]);
+
+    enable(cx, OfflineCollection::LovedTracks);
+
+    wait_until(cx, |cx| {
+        is_shown(cx, "download-badge-1-downloading")
+            && cx.update(|_, cx| crate::offline::Downloads::global(cx).read(cx).is_ready(1))
+    });
+    assert!(!is_shown(cx, "download-badge-1-ready"));
+    assert!(is_shown(cx, "download-toggle-Downloading"));
+
+    held_covers.into_iter().for_each(|reply| reply.release());
+
+    wait_until_shown(cx, "download-badge-1-ready");
+    wait_until_shown(cx, "download-toggle-Downloaded");
+}
+
+#[gpui_kit::test]
+fn a_row_whose_cover_the_server_lacks_is_downloaded(cx: &mut TestAppContext) {
+    let server = connect_library(cx, |_| {});
+    server.fail_next(
+        "GET",
+        "/images/cv/101/160x160.jpg",
+        fake_tidal::Fault::Status(404, "{}".into()),
+    );
+    let player = make_player(cx);
+    let (_, cx) = open_favorites(cx, player);
+    love(cx, &server, &[1]);
+
+    enable(cx, OfflineCollection::LovedTracks);
+
+    wait_until_shown(cx, "download-badge-1-ready");
+    wait_until_shown(cx, "download-toggle-Downloaded");
+    assert!(!is_shown(cx, "download-badge-1-failed"));
+}

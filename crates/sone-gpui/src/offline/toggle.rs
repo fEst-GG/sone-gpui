@@ -73,7 +73,7 @@ impl DownloadToggle {
             .iter()
             .filter(|track_id| is_settled(downloads.track(**track_id)))
             .count();
-        if settled_count < track_ids.len() {
+        if settled_count < track_ids.len() || downloads.is_cover_missing(&self.collection) {
             return ToggleLabel {
                 icon: "icons/arrow-down-to-line.svg",
                 label: "Downloading",

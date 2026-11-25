@@ -157,6 +157,7 @@ impl FakeState {
             [] => Reply::json(json!({
                 "id": id.parse::<u64>().unwrap_or_default(),
                 "title": album.title,
+                "cover": self.album_cover_id(key),
                 "numberOfTracks": album.track_ids.len(),
             })),
             ["tracks"] => {

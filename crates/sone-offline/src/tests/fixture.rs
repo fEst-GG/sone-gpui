@@ -9,7 +9,7 @@ use sone_core::now_secs;
 use sone_net::proxy::{plan, HostCaps};
 use sone_net::proxy_http::ProxiedHttp;
 use sone_net::ProxySettings;
-use sone_store::{Account, LibraryStore, OfflineCollection, OfflineState};
+use sone_store::{Account, CoverKey, LibraryStore, OfflineCollection, OfflineState};
 use sone_sync::{Collection, SyncMode, SyncScheduler, SyncScope};
 use tidal_client::tidal_api::{AuthTokens, BaseUrls, TidalClient};
 use tokio::sync::mpsc;
@@ -88,6 +88,7 @@ impl Fixture {
         options.network_retry = Duration::from_millis(20);
         options.disk_retry = Duration::from_millis(20);
         options.track_retry_secs = 3600;
+        options.image_base_url = server.url("/images");
         configure(&mut options);
         let crypto = Arc::new(Crypto::for_tests());
         let (offline, queue, events) = OfflineLibrary::new(
@@ -201,10 +202,58 @@ impl Fixture {
             .requests_to("GET", &format!("/media/{track_id}/"))
     }
 
+    pub(super) fn list_cover_files(&self) -> Vec<PathBuf> {
+        let entries = std::fs::read_dir(self.options.directory.join("covers"));
+        entries
+            .map(|entries| entries.map(|entry| entry.unwrap().path()).collect())
+            .unwrap_or_default()
+    }
+
+    pub(super) fn read_cover(&self, cover_id: &str, size: u32) -> Option<Vec<u8>> {
+        let key = CoverKey {
+            cover_id: cover_id.into(),
+            size,
+        };
+        self.offline.read_cover(&key)
+    }
+
+    pub(super) fn read_nearest_cover(&self, cover_id: &str, size: u32) -> Option<Vec<u8>> {
+        let key = CoverKey {
+            cover_id: cover_id.into(),
+            size,
+        };
+        self.offline.read_nearest_cover(&key)
+    }
+
+    pub(super) fn has_cover(&self, cover_id: &str, size: u32) -> bool {
+        let key = CoverKey {
+            cover_id: cover_id.into(),
+            size,
+        };
+        let store = self.collection.store();
+        store.offline_cover_file(&key).unwrap().is_some()
+    }
+
+    pub(super) fn list_cover_gaps(&self) -> (Vec<u64>, Vec<OfflineCollection>) {
+        let snapshot = self.offline.snapshot().unwrap();
+        let mut tracks: Vec<u64> = snapshot
+            .tracks
+            .iter()
+            .filter(|(_, status)| status.is_cover_missing)
+            .map(|(track_id, _)| *track_id)
+            .collect();
+        tracks.sort();
+        (
+            tracks,
+            snapshot.collections_without_cover.into_iter().collect(),
+        )
+    }
+
     pub(super) fn list_files(&self) -> Vec<PathBuf> {
         std::fs::read_dir(&self.options.directory)
             .unwrap()
             .map(|entry| entry.unwrap().path())
+            .filter(|path| path.is_file())
             .collect()
     }
 }

@@ -11,6 +11,7 @@ impl FakeState {
         json!({
             "uuid": uuid,
             "title": playlist.title,
+            "squareImage": format!("pl-{uuid}"),
             "description": playlist.description,
             "numberOfTracks": playlist.items.len(),
             "numberOfVideos": 0,
