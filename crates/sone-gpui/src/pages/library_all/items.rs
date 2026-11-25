@@ -5,10 +5,19 @@ use sone_sync::parse_folder_page;
 use crate::navigation::LibraryFilter;
 use crate::pages::json::JsonExt;
 
-pub fn parse_folder_page_items(body: &Value) -> (Vec<Value>, Option<String>) {
+pub struct FolderPageItems {
+    pub items: Vec<Value>,
+    pub cursor: Option<String>,
+    pub entry_count: usize,
+}
+
+pub fn parse_folder_page_items(body: &Value) -> FolderPageItems {
     let page = parse_folder_page(body);
-    let items = page.entries.iter().map(read_entry).collect();
-    (items, page.cursor)
+    FolderPageItems {
+        items: page.entries.iter().map(read_entry).collect(),
+        cursor: page.cursor,
+        entry_count: page.item_count as usize,
+    }
 }
 
 fn read_entry(entry: &FolderEntry) -> Value {
@@ -69,7 +78,7 @@ pub fn matches_filter(filter: LibraryFilter, item: &Value, query: &str) -> bool 
 mod tests {
     use serde_json::json;
 
-    use super::{matches_filter, parse_folder_page_items};
+    use super::{matches_filter, parse_folder_page_items, FolderPageItems};
     use crate::navigation::LibraryFilter;
 
     #[test]
@@ -83,7 +92,7 @@ mod tests {
                 { "itemType": "PLAYLIST", "data": { "title": "no uuid" } }
             ]
         });
-        let (items, cursor) = parse_folder_page_items(&body);
+        let FolderPageItems { items, cursor, .. } = parse_folder_page_items(&body);
         assert_eq!(cursor.as_deref(), Some("next"));
         assert_eq!(items.len(), 2);
         assert_eq!(items[0]["id"], "abc");
@@ -98,7 +107,7 @@ mod tests {
             { "itemType": "PLAYLIST", "data": { "uuid": "u2", "creator": { "id": 5, "name": "Ann" } } },
             { "itemType": "PLAYLIST", "data": { "uuid": "u3" } }
         ]});
-        let (items, _) = parse_folder_page_items(&body);
+        let FolderPageItems { items, .. } = parse_folder_page_items(&body);
         assert_eq!(
             crate::pages::item::creator_name(&items[0]).as_deref(),
             Some("TIDAL")

@@ -211,7 +211,10 @@ impl Collection {
         change: impl FnOnce(&mut Playlist),
     ) -> Result<ItemChanges, StoreError> {
         let Some(mut playlist) = self.store.playlist(uuid)? else {
-            return Ok(ItemChanges::default());
+            return Ok(ItemChanges {
+                updated_ids: vec![uuid.to_string()],
+                ..ItemChanges::default()
+            });
         };
         change(&mut playlist);
         self.store.set_playlist_etag(uuid, None)?;

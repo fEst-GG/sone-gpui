@@ -13,6 +13,12 @@ use crate::pages::item::resolve_artist_image;
 use crate::pages::menu_target::build_hit_menu_target;
 
 const ROW_IMAGE_SIZE: f32 = 48.;
+const TEXT_ROW_HEIGHT: f32 = 39.5;
+const HISTORY_ROW_HEIGHT: f32 = 43.5;
+
+fn resolve_row_height(index: usize, height: f32) -> f32 {
+    ((index + 1) as f32 * height).round() - (index as f32 * height).round()
+}
 
 fn render_row_frame(index: usize, is_highlighted: bool, theme: &DerivedTheme) -> Stateful<Div> {
     let hover_bg = theme.border_subtle;
@@ -44,7 +50,7 @@ fn render_title(text: String, size: f32, theme: &DerivedTheme) -> Div {
     div()
         .min_w_0()
         .text_size(px(size))
-        .line_height(px(20.))
+        .line_height(px(size * 1.5))
         .font_weight(TypeRole::BodyMedium.weight())
         .text_color(theme.text_primary)
         .truncate()
@@ -68,6 +74,7 @@ impl SearchBar {
             Row::History(query) => {
                 let removed_query = query.clone();
                 frame
+                    .h(px(resolve_row_height(index, HISTORY_ROW_HEIGHT)))
                     .child(
                         svg()
                             .path("icons/clock.svg")
@@ -97,7 +104,7 @@ impl SearchBar {
             Row::Text(suggestion) => {
                 let removed_query = suggestion.query.clone();
                 frame
-                    .py(px(10.))
+                    .h(px(resolve_row_height(index, TEXT_ROW_HEIGHT)))
                     .child(
                         svg()
                             .path(if suggestion.is_history {

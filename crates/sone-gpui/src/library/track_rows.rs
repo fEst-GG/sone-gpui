@@ -4,7 +4,7 @@ use tidal_client::tidal_api::TidalTrack;
 
 use super::track_list::{
     format_display_title, render_ai_badge, render_cell, render_explicit_badge,
-    render_track_actions, render_track_grid, render_track_number, Column,
+    render_track_actions, render_track_grid, render_track_number, AddHandler, Column,
 };
 use crate::appearance::{render_tracked_line, DerivedTheme, TypeRole};
 use crate::artwork::{to_tidal_image_url, ImageKind, TidalImage};
@@ -79,10 +79,11 @@ pub fn render_track_header(columns: TrackColumns, theme: &DerivedTheme) -> Div {
     render_track_grid()
         .debug_selector(|| "track-header".to_string())
         .py_3()
-        .mb(px(7.))
+        .mb_2()
         .border_b_1()
         .border_color(theme.bg_inset)
         .text_size(px(12.))
+        .line_height(px(18.))
         .font_weight(TypeRole::LabelMedium.weight())
         .text_color(theme.text_muted)
         .child(render_cell(Column::Number).child(render_label("#")))
@@ -134,6 +135,7 @@ pub struct RowContent {
     pub index: usize,
     pub number: Option<usize>,
     pub target: TrackTarget,
+    pub on_add: Option<AddHandler>,
 }
 
 impl RowContent {
@@ -145,6 +147,7 @@ impl RowContent {
                 track: track.clone(),
                 playlist: None,
             },
+            on_add: None,
         }
     }
 }
@@ -161,6 +164,7 @@ pub fn render_track_row<V: EventEmitter<ViewSelected> + 'static>(
         index,
         number: number_override,
         target,
+        on_add,
     } = content;
     let track = &target.track;
     let is_playable = Downloads::global(cx).read(cx).is_playable(track.id, cx);
@@ -362,6 +366,7 @@ pub fn render_track_row<V: EventEmitter<ViewSelected> + 'static>(
             group,
             index,
             target.clone(),
+            on_add,
             theme,
         )))
 }

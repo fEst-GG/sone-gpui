@@ -73,6 +73,7 @@ pub struct FakePlaylist {
     pub description: String,
     pub creator_id: u64,
     pub items: Vec<u64>,
+    pub recommended: Vec<u64>,
     pub revision: u64,
     pub folder_id: String,
     pub is_public: bool,

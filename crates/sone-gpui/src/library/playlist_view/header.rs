@@ -102,6 +102,7 @@ impl PlaylistView {
                             .line_height(px(52.5))
                             .font_weight(TypeRole::DisplayMedium.emphasized_weight())
                             .text_color(theme.text_primary)
+                            .text_ellipsis()
                             .line_clamp(2)
                             .child(self.playlist.title.clone()),
                     )
@@ -128,6 +129,7 @@ impl PlaylistView {
                                         .line_height(px(21.))
                                         .font_weight(TypeRole::BodyMedium.weight())
                                         .text_color(theme.text_muted)
+                                        .text_ellipsis()
                                         .line_clamp(2)
                                         .child(description),
                                 )

@@ -135,6 +135,24 @@ fn arrow_keys_move_through_the_rows_and_enter_opens_the_highlighted_hit(cx: &mut
 }
 
 #[gpui_kit::test]
+fn the_dropdown_pads_its_row_groups_like_the_web_dropdown(cx: &mut TestAppContext) {
+    let (search_bar, _, cx) = open_search_bar(cx);
+    inject_results(&search_bar, cx);
+
+    let dropdown = cx.debug_bounds("search-dropdown").unwrap();
+    let measure_top = |cx: &mut VisualTestContext, index: usize| {
+        let row = cx
+            .debug_bounds(["search-row-0", "search-row-1", "search-row-2"][index])
+            .unwrap();
+        f32::from(row.origin.y - dropdown.origin.y)
+    };
+
+    assert_eq!(measure_top(cx, 0), 5.);
+    assert_eq!(measure_top(cx, 1), 54.);
+    assert_eq!(measure_top(cx, 2) - measure_top(cx, 1), 72.);
+}
+
+#[gpui_kit::test]
 fn enter_without_a_highlighted_row_searches_for_the_typed_query(cx: &mut TestAppContext) {
     let (search_bar, selected_queries, cx) = open_search_bar(cx);
     inject_results(&search_bar, cx);

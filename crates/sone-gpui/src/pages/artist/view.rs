@@ -182,6 +182,7 @@ impl ArtistView {
                                         .line_height(px(61.6))
                                         .font_weight(TypeRole::DisplayLarge.emphasized_weight())
                                         .text_color(theme.text_primary)
+                                        .text_ellipsis()
                                         .line_clamp(2)
                                         .child(name),
                                 )
@@ -205,6 +206,7 @@ impl ArtistView {
                                                     .text_size(px(14.))
                                                     .line_height(px(21.))
                                                     .text_color(theme.text_muted)
+                                                    .text_ellipsis()
                                                     .line_clamp(2)
                                                     .child(preview),
                                             )
@@ -288,7 +290,7 @@ impl ArtistView {
                     .flex()
                     .items_center()
                     .justify_between()
-                    .mb(px(17.))
+                    .mb_4()
                     .child(
                         div()
                             .text_size(px(22.))

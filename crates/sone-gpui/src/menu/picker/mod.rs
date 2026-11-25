@@ -39,6 +39,7 @@ pub struct Picker {
     purpose: PickerPurpose,
     is_showing_all: bool,
     search: Entity<InputState>,
+    placeholder: &'static str,
     query: String,
     highlighted_index: Option<usize>,
     busy_id: Option<String>,
@@ -63,7 +64,7 @@ impl Picker {
             PickerPurpose::AddTracks(_) => "Find a playlist",
             PickerPurpose::MovePlaylist(_) => "Find a folder",
         };
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder));
+        let search = cx.new(|cx| InputState::new(window, cx));
         let search_subscription = cx.subscribe(&search, |this, search, event, cx| {
             if matches!(event, InputEvent::Change) {
                 this.query = search.read(cx).value().to_string();
@@ -76,6 +77,7 @@ impl Picker {
             purpose,
             is_showing_all: false,
             search,
+            placeholder,
             query: String::new(),
             highlighted_index: None,
             busy_id: None,

@@ -256,7 +256,7 @@ impl AlbumView {
             }
         }
         let is_multi_volume = volumes.len() > 1;
-        let mut list = div().flex().flex_col().px_8().pt(px(18.)).pb_2();
+        let mut list = div().flex().flex_col().px_8().pt_4().pb_2();
         for (volume, indices) in volumes {
             if is_multi_volume {
                 list = list.child(

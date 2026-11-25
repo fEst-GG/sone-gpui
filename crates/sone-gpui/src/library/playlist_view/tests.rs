@@ -325,3 +325,17 @@ fn a_removed_track_leaves_the_list_before_the_reload(cx: &mut TestAppContext) {
         assert_eq!(view.etag, None);
     });
 }
+
+#[gpui_kit::test]
+fn the_filter_placeholder_is_shown_only_while_the_filter_is_empty(cx: &mut TestAppContext) {
+    let (_, cx) = open_playlist(cx);
+    let filter = cx.debug_bounds("filter-input").unwrap();
+    let placeholder = cx.debug_bounds("input-placeholder").unwrap();
+    assert_eq!(placeholder.size, filter.size);
+
+    cx.simulate_click(filter.center(), Modifiers::default());
+    cx.simulate_input("a");
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+
+    assert!(cx.debug_bounds("input-placeholder").is_none());
+}

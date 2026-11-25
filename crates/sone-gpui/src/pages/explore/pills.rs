@@ -122,6 +122,7 @@ impl ExploreView {
                                 format!("pill-{index}").into(),
                                 position as u64,
                             ))
+                            .debug_selector(|| format!("pill-{index}-{position}"))
                             .flex_shrink_0()
                             .px_6()
                             .py_3()
@@ -131,6 +132,7 @@ impl ExploreView {
                             .cursor_pointer()
                             .whitespace_nowrap()
                             .text_size(px(15.))
+                            .line_height(px(23.))
                             .font_weight(TypeRole::LabelLarge.weight())
                             .text_color(theme.text_primary)
                             .child(link.title)

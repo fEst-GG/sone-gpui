@@ -104,9 +104,7 @@ fn an_album_loads_behind_a_control_bar_and_eight_track_rows(cx: &mut TestAppCont
 }
 
 #[gpui_kit::test]
-fn the_first_track_row_starts_51_and_a_half_pixels_below_the_column_header(
-    cx: &mut TestAppContext,
-) {
+fn the_first_track_row_starts_51_pixels_below_the_column_header(cx: &mut TestAppContext) {
     let cx = open_album_page(
         cx,
         json!({
@@ -118,7 +116,7 @@ fn the_first_track_row_starts_51_and_a_half_pixels_below_the_column_header(
     let header = read_bounds(cx, "track-header");
     let row = read_bounds(cx, "track-row-0");
 
-    assert_eq!(f32::from(row.origin.y - header.origin.y), 51.5);
+    assert_eq!(f32::from(row.origin.y - header.origin.y), 51.);
 }
 
 #[gpui_kit::test]
