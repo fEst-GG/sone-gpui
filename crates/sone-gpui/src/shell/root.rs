@@ -20,6 +20,7 @@ use crate::now_playing::Drawer;
 use crate::pages::CurrentUser;
 use crate::playback::Player;
 use crate::reports::PlayReports;
+use crate::settings_sheet::{SettingsHost, SettingsSheet, SheetClosed, TabId};
 use crate::signal_path::SignalPathView;
 use crate::toast::Toaster;
 use crate::window_chrome::{render_resize_edges, render_title_bar, TitleBarMode};
@@ -35,10 +36,12 @@ pub struct RootView {
     player: Entity<Player>,
     maximized: Entity<MaximizedView>,
     signal_path: Entity<SignalPathView>,
+    settings_sheet: Option<(Entity<SettingsSheet>, Subscription)>,
     is_signing_out: bool,
     title_bar_mode: TitleBarMode,
     session_retry: SessionRetry,
     _library_subscription: Subscription,
+    _settings_subscription: Subscription,
     _window_subscriptions: Vec<Subscription>,
     _login_subscription: Option<Subscription>,
     _logout_subscription: Option<Subscription>,
@@ -59,6 +62,9 @@ impl RootView {
                     this.verify_session(is_retry_due, cx);
                 }
             });
+        let settings_subscription = cx.observe(&SettingsHost::global(cx), |this, host, cx| {
+            this.sync_settings_sheet(host.read(cx).open_tab(), cx);
+        });
         let maximized = cx.new(|cx| MaximizedView::new(player.clone(), window, cx));
         let signal_path = cx.new(|cx| SignalPathView::new(player.clone(), cx));
         let mut root = Self {
@@ -66,11 +72,13 @@ impl RootView {
             screen: Screen::Login(cx.new(|_| Login::new())),
             maximized,
             signal_path,
+            settings_sheet: None,
             player,
             is_signing_out: false,
             title_bar_mode,
             session_retry: SessionRetry::default(),
             _library_subscription: library_subscription,
+            _settings_subscription: settings_subscription,
             _window_subscriptions: Self::observe_window(window, cx),
             _login_subscription: None,
             _logout_subscription: None,
@@ -81,6 +89,18 @@ impl RootView {
             root.show_login(cx);
         }
         root
+    }
+
+    fn sync_settings_sheet(&mut self, tab: Option<TabId>, cx: &mut Context<Self>) {
+        self.settings_sheet = tab.map(|tab| {
+            let player = self.player.clone();
+            let sheet = cx.new(|cx| SettingsSheet::new(tab, player, cx));
+            let subscription = cx.subscribe(&sheet, |_, _, _: &SheetClosed, cx| {
+                SettingsHost::global(cx).update(cx, |host, cx| host.close(cx));
+            });
+            (sheet, subscription)
+        });
+        cx.notify();
     }
 
     fn observe_window(window: &mut Window, cx: &mut Context<Self>) -> Vec<Subscription> {
@@ -227,6 +247,7 @@ impl RootView {
         Drawer::global(cx).update(cx, |drawer, cx| drawer.close(cx));
         MaximizedPlayer::global(cx).update(cx, |state, cx| state.set_open(false, cx));
         MiniPlayer::global(cx).update(cx, |mini, cx| mini.close(cx));
+        SettingsHost::global(cx).update(cx, |host, cx| host.close(cx));
         self.dismiss_menus(cx);
         FeedUnseen::global(cx).update(cx, |feed_unseen, cx| feed_unseen.reset(cx));
         let login = cx.new(|_| Login::new());
@@ -269,6 +290,7 @@ impl Render for RootView {
         }
         root.child(self.maximized.clone())
             .child(self.signal_path.clone())
+            .children(self.settings_sheet.as_ref().map(|(sheet, _)| sheet.clone()))
             .child(render_pointer_exit_listener())
             .child(Toaster::global(cx))
             .child(MenuHost::global(cx))
@@ -277,6 +299,8 @@ impl Render for RootView {
 
 #[cfg(test)]
 mod session_tests;
+#[cfg(test)]
+mod settings_tests;
 
 #[cfg(test)]
 mod tests {

@@ -1,6 +1,7 @@
 mod controls;
 mod general;
 mod header;
+mod host;
 mod nav;
 mod playback;
 #[cfg(test)]
@@ -19,6 +20,7 @@ use header::render_header;
 use nav::{render_group_label, NavTab, GROUPS};
 use playback::PlaybackTab;
 
+pub use host::SettingsHost;
 pub use nav::TabId;
 
 const PANEL_MAX_WIDTH: f32 = 800.;

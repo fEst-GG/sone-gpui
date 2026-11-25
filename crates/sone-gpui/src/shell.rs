@@ -7,15 +7,14 @@ use crate::appearance::{has_overflow, render_scrollbar, DerivedTheme, TypeRole, 
 use crate::collection::Library;
 use crate::header::{render_header, EntryOpened, LogOutRequested, MenuEntry, SearchBar, UserMenu};
 use crate::library::{FavoritesView, PlaylistView};
-use crate::maximized_player::MaximizedPlayer;
 use crate::menu::MenuHost;
 use crate::navigation::{AppView, NavigationHistory, Sidebar, ViewSelected};
-use crate::now_playing::{Drawer, DrawerView};
+use crate::now_playing::DrawerView;
 use crate::pages::{CurrentUser, Page, PageScroll};
 use crate::playback::Player;
 use crate::player_bar::PlayerBar;
-use crate::settings_sheet::{SettingsSheet, SheetClosed, TabId};
-use crate::signal_path::SignalPathPanel;
+use crate::settings_sheet::{SettingsHost, TabId};
+use crate::shortcuts::{self, ActionId};
 use crate::smooth_scroll::SmoothScroll;
 
 const PAGE_MAX_WIDTH: f32 = 1520.;
@@ -47,7 +46,6 @@ pub struct Layout {
     search_bar: Option<Entity<SearchBar>>,
     user_menu: Entity<UserMenu>,
     open_entry: Option<MenuEntry>,
-    settings_sheet: Option<(Entity<SettingsSheet>, Subscription)>,
     player: Entity<Player>,
     focus_handle: FocusHandle,
     _sidebar_subscription: Subscription,
@@ -55,6 +53,7 @@ pub struct Layout {
     _page_subscription: Option<Subscription>,
     _menu_subscription: Subscription,
     _drawer_subscription: Subscription,
+    _player_bar_subscription: Subscription,
     _library_subscription: Subscription,
 }
 
@@ -91,6 +90,11 @@ impl Layout {
         let drawer_subscription = cx.subscribe(&drawer_view, |this, _, ViewSelected(view), cx| {
             this.navigate(view.clone(), cx);
         });
+        let player_bar = cx.new(|cx| PlayerBar::new(player.clone(), cx));
+        let player_bar_subscription =
+            cx.subscribe(&player_bar, |this, _, ViewSelected(view), cx| {
+                this.navigate(view.clone(), cx);
+            });
         let user_menu = cx.new(|_| UserMenu::new());
         let header_subscriptions = vec![
             cx.subscribe(&user_menu, |this, _, ViewSelected(view), cx| {
@@ -107,7 +111,7 @@ impl Layout {
         let mut layout = Self {
             history: NavigationHistory::new(current_view.clone()),
             sidebar,
-            player_bar: cx.new(|cx| PlayerBar::new(player.clone(), cx)),
+            player_bar,
             drawer_view,
             playlist_view: None,
             favorites_view: None,
@@ -120,7 +124,6 @@ impl Layout {
             search_bar: None,
             user_menu,
             open_entry: None,
-            settings_sheet: None,
             player,
             focus_handle: cx.focus_handle(),
             _sidebar_subscription: subscription,
@@ -128,6 +131,7 @@ impl Layout {
             _page_subscription: None,
             _menu_subscription: menu_subscription,
             _drawer_subscription: drawer_subscription,
+            _player_bar_subscription: player_bar_subscription,
             _library_subscription: library_subscription,
         };
         layout.show_current(cx);
@@ -143,13 +147,7 @@ impl Layout {
     }
 
     fn open_settings(&mut self, tab: TabId, cx: &mut Context<Self>) {
-        let player = self.player.clone();
-        let sheet = cx.new(|cx| SettingsSheet::new(tab, player, cx));
-        let subscription = cx.subscribe(&sheet, |this, _, _: &SheetClosed, cx| {
-            this.settings_sheet = None;
-            cx.notify();
-        });
-        self.settings_sheet = Some((sheet, subscription));
+        SettingsHost::global(cx).update(cx, |host, cx| host.open(tab, cx));
     }
 
     fn set_user_id(&mut self, user_id: u64, cx: &mut Context<Self>) {
@@ -221,7 +219,7 @@ impl Render for Layout {
             window.focus(&self.focus_handle, cx);
         }
         let search_shortcut = search_bar.clone();
-        self.restore_scroll(window);
+        self.restore_scroll(window, cx);
         let has_overflow = has_overflow(&self.scroll.0);
         if has_overflow != self.has_scrollbar_gutter {
             self.has_scrollbar_gutter = has_overflow;
@@ -281,33 +279,22 @@ impl Render for Layout {
         .relative()
         .track_focus(&self.focus_handle)
         .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
-            let modifiers = event.keystroke.modifiers;
-            match event.keystroke.key.as_str() {
-                "k" if modifiers.control => {
+            if event.keystroke.key == "escape" && event.keystroke.modifiers == Modifiers::default()
+            {
+                shortcuts::dismiss_topmost(window, cx);
+                return;
+            }
+            let Some(action) = shortcuts::resolve(event, &this.focus_handle, window, cx) else {
+                return;
+            };
+            cx.stop_propagation();
+            match action {
+                ActionId::FocusSearch => {
                     search_shortcut.update(cx, |search_bar, cx| search_bar.focus_input(window, cx));
                 }
-                "escape" if cx.has_active_drag() => {
-                    cx.stop_active_drag(window);
-                }
-                "escape" if this.settings_sheet.is_some() => {
-                    this.settings_sheet = None;
-                    cx.notify();
-                }
-                "escape" if is_signal_path_open(cx) && !MenuHost::global(cx).read(cx).is_open() => {
-                    SignalPathPanel::global(cx).update(cx, |panel, cx| panel.close(cx));
-                }
-                "escape" if is_maximized_open(cx) && !MenuHost::global(cx).read(cx).is_open() => {
-                    MaximizedPlayer::global(cx).update(cx, |state, cx| state.set_open(false, cx));
-                }
-                "escape" if is_drawer_open(cx) && !MenuHost::global(cx).read(cx).is_open() => {
-                    Drawer::global(cx).update(cx, |drawer, cx| drawer.close(cx));
-                }
-                "escape" if window.is_fullscreen() && !MenuHost::global(cx).read(cx).is_open() => {
-                    window.toggle_fullscreen()
-                }
-                "left" if modifiers.alt => this.go_back(cx),
-                "right" if modifiers.alt => this.go_forward(cx),
-                _ => {}
+                ActionId::NavigateBack => this.go_back(cx),
+                ActionId::NavigateForward => this.go_forward(cx),
+                _ => shortcuts::run(action, &this.player, window, cx),
             }
         }))
         .on_mouse_up(
@@ -322,29 +309,14 @@ impl Render for Layout {
         if let Some(entry) = self.open_entry {
             layout = layout.child(self.render_overlay(entry, &theme, cx));
         }
-        if let Some((sheet, _)) = &self.settings_sheet {
-            layout = layout.child(sheet.clone());
-        }
         layout
     }
 }
 
 #[cfg(test)]
-mod settings_tests;
+mod shortcut_tests;
 #[cfg(test)]
 mod tests;
-
-fn is_signal_path_open(cx: &App) -> bool {
-    SignalPathPanel::global(cx).read(cx).is_open()
-}
-
-fn is_maximized_open(cx: &App) -> bool {
-    MaximizedPlayer::global(cx).read(cx).is_open()
-}
-
-fn is_drawer_open(cx: &App) -> bool {
-    Drawer::global(cx).read(cx).is_open()
-}
 
 pub fn render_page_area(page: impl IntoElement) -> AnyElement {
     div().flex_1().min_h_0().child(page).into_any_element()

@@ -26,6 +26,7 @@ mod settings;
 mod settings_sheet;
 mod share;
 mod shell;
+mod shortcuts;
 mod signal_path;
 mod smooth_scroll;
 #[cfg(test)]
@@ -58,6 +59,7 @@ use playback::Player;
 use privileges::Privileges;
 use reports::PlayReports;
 use settings::{AppSettings, GaplessSupport};
+use settings_sheet::SettingsHost;
 use signal_path::{SignalPathPanel, SignalPathSource};
 use toast::Toaster;
 use tray::Tray;
@@ -165,6 +167,7 @@ fn main() {
             cx.set_global(GaplessSupport(sone_audio::audio::gapless_supported()));
             IdleInhibition::init(Arc::new(NullIdleWindow), cx);
             SignalPathPanel::init(cx);
+            SettingsHost::init(cx);
             cx.set_global(SignalPathSource(refresh_signal_path));
             MaximizedPlayer::init(player.clone(), cx);
             AppSettings::init(player.clone(), cx);

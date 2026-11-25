@@ -6,8 +6,12 @@ use gpui_kit::*;
 use super::{PlayerBar, COVER_ZOOM_DURATION};
 use crate::appearance::{ease_standard, DerivedTheme, TypeRole};
 use crate::artwork::{to_tidal_image_url, ImageKind, TidalImage};
-use crate::library::{format_artist_names, format_display_title};
-use crate::now_playing::{Drawer, Transition};
+use crate::library::{
+    collect_track_artist_refs, format_display_title, render_ai_badge, render_explicit_badge,
+};
+use crate::navigation::{AppView, ViewSelected};
+use crate::now_playing::{resolve_source_view, Drawer, Transition};
+use crate::pages::links::render_artist_links;
 
 const COVER_ZOOM_INSET: f32 = 0.05;
 
@@ -29,9 +33,19 @@ impl PlayerBar {
             window.request_animation_frame();
         }
         let zoom_inset = COVER_ZOOM_INSET * self.cover_zoom.value(now);
-        let source_name = player
-            .source()
-            .map(|source| SharedString::from(source.name.clone()));
+        let source = player.source().cloned();
+        let source_view = source
+            .as_ref()
+            .and_then(|source| resolve_source_view(source, cx));
+        let album_view = track.album.as_ref().map(|album| AppView::Album {
+            album_id: album.id,
+            title: album.title.clone(),
+        });
+        let artists = collect_track_artist_refs(track);
+        let title = format_display_title(track);
+        let is_explicit = track.explicit == Some(true);
+        let is_ai = track.ai == Some(true);
+        let hover_text = theme.text_primary;
         div()
             .flex()
             .items_center()
@@ -84,23 +98,58 @@ impl PlayerBar {
                     .min_w_0()
                     .child(
                         div()
-                            .text_size(px(13.))
-                            .line_height(px(16.25))
-                            .font_weight(TypeRole::TitleSmall.emphasized_weight())
-                            .text_color(theme.text_primary)
-                            .truncate()
-                            .child(format_display_title(track)),
+                            .flex()
+                            .items_center()
+                            .gap(px(6.))
+                            .min_w_0()
+                            .child(
+                                div()
+                                    .id("track-title")
+                                    .debug_selector(|| "track-title".to_string())
+                                    .min_w_0()
+                                    .text_size(px(13.))
+                                    .line_height(px(16.25))
+                                    .font_weight(TypeRole::TitleSmall.emphasized_weight())
+                                    .text_color(theme.text_primary)
+                                    .truncate()
+                                    .when(album_view.is_some(), |this| {
+                                        this.cursor_pointer().hover(|style| style.underline())
+                                    })
+                                    .on_click(cx.listener(move |_, _, _, cx| {
+                                        if let Some(view) = album_view.clone() {
+                                            cx.emit(ViewSelected(view));
+                                        }
+                                    }))
+                                    .child(title),
+                            )
+                            .when(is_explicit, |this| this.child(render_explicit_badge(theme)))
+                            .when(is_ai, |this| this.child(render_ai_badge(theme))),
                     )
                     .child(
-                        div()
+                        render_artist_links("player-bar-artist", &artists, "", theme, cx)
                             .mt(px(2.))
                             .text_size(px(11.))
                             .font_weight(TypeRole::BodySmall.weight())
-                            .text_color(theme.text_secondary)
-                            .truncate()
-                            .child(format_artist_names(track)),
+                            .text_color(theme.text_secondary),
                     )
-                    .when_some(source_name, |this, name| {
+                    .when_some(source, |this, source| {
+                        let name = SharedString::from(source.name);
+                        let label = div()
+                            .id("track-source")
+                            .debug_selector(|| "track-source".to_string())
+                            .truncate()
+                            .child(name);
+                        let label = match source_view {
+                            Some(view) => label
+                                .underline()
+                                .cursor_pointer()
+                                .hover(move |style| style.text_color(hover_text))
+                                .on_click(cx.listener(move |_, _, _, cx| {
+                                    cx.emit(ViewSelected(view.clone()));
+                                }))
+                                .into_any_element(),
+                            None => label.into_any_element(),
+                        };
                         this.child(
                             div()
                                 .mt(px(6.))
@@ -110,7 +159,7 @@ impl PlayerBar {
                                 .font_weight(TypeRole::LabelSmall.weight())
                                 .text_color(theme.text_faint)
                                 .child(div().flex_shrink_0().child("Playing from\u{a0}"))
-                                .child(div().underline().truncate().child(name)),
+                                .child(label),
                         )
                     }),
             )

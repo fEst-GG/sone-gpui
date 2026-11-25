@@ -16,7 +16,7 @@ use crate::reports::test_support::RecordingSink;
 use crate::reports::PlayReports;
 use crate::window_chrome::TitleBarMode;
 
-fn open_root(
+pub(super) fn open_root(
     cx: &mut TestAppContext,
 ) -> (
     gpui_kit::Entity<RootView>,

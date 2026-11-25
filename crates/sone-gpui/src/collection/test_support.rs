@@ -19,6 +19,7 @@ use crate::mini_player::MiniPlayer;
 use crate::now_playing::Drawer;
 use crate::offline::Downloads;
 use crate::playback::Player;
+use crate::settings_sheet::SettingsHost;
 use crate::signal_path::SignalPathPanel;
 use crate::toast::Toaster;
 
@@ -43,6 +44,7 @@ fn install(state: AppState, cx: &mut App, fill: impl FnOnce(&LibraryStore)) {
     let player = cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx));
     IdleInhibition::init_without_backend(cx);
     SignalPathPanel::init(cx);
+    SettingsHost::init(cx);
     MaximizedPlayer::init(player.clone(), cx);
     MiniPlayer::init(player.clone(), cx);
     MenuHost::init(player, cx);
