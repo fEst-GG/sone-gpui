@@ -5,7 +5,7 @@ use tidal_client::tidal_api::TidalTrack;
 
 use super::requests::fetch_mix_tracks;
 use super::scroll_area::{render_empty_state, render_scroll_area};
-use crate::appearance::DerivedTheme;
+use crate::appearance::{DerivedTheme, ScrollGutter};
 use crate::backend::AppState;
 use crate::collection::Library;
 use crate::menu::read_radio_id;
@@ -26,6 +26,7 @@ pub struct SuggestedView {
     state: LoadState<Vec<TidalTrack>>,
     scroll_handle: ScrollHandle,
     smooth_scroll: SmoothScroll,
+    gutter: ScrollGutter,
     _request: Option<Task<()>>,
     _player_observation: Subscription,
     _library_observation: Subscription,
@@ -41,6 +42,7 @@ impl SuggestedView {
             track_id: None,
             state: LoadState::Loading,
             smooth_scroll: SmoothScroll::new(&scroll_handle),
+            gutter: ScrollGutter::default(),
             scroll_handle,
             _request: None,
             _player_observation: cx.observe(&player, |this, _, cx| {
@@ -64,6 +66,7 @@ impl SuggestedView {
             return;
         }
         self.track_id = Some(track.id);
+        self.gutter.unpin();
         let Some(mix_id) = read_radio_id(track.mixes.as_ref()) else {
             self.state = LoadState::Ready(Vec::new());
             self._request = None;
@@ -105,6 +108,7 @@ impl Render for SuggestedView {
             "suggested-scroll",
             &self.scroll_handle,
             &self.smooth_scroll,
+            &self.gutter,
             content,
             &theme,
         )

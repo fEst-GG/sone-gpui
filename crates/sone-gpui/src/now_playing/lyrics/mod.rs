@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use gpui_kit::*;
 
-use crate::appearance::DerivedTheme;
+use crate::appearance::{DerivedTheme, ScrollGutter};
 use crate::backend::AppState;
 use crate::lyrics::{fetch_lyrics, find_active_line, LrcLine, Lyrics, LyricsCache, PositionClock};
 use crate::navigation::ViewSelected;
@@ -42,6 +42,7 @@ pub struct LyricsView {
     area: MeasuredSize,
     scroll_handle: ScrollHandle,
     smooth_scroll: SmoothScroll,
+    gutter: ScrollGutter,
     scroll: AutoScroll,
     is_scroll_wanted: bool,
     request: Option<Task<()>>,
@@ -71,6 +72,7 @@ impl LyricsView {
             viewport: Size::default(),
             area: MeasuredSize::default(),
             smooth_scroll: SmoothScroll::new(&scroll_handle),
+            gutter: ScrollGutter::default(),
             scroll_handle,
             scroll: AutoScroll::new(),
             is_scroll_wanted: false,
@@ -123,6 +125,7 @@ impl LyricsView {
             return;
         }
         self.track_id = Some(id);
+        self.gutter.unpin();
         self.duration_secs = duration as f32;
         let (position_secs, is_running) = {
             let player = self.player.read(cx);

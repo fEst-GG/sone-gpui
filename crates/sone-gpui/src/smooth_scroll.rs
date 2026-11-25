@@ -96,7 +96,7 @@ impl SmoothScroll {
                 if smooth.advance() {
                     window.request_animation_frame();
                 }
-                let smooth = smooth.clone();
+                let view_id = window.current_view();
                 window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
                     let ScrollDelta::Lines(lines) = event.delta else {
                         return;
@@ -109,7 +109,7 @@ impl SmoothScroll {
                         return;
                     }
                     smooth.scroll_by(lines.y / LINES_PER_NOTCH * NOTCH_DISTANCE_PX);
-                    window.refresh();
+                    cx.notify(view_id);
                     cx.stop_propagation();
                 });
             },
@@ -127,9 +127,9 @@ mod tests {
 
     use gpui_kit::base::Root;
     use gpui_kit::{
-        div, point, px, size, AppContext, Context, InteractiveElement, IntoElement, ParentElement,
-        Render, ScrollDelta, ScrollEvent, ScrollHandle, StatefulInteractiveElement, Styled,
-        TestAppContext, Window,
+        div, point, px, size, AppContext, Context, Entity, InteractiveElement, IntoElement,
+        ParentElement, Render, ScrollDelta, ScrollEvent, ScrollHandle, StatefulInteractiveElement,
+        StyleRefinement, Styled, TestAppContext, Window,
     };
 
     use super::{compute_offset, SmoothScroll, NOTCH_DISTANCE_PX};
@@ -137,10 +137,12 @@ mod tests {
     struct Harness {
         handle: ScrollHandle,
         smooth: SmoothScroll,
+        render_count: usize,
     }
 
     impl Render for Harness {
         fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            self.render_count += 1;
             div()
                 .relative()
                 .size_full()
@@ -156,6 +158,53 @@ mod tests {
         }
     }
 
+    struct Columns([Entity<Harness>; 2]);
+
+    impl Render for Columns {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .size_full()
+                .flex()
+                .children(self.0.clone().map(|column| {
+                    let style = StyleRefinement::default().size_full();
+                    div().w(px(400.)).h_full().child(column.cached(style))
+                }))
+        }
+    }
+
+    #[gpui_kit::test]
+    fn a_wheel_notch_redraws_only_the_view_it_scrolls(cx: &mut TestAppContext) {
+        let columns = [(); 2].map(|_| {
+            let handle = ScrollHandle::new();
+            cx.new(|_| Harness {
+                smooth: SmoothScroll::new(&handle),
+                handle,
+                render_count: 0,
+            })
+        });
+        let root = cx.new(|_| Columns(columns.clone()));
+        let (_, cx) = cx.add_window_view(|window, cx| Root::new(root, window, cx));
+        cx.simulate_resize(size(px(800.), px(600.)));
+        cx.run_until_parked();
+        let count_renders = |cx: &gpui_kit::VisualTestContext| {
+            columns
+                .clone()
+                .map(|column| column.read_with(cx, |column, _| column.render_count))
+        };
+        let previous_counts = count_renders(cx);
+
+        cx.simulate_event(ScrollEvent {
+            position: point(px(200.), px(300.)),
+            delta: ScrollDelta::Lines(point(0., -3.)),
+            ..Default::default()
+        });
+        cx.run_until_parked();
+
+        let counts = count_renders(cx);
+        assert!(counts[0] > previous_counts[0]);
+        assert_eq!(counts[1], previous_counts[1]);
+    }
+
     #[gpui_kit::test]
     fn a_wheel_notch_sets_the_scaled_target(cx: &mut TestAppContext) {
         let handle = ScrollHandle::new();
@@ -166,6 +215,7 @@ mod tests {
             let harness = cx.new(|_| Harness {
                 handle: view_handle,
                 smooth: view_smooth,
+                render_count: 0,
             });
             Root::new(harness, window, cx)
         });

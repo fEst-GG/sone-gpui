@@ -1,10 +1,9 @@
 use std::time::{Duration, Instant};
 
-use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use crate::about_modal::AboutModal;
-use crate::appearance::{has_overflow, render_scrollbar, DerivedTheme, TypeRole, SCROLLBAR_WIDTH};
+use crate::appearance::{render_scrollbar, DerivedTheme, ScrollGutter, TypeRole};
 use crate::collection::Library;
 use crate::header::{render_header, EntryOpened, LogOutRequested, MenuEntry, SearchBar, UserMenu};
 use crate::library::{FavoritesView, PlaylistView};
@@ -44,7 +43,7 @@ pub struct Layout {
     scroll: PageScroll,
     smooth_scroll: SmoothScroll,
     pending_restore: Option<(f32, Instant)>,
-    has_scrollbar_gutter: bool,
+    gutter: ScrollGutter,
     search_bar: Option<Entity<SearchBar>>,
     user_menu: Entity<UserMenu>,
     about_modal: Entity<AboutModal>,
@@ -122,7 +121,7 @@ impl Layout {
             smooth_scroll: SmoothScroll::new(&scroll.0),
             scroll,
             pending_restore: None,
-            has_scrollbar_gutter: false,
+            gutter: ScrollGutter::default(),
             search_bar: None,
             user_menu,
             about_modal: cx.new(AboutModal::new),
@@ -225,11 +224,6 @@ impl Render for Layout {
         }
         let search_shortcut = search_bar.clone();
         self.restore_scroll(window, cx);
-        let has_overflow = has_overflow(&self.scroll.0);
-        if has_overflow != self.has_scrollbar_gutter {
-            self.has_scrollbar_gutter = has_overflow;
-            cx.notify();
-        }
         let title: SharedString = match self.history.current() {
             view @ AppView::Search { .. } => view.title(),
             _ => SharedString::default(),
@@ -253,9 +247,7 @@ impl Render for Layout {
                     div()
                         .id("main-scroll")
                         .size_full()
-                        .when(self.has_scrollbar_gutter, |this| {
-                            this.pr(px(SCROLLBAR_WIDTH))
-                        })
+                        .pr(px(self.gutter.width()))
                         .overflow_y_scroll()
                         .track_scroll(&self.scroll.0)
                         .on_scroll(cx.listener(|this, _, _, _| this.pending_restore = None))
@@ -264,6 +256,7 @@ impl Render for Layout {
                             None => self.render_placeholder(&theme).into_any_element(),
                         }),
                 )
+                .child(self.gutter.probe(&self.scroll.0))
                 .child(self.smooth_scroll.render_listener())
                 .child(render_scrollbar(&self.scroll.0, &theme))
                 .into_any_element(),

@@ -7,7 +7,6 @@ use super::layout::{LyricsLayout, BOTTOM_SPACER, PROVIDER_PADDING};
 use super::style::{LineAnimation, Look, LINE_GAP, ROW_HEIGHT};
 use super::{states, Content, LyricsView};
 use crate::appearance::{render_scrollbar, DerivedTheme, TypeRole, SCROLLBAR_WIDTH};
-use crate::now_playing::scroll_area::measure_gutter;
 
 fn choose_look(active: Option<usize>, index: usize, theme: &DerivedTheme) -> Look {
     match active {
@@ -41,10 +40,11 @@ impl LyricsView {
                     .overflow_y_scroll()
                     .track_scroll(&self.scroll_handle)
                     .pl_6()
-                    .pr(px(measure_gutter(&self.scroll_handle)))
+                    .pr(px(self.gutter.width()))
                     .py_4()
                     .child(states::render_plain(lyrics, theme)),
             )
+            .child(self.gutter.probe(&self.scroll_handle))
             .child(self.smooth_scroll.render_listener())
             .child(render_scrollbar(&self.scroll_handle, theme))
     }

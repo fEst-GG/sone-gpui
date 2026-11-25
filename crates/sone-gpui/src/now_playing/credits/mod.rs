@@ -5,7 +5,7 @@ use tidal_client::tidal_api::TidalTrack;
 
 use super::requests::{fetch_artist_bio, fetch_credits, Credit};
 use super::scroll_area::{render_empty_state, render_scroll_area};
-use crate::appearance::DerivedTheme;
+use crate::appearance::{DerivedTheme, ScrollGutter};
 use crate::backend::AppState;
 use crate::navigation::ViewSelected;
 use crate::pages::artist::bio::{parse_bio, BioParagraph};
@@ -27,6 +27,7 @@ pub struct CreditsView {
     bio: Bio,
     scroll_handle: ScrollHandle,
     smooth_scroll: SmoothScroll,
+    gutter: ScrollGutter,
     credits_request: Option<Task<()>>,
     bio_request: Option<Task<()>>,
     _player_observation: Subscription,
@@ -43,6 +44,7 @@ impl CreditsView {
             credits: LoadState::Loading,
             bio: Bio::Missing,
             smooth_scroll: SmoothScroll::new(&scroll_handle),
+            gutter: ScrollGutter::default(),
             scroll_handle,
             credits_request: None,
             bio_request: None,
@@ -63,6 +65,7 @@ impl CreditsView {
         };
         if self.track_id != Some(track.id) {
             self.track_id = Some(track.id);
+            self.gutter.unpin();
             self.load_credits(track.id, cx);
         }
         let artist_id = track.artist.as_ref().map(|artist| artist.id);
@@ -142,6 +145,7 @@ impl Render for CreditsView {
             "credits-scroll",
             &self.scroll_handle,
             &self.smooth_scroll,
+            &self.gutter,
             content,
             &theme,
         )

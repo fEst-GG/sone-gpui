@@ -28,6 +28,7 @@ mod playback;
 mod player_bar;
 mod privileges;
 mod proxy_notice;
+mod redraw;
 mod reports;
 mod runtime;
 mod settings;

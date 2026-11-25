@@ -5,6 +5,7 @@ mod font;
 mod loved_gradient;
 mod palette;
 mod presets;
+mod scroll_gutter;
 mod scrollbar;
 mod store;
 mod tracked_text;
@@ -24,6 +25,7 @@ pub use palette::{derive_theme, DerivedTheme};
 #[cfg(test)]
 pub use presets::Theme;
 pub use presets::{DEFAULT_THEME, PRESET_THEMES};
+pub use scroll_gutter::ScrollGutter;
 pub use scrollbar::{has_overflow, render_scrollbar, SCROLLBAR_WIDTH};
 pub use store::ThemeStore;
 pub use tracked_text::{render_tracked_line, render_tracked_text};

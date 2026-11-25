@@ -143,6 +143,7 @@ impl Layout {
         if self.playlist_view.is_none() && !self.is_favorites_pending {
             self.page = pages::build_page(&view, &self.player, &self.scroll, cx);
             self.scroll.0.set_offset(point(px(0.), px(0.)));
+            self.gutter.unpin();
         }
         let target = self.history.scroll_offset();
         self.pending_restore = (target > 0.).then(|| (target, Instant::now()));
