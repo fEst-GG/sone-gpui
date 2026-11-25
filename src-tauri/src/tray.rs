@@ -1,46 +1,32 @@
-use ksni::menu::{MenuItem, StandardItem};
-use ksni::TrayMethods;
+use std::sync::Arc;
+
+use sone_services::tray::{TrayHost, TrayIcon};
 use tauri::{Emitter, Manager};
 
-/// Wrapper around ksni::Handle for tooltip updates.
-/// Stored in Tauri managed state via `app.manage()`.
-pub struct TrayHandle(ksni::Handle<SoneTray>);
+pub use sone_services::tray::TrayHandle;
 
-impl TrayHandle {
-    pub async fn update_tooltip(&self, text: String) {
-        self.0
-            .update(move |tray| {
-                tray.tooltip = text;
-            })
-            .await;
+struct TauriTrayHost(tauri::AppHandle);
+
+impl TrayHost for TauriTrayHost {
+    fn show(&self) {
+        restore_window(&self.0);
     }
-}
 
-struct SoneTray {
-    app_handle: tauri::AppHandle,
-    tooltip: String,
-    icon: ksni::Icon,
-}
-
-impl std::fmt::Debug for SoneTray {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SoneTray")
-            .field("tooltip", &self.tooltip)
-            .finish()
+    fn toggle_play(&self) {
+        self.0.emit("tray:toggle-play", ()).ok();
     }
-}
 
-/// Convert RGBA8 pixel data to ARGB32 in network byte order (big-endian),
-/// as required by the StatusNotifierItem D-Bus protocol.
-fn rgba_to_argb(rgba: &[u8]) -> Vec<u8> {
-    let mut argb = Vec::with_capacity(rgba.len());
-    for pixel in rgba.as_chunks::<4>().0 {
-        argb.push(pixel[3]); // A
-        argb.push(pixel[0]); // R
-        argb.push(pixel[1]); // G
-        argb.push(pixel[2]); // B
+    fn next_track(&self) {
+        self.0.emit("tray:next-track", ()).ok();
     }
-    argb
+
+    fn previous_track(&self) {
+        self.0.emit("tray:prev-track", ()).ok();
+    }
+
+    fn quit(&self) {
+        self.0.exit(0);
+    }
 }
 
 pub(crate) fn restore_window(app: &tauri::AppHandle) {
@@ -72,117 +58,23 @@ pub(crate) fn restore_window(app: &tauri::AppHandle) {
     }
 }
 
-impl ksni::Tray for SoneTray {
-    fn id(&self) -> String {
-        "sone".into()
-    }
-
-    fn icon_pixmap(&self) -> Vec<ksni::Icon> {
-        vec![self.icon.clone()]
-    }
-
-    fn title(&self) -> String {
-        self.tooltip.clone()
-    }
-
-    fn tool_tip(&self) -> ksni::ToolTip {
-        ksni::ToolTip {
-            title: self.tooltip.clone(),
-            description: String::new(),
-            icon_name: String::new(),
-            icon_pixmap: Vec::new(),
-        }
-    }
-
-    fn activate(&mut self, _x: i32, _y: i32) {
-        restore_window(&self.app_handle);
-    }
-
-    fn menu(&self) -> Vec<MenuItem<Self>> {
-        vec![
-            StandardItem {
-                label: "Show".into(),
-                activate: Box::new(|this: &mut Self| {
-                    restore_window(&this.app_handle);
-                }),
-                ..Default::default()
-            }
-            .into(),
-            MenuItem::Separator,
-            StandardItem {
-                label: "Play / Pause".into(),
-                activate: Box::new(|this: &mut Self| {
-                    this.app_handle.emit("tray:toggle-play", ()).ok();
-                }),
-                ..Default::default()
-            }
-            .into(),
-            StandardItem {
-                label: "Next Track".into(),
-                activate: Box::new(|this: &mut Self| {
-                    this.app_handle.emit("tray:next-track", ()).ok();
-                }),
-                ..Default::default()
-            }
-            .into(),
-            StandardItem {
-                label: "Previous Track".into(),
-                activate: Box::new(|this: &mut Self| {
-                    this.app_handle.emit("tray:prev-track", ()).ok();
-                }),
-                ..Default::default()
-            }
-            .into(),
-            MenuItem::Separator,
-            StandardItem {
-                label: "Quit".into(),
-                activate: Box::new(|this: &mut Self| {
-                    this.app_handle.exit(0);
-                }),
-                ..Default::default()
-            }
-            .into(),
-        ]
-    }
-}
-
 /// Spawn the ksni tray on the tokio runtime. Non-blocking — registers the
 /// tray handle in Tauri state once the D-Bus connection is established.
 /// If it fails, logs a warning and disables minimize-to-tray.
 pub fn setup(app: &tauri::App) {
-    let icon_bytes = include_bytes!("../icons/icon.png");
-    let icon = match image::load_from_memory(icon_bytes) {
-        Ok(img) => {
-            let rgba = img.to_rgba8();
-            let (w, h) = rgba.dimensions();
-            ksni::Icon {
-                width: w as i32,
-                height: h as i32,
-                data: rgba_to_argb(rgba.as_raw()),
-            }
-        }
+    let icon = match TrayIcon::from_png(include_bytes!("../icons/icon.png")) {
+        Ok(icon) => icon,
         Err(e) => {
             log::warn!("Failed to decode tray icon: {e}");
             return;
         }
     };
-
-    let tray = SoneTray {
-        app_handle: app.handle().clone(),
-        tooltip: "Sone".into(),
-        icon,
-    };
-
+    let host = Arc::new(TauriTrayHost(app.handle().clone()));
     let app_handle = app.handle().clone();
     tauri::async_runtime::spawn(async move {
-        // In Flatpak/Snap sandbox, ksni can't own a well-known D-Bus name
-        // (would need --own-name with a dynamic PID-based name).
-        // disable_dbus_name makes it register via the unique connection name instead.
-        let is_sandboxed =
-            std::env::var("FLATPAK_ID").is_ok() || std::env::var("SNAP").is_ok();
-        match tray.disable_dbus_name(is_sandboxed).spawn().await {
+        match sone_services::tray::spawn(host, icon).await {
             Ok(handle) => {
-                app_handle.manage(TrayHandle(handle));
+                app_handle.manage(handle);
                 log::info!("ksni tray icon registered");
             }
             Err(e) => {

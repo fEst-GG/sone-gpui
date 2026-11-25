@@ -61,7 +61,6 @@ webkit2gtk = { version = "=2.0.2", features = ["v2_4"] }
 gtk = "0.18"
 gdk = "0.18"
 libc = { workspace = true }
-ksni = "0.3"
 gdkwayland-sys = "0.18"
 
 [dev-dependencies]

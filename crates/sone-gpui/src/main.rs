@@ -17,6 +17,7 @@ mod reports;
 mod share;
 mod shell;
 mod toast;
+mod tray;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -39,6 +40,7 @@ use playback::Player;
 use reports::PlayReports;
 use shell::RootView;
 use toast::Toaster;
+use tray::Tray;
 
 fn main() {
     if std::env::var_os("SOUP_FORCE_HTTP1").is_none() {
@@ -135,8 +137,16 @@ fn main() {
             MenuHost::init(player.clone(), cx);
             MediaSession::init(player.clone(), cx);
             PlayReports::init(player.clone(), &settings, cx);
+            Tray::init(player.clone(), &settings, cx);
             IdleInhibition::init(Arc::new(NullIdleWindow), cx);
-            gpui_kit::open_window(options, cx, |window, cx| {
+            let (window_handle, _) = gpui_kit::open_window(options, cx, |window, cx| {
+                window.on_window_should_close(cx, |window, cx| {
+                    let may_close = Tray::may_close(cx);
+                    if !may_close {
+                        window.minimize_window();
+                    }
+                    may_close
+                });
                 cx.new(|cx| {
                     cx.observe_window_activation(window, |_, window, cx| {
                         Library::request_sync(
@@ -153,6 +163,7 @@ fn main() {
                 })
             })
             .expect("failed to open window");
+            Tray::attach_window(window_handle, cx);
         });
 }
 
