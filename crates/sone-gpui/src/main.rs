@@ -18,6 +18,7 @@ mod mini_player;
 mod navigation;
 mod now_playing;
 mod offline;
+mod opengl;
 mod pages;
 mod playback;
 mod player_bar;
@@ -69,6 +70,7 @@ use tray::Tray;
 use window_chrome::TitleBarMode;
 
 fn main() {
+    disable_opengl();
     if std::env::var_os("SOUP_FORCE_HTTP1").is_none() {
         std::env::set_var("SOUP_FORCE_HTTP1", "1");
     }
@@ -189,6 +191,17 @@ fn main() {
             Tray::init(player.clone(), &settings, cx);
             MainWindow::show(cx);
         });
+}
+
+// libglvnd reads the variable once, in the first EGL call of the process. Removing it after that
+// call keeps it from the programs the app starts.
+fn disable_opengl() {
+    if std::env::var_os(opengl::VENDOR_FILES_VARIABLE).is_some() {
+        return;
+    }
+    std::env::set_var(opengl::VENDOR_FILES_VARIABLE, "/dev/null");
+    opengl::load_vendors();
+    std::env::remove_var(opengl::VENDOR_FILES_VARIABLE);
 }
 
 fn open_library_store(config_dir: &Path) -> LibraryStore {
