@@ -88,6 +88,7 @@ impl PlaylistView {
         let player = self.player.read(cx);
         let is_active = player.current_track().map(|current| current.id) == Some(track.id);
         let playback = RowPlayback {
+            player: self.player.clone(),
             is_active,
             is_playing_here: is_active && player.is_playing(),
         };

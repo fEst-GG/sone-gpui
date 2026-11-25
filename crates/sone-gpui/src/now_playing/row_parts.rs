@@ -96,7 +96,7 @@ pub fn render_more_button(
         icon: "icons/ellipsis.svg",
         icon_size: 15.,
         padding: 6.5,
-        tooltip: "More options",
+        tooltip: Some("More options"),
         color: theme.text_disabled,
     };
     let hover_background = theme.border_subtle;

@@ -50,6 +50,14 @@ impl Toaster {
         cx.global::<GlobalToaster>().0.clone()
     }
 
+    pub fn latest_error(&self) -> Option<(usize, SharedString)> {
+        self.toasts
+            .iter()
+            .rev()
+            .find(|toast| toast.kind == ToastKind::Error)
+            .map(|toast| (toast.id, toast.message.clone()))
+    }
+
     pub fn show(message: impl Into<SharedString>, kind: ToastKind, cx: &mut App) {
         Self::global(cx).update(cx, |this, cx| {
             this.push(message.into(), kind, TOAST_DURATION, None, cx)

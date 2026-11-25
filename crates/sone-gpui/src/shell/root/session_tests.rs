@@ -5,8 +5,13 @@ use tokio::sync::mpsc::unbounded_channel;
 use super::{RootView, Screen};
 use crate::appearance::{apply_theme, DEFAULT_THEME};
 use crate::artwork::ArtworkCache;
-use crate::collection::test_support::{connect_library, wait_until};
-use crate::playback::Player;
+use crate::collection::test_support::{connect_library, serve_next_stream, wait_until};
+use crate::lyrics::{Lyrics, LyricsCache};
+use crate::maximized_player::MaximizedPlayer;
+use crate::mini_player::MiniPlayer;
+use crate::now_playing::test_support::make_tracks;
+use crate::now_playing::Drawer;
+use crate::playback::{PlaybackSource, Player};
 use crate::reports::test_support::RecordingSink;
 use crate::reports::PlayReports;
 use crate::window_chrome::TitleBarMode;
@@ -89,4 +94,42 @@ fn signing_out_closes_the_settings_sheet(cx: &mut TestAppContext) {
     cx.update(|window, cx| window.draw(cx).clear(cx));
 
     assert!(cx.debug_bounds("settings-sheet").is_none());
+}
+
+#[gpui_kit::test]
+fn a_rejected_session_closes_the_player_surfaces_and_forgets_the_lyrics(cx: &mut TestAppContext) {
+    let server = connect_library(cx, |_| {});
+    for _ in 0..4 {
+        serve_next_stream(&server);
+    }
+    let (root, _sink, _reports, cx) = open_root(cx);
+    let player = root.read_with(cx, |root, _| root.player.clone());
+    let source = PlaybackSource {
+        kind: "playlist".into(),
+        id: "p".into(),
+        name: "Road".into(),
+    };
+    player.update(cx, |player, cx| {
+        player.play_queue(make_tracks(&[1]), 0, source, cx)
+    });
+    cx.update(|_, cx| {
+        MaximizedPlayer::init(player.clone(), cx);
+        MiniPlayer::init(player.clone(), cx);
+        Drawer::global(cx).update(cx, |drawer, cx| drawer.toggle(cx));
+        MaximizedPlayer::global(cx).update(cx, |state, cx| state.set_open(true, cx));
+        MiniPlayer::global(cx).update(cx, |mini, cx| mini.open(cx));
+        LyricsCache::store(1, Lyrics::default(), cx);
+    });
+
+    root.update(cx, |root, cx| root.reject_session(cx));
+    wait_until(cx, |cx| {
+        root.read_with(cx, |root, _| matches!(root.screen, Screen::Login(_)))
+    });
+
+    cx.update(|_, cx| {
+        assert!(!Drawer::global(cx).read(cx).is_open());
+        assert!(!MaximizedPlayer::global(cx).read(cx).is_open());
+        assert!(!MiniPlayer::global(cx).read(cx).is_open());
+        assert!(LyricsCache::read(1, cx).is_none());
+    });
 }

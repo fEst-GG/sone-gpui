@@ -10,59 +10,59 @@
 //! the UI can reactively update without polling.
 
 use crate::EventSink;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::sync::{Arc, Mutex};
 
 /// Snapshot of the runtime signal path. Sent to the frontend as the payload
 /// of `signal-path-changed` events and as the return of `get_signal_path`.
-#[derive(Debug, Clone, Serialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct SignalPath {
     /// "Normal" (autoaudiosink → system mixer) or "DirectAlsa" (exclusive ALSA).
-    pub(crate) backend: Option<String>,
+    pub backend: Option<String>,
 
     /// PCM format the GStreamer pipeline decodes to (DirectAlsa only — the
     /// system mixer hides this in Normal mode).
-    pub(crate) decoded_format: Option<String>,
-    pub(crate) decoded_rate: Option<u32>,
-    pub(crate) decoded_channels: Option<u32>,
+    pub decoded_format: Option<String>,
+    pub decoded_rate: Option<u32>,
+    pub decoded_channels: Option<u32>,
 
     /// What ALSA actually negotiated. DirectAlsa only.
-    pub(crate) output_format: Option<String>,
-    pub(crate) output_rate: Option<u32>,
-    pub(crate) output_channels: Option<u32>,
-    pub(crate) output_device: Option<String>,
+    pub output_format: Option<String>,
+    pub output_rate: Option<u32>,
+    pub output_channels: Option<u32>,
+    pub output_device: Option<String>,
 
     /// Mode flags reflected from settings.
-    pub(crate) exclusive_mode: bool,
-    pub(crate) bit_perfect: bool,
-    pub(crate) volume_normalization: bool,
+    pub exclusive_mode: bool,
+    pub bit_perfect: bool,
+    pub volume_normalization: bool,
 
     /// User-set volume multiplier (1.0 = unity, no software attenuation).
-    pub(crate) user_volume: f32,
+    pub user_volume: f32,
     /// Linear ReplayGain multiplier currently applied (1.0 = none).
-    pub(crate) norm_gain_factor: f32,
+    pub norm_gain_factor: f32,
 
     /// Resampling that occurred (DAC-supported rate fallback in non-bit-perfect mode).
-    pub(crate) resampled_from: Option<u32>,
-    pub(crate) resampled_to: Option<u32>,
+    pub resampled_from: Option<u32>,
+    pub resampled_to: Option<u32>,
 
     /// Bit-depth container promotion (bit-perfect: source widened to nearest
     /// DAC-supported container; pure bit op via zero-padding).
-    pub(crate) promoted_from: Option<String>,
-    pub(crate) promoted_to: Option<String>,
+    pub promoted_from: Option<String>,
+    pub promoted_to: Option<String>,
 
     /// Format fallback (non-bit-perfect: DAC didn't accept requested format).
-    pub(crate) format_fallback_from: Option<String>,
-    pub(crate) format_fallback_to: Option<String>,
+    pub format_fallback_from: Option<String>,
+    pub format_fallback_to: Option<String>,
 
     /// Ground-truth kernel hw_params for the active DAC. Populated by
     /// pipeline_probe; None until first refresh or when no DAC active.
-    pub(crate) dac: Option<crate::pipeline_probe::DacHwParams>,
+    pub dac: Option<crate::pipeline_probe::DacHwParams>,
 
     /// OS-mixer info (PulseAudio/PipeWire). None when probe failed or
     /// pactl is unavailable.
-    pub(crate) os_mixer: Option<crate::pipeline_probe::OsMixerInfo>,
+    pub os_mixer: Option<crate::pipeline_probe::OsMixerInfo>,
 }
 
 pub struct SignalPathTracker {

@@ -10,8 +10,11 @@ use gpui_kit::{
 };
 
 use super::PlayerBar;
-use crate::collection::test_support::open_library;
-use crate::playback::Player;
+use crate::collection::test_support::{connect_library, open_library, serve_next_stream};
+use crate::maximized_player::MaximizedPlayer;
+use crate::mini_player::MiniPlayer;
+use crate::now_playing::Drawer;
+use crate::playback::{GaplessSettings, Player};
 
 const POINTER_FRACTIONS: [f32; 4] = [0.1, 0.25, 0.75, 0.9];
 
@@ -34,8 +37,15 @@ fn open_player_bar(
     cx: &mut TestAppContext,
 ) -> (Entity<Player>, Entity<PlayerBar>, &mut VisualTestContext) {
     open_library(cx, |_| {});
+    build_player_bar(cx)
+}
+
+fn build_player_bar(
+    cx: &mut TestAppContext,
+) -> (Entity<Player>, Entity<PlayerBar>, &mut VisualTestContext) {
     let (_, events) = tokio::sync::mpsc::unbounded_channel();
     let player = cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx));
+    cx.update(|cx| MiniPlayer::init(player.clone(), cx));
     let player_bar = cx.new(|cx| PlayerBar::new(player.clone(), cx));
     let harness = cx.new(|_| Harness {
         player_bar: player_bar.clone(),
@@ -70,7 +80,9 @@ fn the_volume_under_the_pointer_is_its_fraction_of_the_bar(cx: &mut TestAppConte
 fn the_seek_position_under_the_pointer_is_its_fraction_of_the_bar(cx: &mut TestAppContext) {
     let (_, player_bar, cx) = open_player_bar(cx);
     let released_ratios = Rc::new(RefCell::new(Vec::new()));
-    let seek_slider = player_bar.read_with(cx, |player_bar, _| player_bar.seek_slider.clone());
+    let seek_slider = player_bar.read_with(cx, |player_bar, cx| {
+        player_bar.transport.read(cx).seek_slider().clone()
+    });
     let _subscription = cx.update(|_, cx| {
         let released_ratios = released_ratios.clone();
         cx.subscribe(&seek_slider, move |_, event: &SliderEvent, _| {
@@ -167,6 +179,54 @@ fn a_wheel_change_during_a_drag_survives_the_release(cx: &mut TestAppContext) {
     );
 }
 
+#[gpui_kit::test]
+fn the_volume_is_locked_at_full_while_bit_perfect_is_on(cx: &mut TestAppContext) {
+    let (player, player_bar, cx) = open_player_bar(cx);
+    player.update(cx, |player, cx| player.set_volume(0.4, cx));
+    player.update(cx, |player, cx| {
+        let settings = GaplessSettings {
+            is_gapless: true,
+            is_exclusive: false,
+            is_bit_perfect: true,
+        };
+        player.apply_gapless_settings(settings, cx);
+    });
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    let bar = cx.debug_bounds("volume-bar").unwrap();
+
+    click_at_fraction(cx, "volume-bar", 0.9);
+    cx.simulate_event(ScrollEvent {
+        position: bar.center(),
+        delta: ScrollDelta::Pixels(point(px(0.), px(10.))),
+        ..Default::default()
+    });
+    cx.simulate_click(
+        point(bar.origin.x - px(14.), bar.center().y),
+        Modifiers::default(),
+    );
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+
+    assert_eq!(player.read_with(cx, |player, _| player.volume()), 0.4);
+    let locked_value = player_bar.read_with(cx, |player_bar, cx| {
+        player_bar.volume_slider.read(cx).slider_value(cx)
+    });
+    assert_eq!(locked_value, 1.);
+
+    player.update(cx, |player, cx| {
+        let settings = GaplessSettings {
+            is_gapless: true,
+            is_exclusive: false,
+            is_bit_perfect: false,
+        };
+        player.apply_gapless_settings(settings, cx);
+    });
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    let unlocked_value = player_bar.read_with(cx, |player_bar, cx| {
+        player_bar.volume_slider.read(cx).slider_value(cx)
+    });
+    assert_eq!(unlocked_value, 0.4);
+}
+
 fn play_one_track(player: &Entity<Player>, cx: &mut VisualTestContext) {
     let track = serde_json::from_value(serde_json::json!({
         "id": 1, "title": "Song", "duration": 180,
@@ -201,4 +261,91 @@ fn the_mini_player_button_sits_between_the_queue_and_fullscreen_buttons_while_a_
     assert!(queue.right() < mini.left());
     assert!(mini.right() < maximize.left());
     assert_eq!(mini.size, queue.size);
+}
+
+fn wait_for_width(cx: &mut VisualTestContext, width: f32) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while (read_art_width(cx) - width).abs() > 0.5 {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the width never reached {width}"
+        );
+        std::thread::yield_now();
+    }
+}
+
+fn read_art_width(cx: &mut VisualTestContext) -> f32 {
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    f32::from(
+        cx.debug_bounds("track-art-image")
+            .expect("no track-art-image")
+            .size
+            .width,
+    )
+}
+
+#[gpui_kit::test]
+fn hovering_the_cover_grows_its_image_by_ten_percent_and_leaving_shrinks_it_back(
+    cx: &mut TestAppContext,
+) {
+    let server = connect_library(cx, |_| {});
+    serve_next_stream(&server);
+    let (player, _bar, cx) = build_player_bar(cx);
+    play_one_track(&player, cx);
+    let cover = cx.debug_bounds("track-art").unwrap();
+    assert_eq!(read_art_width(cx), 64.);
+
+    cx.simulate_mouse_move(cover.center(), None, Modifiers::default());
+    wait_for_width(cx, 70.4);
+    let image = cx.debug_bounds("track-art-image").unwrap();
+    assert!((image.center().x - cover.center().x).abs() < px(0.5));
+
+    cx.simulate_mouse_move(point(px(1.), px(1.)), None, Modifiers::default());
+    wait_for_width(cx, 64.);
+}
+
+#[gpui_kit::test]
+fn the_mini_player_button_opens_and_closes_the_window_and_shows_the_open_state(
+    cx: &mut TestAppContext,
+) {
+    let server = connect_library(cx, |_| {});
+    serve_next_stream(&server);
+    let (player, _bar, cx) = build_player_bar(cx);
+    play_one_track(&player, cx);
+    assert!(cx.debug_bounds("mini-player-icon-false").is_some());
+    let windows = cx.update(|_, cx| cx.windows().len());
+
+    let button = cx.debug_bounds("mini-player").unwrap();
+    cx.simulate_click(button.center(), Modifiers::default());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    assert_eq!(cx.update(|_, cx| cx.windows().len()), windows + 1);
+    assert!(cx.debug_bounds("mini-player-icon-true").is_some());
+    assert!(!cx.update(|_, cx| Drawer::global(cx).read(cx).is_open()));
+    assert!(!cx.update(|_, cx| MaximizedPlayer::global(cx).read(cx).is_open()));
+
+    cx.simulate_click(button.center(), Modifiers::default());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    assert_eq!(cx.update(|_, cx| cx.windows().len()), windows);
+    assert!(cx.debug_bounds("mini-player-icon-false").is_some());
+}
+
+#[gpui_kit::test]
+fn the_next_cover_starts_at_rest_when_the_pointer_was_over_the_last_one_as_it_went(
+    cx: &mut TestAppContext,
+) {
+    let server = connect_library(cx, |_| {});
+    for _ in 0..2 {
+        serve_next_stream(&server);
+    }
+    let (player, _bar, cx) = build_player_bar(cx);
+    play_one_track(&player, cx);
+    let cover = cx.debug_bounds("track-art").unwrap();
+    cx.simulate_mouse_move(cover.center(), None, Modifiers::default());
+    wait_for_width(cx, 70.4);
+
+    player.update(cx, |player, cx| player.end_session(cx));
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    play_one_track(&player, cx);
+
+    assert_eq!(read_art_width(cx), 64.);
 }

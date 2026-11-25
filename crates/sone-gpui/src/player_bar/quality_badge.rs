@@ -1,8 +1,10 @@
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use tidal_client::tidal_api::StreamInfo;
 
 use crate::appearance::{DerivedTheme, TypeRole};
+use crate::signal_path::SignalPathPanel;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum QualityTier {
@@ -31,13 +33,13 @@ impl QualityTier {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct QualityBadge {
+pub(crate) struct QualityBadge {
     tier: QualityTier,
     label: &'static str,
     detail: String,
 }
 
-pub(super) fn resolve_quality_badge(
+pub(crate) fn resolve_quality_badge(
     stream_info: Option<&StreamInfo>,
     track_quality: Option<&str>,
 ) -> Option<QualityBadge> {
@@ -77,17 +79,25 @@ fn format_sample_rate(sample_rate: u32) -> String {
     }
 }
 
-pub(super) fn render_quality_badge(badge: &QualityBadge, theme: &DerivedTheme) -> impl IntoElement {
+pub(crate) fn render_quality_badge(badge: &QualityBadge, theme: &DerivedTheme) -> Stateful<Div> {
     let (background, foreground) = match badge.tier {
         QualityTier::Max => (theme.accent, theme.on_accent),
         QualityTier::HiFi => (theme.accent.alpha(0.7), theme.on_accent),
         QualityTier::High => (theme.bg_button_hover, theme.text_primary),
     };
     div()
+        .id("quality-badge")
+        .debug_selector(|| "quality-badge".to_string())
         .flex()
         .flex_col()
         .items_end()
         .gap(px(2.))
+        .cursor_pointer()
+        .hover(|style| style.opacity(0.8))
+        .tooltip(|window, cx| Tooltip::new("Show signal path").build(window, cx))
+        .on_click(|_, _, cx| {
+            SignalPathPanel::global(cx).update(cx, |panel, cx| panel.open(cx));
+        })
         .when(!badge.detail.is_empty(), |this| {
             this.child(
                 div()

@@ -15,11 +15,14 @@ mod tab_layout_tests;
 #[cfg(test)]
 mod tab_tests;
 #[cfg(test)]
-mod test_support;
+pub(crate) mod test_support;
 #[cfg(test)]
 mod tests;
 mod transition;
 mod view;
 
+pub(crate) use cover_column::parse_vibrant_color;
+pub(crate) use lyrics::{LineAnimation, Look};
 pub use state::{Drawer, DrawerTab};
+pub(crate) use transition::Transition;
 pub use view::DrawerView;

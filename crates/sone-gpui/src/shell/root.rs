@@ -11,11 +11,16 @@ use crate::auth::{self, Login, SessionStatus, SignedIn};
 use crate::backend::AppState;
 use crate::collection::{Library, SessionRejected};
 use crate::idle_inhibition::IdleInhibition;
+use crate::lyrics::LyricsCache;
+use crate::maximized_player::{MaximizedPlayer, MaximizedView};
 use crate::menu::MenuHost;
+use crate::mini_player::MiniPlayer;
 use crate::navigation::FeedUnseen;
+use crate::now_playing::Drawer;
 use crate::pages::CurrentUser;
 use crate::playback::Player;
 use crate::reports::PlayReports;
+use crate::signal_path::SignalPathView;
 use crate::toast::Toaster;
 use crate::window_chrome::{render_resize_edges, render_title_bar, TitleBarMode};
 
@@ -28,6 +33,8 @@ pub struct RootView {
     window_handle: AnyWindowHandle,
     screen: Screen,
     player: Entity<Player>,
+    maximized: Entity<MaximizedView>,
+    signal_path: Entity<SignalPathView>,
     is_signing_out: bool,
     title_bar_mode: TitleBarMode,
     session_retry: SessionRetry,
@@ -52,9 +59,13 @@ impl RootView {
                     this.verify_session(is_retry_due, cx);
                 }
             });
+        let maximized = cx.new(|cx| MaximizedView::new(player.clone(), window, cx));
+        let signal_path = cx.new(|cx| SignalPathView::new(player.clone(), cx));
         let mut root = Self {
             window_handle: window.window_handle(),
             screen: Screen::Login(cx.new(|_| Login::new())),
+            maximized,
+            signal_path,
             player,
             is_signing_out: false,
             title_bar_mode,
@@ -89,6 +100,8 @@ impl RootView {
     pub fn attach_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.window_handle = window.window_handle();
         self._window_subscriptions = Self::observe_window(window, cx);
+        self.maximized
+            .update(cx, |maximized, cx| maximized.attach_window(window, cx));
         if let Screen::Library(layout) = &self.screen {
             layout.update(cx, |layout, cx| layout.attach_window(window, cx));
         }
@@ -195,11 +208,15 @@ impl RootView {
 
     fn show_login(&mut self, cx: &mut Context<Self>) {
         cx.spawn(async move |_, cx| {
-            cx.update(|cx| IdleInhibition::release_all(cx)).await;
+            cx.update(IdleInhibition::release_all).await;
         })
         .detach();
         cx.set_global(CurrentUser(None));
         crate::pages::reset_caches(cx);
+        cx.set_global(LyricsCache::default());
+        Drawer::global(cx).update(cx, |drawer, cx| drawer.close(cx));
+        MaximizedPlayer::global(cx).update(cx, |state, cx| state.set_open(false, cx));
+        MiniPlayer::global(cx).update(cx, |mini, cx| mini.close(cx));
         self.dismiss_menus(cx);
         FeedUnseen::global(cx).update(cx, |feed_unseen, cx| feed_unseen.reset(cx));
         let login = cx.new(|_| Login::new());
@@ -240,7 +257,9 @@ impl Render for RootView {
         if self.title_bar_mode.has_resize_edges() {
             root = root.children(render_resize_edges(window));
         }
-        root.child(render_pointer_exit_listener())
+        root.child(self.maximized.clone())
+            .child(self.signal_path.clone())
+            .child(render_pointer_exit_listener())
             .child(Toaster::global(cx))
             .child(MenuHost::global(cx))
     }

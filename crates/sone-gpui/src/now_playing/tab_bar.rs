@@ -4,6 +4,7 @@ use gpui_kit::*;
 use super::state::DrawerTab;
 use super::view::DrawerView;
 use crate::appearance::{DerivedTheme, TypeRole};
+use crate::maximized_player::MaximizedPlayer;
 
 impl DrawerView {
     pub(super) fn render_tab_bar(
@@ -33,12 +34,18 @@ impl DrawerView {
                     .items_center()
                     .gap_1()
                     .ml_2()
-                    .child(render_round_button(
-                        "drawer-fullscreen",
-                        "icons/maximize-2.svg",
-                        Some("Fullscreen player"),
-                        theme,
-                    ))
+                    .child(
+                        render_round_button(
+                            "drawer-fullscreen",
+                            "icons/maximize-2.svg",
+                            Some("Fullscreen player"),
+                            theme,
+                        )
+                        .on_click(|_, _, cx| {
+                            MaximizedPlayer::global(cx)
+                                .update(cx, |state, cx| state.set_open(true, cx));
+                        }),
+                    )
                     .child(
                         render_round_button("drawer-close", "icons/x.svg", None, theme).on_click(
                             cx.listener(|this, _, _, cx| {

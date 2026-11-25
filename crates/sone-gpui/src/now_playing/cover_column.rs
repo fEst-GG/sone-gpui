@@ -24,7 +24,7 @@ pub(super) fn fit_cover_size(width: f32, height: f32) -> f32 {
         .max(0.)
 }
 
-pub(super) fn parse_vibrant_color(color: &str) -> Option<Rgba> {
+pub(crate) fn parse_vibrant_color(color: &str) -> Option<Rgba> {
     let digits = color.trim_start_matches('#');
     if digits.len() != 6 {
         return None;

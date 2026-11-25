@@ -26,6 +26,11 @@ impl Transition {
         self.from + (self.to - self.from) * (self.ease)(progress)
     }
 
+    #[cfg(test)]
+    pub fn target(&self) -> f32 {
+        self.to
+    }
+
     pub fn is_running(&self, now: Instant) -> bool {
         now.saturating_duration_since(self.started_at) < self.duration && self.from != self.to
     }

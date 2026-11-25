@@ -2,6 +2,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 
 use sone_audio::audio::AudioPlayer;
+use sone_audio::pipeline_probe::PipelineProbe;
 use sone_audio::signal_path::SignalPathTracker;
 use sone_audio::EventSink;
 use sone_net::ProxySettings;
@@ -350,17 +351,27 @@ pub struct AudioEngine {
     pub audio_player: Arc<AudioPlayer>,
     pub commands: AudioCommandQueue,
     pub events: UnboundedReceiver<AudioEvent>,
+    pub refresh_signal_path: Arc<dyn Fn() -> sone_audio::signal_path::SignalPath + Send + Sync>,
 }
 
 pub fn start_audio_engine(proxy_settings: ProxySettings) -> AudioEngine {
     let (sender, events) = unbounded_channel();
     let event_sink: Arc<dyn EventSink> = Arc::new(ChannelEventSink::new(sender.clone()));
     let signal_path = Arc::new(SignalPathTracker::new(Arc::clone(&event_sink)));
-    let audio_player = Arc::new(AudioPlayer::new(event_sink, signal_path, proxy_settings));
+    let audio_player = Arc::new(AudioPlayer::new(
+        event_sink,
+        Arc::clone(&signal_path),
+        proxy_settings,
+    ));
+    let probe = PipelineProbe::new(Arc::clone(&signal_path), Arc::clone(&audio_player));
     AudioEngine {
         commands: AudioCommandQueue::start(Arc::clone(&audio_player), sender),
         audio_player,
         events,
+        refresh_signal_path: Arc::new(move || {
+            probe.refresh();
+            signal_path.snapshot()
+        }),
     }
 }
 

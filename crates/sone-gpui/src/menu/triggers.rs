@@ -40,7 +40,7 @@ pub fn render_hover_more_button(
         icon: "icons/ellipsis.svg",
         icon_size: 16.,
         padding: 4.,
-        tooltip: "More options",
+        tooltip: Some("More options"),
         color: theme.text_faint,
     }
     .render(theme, move |bounds, window, cx| {

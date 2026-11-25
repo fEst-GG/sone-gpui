@@ -12,13 +12,13 @@ use crate::playback::{PlaybackSource, Player};
 use crate::shell::{Layout, RootView};
 use crate::window_chrome::TitleBarMode;
 
-pub(in crate::now_playing) struct Fixture {
-    pub(in crate::now_playing) layout: Entity<Layout>,
-    pub(in crate::now_playing) player: Entity<Player>,
-    pub(in crate::now_playing) server: FakeTidal,
+pub(crate) struct Fixture {
+    pub(crate) layout: Entity<Layout>,
+    pub(crate) player: Entity<Player>,
+    pub(crate) server: FakeTidal,
 }
 
-pub(in crate::now_playing) fn make_tracks(ids: &[u64]) -> Vec<TidalTrack> {
+pub(crate) fn make_tracks(ids: &[u64]) -> Vec<TidalTrack> {
     ids.iter()
         .map(|id| {
             serde_json::from_value(json!({
@@ -33,20 +33,20 @@ pub(in crate::now_playing) fn make_tracks(ids: &[u64]) -> Vec<TidalTrack> {
         .collect()
 }
 
-pub(in crate::now_playing) fn draw(cx: &mut VisualTestContext) {
+pub(crate) fn draw(cx: &mut VisualTestContext) {
     for _ in 0..3 {
         cx.update(|window, cx| window.draw(cx).clear(cx));
     }
 }
 
-pub(in crate::now_playing) fn open_layout<'a>(
+pub(crate) fn open_layout<'a>(
     cx: &'a mut TestAppContext,
     playing: &[u64],
 ) -> (Fixture, &'a mut VisualTestContext) {
     open_layout_with(cx, make_tracks(playing))
 }
 
-pub(in crate::now_playing) fn open_layout_with(
+pub(crate) fn open_layout_with(
     cx: &mut TestAppContext,
     playing: Vec<TidalTrack>,
 ) -> (Fixture, &mut VisualTestContext) {
@@ -54,7 +54,7 @@ pub(in crate::now_playing) fn open_layout_with(
     open_layout_on(cx, server, playing)
 }
 
-pub(in crate::now_playing) fn open_layout_on(
+pub(crate) fn open_layout_on(
     cx: &mut TestAppContext,
     server: FakeTidal,
     playing: Vec<TidalTrack>,
@@ -90,14 +90,11 @@ pub(in crate::now_playing) fn open_layout_on(
     (fixture, cx)
 }
 
-pub(in crate::now_playing) fn is_open(cx: &mut VisualTestContext) -> bool {
+pub(crate) fn is_open(cx: &mut VisualTestContext) -> bool {
     cx.update(|_, cx| Drawer::global(cx).read(cx).is_open())
 }
 
-pub(in crate::now_playing) fn open_root(
-    cx: &mut TestAppContext,
-    mode: TitleBarMode,
-) -> &mut VisualTestContext {
+pub(crate) fn open_root(cx: &mut TestAppContext, mode: TitleBarMode) -> &mut VisualTestContext {
     let server = connect_library(cx, |_| {});
     cx.update(|cx| {
         gpui_kit::init(cx);

@@ -12,10 +12,14 @@ use super::Library;
 use crate::appearance::{apply_theme, DEFAULT_THEME};
 use crate::artwork::ArtworkCache;
 use crate::backend::AppState;
+use crate::idle_inhibition::IdleInhibition;
+use crate::maximized_player::MaximizedPlayer;
 use crate::menu::MenuHost;
+use crate::mini_player::MiniPlayer;
 use crate::now_playing::Drawer;
 use crate::offline::Downloads;
 use crate::playback::Player;
+use crate::signal_path::SignalPathPanel;
 use crate::toast::Toaster;
 
 const WAIT_LIMIT: Duration = Duration::from_secs(10);
@@ -37,6 +41,10 @@ fn install(state: AppState, cx: &mut App, fill: impl FnOnce(&LibraryStore)) {
     Downloads::init(cx);
     let (_, events) = tokio::sync::mpsc::unbounded_channel();
     let player = cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx));
+    IdleInhibition::init_without_backend(cx);
+    SignalPathPanel::init(cx);
+    MaximizedPlayer::init(player.clone(), cx);
+    MiniPlayer::init(player.clone(), cx);
     MenuHost::init(player, cx);
 }
 

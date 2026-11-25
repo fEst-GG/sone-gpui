@@ -10,8 +10,10 @@ mod idle_inhibition;
 mod library;
 mod lyrics;
 mod main_window;
+mod maximized_player;
 mod media_session;
 mod menu;
+mod mini_player;
 mod navigation;
 mod now_playing;
 mod offline;
@@ -24,6 +26,7 @@ mod settings;
 mod settings_sheet;
 mod share;
 mod shell;
+mod signal_path;
 mod smooth_scroll;
 #[cfg(test)]
 mod test_scope;
@@ -45,14 +48,17 @@ use backend::AppState;
 use collection::Library;
 use idle_inhibition::{IdleInhibition, NullIdleWindow};
 use main_window::MainWindow;
+use maximized_player::MaximizedPlayer;
 use media_session::MediaSession;
 use menu::MenuHost;
+use mini_player::MiniPlayer;
 use now_playing::Drawer;
 use offline::{Downloads, OfflineOpener};
 use playback::Player;
 use privileges::Privileges;
 use reports::PlayReports;
 use settings::{AppSettings, GaplessSupport};
+use signal_path::{SignalPathPanel, SignalPathSource};
 use toast::Toaster;
 use tray::Tray;
 use window_chrome::TitleBarMode;
@@ -80,6 +86,7 @@ fn main() {
     let runtime = tokio::runtime::Runtime::new().expect("tokio runtime failed to start");
     let audio_engine = playback::start_audio_engine(settings.proxy.clone());
     let audio_player = audio_engine.audio_player;
+    let refresh_signal_path = audio_engine.refresh_signal_path;
     if settings.exclusive_mode || settings.bit_perfect {
         audio_player
             .set_exclusive_mode(settings.exclusive_mode, settings.exclusive_device.clone())
@@ -156,14 +163,18 @@ fn main() {
                 player.restore(cx);
             });
             cx.set_global(GaplessSupport(sone_audio::audio::gapless_supported()));
+            IdleInhibition::init(Arc::new(NullIdleWindow), cx);
+            SignalPathPanel::init(cx);
+            cx.set_global(SignalPathSource(refresh_signal_path));
+            MaximizedPlayer::init(player.clone(), cx);
             AppSettings::init(player.clone(), cx);
             MainWindow::init(player.clone(), title_bar_mode, is_signed_in, cx);
+            MiniPlayer::init(player.clone(), cx);
             MenuHost::init(player.clone(), cx);
             MediaSession::init(player.clone(), cx);
             PlayReports::init(player.clone(), &settings, cx);
             Privileges::init(player.clone(), cx);
             Tray::init(player.clone(), &settings, cx);
-            IdleInhibition::init(Arc::new(NullIdleWindow), cx);
             MainWindow::show(cx);
         });
 }

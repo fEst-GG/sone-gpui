@@ -1,9 +1,11 @@
+use std::collections::HashSet;
 use std::future::Future;
 use std::sync::Arc;
 
 use gpui_kit::{App, Global};
 use sone_services::idle_inhibit::{IdleInhibitor, IdleWindow, WaylandHandles};
-use tokio::sync::Mutex;
+use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
+use tokio::sync::oneshot;
 
 use crate::backend::AppState;
 
@@ -19,49 +21,88 @@ impl IdleWindow for NullIdleWindow {
     }
 }
 
+enum Command {
+    Acquire(String),
+    Release(String),
+    ReleaseAll(oneshot::Sender<()>),
+}
+
 pub struct IdleInhibition {
-    inhibitor: Arc<Mutex<IdleInhibitor>>,
-    window: Arc<dyn IdleWindow>,
+    commands: Option<UnboundedSender<Command>>,
+    holders: HashSet<String>,
 }
 
 impl Global for IdleInhibition {}
 
 impl IdleInhibition {
     pub fn init(window: Arc<dyn IdleWindow>, cx: &mut App) {
-        let inhibitor = Arc::new(Mutex::new(IdleInhibitor::new()));
-        cx.set_global(Self { inhibitor, window });
-        cx.on_app_quit(|cx| Self::release_all(cx)).detach();
-    }
-
-    #[allow(dead_code)]
-    pub fn acquire(holder: &str, cx: &App) {
-        let this = cx.global::<Self>();
-        let (inhibitor, window) = (Arc::clone(&this.inhibitor), Arc::clone(&this.window));
-        let holder = holder.to_string();
-        drop(AppState::global(cx).spawn_detached(async move {
-            inhibitor.lock().await.acquire(&holder, &window).await;
-        }));
-    }
-
-    #[allow(dead_code)]
-    pub fn release(holder: &str, cx: &App) {
-        let inhibitor = Arc::clone(&cx.global::<Self>().inhibitor);
-        let holder = holder.to_string();
-        drop(AppState::global(cx).spawn_detached(async move {
-            inhibitor.lock().await.release(&holder).await;
-        }));
-    }
-
-    pub fn release_all(cx: &App) -> impl Future<Output = ()> {
-        let task = cx.try_global::<Self>().map(|this| {
-            let inhibitor = Arc::clone(&this.inhibitor);
-            AppState::global(cx).spawn_detached(async move {
-                inhibitor.lock().await.uninhibit().await;
-            })
+        let (sender, receiver) = unbounded_channel();
+        drop(AppState::global(cx).spawn_detached(run_commands(receiver, window)));
+        cx.set_global(Self {
+            commands: Some(sender),
+            holders: HashSet::new(),
         });
+        cx.on_app_quit(Self::release_all).detach();
+    }
+
+    #[cfg(test)]
+    pub fn init_without_backend(cx: &mut App) {
+        cx.set_global(Self {
+            commands: None,
+            holders: HashSet::new(),
+        });
+    }
+
+    #[cfg(test)]
+    pub fn is_held_by(holder: &str, cx: &App) -> bool {
+        cx.global::<Self>().holders.contains(holder)
+    }
+
+    pub fn acquire(holder: &str, cx: &mut App) {
+        let this = cx.global_mut::<Self>();
+        this.holders.insert(holder.to_string());
+        if let Some(commands) = &this.commands {
+            let _ = commands.send(Command::Acquire(holder.to_string()));
+        }
+    }
+
+    pub fn release(holder: &str, cx: &mut App) {
+        let this = cx.global_mut::<Self>();
+        this.holders.remove(holder);
+        if let Some(commands) = &this.commands {
+            let _ = commands.send(Command::Release(holder.to_string()));
+        }
+    }
+
+    pub fn release_all(cx: &mut App) -> impl Future<Output = ()> {
+        let done = if cx.has_global::<Self>() {
+            let this = cx.global_mut::<Self>();
+            this.holders.clear();
+            let (sender, receiver) = oneshot::channel();
+            this.commands
+                .as_ref()
+                .and_then(|commands| commands.send(Command::ReleaseAll(sender)).ok())
+                .map(|()| receiver)
+        } else {
+            None
+        };
         async move {
-            if let Some(task) = task {
-                let _ = task.await;
+            if let Some(done) = done {
+                let _ = done.await;
+            }
+        }
+    }
+}
+
+async fn run_commands(mut commands: UnboundedReceiver<Command>, window: Arc<dyn IdleWindow>) {
+    let mut inhibitor = IdleInhibitor::new();
+    while let Some(command) = commands.recv().await {
+        match command {
+            Command::Acquire(holder) => inhibitor.acquire(&holder, &window).await,
+            Command::Release(holder) => inhibitor.release(&holder).await,
+            Command::ReleaseAll(done) => {
+                inhibitor.uninhibit().await;
+                let _ = done.send(());
             }
         }
     }

@@ -7,6 +7,7 @@ use crate::appearance::{has_overflow, render_scrollbar, DerivedTheme, TypeRole, 
 use crate::collection::Library;
 use crate::header::{render_header, EntryOpened, LogOutRequested, MenuEntry, SearchBar, UserMenu};
 use crate::library::{FavoritesView, PlaylistView};
+use crate::maximized_player::MaximizedPlayer;
 use crate::menu::MenuHost;
 use crate::navigation::{AppView, NavigationHistory, Sidebar, ViewSelected};
 use crate::now_playing::{Drawer, DrawerView};
@@ -14,6 +15,7 @@ use crate::pages::{CurrentUser, Page, PageScroll};
 use crate::playback::Player;
 use crate::player_bar::PlayerBar;
 use crate::settings_sheet::{SettingsSheet, SheetClosed, TabId};
+use crate::signal_path::SignalPathPanel;
 use crate::smooth_scroll::SmoothScroll;
 
 const PAGE_MAX_WIDTH: f32 = 1520.;
@@ -21,7 +23,7 @@ const SCROLL_RESTORE_TIMEOUT: Duration = Duration::from_secs(15);
 
 mod menu_overlay;
 mod navigation;
-mod pointer_exit;
+pub(crate) mod pointer_exit;
 mod root;
 mod session_retry;
 
@@ -291,6 +293,12 @@ impl Render for Layout {
                     this.settings_sheet = None;
                     cx.notify();
                 }
+                "escape" if is_signal_path_open(cx) && !MenuHost::global(cx).read(cx).is_open() => {
+                    SignalPathPanel::global(cx).update(cx, |panel, cx| panel.close(cx));
+                }
+                "escape" if is_maximized_open(cx) && !MenuHost::global(cx).read(cx).is_open() => {
+                    MaximizedPlayer::global(cx).update(cx, |state, cx| state.set_open(false, cx));
+                }
                 "escape" if is_drawer_open(cx) && !MenuHost::global(cx).read(cx).is_open() => {
                     Drawer::global(cx).update(cx, |drawer, cx| drawer.close(cx));
                 }
@@ -325,6 +333,14 @@ impl Render for Layout {
 mod settings_tests;
 #[cfg(test)]
 mod tests;
+
+fn is_signal_path_open(cx: &App) -> bool {
+    SignalPathPanel::global(cx).read(cx).is_open()
+}
+
+fn is_maximized_open(cx: &App) -> bool {
+    MaximizedPlayer::global(cx).read(cx).is_open()
+}
 
 fn is_drawer_open(cx: &App) -> bool {
     Drawer::global(cx).read(cx).is_open()

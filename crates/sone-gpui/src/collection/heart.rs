@@ -75,6 +75,7 @@ fn describe_heart_failure(kind: FavoriteKind) -> &'static str {
 enum HeartStyle {
     Row,
     PlayerBar,
+    Maximized,
     Card,
     Drawer,
 }
@@ -109,6 +110,16 @@ impl HeartButton {
         }
     }
 
+    pub fn for_maximized(id: impl Into<ElementId>, target: HeartTarget, icon_size: f32) -> Self {
+        Self {
+            id: id.into(),
+            target,
+            icon_size,
+            padding: 0.,
+            style: HeartStyle::Maximized,
+        }
+    }
+
     pub fn for_drawer(id: impl Into<ElementId>, target: HeartTarget) -> Self {
         Self {
             id: id.into(),
@@ -135,7 +146,8 @@ impl RenderOnce for HeartButton {
         let theme = *DerivedTheme::global(cx);
         let is_favorite = self.target.is_favorite(cx);
         let is_pressed = window.use_keyed_state(self.id.clone(), cx, |_, _| false);
-        let is_shrunk = self.style == HeartStyle::PlayerBar && *is_pressed.read(cx);
+        let is_shrunk = matches!(self.style, HeartStyle::PlayerBar | HeartStyle::Maximized)
+            && *is_pressed.read(cx);
         let icon_size = if is_shrunk {
             self.icon_size * PRESSED_SCALE
         } else {
@@ -143,6 +155,8 @@ impl RenderOnce for HeartButton {
         };
         let idle_color = match self.style {
             HeartStyle::PlayerBar => theme.text_faint,
+            HeartStyle::Maximized if theme.is_dark => theme.text_faint,
+            HeartStyle::Maximized => theme.text_secondary,
             HeartStyle::Card => rgb(0xffffff),
             HeartStyle::Row => theme.text_muted,
             HeartStyle::Drawer => theme.text_disabled,
@@ -191,7 +205,10 @@ impl RenderOnce for HeartButton {
                 this.hover(move |style| style.bg(hover_background))
             })
             .when(
-                self.style != HeartStyle::PlayerBar && self.style != HeartStyle::Card,
+                !matches!(
+                    self.style,
+                    HeartStyle::PlayerBar | HeartStyle::Maximized | HeartStyle::Card
+                ),
                 |this| this.tooltip(move |window, cx| Tooltip::new(title).build(window, cx)),
             )
             .on_mouse_down(MouseButton::Left, move |_, _, cx| {

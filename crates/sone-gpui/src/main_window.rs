@@ -47,6 +47,11 @@ impl MainWindow {
         }
     }
 
+    pub fn is_open(cx: &App) -> bool {
+        cx.try_global::<Self>()
+            .is_some_and(|state| state.handle.is_some())
+    }
+
     pub fn close(window: &mut Window, cx: &mut App) {
         Self::prepare_close(window, cx);
         match Tray::keeps_app_alive(cx) {
@@ -110,7 +115,7 @@ impl MainWindow {
         }
     }
 
-    fn prepare_close(window: &mut Window, cx: &mut App) {
+    pub(crate) fn prepare_close(window: &mut Window, cx: &mut App) {
         MenuHost::global(cx).update(cx, |host, cx| host.dismiss(window, cx));
         let state = cx.global_mut::<Self>();
         state.bounds = Some(window.window_bounds());
