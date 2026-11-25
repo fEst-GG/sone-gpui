@@ -194,10 +194,7 @@ fn a_damaged_cache_file_is_replaced_by_a_fresh_fetch(cx: &mut TestAppContext) {
     assert_eq!(count_requests(&server), 2);
 }
 
-#[gpui_kit::test]
-fn the_covers_of_a_downloaded_playlist_resolve_without_a_connection_or_a_cache(
-    cx: &mut TestAppContext,
-) {
+fn download_playlist(cx: &mut TestAppContext) -> FakeTidal {
     let server = connect_library(cx, |_| {});
     server.state().add_playlist("p", "Road", &[1, 2]);
     let playlist = OfflineCollection::Playlist("p".into());
@@ -224,18 +221,32 @@ fn the_covers_of_a_downloaded_playlist_resolve_without_a_connection_or_a_cache(
                 && snapshot.collections_without_cover.is_empty()
         })
     });
+    server
+}
+
+fn forget_images(cx: &mut TestAppContext) {
+    forget_memory(cx);
+    cx.update(|cx| {
+        let state = AppState::global(cx);
+        let directory = state.settings_path.with_file_name("cache");
+        std::fs::remove_dir_all(directory).ok();
+    });
+}
+
+#[gpui_kit::test]
+fn the_covers_of_a_downloaded_playlist_resolve_without_a_connection_or_a_cache(
+    cx: &mut TestAppContext,
+) {
+    let server = download_playlist(cx);
     let row_cover = to_tidal_image_url("cv-101", 160).unwrap();
     let player_bar_cover = to_tidal_image_url("cv-101", 160).unwrap();
     let header_cover = to_tidal_image_url("pl-p", 640).unwrap();
     let sidebar_cover = to_tidal_image_url("pl-p", 80).unwrap();
-    forget_memory(cx);
     cx.update(|cx| {
-        let state = AppState::global(cx);
-        let store = state.collection.store();
+        let store = AppState::global(cx).collection.store().clone();
         assert!(store.image_cache_keys().unwrap().is_empty());
-        let directory = state.settings_path.with_file_name("cache");
-        std::fs::remove_dir_all(directory).ok();
     });
+    forget_images(cx);
     cut_connection(cx);
     let request_count = server.requests_to("GET", "/images/").len();
 
@@ -248,6 +259,33 @@ fn the_covers_of_a_downloaded_playlist_resolve_without_a_connection_or_a_cache(
         wait_for_image(cx, &header_cover).bytes,
         make_image_bytes("/images/pl/p/640x640.jpg")
     );
+}
+
+#[gpui_kit::test]
+fn a_size_that_is_not_downloaded_is_fetched_while_online_and_read_from_the_nearest_one_without_a_connection(
+    cx: &mut TestAppContext,
+) {
+    let server = download_playlist(cx);
+    let url = to_tidal_image_url("cv-101", 320).unwrap();
+    forget_images(cx);
+
+    let online_image = wait_for_image(cx, &url);
+
+    assert_eq!(
+        online_image.bytes,
+        make_image_bytes("/images/cv/101/320x320.jpg")
+    );
+    forget_images(cx);
+    cut_connection(cx);
+    let request_count = server.requests_to("GET", "/images/").len();
+
+    let offline_image = wait_for_image(cx, &url);
+
+    assert_eq!(
+        offline_image.bytes,
+        make_image_bytes("/images/cv/101/640x640.jpg")
+    );
+    assert_eq!(server.requests_to("GET", "/images/").len(), request_count);
 }
 
 #[gpui_kit::test]

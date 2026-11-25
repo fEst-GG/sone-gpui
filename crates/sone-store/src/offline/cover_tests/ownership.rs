@@ -2,7 +2,7 @@ use rusqlite::Connection;
 use serde_json::json;
 use tidal_client::tidal_api::FavoriteKind;
 
-use super::{enable, make_key, make_track, open_store, reconcile, NOW_SECS};
+use super::{enable, make_key, make_track, open_store, reconcile, store_track_cover, NOW_SECS};
 use crate::offline::OfflineCollection;
 use crate::schema::migrate_to;
 use crate::{Account, Favorite, LibraryStore};
@@ -18,20 +18,13 @@ fn like(store: &LibraryStore, track_id: u64, cover: &str) {
         .unwrap();
 }
 
-fn store_cover(store: &LibraryStore, cover: &str) {
-    let key = make_key(cover, 160);
-    assert!(store
-        .finish_offline_cover(&key, &format!("file-{cover}"))
-        .unwrap());
-}
-
-fn download_loved_track(store: &LibraryStore, track_id: u64, cover: &str) {
+fn download_loved_track(store: &LibraryStore, track_id: u64, cover: &str) -> Vec<String> {
     like(store, track_id, cover);
     store
         .enable_offline(&OfflineCollection::LovedTracks, NOW_SECS)
         .unwrap();
     reconcile(store);
-    store_cover(store, cover);
+    store_track_cover(store, cover)
 }
 
 #[test]
@@ -46,7 +39,7 @@ fn a_cleared_library_leaves_the_cover_of_a_downloaded_loved_track() {
     assert!(changes.is_empty());
     assert_eq!(
         store.offline_cover_file(&make_key("e-f", 160)).unwrap(),
-        Some("file-e-f".into())
+        Some("file-e-f-160".into())
     );
     assert_eq!(store.offline_cover_gaps().unwrap(), Default::default());
 }
@@ -70,21 +63,21 @@ fn the_same_user_signing_in_after_a_rejected_session_keeps_the_cover() {
     assert!(changes.is_empty());
     assert_eq!(
         store.offline_cover_file(&make_key("e-f", 160)).unwrap(),
-        Some("file-e-f".into())
+        Some("file-e-f-160".into())
     );
 }
 
 #[test]
 fn an_unliked_track_takes_its_cover_along_once_the_removal_is_confirmed() {
     let store = open_store();
-    download_loved_track(&store, 5, "e-f");
+    let file_ids = download_loved_track(&store, 5, "e-f");
     store
         .remove_favorites(FavoriteKind::Track, &["5".into()])
         .unwrap();
 
     let changes = reconcile(&store);
 
-    assert_eq!(changes.removed_file_ids, ["file-e-f"]);
+    assert_eq!(changes.removed_file_ids, file_ids);
     assert!(store.offline_track(5).unwrap().is_none());
 }
 
@@ -93,7 +86,7 @@ fn a_cover_of_a_loved_track_and_an_album_stays_until_both_rows_are_gone() {
     let store = open_store();
     let album = OfflineCollection::Album(7);
     enable(&store, &album, json!({ "cover": "a-b" }), &[]);
-    download_loved_track(&store, 1, "a-b");
+    let file_ids = download_loved_track(&store, 1, "a-b");
     store.clear_library().unwrap();
     store.reconcile_offline_tracks(false, NOW_SECS).unwrap();
     assert!(store.reconcile_offline_covers().unwrap().is_empty());
@@ -103,7 +96,7 @@ fn a_cover_of_a_loved_track_and_an_album_stays_until_both_rows_are_gone() {
 
     store.reconcile_offline_tracks(true, NOW_SECS).unwrap();
     let changes = store.reconcile_offline_covers().unwrap();
-    assert_eq!(changes.removed_file_ids, ["file-a-b"]);
+    assert_eq!(changes.removed_file_ids, file_ids);
 }
 
 fn reconcile_unconfirmed(store: &LibraryStore) -> crate::offline::OfflineCoverChanges {
@@ -117,22 +110,22 @@ fn a_new_cover_of_a_track_is_fetched_before_the_old_one_goes() {
     let playlist = OfflineCollection::Playlist("p".into());
     enable(&store, &playlist, json!({}), &[make_track(1, "a-b")]);
     reconcile(&store);
-    store_cover(&store, "a-b");
+    let old_file_ids = store_track_cover(&store, "a-b");
 
     enable(&store, &playlist, json!({}), &[make_track(1, "c-d")]);
     let changes = reconcile(&store);
 
-    assert_eq!(changes.added_count, 1);
+    assert_eq!(changes.added_count, 3);
     assert!(changes.removed_file_ids.is_empty());
     assert_eq!(
         store.offline_cover_file(&make_key("a-b", 160)).unwrap(),
-        Some("file-a-b".into())
+        Some(old_file_ids[0].clone())
     );
     assert_eq!(store.offline_cover_gaps().unwrap(), Default::default());
 
-    store_cover(&store, "c-d");
+    store_track_cover(&store, "c-d");
     let changes = reconcile(&store);
-    assert_eq!(changes.removed_file_ids, ["file-a-b"]);
+    assert_eq!(changes.removed_file_ids, old_file_ids);
     assert!(reconcile(&store).is_empty());
 }
 
@@ -228,7 +221,7 @@ fn a_track_in_two_places_keeps_the_cover_it_has() {
     let playlist = OfflineCollection::Playlist("p".into());
     enable(&store, &playlist, json!({}), &[make_track(1, "c-d")]);
     reconcile(&store);
-    store_cover(&store, "c-d");
+    store_track_cover(&store, "c-d");
 
     like(&store, 1, "a-b");
     store
@@ -255,7 +248,8 @@ fn a_database_from_before_the_cover_ids_keeps_the_covers_of_its_downloads() {
              INSERT INTO offline_tracks (track_id, queue_position, is_loved, state, file_id,
                 queued_at_secs) VALUES (5, 1, 1, 'ready', 'abc', 11);
              INSERT INTO offline_covers (cover_id, size, file_id) VALUES
-                ('e-f', 160, 'cover-e-f'), ('p-img', 160, 'cover-p'), ('p-img', 640, 'cover-p6');",
+                ('e-f', 160, 'cover-e-f'), ('e-f', 640, 'cover-e-f6'), ('e-f', 1280, 'cover-e-f12'),
+                ('p-img', 160, 'cover-p'), ('p-img', 640, 'cover-p6');",
         )
         .unwrap();
     drop(connection);

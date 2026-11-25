@@ -272,7 +272,7 @@ mod tests {
         assert_eq!(store.offline_plays().unwrap().len(), 1);
         assert!(store.offline_cover_files().unwrap().is_empty());
         let changes = store.reconcile_offline_covers().unwrap();
-        assert_eq!(changes.added_count, 3);
+        assert_eq!(changes.added_count, 5);
         let gaps = store.offline_cover_gaps().unwrap();
         assert!(gaps.track_errors.contains_key(&5));
         assert!(gaps

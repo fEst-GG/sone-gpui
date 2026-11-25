@@ -1,7 +1,8 @@
 use serde_json::json;
 
 use super::{
-    enable, first_due, list_wanted, make_key, make_track, open_store, reconcile, NOW_SECS,
+    enable, first_due, list_wanted, make_key, make_track, make_track_keys, make_track_wanted,
+    open_store, reconcile, store_track_cover, NOW_SECS,
 };
 use crate::offline::OfflineCollection;
 use serde_json::Value;
@@ -15,12 +16,12 @@ fn a_cover_without_a_file_is_retried_after_its_delay() {
     let key = make_key("a-b", 160);
 
     assert_eq!(first_due(&store, NOW_SECS), Some(key.clone()));
-    assert_eq!(
-        store
-            .fail_offline_cover(&key, "down", NOW_SECS + 30)
-            .unwrap(),
-        1
-    );
+    for failed_key in make_track_keys("a-b") {
+        let attempts = store
+            .fail_offline_cover(&failed_key, "down", NOW_SECS + 30)
+            .unwrap();
+        assert_eq!(attempts, 1);
+    }
 
     assert_eq!(first_due(&store, NOW_SECS + 29), None);
     assert_eq!(
@@ -77,10 +78,12 @@ fn a_cover_file_that_is_gone_is_wanted_again() {
     enable(&store, &playlist, json!({}), &[make_track(1, "a-b")]);
     reconcile(&store);
     let key = make_key("a-b", 160);
-    store.finish_offline_cover(&key, "file").unwrap();
+    let file_ids = store_track_cover(&store, "a-b");
     assert_eq!(first_due(&store, NOW_SECS), None);
 
-    assert!(store.discard_offline_cover_file(&key, "file").unwrap());
+    assert!(store
+        .discard_offline_cover_file(&key, &file_ids[0])
+        .unwrap());
 
     assert_eq!(first_due(&store, NOW_SECS), Some(key));
 }
@@ -129,7 +132,7 @@ fn a_cover_id_that_is_no_plain_id_is_never_requested() {
 
     reconcile(&store);
 
-    assert_eq!(list_wanted(&store), [("ok-1".to_string(), 160)]);
+    assert_eq!(list_wanted(&store), make_track_wanted("ok-1"));
 }
 
 #[test]
@@ -148,7 +151,46 @@ fn due_covers_come_in_order_up_to_the_limit() {
     );
     reconcile(&store);
 
-    let due = store.list_due_covers(NOW_SECS, 2).unwrap();
+    let due = store.list_due_covers(NOW_SECS, 4).unwrap();
 
-    assert_eq!(due, [make_key("a-a", 160), make_key("b-b", 160)]);
+    let mut expected = make_track_keys("a-a");
+    expected.push(make_key("b-b", 160));
+    assert_eq!(due, expected);
+}
+
+#[test]
+fn a_missing_size_is_served_by_the_nearest_larger_stored_size_and_then_the_nearest_smaller() {
+    let store = open_store();
+    let album = OfflineCollection::Album(7);
+    enable(&store, &album, json!({ "cover": "al-cv" }), &[]);
+    reconcile(&store);
+    let nearest = |size| {
+        let stored = store.nearest_offline_cover_file(&make_key("al-cv", size));
+        stored.unwrap().map(|(key, file_id)| (key.size, file_id))
+    };
+    assert_eq!(nearest(160), None);
+
+    store
+        .finish_offline_cover(&make_key("al-cv", 160), "small")
+        .unwrap();
+    assert_eq!(nearest(1280), Some((160, "small".into())));
+    assert_eq!(nearest(160), Some((160, "small".into())));
+
+    store
+        .finish_offline_cover(&make_key("al-cv", 1280), "large")
+        .unwrap();
+    assert_eq!(nearest(320), Some((1280, "large".into())));
+    assert_eq!(nearest(80), Some((160, "small".into())));
+
+    store
+        .finish_offline_cover(&make_key("al-cv", 640), "medium")
+        .unwrap();
+    assert_eq!(nearest(320), Some((640, "medium".into())));
+    assert_eq!(nearest(640), Some((640, "medium".into())));
+    assert_eq!(
+        store
+            .nearest_offline_cover_file(&make_key("other", 640))
+            .unwrap(),
+        None
+    );
 }

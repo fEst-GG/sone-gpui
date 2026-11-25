@@ -56,7 +56,13 @@ impl ImageLoader {
                         is_stale: false,
                     })
                 }
-                (Err(message), None) => Err(message),
+                (Err(message), None) => match self.read_nearest_offline_cover(url).await {
+                    Some(bytes) => Ok(LoadedImage {
+                        bytes,
+                        is_stale: false,
+                    }),
+                    None => Err(message),
+                },
             },
         }
     }
@@ -79,6 +85,13 @@ impl ImageLoader {
         let key = parse_cover_url(IMAGE_BASE_URL, url)?;
         let offline = self.offline.clone();
         let read = tokio::task::spawn_blocking(move || offline.read_cover(&key));
+        read.await.ok().flatten()
+    }
+
+    async fn read_nearest_offline_cover(&self, url: &str) -> Option<Vec<u8>> {
+        let key = parse_cover_url(IMAGE_BASE_URL, url)?;
+        let offline = self.offline.clone();
+        let read = tokio::task::spawn_blocking(move || offline.read_nearest_cover(&key));
         read.await.ok().flatten()
     }
 

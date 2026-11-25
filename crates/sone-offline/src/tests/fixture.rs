@@ -217,6 +217,23 @@ impl Fixture {
         self.offline.read_cover(&key)
     }
 
+    pub(super) fn read_nearest_cover(&self, cover_id: &str, size: u32) -> Option<Vec<u8>> {
+        let key = CoverKey {
+            cover_id: cover_id.into(),
+            size,
+        };
+        self.offline.read_nearest_cover(&key)
+    }
+
+    pub(super) fn has_cover(&self, cover_id: &str, size: u32) -> bool {
+        let key = CoverKey {
+            cover_id: cover_id.into(),
+            size,
+        };
+        let store = self.collection.store();
+        store.offline_cover_file(&key).unwrap().is_some()
+    }
+
     pub(super) fn list_cover_gaps(&self) -> (Vec<u64>, Vec<OfflineCollection>) {
         let snapshot = self.offline.snapshot().unwrap();
         let mut tracks: Vec<u64> = snapshot

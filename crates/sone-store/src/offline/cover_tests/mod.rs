@@ -4,7 +4,7 @@ mod state;
 
 use serde_json::{json, Value};
 
-use super::{CoverKey, ListedTrack, OfflineCollection, TrackList};
+use super::{CoverKey, ListedTrack, OfflineCollection, TrackList, TRACK_COVER_SIZES};
 use crate::{Account, LibraryStore};
 
 pub(super) const NOW_SECS: u64 = 1000;
@@ -73,4 +73,29 @@ pub(super) fn list_wanted(store: &LibraryStore) -> Vec<(String, u32)> {
     }
     wanted.sort();
     wanted
+}
+
+pub(super) fn make_track_keys(cover_id: &str) -> Vec<CoverKey> {
+    TRACK_COVER_SIZES
+        .iter()
+        .map(|size| make_key(cover_id, *size))
+        .collect()
+}
+
+pub(super) fn make_track_wanted(cover_id: &str) -> Vec<(String, u32)> {
+    TRACK_COVER_SIZES
+        .iter()
+        .map(|size| (cover_id.to_string(), *size))
+        .collect()
+}
+
+pub(super) fn store_track_cover(store: &LibraryStore, cover_id: &str) -> Vec<String> {
+    make_track_keys(cover_id)
+        .iter()
+        .map(|key| {
+            let file_id = format!("file-{cover_id}-{}", key.size);
+            assert!(store.finish_offline_cover(key, &file_id).unwrap());
+            file_id
+        })
+        .collect()
 }

@@ -6,6 +6,7 @@ use sone_store::CoverKey;
 use crate::OfflineLibrary;
 
 pub const IMAGE_BASE_URL: &str = "https://resources.tidal.com/images";
+const MAX_READ_ATTEMPTS: usize = 4;
 
 pub(crate) fn make_purpose(key: &CoverKey) -> String {
     format!("offline-cover/{}/{}", key.cover_id, key.size)
@@ -38,26 +39,45 @@ impl OfflineLibrary {
         &self.context.options.image_base_url
     }
 
-    pub fn read_cover(&self, key: &CoverKey) -> Option<Vec<u8>> {
+    pub fn read_cover(&self, requested: &CoverKey) -> Option<Vec<u8>> {
+        self.read_stored_cover(requested, false)
+    }
+
+    pub fn read_nearest_cover(&self, requested: &CoverKey) -> Option<Vec<u8>> {
+        self.read_stored_cover(requested, true)
+    }
+
+    fn read_stored_cover(&self, requested: &CoverKey, is_nearest: bool) -> Option<Vec<u8>> {
         let store = self.collection().store();
-        let file_id = store.offline_cover_file(key).ok().flatten()?;
         let directory = &self.context.covers;
-        let purpose = make_purpose(key);
-        match read_sealed(&self.context.crypto, directory.path(), &file_id, &purpose) {
-            Ok(bytes) => Some(bytes),
-            Err(error) => {
-                log::warn!("[offline] a cover file is unusable: {error}");
-                let is_gone = matches!(error.kind(), ErrorKind::InvalidData | ErrorKind::NotFound);
-                if is_gone && self.context.check_key().is_ok() {
-                    directory.remove(&file_id);
-                    let is_discarded = store.discard_offline_cover_file(key, &file_id);
-                    if is_discarded.unwrap_or(false) {
-                        self.context.wake_signal.notify_one();
-                    }
-                }
-                None
+        for _ in 0..MAX_READ_ATTEMPTS {
+            let stored = match is_nearest {
+                true => store.nearest_offline_cover_file(requested),
+                false => store
+                    .offline_cover_file(requested)
+                    .map(|file_id| file_id.map(|file_id| (requested.clone(), file_id))),
+            };
+            let (key, file_id) = stored.ok().flatten()?;
+            let purpose = make_purpose(&key);
+            let error =
+                match read_sealed(&self.context.crypto, directory.path(), &file_id, &purpose) {
+                    Ok(bytes) => return Some(bytes),
+                    Err(error) => error,
+                };
+            log::warn!("[offline] a cover file is unusable: {error}");
+            let is_gone = matches!(error.kind(), ErrorKind::InvalidData | ErrorKind::NotFound);
+            if !is_gone || self.context.check_key().is_err() {
+                return None;
+            }
+            directory.remove(&file_id);
+            if store
+                .discard_offline_cover_file(&key, &file_id)
+                .unwrap_or(false)
+            {
+                self.context.wake_signal.notify_one();
             }
         }
+        None
     }
 }
 

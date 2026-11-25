@@ -1,12 +1,14 @@
 use serde_json::json;
 use tidal_client::tidal_api::FavoriteKind;
 
-use super::{enable, list_wanted, make_key, make_track, open_store, reconcile, NOW_SECS};
+use super::{
+    enable, list_wanted, make_key, make_track, make_track_wanted, open_store, reconcile, NOW_SECS,
+};
 use crate::offline::{OfflineCollection, ALBUM_COVER_SIZES, PLAYLIST_COVER_SIZES};
 use crate::Favorite;
 
 #[test]
-fn tracks_of_one_album_want_one_small_cover_between_them() {
+fn tracks_of_one_album_want_one_cover_between_them() {
     let store = open_store();
     let playlist = OfflineCollection::Playlist("p".into());
     let tracks = [
@@ -18,11 +20,10 @@ fn tracks_of_one_album_want_one_small_cover_between_them() {
 
     let changes = reconcile(&store);
 
-    assert_eq!(changes.added_count, 2);
-    assert_eq!(
-        list_wanted(&store),
-        [("a-b".to_string(), 160), ("c-d".to_string(), 160)]
-    );
+    assert_eq!(changes.added_count, 6);
+    let mut expected = make_track_wanted("a-b");
+    expected.extend(make_track_wanted("c-d"));
+    assert_eq!(list_wanted(&store), expected);
     assert!(reconcile(&store).is_empty());
 }
 
@@ -43,7 +44,7 @@ fn a_loved_track_wants_the_cover_of_its_album() {
 
     reconcile(&store);
 
-    assert_eq!(list_wanted(&store), [("e-f".to_string(), 160)]);
+    assert_eq!(list_wanted(&store), make_track_wanted("e-f"));
 }
 
 #[test]

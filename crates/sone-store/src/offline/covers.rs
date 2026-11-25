@@ -8,7 +8,7 @@ use super::cover_selects::{
 use super::OfflineCollection;
 use crate::{LibraryStore, StoreError};
 
-pub const TRACK_COVER_SIZES: [u32; 1] = [160];
+pub const TRACK_COVER_SIZES: [u32; 3] = [160, 640, 1280];
 pub const PLAYLIST_COVER_SIZES: [u32; 2] = [160, 640];
 pub const ALBUM_COVER_SIZES: [u32; 3] = [160, 640, 1280];
 
@@ -143,6 +143,29 @@ impl LibraryStore {
             )
             .optional()?;
         Ok(file_id.flatten())
+    }
+
+    pub fn nearest_offline_cover_file(
+        &self,
+        key: &CoverKey,
+    ) -> Result<Option<(CoverKey, String)>, StoreError> {
+        let stored = self
+            .lock()
+            .query_row(
+                "SELECT size, file_id FROM offline_covers
+                 WHERE cover_id = ?1 AND file_id IS NOT NULL
+                 ORDER BY size < ?2, ABS(size - ?2) LIMIT 1",
+                params![key.cover_id, key.size],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()?;
+        Ok(stored.map(|(size, file_id)| {
+            let stored_key = CoverKey {
+                cover_id: key.cover_id.clone(),
+                size,
+            };
+            (stored_key, file_id)
+        }))
     }
 
     pub fn offline_cover_files(&self) -> Result<Vec<(CoverKey, String)>, StoreError> {

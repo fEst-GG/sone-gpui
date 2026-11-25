@@ -41,11 +41,15 @@ async fn a_downloaded_playlist_keeps_its_covers_and_the_tracks_of_an_album_share
         fixture.wait_for(id, OfflineState::Ready).await;
     }
 
-    wait_for_covers(&mut fixture, 4).await;
+    wait_for_covers(&mut fixture, 8).await;
 
     for (cover_id, size) in [
         ("cv-101", 160),
+        ("cv-101", 640),
+        ("cv-101", 1280),
         ("cv-102", 160),
+        ("cv-102", 640),
+        ("cv-102", 1280),
         ("pl-p", 160),
         ("pl-p", 640),
     ] {
@@ -59,8 +63,7 @@ async fn a_downloaded_playlist_keeps_its_covers_and_the_tracks_of_an_album_share
             1
         );
     }
-    assert!(fixture.read_cover("cv-101", 640).is_none());
-    assert_eq!(fixture.server.requests_to("GET", "/images/").len(), 4);
+    assert_eq!(fixture.server.requests_to("GET", "/images/").len(), 8);
     assert_eq!(fixture.list_cover_gaps(), (vec![], vec![]));
 }
 
@@ -68,7 +71,7 @@ async fn a_downloaded_playlist_keeps_its_covers_and_the_tracks_of_an_album_share
 async fn cover_files_are_encrypted_and_named_by_a_hash() {
     let mut fixture = Fixture::start().await;
     enable_playlist(&mut fixture, &[1]).await;
-    wait_for_covers(&mut fixture, 3).await;
+    wait_for_covers(&mut fixture, 5).await;
 
     for path in fixture.list_cover_files() {
         let name = path.file_name().unwrap().to_string_lossy().into_owned();
@@ -108,14 +111,14 @@ async fn a_download_is_not_complete_before_its_covers_are_stored() {
 
     fixture.wait_for(1, OfflineState::Ready).await;
     fixture
-        .wait_until(|fixture| fixture.list_cover_files().len() == 2)
+        .wait_until(|fixture| fixture.list_cover_files().len() == 4)
         .await;
 
     assert_eq!(fixture.list_cover_gaps(), (vec![], vec![playlist]));
     assert!(fixture.read(1).is_ok());
 
     held_reply.release();
-    wait_for_covers(&mut fixture, 3).await;
+    wait_for_covers(&mut fixture, 5).await;
     assert_eq!(fixture.list_cover_gaps(), (vec![], vec![]));
 }
 
@@ -146,7 +149,7 @@ async fn a_failed_cover_is_retried_and_the_finished_audio_stays() {
         .fail_offline_cover(&key, "retry now", 0)
         .unwrap();
     fixture.offline.context.wake_signal.notify_one();
-    wait_for_covers(&mut fixture, 3).await;
+    wait_for_covers(&mut fixture, 5).await;
 
     assert_eq!(fixture.server.requests_to("GET", &path).len(), 2);
     assert_eq!(fixture.media_requests(1).len(), audio_request_count);
@@ -164,7 +167,7 @@ async fn a_cover_lost_with_the_connection_is_fetched_again_without_stopping_the_
     for id in [1, 3] {
         fixture.wait_for(id, OfflineState::Ready).await;
     }
-    wait_for_covers(&mut fixture, 4).await;
+    wait_for_covers(&mut fixture, 8).await;
 
     assert_eq!(fixture.server.requests_to("GET", &path).len(), 2);
     assert_eq!(fixture.offline.pause_reason(), None::<PauseReason>);
@@ -174,14 +177,14 @@ async fn a_cover_lost_with_the_connection_is_fetched_again_without_stopping_the_
 async fn the_last_user_of_a_cover_takes_its_file_along() {
     let mut fixture = Fixture::start().await;
     let playlist = enable_playlist(&mut fixture, &[1, 3]).await;
-    wait_for_covers(&mut fixture, 4).await;
+    wait_for_covers(&mut fixture, 8).await;
 
     fixture
         .server
         .state()
         .edit_playlist("p", |playlist| playlist.items = vec![1]);
     fixture.sync().await;
-    wait_for_covers(&mut fixture, 3).await;
+    wait_for_covers(&mut fixture, 5).await;
     assert!(fixture.read_cover("cv-101", 160).is_some());
     assert!(fixture.read_cover("cv-102", 160).is_none());
 
@@ -197,14 +200,14 @@ async fn the_cleanup_of_track_files_leaves_the_covers_alone() {
     let mut fixture = Fixture::start().await;
     enable_playlist(&mut fixture, &[1]).await;
     fixture.wait_for(1, OfflineState::Ready).await;
-    wait_for_covers(&mut fixture, 3).await;
+    wait_for_covers(&mut fixture, 5).await;
 
     fixture.restart().await;
     fixture.sync().await;
     fixture.collection.disable_all_offline().ok();
     fixture.stop_queue().await;
 
-    assert_eq!(fixture.list_cover_files().len(), 3);
+    assert_eq!(fixture.list_cover_files().len(), 5);
     assert_eq!(fixture.list_files().len(), 1);
 }
 
@@ -212,7 +215,7 @@ async fn the_cleanup_of_track_files_leaves_the_covers_alone() {
 async fn unknown_cover_files_are_removed_at_startup_and_a_lost_one_is_fetched_again() {
     let mut fixture = Fixture::start().await;
     enable_playlist(&mut fixture, &[1]).await;
-    wait_for_covers(&mut fixture, 3).await;
+    wait_for_covers(&mut fixture, 5).await;
     fixture.stop_queue().await;
     let covers = fixture.options.directory.join("covers");
     std::fs::remove_file(&fixture.list_cover_files()[0]).unwrap();
@@ -222,13 +225,13 @@ async fn unknown_cover_files_are_removed_at_startup_and_a_lost_one_is_fetched_ag
     fixture.restart().await;
     fixture.sync().await;
 
-    wait_for_covers(&mut fixture, 3).await;
+    wait_for_covers(&mut fixture, 5).await;
     assert!(!covers.join("0".repeat(32)).exists());
     assert!(fixture
         .list_cover_files()
         .iter()
         .all(|path| path.extension().is_none()));
-    assert_eq!(fixture.server.requests_to("GET", "/images/").len(), 4);
+    assert_eq!(fixture.server.requests_to("GET", "/images/").len(), 6);
 }
 
 #[tokio::test]
@@ -243,7 +246,7 @@ async fn an_answer_that_is_not_an_image_is_not_stored() {
     enable_playlist(&mut fixture, &[1]).await;
     wait_for_cover_error(&mut fixture, 1).await;
 
-    assert!(fixture.read_cover("cv-101", 160).is_none());
+    assert!(!fixture.has_cover("cv-101", 160));
     let status = fixture.offline.snapshot().unwrap().tracks[&1].clone();
     assert!(status.error.unwrap().contains("not send an image"));
 }
@@ -258,10 +261,10 @@ async fn a_cover_the_server_does_not_have_does_not_hold_back_the_download() {
     let playlist = enable_playlist(&mut fixture, &[1]).await;
     fixture.wait_for(1, OfflineState::Ready).await;
 
-    wait_for_covers(&mut fixture, 2).await;
+    wait_for_covers(&mut fixture, 4).await;
 
     assert_eq!(fixture.list_cover_gaps(), (vec![], vec![]));
-    assert!(fixture.read_cover("cv-101", 160).is_none());
+    assert!(!fixture.has_cover("cv-101", 160));
     assert_eq!(fixture.server.requests_to("GET", &path).len(), 1);
     assert!(fixture
         .collection
@@ -283,7 +286,7 @@ async fn a_cover_the_server_keeps_refusing_is_given_up_after_a_few_attempts() {
     enable_playlist(&mut fixture, &[1]).await;
     fixture.wait_for(1, OfflineState::Ready).await;
 
-    wait_for_covers(&mut fixture, 2).await;
+    wait_for_covers(&mut fixture, 4).await;
 
     assert_eq!(fixture.list_cover_gaps(), (vec![], vec![]));
     assert_eq!(fixture.server.requests_to("GET", &path).len(), 5);
@@ -294,7 +297,7 @@ async fn a_damaged_cover_file_is_dropped_and_fetched_again() {
     let mut fixture = Fixture::start().await;
     let path = image_path("cv-101", 160);
     enable_playlist(&mut fixture, &[1]).await;
-    wait_for_covers(&mut fixture, 3).await;
+    wait_for_covers(&mut fixture, 5).await;
     for file in fixture.list_cover_files() {
         std::fs::write(file, "damaged").unwrap();
     }
@@ -311,7 +314,7 @@ async fn a_damaged_cover_file_is_dropped_and_fetched_again() {
 async fn a_changed_cover_replaces_the_old_one_once_it_is_stored() {
     let mut fixture = Fixture::start().await;
     enable_playlist(&mut fixture, &[1]).await;
-    wait_for_covers(&mut fixture, 3).await;
+    wait_for_covers(&mut fixture, 5).await;
     let held_reply = fixture.server.hold_next("GET", &image_path("cv-50", 160));
     fixture.server.state().albums.insert(
         50,
@@ -327,16 +330,60 @@ async fn a_changed_cover_replaces_the_old_one_once_it_is_stored() {
 
     fixture.sync().await;
     fixture
-        .wait_until(|fixture| fixture.read_cover("cv-102", 160).is_some())
+        .wait_until(|fixture| fixture.list_cover_files().len() == 10)
         .await;
 
-    assert!(fixture.read_cover("cv-101", 160).is_some());
+    assert!(fixture.has_cover("cv-101", 160));
     assert_eq!(fixture.list_cover_gaps(), (vec![], vec![]));
 
     held_reply.release();
     fixture
-        .wait_until(|fixture| fixture.read_cover("cv-101", 160).is_none())
+        .wait_until(|fixture| !fixture.has_cover("cv-101", 160))
         .await;
-    assert!(fixture.read_cover("cv-50", 160).is_some());
-    wait_for_covers(&mut fixture, 4).await;
+    wait_for_covers(&mut fixture, 8).await;
+    assert!(fixture.has_cover("cv-50", 160));
+}
+
+#[tokio::test]
+async fn a_size_that_is_not_stored_is_read_from_the_nearest_larger_one_or_else_the_nearest_smaller()
+{
+    let mut fixture = Fixture::start().await;
+    enable_playlist(&mut fixture, &[1]).await;
+    fixture.wait_for(1, OfflineState::Ready).await;
+    wait_for_covers(&mut fixture, 5).await;
+
+    let stored = |size| make_image_bytes(&image_path("pl-p", size));
+    assert_eq!(fixture.read_nearest_cover("pl-p", 160), Some(stored(160)));
+    assert_eq!(fixture.read_nearest_cover("pl-p", 320), Some(stored(640)));
+    assert_eq!(fixture.read_nearest_cover("pl-p", 1280), Some(stored(640)));
+    assert_eq!(
+        fixture.read_nearest_cover("cv-101", 320),
+        Some(make_image_bytes(&image_path("cv-101", 640)))
+    );
+    assert!(fixture.read_nearest_cover("other", 160).is_none());
+    assert!(fixture.read_cover("pl-p", 320).is_none());
+}
+
+#[tokio::test]
+async fn a_damaged_cover_file_is_replaced_by_the_next_stored_size() {
+    let mut fixture = Fixture::start().await;
+    enable_playlist(&mut fixture, &[1]).await;
+    wait_for_covers(&mut fixture, 5).await;
+    let key = CoverKey {
+        cover_id: "cv-101".into(),
+        size: 640,
+    };
+    let file_id = fixture
+        .collection
+        .store()
+        .offline_cover_file(&key)
+        .unwrap()
+        .unwrap();
+    let path = fixture.options.directory.join("covers").join(file_id);
+    std::fs::write(path, "damaged").unwrap();
+
+    assert_eq!(
+        fixture.read_nearest_cover("cv-101", 640),
+        Some(make_image_bytes(&image_path("cv-101", 1280)))
+    );
 }
