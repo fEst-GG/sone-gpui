@@ -249,3 +249,22 @@ fn a_row_is_downloading_until_its_cover_is_stored(cx: &mut TestAppContext) {
     wait_until_shown(cx, "download-badge-1-ready");
     wait_until_shown(cx, "download-toggle-Downloaded");
 }
+
+#[gpui_kit::test]
+fn a_row_whose_cover_the_server_lacks_is_downloaded(cx: &mut TestAppContext) {
+    let server = connect_library(cx, |_| {});
+    server.fail_next(
+        "GET",
+        "/images/cv/101/160x160.jpg",
+        fake_tidal::Fault::Status(404, "{}".into()),
+    );
+    let player = make_player(cx);
+    let (_, cx) = open_favorites(cx, player);
+    love(cx, &server, &[1]);
+
+    enable(cx, OfflineCollection::LovedTracks);
+
+    wait_until_shown(cx, "download-badge-1-ready");
+    wait_until_shown(cx, "download-toggle-Downloaded");
+    assert!(!is_shown(cx, "download-badge-1-failed"));
+}

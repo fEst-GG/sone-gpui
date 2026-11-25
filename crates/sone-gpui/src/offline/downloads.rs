@@ -214,9 +214,57 @@ impl Downloads {
 }
 
 fn describe_state(status: &TrackStatus) -> OfflineState {
-    match (status.state, status.is_cover_missing, &status.error) {
-        (OfflineState::Ready, true, Some(_)) => OfflineState::Failed,
-        (OfflineState::Ready, true, None) => OfflineState::Downloading,
-        (state, _, _) => state,
+    match (status.state, status.is_cover_missing) {
+        (OfflineState::Ready, true) => OfflineState::Downloading,
+        (state, _) => state,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use sone_offline::TrackStatus;
+    use sone_store::OfflineState;
+
+    use super::describe_state;
+
+    fn make_status(
+        state: OfflineState,
+        is_cover_missing: bool,
+        error: Option<&str>,
+    ) -> TrackStatus {
+        TrackStatus {
+            state,
+            error: error.map(str::to_string),
+            is_cover_missing,
+        }
+    }
+
+    #[test]
+    fn a_finished_track_never_fails_because_of_its_cover() {
+        let cases = [
+            (
+                make_status(OfflineState::Ready, true, Some("500")),
+                OfflineState::Downloading,
+            ),
+            (
+                make_status(OfflineState::Ready, true, None),
+                OfflineState::Downloading,
+            ),
+            (
+                make_status(OfflineState::Ready, false, None),
+                OfflineState::Ready,
+            ),
+            (
+                make_status(OfflineState::Failed, true, Some("503")),
+                OfflineState::Failed,
+            ),
+            (
+                make_status(OfflineState::Unavailable, true, None),
+                OfflineState::Unavailable,
+            ),
+        ];
+        for (status, expected) in cases {
+            assert_eq!(describe_state(&status), expected, "{status:?}");
+        }
     }
 }
