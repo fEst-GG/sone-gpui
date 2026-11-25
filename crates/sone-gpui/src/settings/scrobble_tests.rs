@@ -286,7 +286,7 @@ fn a_session_that_arrives_after_a_disconnect_is_dropped(cx: &mut TestAppContext)
         "/audioscrobbler/",
         json!({ "session": { "name": "listener", "key": "session-key" } }),
     );
-    let held = server.hold_next("POST", "/audioscrobbler/");
+    let held_reply = server.hold_next("POST", "/audioscrobbler/");
     fixture.settings.update(cx, |settings, cx| {
         settings.finish_scrobbler_connection(Scrobbler::Lastfm, cx);
         settings.disconnect_scrobbler(Scrobbler::Lastfm, cx);
@@ -298,7 +298,7 @@ fn a_session_that_arrives_after_a_disconnect_is_dropped(cx: &mut TestAppContext)
                 .borrow()
                 .contains(&"remove scrobbler lastfm".to_string())
     });
-    held.release();
+    held_reply.release();
     serve(
         &server,
         "GET",
@@ -315,14 +315,14 @@ fn a_session_that_arrives_after_a_disconnect_is_dropped(cx: &mut TestAppContext)
         )
     });
 
-    let saved = fixture
+    let pending_save = fixture
         .settings
         .read_with(cx, |settings, _| settings.save(|_| {}));
     let is_saved = std::rc::Rc::new(std::cell::Cell::new(false));
     let flag = is_saved.clone();
     cx.update(|_, cx| {
         cx.spawn(async move |_| {
-            let _ = saved.await;
+            let _ = pending_save.await;
             flag.set(true);
         })
         .detach()

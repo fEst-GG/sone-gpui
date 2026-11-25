@@ -9,7 +9,7 @@ use super::{NewScrobbler, ReportCommand, ScrobblerOverview};
 
 struct FakeScrobbler {
     name: &'static str,
-    announced: Arc<Mutex<Vec<String>>>,
+    titles: Arc<Mutex<Vec<String>>>,
 }
 
 #[sone_services::async_trait]
@@ -31,7 +31,7 @@ impl ScrobbleProvider for FakeScrobbler {
     }
 
     async fn now_playing(&self, track: &ScrobbleTrack) -> ScrobbleResult {
-        self.announced.lock().unwrap().push(track.track.clone());
+        self.titles.lock().unwrap().push(track.track.clone());
         ScrobbleResult::Ok
     }
 
@@ -52,10 +52,10 @@ async fn list_scrobblers(fixture: &Fixture) -> ScrobblerOverview {
 #[tokio::test]
 async fn a_scrobbler_added_while_running_receives_the_plays_until_it_is_removed() {
     let fixture = start(Settings::default()).await;
-    let announced = Arc::new(Mutex::new(Vec::new()));
+    let titles = Arc::new(Mutex::new(Vec::new()));
     let provider = FakeScrobbler {
         name: "listenbrainz",
-        announced: announced.clone(),
+        titles: titles.clone(),
     };
 
     fixture
@@ -69,7 +69,7 @@ async fn a_scrobbler_added_while_running_receives_the_plays_until_it_is_removed(
         .send(ReportCommand::Started(make_play(false)))
         .unwrap();
     let started_at = Instant::now();
-    while announced.lock().unwrap().is_empty() {
+    while titles.lock().unwrap().is_empty() {
         assert!(
             started_at.elapsed() < Duration::from_secs(5),
             "never announced"

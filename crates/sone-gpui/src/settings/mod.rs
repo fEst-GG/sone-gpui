@@ -7,6 +7,9 @@ mod listenbrainz_tests;
 mod output;
 #[cfg(test)]
 mod output_tests;
+mod proxy;
+#[cfg(test)]
+mod proxy_tests;
 #[cfg(test)]
 mod report_tests;
 mod scrobble;
@@ -59,6 +62,7 @@ pub struct AppSettings {
     device: Option<String>,
     previous_output: Option<output::PreviousOutput>,
     scrobbler_state: scrobble::ScrobblerState,
+    proxy_state: proxy::ProxyState,
     is_output_switching: bool,
     stored_volume: f32,
     volume_task: Option<(f32, Task<()>)>,
@@ -113,6 +117,7 @@ impl AppSettings {
             device: current.exclusive_device.clone(),
             previous_output: None,
             scrobbler_state: scrobble::ScrobblerState::default(),
+            proxy_state: proxy::ProxyState::default(),
             is_output_switching: false,
             stored_volume: current.volume,
             volume_task: None,

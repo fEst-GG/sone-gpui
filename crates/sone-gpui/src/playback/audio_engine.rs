@@ -71,6 +71,11 @@ pub enum AudioCall {
     SetVolume {
         volume: f32,
     },
+    SetProxy {
+        is_enabled: bool,
+        host: String,
+        port: u16,
+    },
 }
 
 trait PlayTarget {
@@ -217,6 +222,21 @@ impl AudioCommandQueue {
     pub fn set_bit_perfect(&self, is_enabled: bool) {
         if !self.record(AudioCall::SetBitPerfect { is_enabled }) {
             self.send(move |audio_player| audio_player.set_bit_perfect(is_enabled));
+        }
+    }
+
+    pub fn set_proxy(&self, proxy: &ProxySettings) {
+        let call = AudioCall::SetProxy {
+            is_enabled: proxy.enabled,
+            host: proxy.host.clone(),
+            port: proxy.port,
+        };
+        if !self.record(call) {
+            let proxy = proxy.clone();
+            self.send(move |audio_player| {
+                audio_player.set_proxy_settings(proxy);
+                Ok(())
+            });
         }
     }
 

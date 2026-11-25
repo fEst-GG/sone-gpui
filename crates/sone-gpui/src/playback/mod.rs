@@ -316,7 +316,6 @@ impl Player {
         &self.quality_ceiling
     }
 
-    #[allow(dead_code)]
     pub fn handle_proxy_change(&mut self, cx: &mut Context<Self>) {
         self.gapless.reset();
         self.refresh_gapless(cx);
