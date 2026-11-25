@@ -107,6 +107,20 @@ impl Tray {
             player,
             cx,
         );
+        Self::activate(tray, cx);
+    }
+
+    pub fn set_minimize_enabled(is_enabled: bool, cx: &mut App) {
+        let Some(active) = cx.try_global::<ActiveTray>() else {
+            return;
+        };
+        active.tray.clone().update(cx, |tray, cx| {
+            tray.is_minimize_enabled = is_enabled;
+            tray.update_quit_mode(cx);
+        });
+    }
+
+    pub(crate) fn activate(tray: Entity<Self>, cx: &mut App) {
         cx.set_global(ActiveTray { tray });
     }
 

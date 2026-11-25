@@ -434,6 +434,56 @@ fn a_snapshot_restores_the_queue_without_reusing_instance_ids() {
 }
 
 #[test]
+fn a_snapshot_restores_without_the_blocked_tracks_including_the_current_one() {
+    let mut model = QueueModel::new();
+    let list = vec![
+        make_flagged_track(1, json!({ "explicit": true })),
+        make_track(2),
+        make_flagged_track(3, json!({ "ai": true })),
+        make_track(4),
+    ];
+    model.play_all(list, make_source("a"), false, &mut FakeRandom);
+    model.add_to_queue(
+        vec![make_flagged_track(90, json!({ "explicit": true }))],
+        None,
+    );
+    let snapshot = model.snapshot(7);
+
+    let mut restored = QueueModel::new();
+    restored.set_content_prefs(ContentPrefs {
+        allow_explicit: false,
+        allow_ai: false,
+    });
+    restored.restore(snapshot);
+
+    assert_eq!(current_id(&restored), None);
+    assert_eq!(ids(restored.context()), [2, 4]);
+    assert!(restored.manual().is_empty());
+}
+
+#[test]
+fn a_blocked_track_names_the_setting_that_blocks_it() {
+    let prefs = ContentPrefs {
+        allow_explicit: false,
+        allow_ai: false,
+    };
+    let explicit = make_flagged_track(1, json!({ "explicit": true }));
+    let both = make_flagged_track(2, json!({ "explicit": true, "ai": true }));
+
+    assert_eq!(prefs.block_reason(&explicit), Some(BlockReason::Explicit));
+    assert_eq!(prefs.block_reason(&both), Some(BlockReason::Ai));
+    assert_eq!(prefs.block_reason(&make_track(3)), None);
+    assert_eq!(
+        BlockReason::Explicit.message(),
+        "Explicit content is turned off in Settings"
+    );
+    assert_eq!(
+        BlockReason::Ai.message(),
+        "AI content is turned off in Settings"
+    );
+}
+
+#[test]
 fn a_snapshot_with_a_broken_entry_keeps_the_rest() {
     let json = json!({
         "user_id": 1,

@@ -1,5 +1,6 @@
 pub mod proxy;
 pub mod proxy_http;
+pub mod proxy_stream;
 pub mod rate_gate;
 
 use serde::{Deserialize, Serialize};

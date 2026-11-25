@@ -1,10 +1,18 @@
 mod audio_engine;
+#[cfg(test)]
+mod audio_error_tests;
+mod content;
+#[cfg(test)]
+pub(crate) mod content_tests;
 mod events;
 mod failure;
 mod gapless;
 mod lifecycle;
 mod model;
 mod modes;
+mod normalization;
+#[cfg(test)]
+mod normalization_tests;
 mod notices;
 mod persist;
 mod queue;
@@ -12,7 +20,7 @@ mod queue_screen;
 mod source;
 mod start;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use std::time::Duration;
 
@@ -25,8 +33,9 @@ use tokio::sync::oneshot;
 #[cfg(test)]
 pub use audio_engine::AudioCall;
 pub use audio_engine::{start_audio_engine, AudioCommandQueue, AudioEvent};
+pub use content::BLOCKED_OPACITY;
 pub use lifecycle::{PlayEvent, PlayStart};
-pub use model::{is_unavailable_now, is_video, PlaybackSource, Repeat};
+pub use model::{is_unavailable_now, is_video, ContentPrefs, PlaybackSource, Repeat};
 
 use crate::backend::AppState;
 use gapless::GaplessSlot;
@@ -52,7 +61,6 @@ pub struct Player {
     random: SystemRandom,
     gapless: GaplessSlot,
     is_gapless_enabled: bool,
-    is_bit_perfect: bool,
     restored_position_secs: Option<f32>,
     queue_save_task: Option<Task<()>>,
     position_save_task: Option<Task<()>>,
@@ -78,6 +86,7 @@ pub struct Player {
     device_busy_retries: u8,
     quality_ceiling: String,
     is_normalization_enabled: bool,
+    is_bit_perfect: bool,
     _play_task: Option<Task<()>>,
     _event_task: Task<()>,
     _quit_subscription: Subscription,
@@ -135,7 +144,6 @@ impl Player {
             random: SystemRandom::new(),
             gapless: GaplessSlot::default(),
             is_gapless_enabled: true,
-            is_bit_perfect: false,
             restored_position_secs: None,
             queue_save_task: None,
             position_save_task: None,
@@ -161,6 +169,7 @@ impl Player {
             device_busy_retries: 0,
             quality_ceiling,
             is_normalization_enabled,
+            is_bit_perfect: false,
             _play_task: None,
             _event_task: event_task,
             _quit_subscription: cx.on_app_quit(|this, cx| this.save_on_quit(cx)),
@@ -205,12 +214,12 @@ impl Player {
         self.position_secs
     }
 
-    pub fn is_bit_perfect(&self) -> bool {
-        self.is_bit_perfect
-    }
-
     pub fn volume(&self) -> f32 {
         self.volume
+    }
+
+    pub fn is_bit_perfect(&self) -> bool {
+        self.is_bit_perfect
     }
 
     pub fn stream_info(&self) -> Option<&StreamInfo> {
@@ -285,17 +294,30 @@ impl Player {
     pub fn set_volume(&mut self, volume: f32, cx: &mut Context<Self>) {
         self.volume = volume;
         cx.notify();
-        self.send_audio_command(cx, move |audio_player| audio_player.set_volume(volume));
+        if !self.is_bit_perfect {
+            AppState::global(cx).audio_commands.set_volume(volume);
+        }
     }
 
     pub fn apply_gapless_settings(&mut self, settings: GaplessSettings, cx: &mut Context<Self>) {
-        self.is_bit_perfect = settings.is_bit_perfect;
         self.is_gapless_enabled =
             settings.is_gapless && !settings.is_exclusive && !settings.is_bit_perfect;
+        self.is_bit_perfect = settings.is_bit_perfect;
         self.refresh_gapless(cx);
     }
 
     #[allow(dead_code)]
+    pub fn set_quality_ceiling(&mut self, quality_ceiling: String, cx: &mut Context<Self>) {
+        self.quality_ceiling = quality_ceiling;
+        self.gapless.reset();
+        self.refresh_gapless(cx);
+    }
+
+    #[cfg(test)]
+    pub fn quality_ceiling(&self) -> &str {
+        &self.quality_ceiling
+    }
+
     pub fn handle_proxy_change(&mut self, cx: &mut Context<Self>) {
         self.gapless.reset();
         self.refresh_gapless(cx);

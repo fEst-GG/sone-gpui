@@ -1,12 +1,13 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use super::{ReportCommand, ReportSink, StartReport};
+use super::{ReportCommand, ReportSink, ScrobblerOverview, StartReport};
 
 #[derive(Clone, Default)]
 pub(crate) struct RecordingSink {
     pub(crate) labels: Rc<RefCell<Vec<String>>>,
     pub(crate) starts: Rc<RefCell<Vec<StartReport>>>,
+    pub(crate) overview: Rc<RefCell<ScrobblerOverview>>,
 }
 
 impl ReportSink for RecordingSink {
@@ -32,6 +33,15 @@ impl ReportSink for RecordingSink {
             ReportCommand::Stopped => "stopped".into(),
             ReportCommand::Checkpoint => "checkpoint".into(),
             ReportCommand::Drain => "drain".into(),
+            ReportCommand::SetPlayReporting(is_enabled) => format!("reporting {is_enabled}"),
+            ReportCommand::SetDiscordEnabled(is_enabled) => format!("discord {is_enabled}"),
+            ReportCommand::SetDiscordStatusText(text) => format!("discord text {text}"),
+            ReportCommand::AddScrobbler(provider) => format!("add scrobbler {}", provider.0.name()),
+            ReportCommand::RemoveScrobbler(name) => format!("remove scrobbler {name}"),
+            ReportCommand::ListScrobblers(reply) => {
+                let _ = reply.send(self.overview.borrow().clone());
+                "list scrobblers".into()
+            }
             ReportCommand::SignedIn => "signed in".into(),
             ReportCommand::SignedOut => "signed out".into(),
             ReportCommand::SessionEnded => "session ended".into(),
@@ -196,8 +206,7 @@ pub(crate) fn attach_live_reports(
     let context = super::worker::WorkerContext {
         services,
         settings: tidal_client::settings::Settings::default(),
-        settings_path: dir.path().join("settings.json"),
-        crypto,
+        settings_file: crate::settings::SettingsFile::new(dir.path().join("settings.json"), crypto).0,
         http: blocked,
     };
     cx.update(|cx| {

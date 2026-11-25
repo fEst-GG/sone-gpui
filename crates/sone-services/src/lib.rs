@@ -5,6 +5,7 @@ pub mod idle_inhibit;
 #[cfg(target_os = "linux")]
 pub mod mpris;
 pub mod scrobble;
+pub mod streaming_privileges;
 pub mod tidal_report;
 #[cfg(target_os = "linux")]
 pub mod tray;

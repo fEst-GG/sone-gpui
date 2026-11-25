@@ -1,16 +1,17 @@
-use std::path::PathBuf;
 use std::sync::Arc;
 
-use sone_core::crypto::Crypto;
 use sone_services::discord::DiscordCommand;
 use sone_services::scrobble::ScrobbleManager;
 use sone_services::tidal_report::TidalReporter;
-use tidal_client::settings::{self, ScrobbleSettings, Settings};
+use tidal_client::settings::{ScrobbleSettings, Settings};
 use tokio::sync::mpsc::UnboundedReceiver;
 
-use super::command::{DiscordTrack, ReportCommand, StartReport, TidalPlay};
+use super::command::{
+    DiscordTrack, ReportCommand, ScrobblerOverview, ScrobblerStatus, StartReport, TidalPlay,
+};
 use super::services::{configure_discord, register_providers, ReportServices};
 use super::ReportSink;
+use crate::settings::SettingsFile;
 use sone_net::proxy_http::ProxiedHttp;
 use tokio::sync::mpsc::UnboundedSender;
 
@@ -27,8 +28,7 @@ impl ReportSink for ServiceReports {
 pub struct WorkerContext {
     pub services: ReportServices,
     pub settings: Settings,
-    pub settings_path: PathBuf,
-    pub crypto: Arc<Crypto>,
+    pub settings_file: SettingsFile,
     pub http: ProxiedHttp,
 }
 
@@ -153,7 +153,8 @@ async fn apply(context: &WorkerContext, command: ReportCommand) {
             }
         }
         ReportCommand::SignedIn => {
-            if let Some(stored) = settings::load(&context.settings_path, &context.crypto) {
+            let file = &context.settings_file;
+            if let Some(stored) = file.path().exists().then(|| file.load().ok()).flatten() {
                 configure_discord(discord.as_ref(), &stored);
             }
         }
@@ -163,6 +164,37 @@ async fn apply(context: &WorkerContext, command: ReportCommand) {
         }
         ReportCommand::Checkpoint => tidal.checkpoint().await,
         ReportCommand::Drain => drain(&context.services),
+        ReportCommand::SetDiscordEnabled(is_enabled) => discord.send(match is_enabled {
+            true => DiscordCommand::Connect,
+            false => DiscordCommand::Disconnect,
+        }),
+        ReportCommand::SetDiscordStatusText(text) => {
+            discord.send(DiscordCommand::SetStatusText { text })
+        }
+        ReportCommand::AddScrobbler(provider) => manager.add_provider(provider.0).await,
+        ReportCommand::RemoveScrobbler(name) => manager.remove_provider(&name).await,
+        ReportCommand::ListScrobblers(reply) => {
+            let statuses = manager.provider_statuses().await.into_iter();
+            let overview = ScrobblerOverview {
+                statuses: statuses
+                    .map(|status| ScrobblerStatus {
+                        name: status.name,
+                        is_connected: status.connected,
+                        username: status.username,
+                    })
+                    .collect(),
+                queue_size: manager.queue_size().await,
+            };
+            let _ = reply.send(overview);
+        }
+        ReportCommand::SetPlayReporting(is_enabled) => {
+            tidal.set_enabled(is_enabled);
+            if is_enabled {
+                tidal.drain_queue().await;
+            } else {
+                tidal.clear_session().await;
+            }
+        }
         ReportCommand::SignedOut => {
             manager.disconnect_all().await;
             tidal.clear().await;
@@ -189,12 +221,10 @@ fn spawn_scrobble(manager: &Arc<ScrobbleManager>, track: sone_services::scrobble
 }
 
 fn forget_credentials(context: &WorkerContext) {
-    let path = &context.settings_path;
-    let Some(mut stored) = settings::load(path, &context.crypto) else {
-        return;
-    };
-    stored.scrobble = ScrobbleSettings::default();
-    if let Err(e) = settings::save(path, &context.crypto, &stored) {
+    let result = context
+        .settings_file
+        .update(|stored| stored.scrobble = ScrobbleSettings::default());
+    if let Err(e) = result {
         log::warn!("[reports] the scrobbling accounts were not removed: {e}");
     }
 }

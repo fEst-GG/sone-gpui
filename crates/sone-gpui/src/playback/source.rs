@@ -25,25 +25,32 @@ impl PlayableStream {
     }
 
     pub(super) fn gain(&self, uses_track_gain: bool, is_enabled: bool) -> StreamGain {
-        let info = &self.stream_info;
-        let (replay_gain, peak) = match uses_track_gain {
-            true => (
-                info.track_replay_gain.or(info.album_replay_gain),
-                info.track_peak_amplitude.or(info.album_peak_amplitude),
-            ),
-            false => (
-                info.album_replay_gain.or(info.track_replay_gain),
-                info.album_peak_amplitude.or(info.track_peak_amplitude),
-            ),
-        };
-        StreamGain {
-            norm_gain: match is_enabled {
-                true => compute_norm_gain(replay_gain, peak),
-                false => 1.,
-            },
-            replay_gain: replay_gain.unwrap_or(f64::NAN),
-            peak_amplitude: peak.unwrap_or(f64::NAN),
-        }
+        compute_gain(&self.stream_info, uses_track_gain, is_enabled)
+    }
+}
+
+pub(super) fn compute_gain(
+    info: &StreamInfo,
+    uses_track_gain: bool,
+    is_enabled: bool,
+) -> StreamGain {
+    let (replay_gain, peak) = match uses_track_gain {
+        true => (
+            info.track_replay_gain.or(info.album_replay_gain),
+            info.track_peak_amplitude.or(info.album_peak_amplitude),
+        ),
+        false => (
+            info.album_replay_gain.or(info.track_replay_gain),
+            info.album_peak_amplitude.or(info.track_peak_amplitude),
+        ),
+    };
+    StreamGain {
+        norm_gain: match is_enabled {
+            true => compute_norm_gain(replay_gain, peak),
+            false => 1.,
+        },
+        replay_gain: replay_gain.unwrap_or(f64::NAN),
+        peak_amplitude: peak.unwrap_or(f64::NAN),
     }
 }
 

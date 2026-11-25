@@ -234,6 +234,7 @@ pub(super) fn render_track_actions(
     index: usize,
     target: TrackTarget,
     on_add: Option<AddHandler>,
+    has_menu: bool,
     theme: &DerivedTheme,
 ) -> Div {
     let heart = HeartButton::for_row(
@@ -275,11 +276,13 @@ pub(super) fn render_track_actions(
         .items_center()
         .justify_end()
         .gap_2()
-        .child(
-            more_button
-                .opacity(0.)
-                .group_hover(group, |style| style.opacity(1.)),
-        )
+        .when(has_menu, |this| {
+            this.child(
+                more_button
+                    .opacity(0.)
+                    .group_hover(group, |style| style.opacity(1.)),
+            )
+        })
         .child(add_button)
         .child(heart)
 }

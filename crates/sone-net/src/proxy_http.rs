@@ -12,6 +12,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
+use tokio::sync::watch;
+
 /// Captured system proxies, already built. Parsing a value and constructing
 /// its proxy object are one step, so nothing is parsed twice.
 type CapturedProxies = SystemProxyEnv<reqwest::Proxy>;
@@ -45,6 +47,17 @@ fn captured_system_proxy() -> CapturedProxies {
             }
         }
     })
+}
+
+fn derive_route(
+    client: &Result<reqwest::Client, BlockReason>,
+    p: &ProxyPlan,
+    env: &HostCaps,
+) -> Result<Route, BlockReason> {
+    match client {
+        Ok(_) => p.route(Capability::Api, env),
+        Err(reason) => Err(reason.clone()),
+    }
 }
 
 /// The system's configuration arrives as a thunk, for two reasons.
@@ -187,6 +200,7 @@ struct Cell {
     /// The generation that produced the current state.
     generation: Generation,
     state: Result<reqwest::Client, BlockReason>,
+    route: Result<Route, BlockReason>,
     /// Consecutive requests through `state` that got no answer. Reset by any
     /// answered request, and by replacing `state` at all.
     unanswered: u32,
@@ -199,29 +213,41 @@ pub struct ProxiedHttp {
     /// "newest" means the newest caller rather than whichever build happened to
     /// finish last. A slow build must never resurrect the settings it replaced.
     next: Arc<AtomicU64>,
+    changes: Arc<watch::Sender<u64>>,
 }
 
 impl ProxiedHttp {
-    fn wrap(state: Result<reqwest::Client, BlockReason>) -> Self {
+    fn wrap(
+        state: Result<reqwest::Client, BlockReason>,
+        route: Result<Route, BlockReason>,
+    ) -> Self {
         Self {
             cell: Arc::new(RwLock::new(Cell {
                 generation: Generation(0),
                 state,
+                route,
                 unanswered: 0,
             })),
             next: Arc::new(AtomicU64::new(1)),
+            changes: Arc::new(watch::channel(0).0),
         }
     }
 
     pub fn from_plan(p: &ProxyPlan, env: &HostCaps) -> Self {
-        Self::wrap(build_client(p, env))
+        let built = build_client(p, env);
+        let route = derive_route(&built, p, env);
+        Self::wrap(built, route)
     }
 
     /// A cell that can never hand out a client. Used where the settings do not
     /// even form a plan: the alternative — treating an unplannable proxy as
     /// `Direct` — is the silent downgrade this module exists to prevent.
     pub fn blocked(cause: impl Into<String>) -> Self {
-        Self::wrap(Err(BlockReason::new(cause)))
+        let cause = cause.into();
+        Self::wrap(
+            Err(BlockReason::new(cause.clone())),
+            Err(BlockReason::new(cause)),
+        )
     }
 
     /// The cell for a settings value. The single place that decides what an
@@ -267,7 +293,8 @@ impl ProxiedHttp {
             Ok(_) => Ok(()),
             Err(e) => Err(e.clone()),
         };
-        self.store(generation, built);
+        let route = derive_route(&built, p, env);
+        self.store(generation, built, route);
         outcome
     }
 
@@ -278,7 +305,12 @@ impl ProxiedHttp {
 
     /// `block` with the position already claimed. See `claim`.
     fn block_at(&self, generation: Generation, cause: impl Into<String>) {
-        self.store(generation, Err(BlockReason::new(cause)));
+        let cause = cause.into();
+        self.store(
+            generation,
+            Err(BlockReason::new(cause.clone())),
+            Err(BlockReason::new(cause)),
+        );
     }
 
     /// Apply a settings value to the live cell. Blocking, for the same reason
@@ -385,8 +417,22 @@ impl ProxiedHttp {
         self.cell.write().unwrap_or_else(|p| p.into_inner())
     }
 
-    fn store(&self, generation: Generation, built: Result<reqwest::Client, BlockReason>) {
+    pub fn changes(&self) -> watch::Receiver<u64> {
+        self.changes.subscribe()
+    }
+
+    pub(crate) fn route(&self) -> Result<Route, BlockReason> {
+        self.read().route.clone()
+    }
+
+    fn store(
+        &self,
+        generation: Generation,
+        built: Result<reqwest::Client, BlockReason>,
+        route: Result<Route, BlockReason>,
+    ) {
         let mut c = self.write();
+        let is_route_changed = c.route != route;
         // The whole point. Without this comparison a slow build started under
         // the OLD settings lands last and wins, so the cell disagrees with what
         // the user saved — including the enable -> disable -> enable case, where
@@ -398,8 +444,13 @@ impl ProxiedHttp {
             *c = Cell {
                 generation,
                 state: built,
+                route,
                 unanswered: 0,
             };
+            drop(c);
+            if is_route_changed {
+                self.changes.send_replace(generation.0);
+            }
         }
     }
 }
@@ -563,6 +614,39 @@ mod tests {
         );
     }
 
+    #[test]
+    fn the_socket_reads_a_proxy_value_exactly_when_the_http_client_does() {
+        let values = [
+            "proxy.local:8080",
+            "127.0.0.1:3128",
+            "proxy.local",
+            "http://proxy.local",
+            "HTTP://Proxy.Local:81",
+            "  http://proxy.local:81  ",
+            "https://proxy.local",
+            "socks5://127.0.0.1",
+            "SOCKS5H://127.0.0.1:9",
+            "http://[::1]:3128",
+            "http://us%40er:p%3Aw@proxy.local:1",
+            "user:secret@proxy.local:8080",
+            "http://a@b:pw@proxy.local:1",
+            "http://:pw@proxy.local:1",
+            "http://user@proxy.local:1",
+            "http://proxy.local:/x?y#z",
+            "ftp://proxy.local:21",
+            "http://:8080",
+            "proxy.local:99999",
+            "proxy.local:+80",
+            "http://[::1",
+            "",
+            "   ",
+        ];
+        for value in values {
+            let socket = crate::proxy_stream::system::parse_proxy(value).is_some();
+            assert_eq!(socket, reqwest::Proxy::http(value).is_ok(), "{value:?}");
+        }
+    }
+
     /// A malformed shell variable must not take the app down. Auto-detection
     /// would have ignored it, so skipping it is the faithful behaviour; the
     /// usable half is still restored.
@@ -666,7 +750,7 @@ mod tests {
             CapturedProxies::default,
         )
         .unwrap();
-        (ProxiedHttp::wrap(Ok(c.clone())), c)
+        (ProxiedHttp::wrap(Ok(c.clone()), Ok(Route::NoProxy)), c)
     }
 
     /// One connection, one 404, then gone. Enough to prove an origin answered.
@@ -972,8 +1056,16 @@ mod tests {
         // Two callers claim in order; their builds complete in the opposite one.
         let disable = h.claim();
         let reenable = h.claim();
-        h.store(reenable, build_client(&proxied, &caps));
-        h.store(disable, build_client(&ProxyPlan::Direct, &caps));
+        h.store(
+            reenable,
+            build_client(&proxied, &caps),
+            proxied.route(Capability::Api, &caps),
+        );
+        h.store(
+            disable,
+            build_client(&ProxyPlan::Direct, &caps),
+            ProxyPlan::Direct.route(Capability::Api, &caps),
+        );
 
         let c = h
             .client()
@@ -987,8 +1079,16 @@ mod tests {
         // user has since turned off.
         let enable = h.claim();
         let disable = h.claim();
-        h.store(disable, build_client(&ProxyPlan::Direct, &caps));
-        h.store(enable, build_client(&proxied, &caps));
+        h.store(
+            disable,
+            build_client(&ProxyPlan::Direct, &caps),
+            ProxyPlan::Direct.route(Capability::Api, &caps),
+        );
+        h.store(
+            enable,
+            build_client(&proxied, &caps),
+            proxied.route(Capability::Api, &caps),
+        );
         let c = h.client().unwrap();
         assert!(
             !format!("{c:?}").contains("All(http://127.0.0.1:3128)"),
@@ -1152,5 +1252,26 @@ mod tests {
             h.client().is_err(),
             "and the cell must be blocked, not direct"
         );
+    }
+
+    #[test]
+    fn a_stored_plan_is_announced_and_a_stale_one_is_not() {
+        let caps = HostCaps::assume_all_present();
+        let h = ProxiedHttp::from_plan(&ProxyPlan::Direct, &caps);
+        let mut changes = h.changes();
+        let older = h.claim();
+        let newer = h.claim();
+
+        let proxied = plan(&enabled("127.0.0.1", 3128), &caps).unwrap();
+
+        h.replace_at(newer, &proxied, &caps).unwrap();
+        assert!(changes.has_changed().unwrap());
+        changes.mark_unchanged();
+        h.replace_at(older, &ProxyPlan::Direct, &caps).unwrap();
+
+        assert!(!changes.has_changed().unwrap());
+        assert_eq!(h.route(), proxied.route(Capability::Api, &caps));
+        h.replace(&proxied, &caps).unwrap();
+        assert!(!changes.has_changed().unwrap());
     }
 }

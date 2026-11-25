@@ -903,3 +903,115 @@ fn the_unproxied_http_source_selection_still_prefers_soup_over_curl() {
          work promised to leave untouched"
     );
 }
+
+/// The part of a source file that ships: everything before its first test
+/// module, and nothing for test files, which dial loopback servers directly.
+fn production_half(path: &Path) -> String {
+    let path_text = path.to_string_lossy().replace('\\', "/");
+    if file_name(path) == "tests.rs" || path_text.contains("/tests/") {
+        return String::new();
+    }
+    let body = fs::read_to_string(path).unwrap();
+    match body.find("#[cfg(test)]") {
+        Some(at) => body[..at].to_string(),
+        None => body,
+    }
+}
+
+fn source_named(suffix: &str) -> PathBuf {
+    rust_sources()
+        .into_iter()
+        .find(|p| p.to_string_lossy().replace('\\', "/").ends_with(suffix))
+        .unwrap_or_else(|| panic!("{suffix} must be in the walk, or its guard is vacuous"))
+}
+
+/// Raw sockets are dialed in one module and secured in its parent, because a
+/// socket opened anywhere else reaches its host without the proxy plan. The
+/// WebSocket is the one transport the HTTP client does not carry. The functions
+/// that dial and negotiate encryption themselves are banned outright; only the
+/// one that frames a stream it is handed is allowed.
+#[test]
+fn sockets_are_dialed_and_secured_only_in_proxy_stream() {
+    for f in rust_sources() {
+        let path = f.to_string_lossy().replace('\\', "/");
+        if path.ends_with("sone-net/src/proxy_stream.rs")
+            || path.ends_with("sone-net/src/proxy_stream/tunnel.rs")
+        {
+            continue;
+        }
+        let body = without_comments(&fs::read_to_string(&f).unwrap());
+        for ident in [
+            "connect_async",
+            "client_async_tls",
+            "tokio_tungstenite::connect",
+        ] {
+            assert!(
+                !mentions_path_segment(&body, ident),
+                "{}: `{ident}` dials its own socket, past the proxy plan; open \
+                 the stream with `ProxiedHttp::connect_stream` and hand it to \
+                 `client_async`",
+                f.display()
+            );
+        }
+        let production = without_comments(&production_half(&f));
+        for ident in [
+            "TcpStream::connect",
+            "TcpSocket",
+            "native_tls",
+            "TlsConnector",
+        ] {
+            assert!(
+                !mentions_path_segment(&production, ident),
+                "{}: `{ident}` outside the proxy_stream module opens or secures a socket \
+                 without consulting the proxy plan",
+                f.display()
+            );
+        }
+    }
+
+    let anchors: [(&str, &[&str]); 2] = [
+        (
+            "sone-net/src/proxy_stream.rs",
+            &["self.route()", "Route::Via", "tunnel(", "TlsConnector"],
+        ),
+        (
+            "sone-net/src/proxy_stream/tunnel.rs",
+            &["TcpStream::connect"],
+        ),
+    ];
+    for (suffix, needles) in anchors {
+        let body = without_comments(&production_half(&source_named(suffix)));
+        for needle in needles {
+            assert!(
+                body.contains(needle),
+                "{suffix} no longer contains `{needle}`; the route-following \
+                 this guard protects has moved, so re-anchor it"
+            );
+        }
+    }
+}
+
+/// The streaming privileges socket is opened from the stream the proxied
+/// connect helper returns and from nothing else, and its address comes from the
+/// host, whose request goes through the API client's one send path.
+#[test]
+fn the_privileges_socket_is_opened_through_the_proxied_stream() {
+    let actor = without_comments(&production_half(&source_named(
+        "sone-services/src/streaming_privileges/actor.rs",
+    )));
+    assert_eq!(actor.matches(".connect_stream(").count(), 1);
+    assert_eq!(actor.matches("tokio_tungstenite::client_async(").count(), 1);
+    assert_eq!(actor.matches("request_url()").count(), 1);
+
+    let request = without_comments(&production_half(&source_named(
+        "tidal-client/src/tidal_api/streaming_privileges.rs",
+    )));
+    assert!(
+        request.contains(".execute("),
+        "the socket address request no longer goes through `execute`"
+    );
+    assert!(
+        !request.contains(".send()"),
+        "the socket address request is sent past `TidalClient::dispatch`"
+    );
+}

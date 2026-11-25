@@ -5,6 +5,7 @@ use serde_json::json;
 use super::test_support::{draw, make_tracks, open_layout_with, Fixture};
 use super::{Drawer, DrawerTab};
 use crate::collection::test_support::wait_until;
+use crate::playback::ContentPrefs;
 use crate::toast::{ToastKind, Toaster};
 
 fn make_mix_response(ids: &[u64]) -> String {
@@ -167,6 +168,49 @@ fn a_click_on_a_suggested_row_or_its_add_button_queues_the_track(cx: &mut TestAp
     fixture.player.read_with(cx, |player, _| {
         let source = player.manual_queue()[0].source.as_ref().unwrap();
         assert_eq!((source.kind.as_str(), source.id.as_str()), ("album", "821"));
+    });
+}
+
+#[gpui_kit::test]
+fn a_blocked_suggested_track_cannot_be_queued(cx: &mut TestAppContext) {
+    let (fixture, cx) = open_tab(cx, make_track_with_mix(), DrawerTab::Suggested, |server| {
+        let items: Vec<_> = [(21, true), (22, false)]
+            .iter()
+            .map(|(id, is_explicit)| {
+                json!({ "item": {
+                    "id": id, "title": format!("Song {id}"), "duration": 100,
+                    "explicit": is_explicit, "artist": { "id": 1, "name": "A" }
+                }})
+            })
+            .collect();
+        server.fail_next("GET", "/pages/mix", Fault::Status(404, "{}".into()));
+        server.fail_next(
+            "GET",
+            "/mixes/m1/items",
+            Fault::Status(200, json!({ "items": items }).to_string()),
+        );
+    });
+    fixture.player.update(cx, |player, cx| {
+        player.set_content_prefs(
+            ContentPrefs {
+                allow_explicit: false,
+                allow_ai: true,
+            },
+            cx,
+        )
+    });
+    wait_for(cx, "suggested-row-1");
+
+    click(cx, "suggested-row-0");
+    click(cx, "suggested-add-0");
+    click(cx, "suggested-row-1");
+
+    assert_eq!(read_queued_ids(&fixture, cx), [22]);
+    cx.update(|_, cx| {
+        assert_eq!(
+            Toaster::global(cx).read(cx).messages(),
+            [(ToastKind::Success, "Added \"Song 22\" to queue".to_string())]
+        );
     });
 }
 

@@ -1,4 +1,4 @@
-use sone_services::scrobble::ScrobbleTrack;
+use sone_services::scrobble::{ScrobbleProvider, ScrobbleTrack};
 use sone_services::tidal_report::StreamMeta;
 use tidal_client::tidal_api::{StreamInfo, TidalTrack};
 use tokio::sync::oneshot;
@@ -35,6 +35,27 @@ pub struct StartReport {
     pub tidal: TidalPlay,
 }
 
+pub struct NewScrobbler(pub Box<dyn ScrobbleProvider>);
+
+impl std::fmt::Debug for NewScrobbler {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("NewScrobbler").field(&self.0.name()).finish()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ScrobblerStatus {
+    pub name: String,
+    pub is_connected: bool,
+    pub username: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ScrobblerOverview {
+    pub statuses: Vec<ScrobblerStatus>,
+    pub queue_size: usize,
+}
+
 #[derive(Debug)]
 pub enum ReportCommand {
     Started(Box<StartReport>),
@@ -51,6 +72,12 @@ pub enum ReportCommand {
     Stopped,
     Checkpoint,
     Drain,
+    SetPlayReporting(bool),
+    SetDiscordEnabled(bool),
+    SetDiscordStatusText(String),
+    AddScrobbler(NewScrobbler),
+    RemoveScrobbler(String),
+    ListScrobblers(oneshot::Sender<ScrobblerOverview>),
     SignedIn,
     SignedOut,
     SessionEnded,

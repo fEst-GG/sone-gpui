@@ -20,6 +20,9 @@ pub enum AudioEvent {
         generation: u64,
         result: Result<(), String>,
     },
+    CommandFailed {
+        message: String,
+    },
 }
 
 type AudioCommand = Box<dyn FnOnce(&AudioPlayer) -> Result<(), String> + Send>;
@@ -53,8 +56,30 @@ pub enum AudioCall {
         track_id: u64,
         qid: String,
         uri: String,
+        norm_gain: f64,
     },
     ClearNext,
+    SetNormalizationGain {
+        gain: f64,
+    },
+    SetGapless {
+        is_enabled: bool,
+    },
+    SetExclusive {
+        is_enabled: bool,
+        device: Option<String>,
+    },
+    SetBitPerfect {
+        is_enabled: bool,
+    },
+    SetVolume {
+        volume: f32,
+    },
+    SetProxy {
+        is_enabled: bool,
+        host: String,
+        port: u16,
+    },
 }
 
 trait PlayTarget {
@@ -177,11 +202,62 @@ impl AudioCommandQueue {
         }
     }
 
+    pub fn set_normalization_gain(&self, gain: f64) {
+        if !self.record(AudioCall::SetNormalizationGain { gain }) {
+            self.send(move |audio_player| audio_player.set_normalization_gain(gain));
+        }
+    }
+
+    pub fn set_gapless(&self, is_enabled: bool) {
+        if !self.record(AudioCall::SetGapless { is_enabled }) {
+            self.send_reported(move |audio_player| audio_player.set_gapless(is_enabled));
+        }
+    }
+
+    pub fn set_exclusive(&self, is_enabled: bool, device: Option<String>) {
+        if !self.record(AudioCall::SetExclusive {
+            is_enabled,
+            device: device.clone(),
+        }) {
+            self.send_reported(move |audio_player| {
+                audio_player.set_exclusive_mode(is_enabled, device)
+            });
+        }
+    }
+
+    pub fn set_bit_perfect(&self, is_enabled: bool) {
+        if !self.record(AudioCall::SetBitPerfect { is_enabled }) {
+            self.send_reported(move |audio_player| audio_player.set_bit_perfect(is_enabled));
+        }
+    }
+
+    pub fn set_proxy(&self, proxy: &ProxySettings) {
+        let call = AudioCall::SetProxy {
+            is_enabled: proxy.enabled,
+            host: proxy.host.clone(),
+            port: proxy.port,
+        };
+        if !self.record(call) {
+            let proxy = proxy.clone();
+            self.send(move |audio_player| {
+                audio_player.set_proxy_settings(proxy);
+                Ok(())
+            });
+        }
+    }
+
+    pub fn set_volume(&self, volume: f32) {
+        if !self.record(AudioCall::SetVolume { volume }) {
+            self.send(move |audio_player| audio_player.set_volume(volume));
+        }
+    }
+
     pub fn set_next(&self, next: NextTrack) {
         let call = AudioCall::SetNext {
             track_id: next.track_id,
             qid: next.qid.clone(),
             uri: next.uri.clone(),
+            norm_gain: next.norm_gain,
         };
         if self.record(call) {
             return;
@@ -244,11 +320,31 @@ impl AudioCommandQueue {
         });
     }
 
+    fn send_reported(
+        &self,
+        command: impl FnOnce(&AudioPlayer) -> Result<(), String> + Send + 'static,
+    ) {
+        let events = self.events.clone();
+        self.send(move |audio_player| report_failure(&events, command(audio_player)));
+    }
+
     pub fn send(&self, command: impl FnOnce(&AudioPlayer) -> Result<(), String> + Send + 'static) {
         if self.sender.send(Box::new(command)).is_err() {
             log::error!("[playback] the audio command thread is gone");
         }
     }
+}
+
+pub(super) fn report_failure(
+    events: &UnboundedSender<AudioEvent>,
+    result: Result<(), String>,
+) -> Result<(), String> {
+    if let Err(message) = &result {
+        let _ = events.send(AudioEvent::CommandFailed {
+            message: message.clone(),
+        });
+    }
+    result
 }
 
 pub struct AudioEngine {

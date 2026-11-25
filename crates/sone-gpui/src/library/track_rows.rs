@@ -14,7 +14,7 @@ use crate::menu::{MenuAnchor, MenuHost, MenuTarget, TrackTarget};
 use crate::navigation::{AppView, ViewSelected};
 use crate::offline::{render_row_badge, Downloads};
 use crate::pages::links::{render_artist_links, ArtistRef};
-use crate::playback::is_video;
+use crate::playback::{is_video, ContentPrefs};
 
 const UNPLAYABLE_OPACITY: f32 = 0.4;
 
@@ -168,7 +168,8 @@ pub fn render_track_row<V: EventEmitter<ViewSelected> + 'static>(
         on_add,
     } = content;
     let track = &target.track;
-    let is_playable = Downloads::global(cx).read(cx).is_playable(track.id, cx);
+    let is_blocked = ContentPrefs::current(cx).blocks(track);
+    let is_playable = !is_blocked && Downloads::global(cx).read(cx).is_playable(track.id, cx);
     let badge = render_row_badge(track.id, theme, cx);
     let menu_target = target.clone();
     let hover_bg = theme.hl_faint;
@@ -206,14 +207,16 @@ pub fn render_track_row<V: EventEmitter<ViewSelected> + 'static>(
                 .on_click(cx.listener(move |this, _, window, cx| on_play(this, index, window, cx))),
             false => this.cursor_default().opacity(UNPLAYABLE_OPACITY),
         })
-        .on_mouse_down(
-            MouseButton::Right,
-            move |event: &MouseDownEvent, window, cx| {
-                cx.stop_propagation();
-                let target = MenuTarget::Track(Box::new(menu_target.clone()));
-                MenuHost::open(target, MenuAnchor::Cursor(event.position), window, cx);
-            },
-        )
+        .when(!is_blocked, |this| {
+            this.on_mouse_down(
+                MouseButton::Right,
+                move |event: &MouseDownEvent, window, cx| {
+                    cx.stop_propagation();
+                    let target = MenuTarget::Track(Box::new(menu_target.clone()));
+                    MenuHost::open(target, MenuAnchor::Cursor(event.position), window, cx);
+                },
+            )
+        })
         .child(render_cell(Column::Number).child(render_track_number(
             number,
             playback.is_active,
@@ -361,6 +364,7 @@ pub fn render_track_row<V: EventEmitter<ViewSelected> + 'static>(
             index,
             target.clone(),
             on_add,
+            !is_blocked,
             theme,
         )))
 }

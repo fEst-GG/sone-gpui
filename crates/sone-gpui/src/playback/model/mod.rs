@@ -24,8 +24,8 @@ pub use edit::ContextOptions;
 pub use random::{Random, SystemRandom};
 pub use snapshot::QueueSnapshot;
 pub use source::{
-    is_unavailable, is_video, ContentPrefs, PlaybackSource, PlayedTrack, QueueEntry, SharedSource,
-    SourceList,
+    is_unavailable, is_video, BlockReason, ContentPrefs, PlaybackSource, PlayedTrack, QueueEntry,
+    SharedSource, SourceList,
 };
 
 pub fn is_unavailable_now(track: &TidalTrack) -> bool {
@@ -149,7 +149,10 @@ impl QueueModel {
         self.is_autoplay_enabled = is_enabled;
     }
 
-    #[allow(dead_code)]
+    pub fn content_prefs(&self) -> ContentPrefs {
+        self.content_prefs
+    }
+
     pub fn set_content_prefs(&mut self, content_prefs: ContentPrefs) {
         self.content_prefs = content_prefs;
     }

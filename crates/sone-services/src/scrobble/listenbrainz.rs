@@ -9,7 +9,7 @@ use sone_core::SoneError;
 
 use super::{ScrobbleProvider, ScrobbleResult, ScrobbleTrack};
 
-const API_BASE: &str = "https://api.listenbrainz.org";
+pub const API_BASE: &str = "https://api.listenbrainz.org";
 
 // ---------------------------------------------------------------------------
 // Token data
@@ -45,8 +45,16 @@ impl ListenBrainzProvider {
 
     /// Validate a ListenBrainz user token. Returns the username on success.
     pub async fn validate_token(client: &reqwest::Client, token: &str) -> Result<String, SoneError> {
+        Self::validate_token_at(API_BASE, client, token).await
+    }
+
+    pub async fn validate_token_at(
+        api_base: &str,
+        client: &reqwest::Client,
+        token: &str,
+    ) -> Result<String, SoneError> {
         let resp = client
-            .get(format!("{API_BASE}/1/validate-token"))
+            .get(format!("{api_base}/1/validate-token"))
             .header("Authorization", format!("Token {token}"))
             .timeout(Duration::from_secs(5))
             .send()

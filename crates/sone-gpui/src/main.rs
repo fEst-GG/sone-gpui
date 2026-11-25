@@ -20,11 +20,15 @@ mod offline;
 mod pages;
 mod playback;
 mod player_bar;
+mod privileges;
 mod reports;
+mod settings;
 mod share;
 mod shell;
 mod signal_path;
 mod smooth_scroll;
+#[cfg(test)]
+mod test_scope;
 mod toast;
 mod tray;
 mod window_chrome;
@@ -50,7 +54,9 @@ use mini_player::MiniPlayer;
 use now_playing::Drawer;
 use offline::{Downloads, OfflineOpener};
 use playback::Player;
+use privileges::Privileges;
 use reports::PlayReports;
+use settings::AppSettings;
 use signal_path::{SignalPathPanel, SignalPathSource};
 use toast::Toaster;
 use tray::Tray;
@@ -89,7 +95,9 @@ fn main() {
         audio_player.set_bit_perfect(true).ok();
     }
     audio_player.set_gapless(settings.gapless).ok();
-    audio_player.set_volume(settings.volume).ok();
+    if !settings.bit_perfect {
+        audio_player.set_volume(settings.volume).ok();
+    }
 
     gpui_kit::application()
         .with_assets(AppAssets)
@@ -110,7 +118,12 @@ fn main() {
             );
             let is_signed_in = settings.auth_tokens.is_some();
             if is_signed_in {
-                auth::configure_client(&state.tidal_client, &settings, settings_path, crypto);
+                auth::configure_client(
+                    &state.tidal_client,
+                    &settings,
+                    state.settings_file.clone(),
+                    state.privileges.clone(),
+                );
             }
             restore_country(&state);
             state.offline.set_quality_ceiling(&settings.max_quality);
@@ -152,11 +165,13 @@ fn main() {
             SignalPathPanel::init(cx);
             cx.set_global(SignalPathSource(refresh_signal_path));
             MaximizedPlayer::init(player.clone(), cx);
+            AppSettings::init(player.clone(), cx);
             MainWindow::init(player.clone(), title_bar_mode, is_signed_in, cx);
             MiniPlayer::init(player.clone(), cx);
             MenuHost::init(player.clone(), cx);
             MediaSession::init(player.clone(), cx);
             PlayReports::init(player.clone(), &settings, cx);
+            Privileges::init(player.clone(), cx);
             Tray::init(player.clone(), &settings, cx);
             MainWindow::show(cx);
         });

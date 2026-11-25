@@ -1,5 +1,6 @@
 use fake_tidal::FakeTidal;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext};
+use sone_net::ProxySettings;
 use sone_store::OfflineCollection;
 use tidal_client::tidal_api::TidalTrack;
 use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
@@ -8,6 +9,7 @@ use super::{enable, love, make_player, open_favorites, wait_until_ready};
 use crate::backend::AppState;
 use crate::collection::test_support::{connect_library, wait_until};
 use crate::playback::{AudioCall, AudioEvent, GaplessSettings, PlaybackSource, Player};
+use crate::settings::AppSettings;
 
 pub(super) fn make_tracks(ids: &[u64]) -> Vec<TidalTrack> {
     ids.iter()
@@ -81,6 +83,7 @@ fn the_next_downloaded_track_is_armed_and_adopted_when_the_pipeline_advances(
         track_id: 2,
         qid: player.read_with(cx, |p, _| p.model().context()[0].qid.to_string()),
         uri: "appsrc://2".into(),
+        norm_gain: 1.,
     }));
 
     let qid = player.read_with(cx, |player, _| player.model().context()[0].qid);
@@ -242,6 +245,24 @@ fn exclusive_mode_bit_perfect_and_the_setting_decide_whether_a_track_is_armed(
     cx.run_until_parked();
     assert_eq!(player.read_with(cx, |p, _| p.armed_track_id()), None);
     assert_eq!(set_next_count(cx, 2), 2);
+}
+
+#[gpui_kit::test]
+fn a_saved_proxy_arms_the_same_next_track_again(cx: &mut TestAppContext) {
+    let server = connect_library(cx, |_| {});
+    let (player, _events, cx) = start(&server, &[1, 2], cx);
+    wait_until(cx, |cx| has_armed(cx, 2));
+    cx.update(|_, cx| AppSettings::init(player.clone(), cx));
+    let settings = cx.update(|_, cx| AppSettings::global(cx));
+    settings.update(cx, |settings, _| {
+        settings.use_test_proxy_probe("http://api.invalid/v1/ping")
+    });
+
+    settings.update(cx, |settings, cx| {
+        settings.set_proxy(ProxySettings::default(), cx)
+    });
+
+    wait_until(cx, |cx| set_next_count(cx, 2) == 2);
 }
 
 #[gpui_kit::test]

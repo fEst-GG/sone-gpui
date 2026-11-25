@@ -1,5 +1,9 @@
 mod command;
 mod outbox;
+#[cfg(test)]
+mod play_reporting_tests;
+#[cfg(test)]
+mod scrobbler_tests;
 mod services;
 #[cfg(test)]
 pub(crate) mod test_support;
@@ -16,8 +20,8 @@ use tidal_client::settings::Settings;
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver};
 use tokio::sync::oneshot;
 
-pub use command::{ReportCommand, StartReport};
-pub use services::{DiscordSink, ReportNotice};
+pub use command::{NewScrobbler, ReportCommand, ScrobblerOverview, StartReport};
+pub use services::{AudioscrobblerEndpoint, DiscordSink, ReportNotice};
 
 use crate::backend::AppState;
 use crate::collection::Library;
@@ -51,13 +55,12 @@ impl PlayReports {
         let context = WorkerContext {
             services,
             settings: settings.clone(),
-            settings_path: state.settings_path.clone(),
-            crypto: state.crypto.clone(),
+            settings_file: state.settings_file.clone(),
             http: state.http.clone(),
         };
         drop(state.spawn_detached(worker::run(context, commands)));
         let reports = Self::with_sink(Box::new(sink), notice_receiver, player, cx);
-        cx.set_global(ActiveReports(reports));
+        Self::activate(reports, cx);
     }
 
     pub(crate) fn with_sink(
@@ -112,6 +115,16 @@ impl PlayReports {
                 _subscriptions: subscriptions,
             }
         })
+    }
+
+    pub fn send(command: ReportCommand, cx: &App) {
+        if let Some(active) = cx.try_global::<ActiveReports>() {
+            active.0.read(cx).sink.send(command);
+        }
+    }
+
+    pub(crate) fn activate(reports: Entity<Self>, cx: &mut App) {
+        cx.set_global(ActiveReports(reports));
     }
 
     pub fn restore_session(cx: &App) {

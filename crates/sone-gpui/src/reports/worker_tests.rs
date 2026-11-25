@@ -22,7 +22,7 @@ use super::worker::{run, WorkerContext};
 use super::ReportCommand;
 
 #[derive(Default)]
-struct RecordingDiscord(Mutex<Vec<String>>);
+pub(super) struct RecordingDiscord(Mutex<Vec<String>>);
 
 impl DiscordSink for RecordingDiscord {
     fn send(&self, command: DiscordCommand) {
@@ -43,7 +43,7 @@ impl DiscordSink for RecordingDiscord {
 }
 
 impl RecordingDiscord {
-    fn labels(&self) -> Vec<String> {
+    pub(super) fn labels(&self) -> Vec<String> {
         self.0.lock().unwrap().clone()
     }
 }
@@ -85,12 +85,12 @@ impl ScrobbleProvider for RecordingProvider {
     }
 }
 
-struct Fixture {
-    commands: UnboundedSender<ReportCommand>,
+pub(super) struct Fixture {
+    pub(super) commands: UnboundedSender<ReportCommand>,
     clock: Arc<FakeClock>,
-    store: Arc<LibraryStore>,
+    pub(super) store: Arc<LibraryStore>,
     tidal: Arc<TidalReporter>,
-    discord: Arc<RecordingDiscord>,
+    pub(super) discord: Arc<RecordingDiscord>,
     now_playing: Arc<Mutex<Vec<String>>>,
     manager: Arc<ScrobbleManager>,
     settings_path: std::path::PathBuf,
@@ -98,7 +98,7 @@ struct Fixture {
     _dir: tempfile::TempDir,
 }
 
-async fn start(settings: Settings) -> Fixture {
+pub(super) async fn start(settings: Settings) -> Fixture {
     let dir = tempfile::tempdir().unwrap();
     let crypto = Arc::new(Crypto::for_tests());
     let http = ProxiedHttp::blocked("tests send no requests");
@@ -139,8 +139,7 @@ async fn start(settings: Settings) -> Fixture {
             discord: discord.clone(),
         },
         settings,
-        settings_path: settings_path.clone(),
-        crypto: crypto.clone(),
+        settings_file: crate::settings::SettingsFile::new(settings_path.clone(), crypto.clone()).0,
         http,
     };
     let (commands, receiver) = tokio::sync::mpsc::unbounded_channel();
@@ -160,7 +159,7 @@ async fn start(settings: Settings) -> Fixture {
 }
 
 impl Fixture {
-    async fn settle(&self) {
+    pub(super) async fn settle(&self) {
         let (done, finished) = tokio::sync::oneshot::channel();
         self.commands.send(ReportCommand::Barrier(done)).unwrap();
         finished.await.unwrap();
@@ -181,7 +180,7 @@ async fn wait_for(mut is_met: impl FnMut() -> bool) {
     }
 }
 
-fn make_play(is_offline: bool) -> Box<StartReport> {
+pub(super) fn make_play(is_offline: bool) -> Box<StartReport> {
     let scrobble = ScrobbleTrack {
         artist: "Main".into(),
         track: "Song".into(),
@@ -402,7 +401,7 @@ async fn saved_accounts_become_scrobbling_providers() {
     assert_eq!(status.username.as_deref(), Some("someone"));
 }
 
-async fn wait_until_stored(fixture: &Fixture, count: u64) {
+pub(super) async fn wait_until_stored(fixture: &Fixture, count: u64) {
     wait_for(|| fixture.store.offline_play_count().unwrap() == count).await;
 }
 
