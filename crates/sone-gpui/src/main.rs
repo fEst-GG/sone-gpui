@@ -24,6 +24,8 @@ mod settings;
 mod share;
 mod shell;
 mod smooth_scroll;
+#[cfg(test)]
+mod test_scope;
 mod toast;
 mod tray;
 mod window_chrome;

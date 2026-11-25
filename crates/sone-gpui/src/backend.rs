@@ -11,7 +11,7 @@ use sone_store::LibraryStore;
 use sone_sync::{Collection, CollectionEvent, SyncScheduler};
 use tidal_client::settings::Settings;
 use tidal_client::tidal_api::TidalClient;
-use tokio::runtime::Runtime;
+use tokio::runtime::{Handle, Runtime};
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::AbortHandle;
 
@@ -21,7 +21,8 @@ use crate::privileges::ClientHost;
 use crate::settings::{SettingsChange, SettingsFile};
 
 pub struct AppState {
-    runtime: Runtime,
+    runtime: Handle,
+    _owned_runtime: Option<Runtime>,
     pub http: ProxiedHttp,
     pub tidal_client: TidalClient,
     pub collection: Collection,
@@ -36,8 +37,6 @@ pub struct AppState {
     pub settings_path: PathBuf,
     pub crypto: Arc<Crypto>,
     pub audio_commands: AudioCommandQueue,
-    #[cfg(test)]
-    _test_dir: Option<tempfile::TempDir>,
 }
 
 impl Global for AppState {}
@@ -55,7 +54,8 @@ impl AppState {
         Self::with_client(
             None,
             tidal_client,
-            runtime,
+            runtime.handle().clone(),
+            Some(runtime),
             http,
             settings_path,
             crypto,
@@ -68,7 +68,8 @@ impl AppState {
     fn with_client(
         image_base_url: Option<String>,
         tidal_client: TidalClient,
-        runtime: Runtime,
+        runtime: Handle,
+        owned_runtime: Option<Runtime>,
         http: ProxiedHttp,
         settings_path: PathBuf,
         crypto: Arc<Crypto>,
@@ -103,13 +104,14 @@ impl AppState {
             SettingsFile::new(settings_path.clone(), Arc::clone(&crypto));
         let (revoked, privilege_notices) = mpsc::unbounded_channel();
         let privileges = StreamingPrivileges::spawn(
-            runtime.handle(),
+            &runtime,
             Arc::new(ClientHost::new(tidal_client.clone(), revoked)),
             http.clone(),
             PrivilegesOptions::default(),
         );
         Self {
             runtime,
+            _owned_runtime: owned_runtime,
             http,
             tidal_client,
             collection,
@@ -124,27 +126,24 @@ impl AppState {
             settings_path,
             crypto,
             audio_commands,
-            #[cfg(test)]
-            _test_dir: None,
         }
     }
 
     #[cfg(test)]
     pub fn for_tests() -> Self {
+        let (runtime, folder) = crate::test_scope::open();
         let http = ProxiedHttp::blocked("tests send no requests");
-        let test_dir = tempfile::tempdir().expect("no temporary directory");
-        let state = Self::new(
-            Runtime::new().expect("tokio runtime failed to start"),
+        Self::with_client(
+            None,
+            TidalClient::new(http.clone()),
+            runtime,
+            None,
             http,
-            test_dir.path().join("settings.json"),
+            folder.join("settings.json"),
             Arc::new(Crypto::for_tests()),
             AudioCommandQueue::for_tests(),
-            open_test_store(&test_dir, "library.sqlite"),
-        );
-        Self {
-            _test_dir: Some(test_dir),
-            ..state
-        }
+            open_test_store(&folder, "library.sqlite"),
+        )
     }
 
     #[cfg(test)]
@@ -154,23 +153,18 @@ impl AppState {
         http: ProxiedHttp,
         image_base_url: String,
     ) -> Self {
-        let test_dir = self._test_dir.expect("only tests connect a state");
-        let state = Self::with_client(
+        let folder = self.settings_path.parent().unwrap().to_path_buf();
+        Self::with_client(
             Some(image_base_url),
             tidal_client,
             self.runtime,
+            None,
             http,
-            self.settings_path
-                .with_file_name("connected")
-                .join("settings.json"),
+            folder.join("connected").join("settings.json"),
             self.crypto,
             self.audio_commands,
-            open_test_store(&test_dir, "connected.sqlite"),
-        );
-        Self {
-            _test_dir: Some(test_dir),
-            ..state
-        }
+            open_test_store(&folder, "connected.sqlite"),
+        )
     }
 
     #[cfg(test)]
@@ -179,7 +173,7 @@ impl AppState {
     }
 
     pub fn runtime_handle(&self) -> tokio::runtime::Handle {
-        self.runtime.handle().clone()
+        self.runtime.clone()
     }
 
     pub fn global(cx: &App) -> &Self {
@@ -247,8 +241,8 @@ impl AppState {
 }
 
 #[cfg(test)]
-fn open_test_store(dir: &tempfile::TempDir, name: &str) -> LibraryStore {
-    LibraryStore::open(&dir.path().join(name)).expect("no test database")
+fn open_test_store(dir: &std::path::Path, name: &str) -> LibraryStore {
+    LibraryStore::open(&dir.join(name)).expect("no test database")
 }
 
 struct AbortGuard(AbortHandle);
@@ -256,5 +250,48 @@ struct AbortGuard(AbortHandle);
 impl Drop for AbortGuard {
     fn drop(&mut self) {
         self.0.abort();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn runtime_is_stopped(handle: &tokio::runtime::Handle) -> bool {
+        handle.block_on(handle.spawn(async {})).is_err()
+    }
+
+    #[test]
+    fn a_finished_test_removes_its_folder_and_stops_its_runtime() {
+        let (folder, handle) = std::thread::spawn(|| {
+            let state = Box::leak(Box::new(AppState::for_tests()));
+            let folder = state.settings_path.parent().unwrap().to_path_buf();
+            assert!(folder.is_dir());
+            (folder, state.runtime_handle())
+        })
+        .join()
+        .unwrap();
+        assert!(!folder.exists());
+        assert!(runtime_is_stopped(&handle));
+    }
+
+    #[test]
+    fn a_panicking_test_removes_its_folder_and_stops_its_runtime() {
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let outcome = std::thread::spawn(move || {
+            let state = Box::leak(Box::new(AppState::for_tests()));
+            sender
+                .send((
+                    state.settings_path.parent().unwrap().to_path_buf(),
+                    state.runtime_handle(),
+                ))
+                .unwrap();
+            panic!("the test failed");
+        })
+        .join();
+        assert!(outcome.is_err());
+        let (folder, handle) = receiver.recv().unwrap();
+        assert!(!folder.exists());
+        assert!(runtime_is_stopped(&handle));
     }
 }
