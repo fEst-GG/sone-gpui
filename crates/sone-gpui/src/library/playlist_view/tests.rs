@@ -16,6 +16,8 @@ use crate::appearance::DerivedTheme;
 use crate::backend::AppState;
 use crate::collection::test_support::{connect_library, open_library, wait_until};
 use crate::collection::{Library, PlaylistItemRemoved};
+use crate::library::filter_input::FILTER_HEIGHT;
+use crate::library::track_list::{COLUMN_HEADER_HEIGHT, HEADER_HEIGHT};
 use crate::navigation::{AppView, PlaylistSummary, ViewSelected};
 use crate::playback::Player;
 use crate::shell::{render_layout, render_page_area};
@@ -87,6 +89,26 @@ fn the_first_row_starts_101_and_a_half_pixels_below_the_filter_text(cx: &mut Tes
     let row = cx.debug_bounds("track-row-0").unwrap();
 
     assert_eq!(f32::from(row.origin.y - filter.origin.y), 101.5);
+}
+
+#[gpui_kit::test]
+fn the_page_gradient_spans_the_whole_list_and_scrolls_with_it(cx: &mut TestAppContext) {
+    let (playlist_view, cx) = open_playlist(cx);
+    let top = cx.debug_bounds("list-backdrop").unwrap();
+    let list_height = HEADER_HEIGHT + FILTER_HEIGHT + 16. + COLUMN_HEADER_HEIGHT + 60. * 200.;
+    assert_eq!(f32::from(top.size.height), list_height);
+
+    cx.simulate_event(ScrollEvent {
+        position: point(px(700.), px(500.)),
+        delta: ScrollDelta::Pixels(point(px(0.), px(-600.))),
+        ..Default::default()
+    });
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    playlist_view.update(cx, |_, cx| cx.notify());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+
+    let scrolled = cx.debug_bounds("list-backdrop").unwrap();
+    assert_eq!(f32::from(top.origin.y - scrolled.origin.y), 600.);
 }
 
 #[gpui_kit::test]

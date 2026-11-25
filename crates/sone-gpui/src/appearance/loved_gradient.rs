@@ -5,7 +5,6 @@ use gpui_kit::*;
 use crate::artwork::round_corners;
 
 const SIDE: usize = 128;
-const DARKEN: f32 = 0.95;
 const STOPS: [(f32, [u8; 3]); 3] = [
     (0., [0x45, 0x0a, 0xf5]),
     (0.5, [0x8e, 0x2d, 0xe2]),
@@ -51,7 +50,7 @@ fn from_oklab([lightness, a, b]: [f32; 3]) -> [u8; 3] {
         -1.268_438 * long + 2.609_757_4 * medium - 0.341_319_4 * short,
         -0.004_196_086 * long - 0.703_418_6 * medium + 1.707_614_7 * short,
     ]
-    .map(|linear| (to_srgb(linear) * DARKEN * 255.).round() as u8)
+    .map(|linear| (to_srgb(linear) * 255.).round() as u8)
 }
 
 fn sample_color(position: f32) -> [u8; 3] {
@@ -128,9 +127,9 @@ mod tests {
 
     #[test]
     fn the_gradient_runs_through_its_three_stops_corner_to_corner() {
-        assert_eq!(sample_color(0.), [66, 10, 233]);
-        assert_eq!(sample_color(0.5), [135, 43, 215]);
-        assert_eq!(sample_color(1.), [0, 199, 242]);
+        assert_eq!(sample_color(0.), [69, 10, 245]);
+        assert_eq!(sample_color(0.5), [142, 45, 226]);
+        assert_eq!(sample_color(1.), [0, 210, 255]);
     }
 
     #[test]
@@ -138,6 +137,6 @@ mod tests {
         let bytes = encode_bmp();
         assert_eq!(&bytes[..2], b"BM");
         assert_eq!(bytes.len(), 54 + SIDE * SIDE * 3);
-        assert_eq!(&bytes[54..57], &[233, 10, 66]);
+        assert_eq!(&bytes[54..57], &[245, 10, 69]);
     }
 }

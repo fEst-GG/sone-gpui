@@ -22,6 +22,7 @@ use crate::library::track_sort::TrackSort;
 use crate::menu::{PlaylistContext, TrackTarget};
 use crate::navigation::{PlaylistSummary, ViewSelected};
 use crate::pages::loading::PageError;
+use crate::pages::page::render_list_backdrop;
 use crate::pages::skeleton::{render_detail_skeleton, DetailKind};
 use crate::playback::{is_video, PlaybackSource, Player};
 use crate::smooth_scroll::SmoothScroll;
@@ -202,19 +203,11 @@ impl Render for PlaylistView {
         div()
             .relative()
             .size_full()
-            .child(
-                div()
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .bottom_0()
-                    .right(px(SCROLLBAR_WIDTH))
-                    .bg(linear_gradient(
-                        180.,
-                        linear_color_stop(theme.bg_surface, 0.),
-                        linear_color_stop(theme.bg_base, 1.),
-                    )),
-            )
+            .child(render_list_backdrop(
+                &theme,
+                self.scroll_handle.base_handle().offset().y,
+                self.item_sizes().iter().map(|size| size.height).sum(),
+            ))
             .child(
                 div()
                     .absolute()

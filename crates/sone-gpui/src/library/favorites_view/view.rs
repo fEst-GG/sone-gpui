@@ -11,6 +11,7 @@ use crate::library::track_list::{render_page_column, render_skeleton_row, ROW_HE
 use crate::library::track_rows::{render_track_row, RowContent, RowPlayback, TrackColumns};
 use crate::menu::TrackTarget;
 use crate::navigation::{AppView, ViewSelected};
+use crate::pages::page::render_list_backdrop;
 
 const SKELETON_ROW_COUNT: usize = 10;
 const FOOTER_HEIGHT: f32 = 68.;
@@ -224,10 +225,11 @@ impl Render for FavoritesView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
         let items = Rc::new(self.list_items());
-        let sizes = items
+        let sizes: Vec<_> = items
             .iter()
             .map(|item| size(px(0.), px(self.item_height(item))))
             .collect();
+        let content_height = sizes.iter().map(|size| size.height).sum();
         let content_width = self.content_width.clone();
         let view = cx.entity();
         div()
@@ -238,19 +240,11 @@ impl Render for FavoritesView {
                     window.refresh();
                 }
             })
-            .child(
-                div()
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .bottom_0()
-                    .right(px(SCROLLBAR_WIDTH))
-                    .bg(linear_gradient(
-                        180.,
-                        linear_color_stop(theme.bg_surface, 0.),
-                        linear_color_stop(theme.bg_base, 1.),
-                    )),
-            )
+            .child(render_list_backdrop(
+                &theme,
+                self.scroll_handle.base_handle().offset().y,
+                content_height,
+            ))
             .child(
                 div()
                     .absolute()
