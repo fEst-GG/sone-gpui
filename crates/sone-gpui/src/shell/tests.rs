@@ -11,7 +11,7 @@ use crate::collection::test_support::open_library;
 use crate::navigation::{AppView, ProfilePlaylistSummary};
 use crate::playback::Player;
 
-fn open_layout(cx: &mut TestAppContext) -> (Entity<Layout>, &mut VisualTestContext) {
+pub(super) fn open_layout(cx: &mut TestAppContext) -> (Entity<Layout>, &mut VisualTestContext) {
     cx.update(|cx| {
         gpui_kit::init(cx);
         apply_theme(DEFAULT_THEME, cx);

@@ -3,7 +3,11 @@ use std::borrow::Cow;
 use gpui_kit::assets::AllAssets;
 use gpui_kit::{App, AssetSource, Result, SharedString};
 
-const APP_ICONS: [(&str, &[u8]); 12] = [
+const APP_ICONS: [(&str, &[u8]); 13] = [
+    (
+        "icons/discord.svg",
+        include_bytes!("../assets/icons/discord.svg"),
+    ),
     (
         "icons/heart-filled.svg",
         include_bytes!("../assets/icons/heart-filled.svg"),

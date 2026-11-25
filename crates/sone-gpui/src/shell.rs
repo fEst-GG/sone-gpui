@@ -13,6 +13,7 @@ use crate::now_playing::{Drawer, DrawerView};
 use crate::pages::{CurrentUser, Page, PageScroll};
 use crate::playback::Player;
 use crate::player_bar::PlayerBar;
+use crate::settings_sheet::{SettingsSheet, SheetClosed, TabId};
 use crate::smooth_scroll::SmoothScroll;
 
 const PAGE_MAX_WIDTH: f32 = 1520.;
@@ -44,6 +45,7 @@ pub struct Layout {
     search_bar: Option<Entity<SearchBar>>,
     user_menu: Entity<UserMenu>,
     open_entry: Option<MenuEntry>,
+    settings_sheet: Option<(Entity<SettingsSheet>, Subscription)>,
     player: Entity<Player>,
     focus_handle: FocusHandle,
     _sidebar_subscription: Subscription,
@@ -93,8 +95,7 @@ impl Layout {
                 this.navigate(view.clone(), cx);
             }),
             cx.subscribe(&user_menu, |this, _, EntryOpened(entry), cx| {
-                this.open_entry = Some(*entry);
-                cx.notify();
+                this.open_entry_view(*entry, cx);
             }),
             cx.subscribe(&user_menu, |_, _, _: &LogOutRequested, cx| {
                 cx.emit(LoggedOut);
@@ -117,6 +118,7 @@ impl Layout {
             search_bar: None,
             user_menu,
             open_entry: None,
+            settings_sheet: None,
             player,
             focus_handle: cx.focus_handle(),
             _sidebar_subscription: subscription,
@@ -128,6 +130,23 @@ impl Layout {
         };
         layout.show_current(cx);
         layout
+    }
+
+    fn open_entry_view(&mut self, entry: MenuEntry, cx: &mut Context<Self>) {
+        match entry {
+            MenuEntry::Settings => self.open_settings(TabId::Playback, cx),
+            _ => self.open_entry = Some(entry),
+        }
+        cx.notify();
+    }
+
+    fn open_settings(&mut self, tab: TabId, cx: &mut Context<Self>) {
+        let sheet = cx.new(|cx| SettingsSheet::new(tab, cx));
+        let subscription = cx.subscribe(&sheet, |this, _, _: &SheetClosed, cx| {
+            this.settings_sheet = None;
+            cx.notify();
+        });
+        self.settings_sheet = Some((sheet, subscription));
     }
 
     fn set_user_id(&mut self, user_id: u64, cx: &mut Context<Self>) {
@@ -267,6 +286,10 @@ impl Render for Layout {
                 "escape" if cx.has_active_drag() => {
                     cx.stop_active_drag(window);
                 }
+                "escape" if this.settings_sheet.is_some() => {
+                    this.settings_sheet = None;
+                    cx.notify();
+                }
                 "escape" if is_drawer_open(cx) && !MenuHost::global(cx).read(cx).is_open() => {
                     Drawer::global(cx).update(cx, |drawer, cx| drawer.close(cx));
                 }
@@ -290,10 +313,15 @@ impl Render for Layout {
         if let Some(entry) = self.open_entry {
             layout = layout.child(self.render_overlay(entry, &theme, cx));
         }
+        if let Some((sheet, _)) = &self.settings_sheet {
+            layout = layout.child(sheet.clone());
+        }
         layout
     }
 }
 
+#[cfg(test)]
+mod settings_tests;
 #[cfg(test)]
 mod tests;
 

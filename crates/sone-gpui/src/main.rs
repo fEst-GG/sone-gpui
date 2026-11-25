@@ -21,6 +21,7 @@ mod player_bar;
 mod privileges;
 mod reports;
 mod settings;
+mod settings_sheet;
 mod share;
 mod shell;
 mod smooth_scroll;
