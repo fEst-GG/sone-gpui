@@ -110,7 +110,7 @@ pub fn watch_theme_file(
             Err(e) => log::warn!("theme: ignoring external change: {e}"),
         }
     };
-    let mut debouncer = new_debouncer(DEBOUNCE, None, handler)
+    let mut debouncer = new_debouncer(DEBOUNCE, Some(DEBOUNCE), handler)
         .map_err(|e| format!("could not start watcher: {e}"))?;
     debouncer
         .watch(&dir, RecursiveMode::NonRecursive)
