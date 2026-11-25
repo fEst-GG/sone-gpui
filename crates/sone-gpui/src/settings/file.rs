@@ -46,7 +46,7 @@ impl SettingsFile {
 
     pub fn update(&self, edit: impl FnOnce(&mut Settings)) -> Result<SettingsChange, String> {
         let _process_guard = self.process_mutex.lock().unwrap_or_else(|e| e.into_inner());
-        let lock = self.lock_file()?;
+        let lock = self.acquire_lock()?;
         let mut raw = self.read_raw()?;
         let mut settings = parse(&raw)?;
         let before = to_object(&settings)?;
@@ -71,7 +71,7 @@ impl SettingsFile {
         Ok(change)
     }
 
-    fn lock_file(&self) -> Result<File, String> {
+    fn acquire_lock(&self) -> Result<File, String> {
         let lock_path = self.sibling_path("lock");
         let lock = OpenOptions::new()
             .create(true)
