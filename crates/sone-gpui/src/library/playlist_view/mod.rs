@@ -133,6 +133,10 @@ impl PlaylistView {
         view
     }
 
+    pub fn scroll_handle(&self) -> &ScrollHandle {
+        self.scroll_handle.base_handle()
+    }
+
     fn build_menu_target(&self, index: usize, track: &TidalTrack) -> TrackTarget {
         let item = self
             .server_indices

@@ -207,7 +207,7 @@ impl Render for Layout {
             window.focus(&self.focus_handle, cx);
         }
         let search_shortcut = search_bar.clone();
-        self.restore_scroll(window);
+        self.restore_scroll(window, cx);
         let has_overflow = has_overflow(&self.scroll.0);
         if has_overflow != self.has_scrollbar_gutter {
             self.has_scrollbar_gutter = has_overflow;

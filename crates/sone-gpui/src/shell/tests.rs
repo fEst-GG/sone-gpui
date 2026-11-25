@@ -1,3 +1,5 @@
+mod scroll;
+
 use gpui_kit::base::Root;
 use gpui_kit::{
     point, px, size, AppContext, Entity, Modifiers, MouseButton, MouseUpEvent, NavigationDirection,
@@ -12,16 +14,16 @@ use crate::navigation::{AppView, ProfilePlaylistSummary};
 use crate::playback::Player;
 
 pub(super) fn open_layout(cx: &mut TestAppContext) -> (Entity<Layout>, &mut VisualTestContext) {
-    cx.update(|cx| {
-        gpui_kit::init(cx);
-        apply_theme(DEFAULT_THEME, cx);
-        cx.set_global(ArtworkCache::default());
-    });
     open_library(cx, |_| {});
     build_layout(cx)
 }
 
 fn build_layout(cx: &mut TestAppContext) -> (Entity<Layout>, &mut VisualTestContext) {
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        apply_theme(DEFAULT_THEME, cx);
+        cx.set_global(ArtworkCache::default());
+    });
     let (_, events) = tokio::sync::mpsc::unbounded_channel();
     let player = cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx));
     let layout = cx.new(|cx| Layout::without_network(player, cx));

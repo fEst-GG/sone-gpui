@@ -1,0 +1,132 @@
+use fake_tidal::FakeTidal;
+use gpui_kit::{point, px, Entity, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext};
+use serde_json::json;
+use sone_store::Favorite;
+use tidal_client::tidal_api::FavoriteKind;
+
+use super::{build_layout, click, draw_frames, make_second_view, visit, Layout};
+use crate::collection::test_support::{connect_library, open_library, wait_until};
+use crate::collection::Library;
+use crate::navigation::{AppView, PlaylistSummary};
+
+const TRACK_COUNT: u64 = 150;
+const SCROLL_DISTANCE: f32 = 5000.;
+const ALL_ROWS_DISTANCE: f32 = 8000.;
+
+fn store_loved_tracks(store: &sone_store::LibraryStore) {
+    let favorites: Vec<Favorite> = (1..=TRACK_COUNT)
+        .map(|id| Favorite {
+            id: id.to_string(),
+            added_at: "2026-01-01".into(),
+            item: json!({
+                "id": id,
+                "title": "Song",
+                "duration": 180,
+                "artist": { "id": 1, "name": "Artist" },
+            }),
+        })
+        .collect();
+    store
+        .upsert_favorites(FavoriteKind::Track, &favorites)
+        .unwrap();
+}
+
+fn serve_playlist(cx: &mut TestAppContext) -> (FakeTidal, AppView) {
+    let server = connect_library(cx, |_| {});
+    let items: Vec<u64> = (1..=TRACK_COUNT).collect();
+    server.state().add_playlist("p", "Road", &items);
+    let view = AppView::Playlist {
+        playlist: PlaylistSummary {
+            uuid: "p".into(),
+            title: "Road".into(),
+            ..Default::default()
+        },
+        is_user_playlist: false,
+    };
+    (server, view)
+}
+
+fn read_offset(layout: &Entity<Layout>, cx: &VisualTestContext) -> f32 {
+    layout.read_with(cx, |layout, cx| {
+        -f32::from(layout.current_scroll_handle(cx).offset().y)
+    })
+}
+
+fn read_max_offset(layout: &Entity<Layout>, cx: &VisualTestContext) -> f32 {
+    layout.read_with(cx, |layout, cx| {
+        f32::from(layout.current_scroll_handle(cx).max_offset().y)
+    })
+}
+
+fn scroll(cx: &mut VisualTestContext, distance: f32) {
+    cx.simulate_event(ScrollEvent {
+        position: point(px(700.), px(400.)),
+        delta: ScrollDelta::Pixels(point(px(0.), px(-distance))),
+        ..Default::default()
+    });
+    draw_frames(cx);
+}
+
+fn wait_for_rows(layout: &Entity<Layout>, cx: &mut VisualTestContext) {
+    wait_until(cx, |cx| {
+        draw_frames(cx);
+        read_max_offset(layout, cx) > SCROLL_DISTANCE
+    });
+}
+
+fn check_restored_offset(view: AppView, cx: &mut TestAppContext) {
+    let (layout, cx) = build_layout(cx);
+    visit(&layout, cx, &[view]);
+    wait_for_rows(&layout, cx);
+    scroll(cx, SCROLL_DISTANCE);
+    assert_eq!(read_offset(&layout, cx), SCROLL_DISTANCE);
+
+    visit(&layout, cx, &[make_second_view()]);
+    draw_frames(cx);
+    assert_eq!(read_offset(&layout, cx), 0.);
+    click(cx, "header-back");
+    wait_for_rows(&layout, cx);
+    draw_frames(cx);
+
+    assert_eq!(read_offset(&layout, cx), SCROLL_DISTANCE);
+}
+
+#[gpui_kit::test]
+fn going_back_to_the_loved_tracks_restores_their_scroll_position(cx: &mut TestAppContext) {
+    open_library(cx, store_loved_tracks);
+    cx.update(|cx| Library::global(cx).update(cx, |library, cx| library.mark_synced(cx)));
+    check_restored_offset(AppView::Favorites, cx);
+}
+
+#[gpui_kit::test]
+fn going_back_to_a_playlist_restores_its_scroll_position(cx: &mut TestAppContext) {
+    let (_server, view) = serve_playlist(cx);
+    check_restored_offset(view, cx);
+}
+
+#[gpui_kit::test]
+fn a_scroll_during_the_restore_keeps_the_new_position(cx: &mut TestAppContext) {
+    let (server, view) = serve_playlist(cx);
+    let (layout, cx) = build_layout(cx);
+    visit(&layout, cx, &[view]);
+    wait_until(cx, |cx| {
+        draw_frames(cx);
+        read_max_offset(&layout, cx) > ALL_ROWS_DISTANCE
+    });
+    let end = read_max_offset(&layout, cx);
+    scroll(cx, end);
+    visit(&layout, cx, &[make_second_view()]);
+    let first_page = server.hold_next("GET", "/playlists/p/items");
+    let second_page = server.hold_next("GET", "/playlists/p/items");
+    first_page.release();
+    click(cx, "header-back");
+    wait_for_rows(&layout, cx);
+    scroll(cx, 300.);
+    second_page.release();
+    wait_until(cx, |cx| {
+        draw_frames(cx);
+        read_max_offset(&layout, cx) >= end
+    });
+
+    assert_eq!(read_offset(&layout, cx), 300.);
+}
