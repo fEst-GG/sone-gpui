@@ -1,3 +1,4 @@
+mod content;
 mod updates;
 
 use std::time::Duration;

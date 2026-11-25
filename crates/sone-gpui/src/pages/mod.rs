@@ -199,6 +199,8 @@ pub fn build_page(
 }
 
 #[cfg(test)]
+mod content_tests;
+#[cfg(test)]
 mod test_support;
 #[cfg(test)]
 mod tests;

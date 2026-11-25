@@ -87,11 +87,19 @@ impl BlockReason {
 }
 
 impl ContentPrefs {
-    pub fn block_reason(&self, track: &TidalTrack) -> Option<BlockReason> {
-        if !self.allow_ai && track.ai == Some(true) {
+    pub fn block_reason_for_flags(
+        &self,
+        is_explicit: Option<bool>,
+        is_ai: Option<bool>,
+    ) -> Option<BlockReason> {
+        if !self.allow_ai && is_ai == Some(true) {
             return Some(BlockReason::Ai);
         }
-        (!self.allow_explicit && track.explicit == Some(true)).then_some(BlockReason::Explicit)
+        (!self.allow_explicit && is_explicit == Some(true)).then_some(BlockReason::Explicit)
+    }
+
+    pub fn block_reason(&self, track: &TidalTrack) -> Option<BlockReason> {
+        self.block_reason_for_flags(track.explicit, track.ai)
     }
 
     pub fn blocks(&self, track: &TidalTrack) -> bool {

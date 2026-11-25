@@ -171,6 +171,49 @@ fn a_click_on_a_suggested_row_or_its_add_button_queues_the_track(cx: &mut TestAp
 }
 
 #[gpui_kit::test]
+fn a_blocked_suggested_track_cannot_be_queued(cx: &mut TestAppContext) {
+    let (fixture, cx) = open_tab(cx, make_track_with_mix(), DrawerTab::Suggested, |server| {
+        let items: Vec<_> = [(21, true), (22, false)]
+            .iter()
+            .map(|(id, is_explicit)| {
+                json!({ "item": {
+                    "id": id, "title": format!("Song {id}"), "duration": 100,
+                    "explicit": is_explicit, "artist": { "id": 1, "name": "A" }
+                }})
+            })
+            .collect();
+        server.fail_next("GET", "/pages/mix", Fault::Status(404, "{}".into()));
+        server.fail_next(
+            "GET",
+            "/mixes/m1/items",
+            Fault::Status(200, json!({ "items": items }).to_string()),
+        );
+    });
+    fixture.player.update(cx, |player, cx| {
+        player.set_content_prefs(
+            crate::playback::ContentPrefs {
+                allow_explicit: false,
+                allow_ai: true,
+            },
+            cx,
+        )
+    });
+    wait_for(cx, "suggested-row-1");
+
+    click(cx, "suggested-row-0");
+    click(cx, "suggested-add-0");
+    click(cx, "suggested-row-1");
+
+    assert_eq!(read_queued_ids(&fixture, cx), [22]);
+    cx.update(|_, cx| {
+        assert_eq!(
+            Toaster::global(cx).read(cx).messages(),
+            [(ToastKind::Success, "Added \"Song 22\" to queue".to_string())]
+        );
+    });
+}
+
+#[gpui_kit::test]
 fn a_click_on_the_cover_plays_the_suggested_track_without_queueing_it(cx: &mut TestAppContext) {
     let (fixture, cx) = open_tab(cx, make_track_with_mix(), DrawerTab::Suggested, |server| {
         serve_mix(server, &[21, 22]);

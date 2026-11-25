@@ -9,6 +9,7 @@ use crate::artwork::{ImageKind, TidalImage};
 use crate::collection::HeartButton;
 use crate::library::track_list::{render_ai_badge, render_explicit_badge};
 use crate::menu::{open_on_right_click, AnchorBounds, MenuAnchor, MenuHost, MenuTarget};
+use crate::playback::{ContentPrefs, BLOCKED_OPACITY};
 
 mod content;
 
@@ -119,6 +120,7 @@ impl RenderOnce for MediaCard {
         let card_id = self.id.clone();
         let shape = content.shape;
         let is_artist = content.is_artist;
+        let is_restricted = content.is_ai && !ContentPrefs::current(cx).allow_ai;
         let on_click = self.on_click;
         let selector = self.selector;
         let image_selector = selector
@@ -185,8 +187,8 @@ impl RenderOnce for MediaCard {
             .rounded_lg()
             .bg(theme.bg_elevated)
             .hover(move |style| style.bg(theme.bg_surface_hover))
-            .when(!content.is_restricted, |this| this.cursor_pointer())
-            .when(content.is_restricted, |this| this.opacity(0.5))
+            .cursor_pointer()
+            .when(is_restricted, |this| this.opacity(BLOCKED_OPACITY))
             .when_some(on_click, |this, handler| {
                 this.on_click(move |event, window, cx| handler(event, window, cx))
             })
@@ -230,6 +232,7 @@ impl RenderOnce for MediaCard {
                                     if is_artist {
                                         div()
                                             .id("card-play")
+                                            .debug_selector(|| "card-play".to_string())
                                             .absolute()
                                             .top_1_2()
                                             .left_1_2()
@@ -251,6 +254,7 @@ impl RenderOnce for MediaCard {
                                     } else {
                                         div()
                                             .id("card-play")
+                                            .debug_selector(|| "card-play".to_string())
                                             .absolute()
                                             .bottom_2()
                                             .left_2()
@@ -277,7 +281,9 @@ impl RenderOnce for MediaCard {
                                         |this, handler| {
                                             this.on_click(move |event, window, cx| {
                                                 cx.stop_propagation();
-                                                handler(event, window, cx);
+                                                if !is_restricted {
+                                                    handler(event, window, cx);
+                                                }
                                             })
                                         },
                                     ),

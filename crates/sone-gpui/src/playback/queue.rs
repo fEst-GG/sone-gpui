@@ -18,10 +18,10 @@ impl Player {
         source: PlaybackSource,
         cx: &mut Context<Self>,
     ) {
-        let blocked = queue
+        let block_reason = queue
             .get(index)
             .and_then(|track| self.content_prefs().block_reason(track));
-        if let Some(reason) = blocked {
+        if let Some(reason) = block_reason {
             Self::show_blocked(reason, cx);
             return;
         }

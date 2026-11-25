@@ -13,7 +13,7 @@ use crate::now_playing::row_parts::{
     open_context_menu, render_circle_button, render_cover, render_more_button,
 };
 use crate::offline::{render_row_badge, Downloads};
-use crate::playback::PlaybackSource;
+use crate::playback::{ContentPrefs, PlaybackSource};
 use crate::toast::{ToastKind, Toaster};
 
 const TITLE_LIMIT: usize = 30;
@@ -70,7 +70,8 @@ impl SuggestedView {
         theme: &DerivedTheme,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let is_playable = Downloads::global(cx).read(cx).is_playable(track.id, cx);
+        let is_playable = !ContentPrefs::current(cx).blocks(track)
+            && Downloads::global(cx).read(cx).is_playable(track.id, cx);
         let hover_background = theme.hl_faint;
         let image_group = SharedString::from(format!("suggested-image-{index}"));
         let queued = track.clone();

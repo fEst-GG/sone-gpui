@@ -1,7 +1,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use gpui_kit::{point, px, Modifiers, TestAppContext};
+use gpui_kit::{point, px, AppContext, Modifiers, TestAppContext};
 use tidal_client::tidal_api::FavoriteKind;
 
 use super::{
@@ -12,6 +12,7 @@ use crate::collection::test_support::{connect_library, open_library, wait_until}
 use crate::collection::Library;
 use crate::menu::{MediaTarget, MenuAnchor, MenuHost, MenuTarget};
 use crate::navigation::{AppView, ViewSelected};
+use crate::playback::{ContentPrefs, Player};
 use crate::toast::ToastKind;
 
 #[gpui_kit::test]
@@ -139,6 +140,34 @@ fn a_video_in_a_playlist_cannot_be_queued(cx: &mut TestAppContext) {
     cx.update(|window, cx| {
         let mut target = make_track(7);
         target.track.item_type = Some("video".into());
+        let anchor = MenuAnchor::Cursor(point(px(100.), px(100.)));
+        MenuHost::open(MenuTarget::Track(Box::new(target)), anchor, window, cx);
+    });
+
+    click(cx, "menu-PlayNext");
+    click(cx, "menu-AddToQueue");
+
+    assert!(is_shown(cx, "context-menu"));
+}
+
+#[gpui_kit::test]
+fn a_blocked_track_cannot_be_queued(cx: &mut TestAppContext) {
+    open_library(cx, |_| {});
+    let (_, events) = tokio::sync::mpsc::unbounded_channel();
+    let player = cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx));
+    player.update(cx, |player, cx| {
+        player.set_content_prefs(
+            ContentPrefs {
+                allow_explicit: false,
+                allow_ai: true,
+            },
+            cx,
+        )
+    });
+    let cx = open_window(cx, None);
+    cx.update(|window, cx| {
+        let mut target = make_track(7);
+        target.track.explicit = Some(true);
         let anchor = MenuAnchor::Cursor(point(px(100.), px(100.)));
         MenuHost::open(MenuTarget::Track(Box::new(target)), anchor, window, cx);
     });

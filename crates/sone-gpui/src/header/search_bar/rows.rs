@@ -11,6 +11,7 @@ use crate::library::track_list::{
 use crate::menu::{open_on_right_click, render_hover_more_button};
 use crate::pages::item::resolve_artist_image;
 use crate::pages::menu_target::build_hit_menu_target;
+use crate::playback::{ContentPrefs, BLOCKED_OPACITY};
 
 const ROW_IMAGE_SIZE: f32 = 48.;
 const TEXT_ROW_HEIGHT: f32 = 39.5;
@@ -262,8 +263,10 @@ impl SearchBar {
                     .as_ref()
                     .and_then(|album| album.cover.as_deref())
                     .and_then(|id| to_tidal_image_url(id, 80));
+                let is_blocked = ContentPrefs::current(cx).blocks(track);
                 frame
                     .when(album_id.is_none(), |this| this.cursor_default())
+                    .when(is_blocked, |this| this.opacity(BLOCKED_OPACITY))
                     .child(
                         div()
                             .id(("search-play", hit_index))

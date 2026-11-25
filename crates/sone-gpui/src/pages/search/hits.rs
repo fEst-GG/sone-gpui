@@ -13,6 +13,7 @@ use crate::navigation::{AppView, PlaylistSummary, ViewSelected};
 use crate::pages::item::resolve_artist_image;
 use crate::pages::menu_target::build_hit_menu_target;
 use crate::pages::play::play_single;
+use crate::playback::{ContentPrefs, BLOCKED_OPACITY};
 
 fn render_text(
     title: String,
@@ -211,7 +212,9 @@ impl SearchView {
                 if track.ai == Some(true) {
                     badges.push(render_ai_badge(theme).into_any_element());
                 }
+                let is_blocked = ContentPrefs::current(cx).blocks(track);
                 frame
+                    .when(is_blocked, |this| this.opacity(BLOCKED_OPACITY))
                     .child(
                         div()
                             .id(("top-hit-play", index))

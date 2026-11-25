@@ -14,7 +14,7 @@ use crate::appearance::{render_loved_icon, render_tracked_line, DerivedTheme, Ty
 use crate::artwork::{ImageKind, TidalImage};
 use crate::library::track_list::{render_ai_badge, render_explicit_badge};
 use crate::navigation::{AppView, ViewSelected};
-use crate::playback::{PlaybackSource, Player};
+use crate::playback::{ContentPrefs, PlaybackSource, Player, BLOCKED_OPACITY};
 
 const MIN_COLUMN_WIDTH: f32 = 288.;
 const COLUMN_GAP: f32 = 24.;
@@ -126,7 +126,19 @@ impl GridSection {
         let hint = self.hint();
         let is_my_tracks = item::is_my_tracks(item);
         let is_track = item::kind(item, hint) == ItemKind::Track;
-        let can_play = !is_my_tracks && (is_track || resolve_media_target(item, hint).is_some());
+        let prefs = ContentPrefs::current(cx);
+        let is_flagged = prefs
+            .block_reason_for_flags(item.flag("explicit"), item.flag("ai"))
+            .is_some();
+        let is_blocked = !is_my_tracks
+            && match (self.spec.kind, is_track) {
+                (GridKind::Compact, false) => !prefs.allow_ai && item.flag("ai") == Some(true),
+                _ => is_flagged,
+            };
+        let is_inert = is_blocked && self.spec.kind == GridKind::Tracks;
+        let can_play = !is_my_tracks
+            && !is_blocked
+            && (is_track || resolve_media_target(item, hint).is_some());
         let group = SharedString::from(format!("{}-item-{index}", self.id));
         let hover_bg = theme.bg_inset;
         let title = if is_my_tracks {
@@ -150,16 +162,21 @@ impl GridSection {
         } else {
             div().child(item::subtitle(item, None)).into_any_element()
         };
+        let selector = group.to_string();
         div()
             .id(ElementId::NamedInteger(self.id.clone(), index as u64))
+            .debug_selector(move || selector)
             .group(group.clone())
             .flex()
             .items_center()
             .gap_3()
             .p_2()
             .rounded_md()
-            .cursor_pointer()
-            .hover(move |style| style.bg(hover_bg))
+            .when(is_blocked, |this| this.opacity(BLOCKED_OPACITY))
+            .map(|this| match is_inert {
+                true => this.cursor_default(),
+                false => this.cursor_pointer().hover(move |style| style.bg(hover_bg)),
+            })
             .child(
                 div()
                     .relative()
@@ -240,7 +257,9 @@ impl GridSection {
                             .child(secondary),
                     ),
             )
-            .on_click(cx.listener(move |this, _, _, cx| this.activate(&activate_item, cx)))
+            .when(!is_inert, |this| {
+                this.on_click(cx.listener(move |this, _, _, cx| this.activate(&activate_item, cx)))
+            })
             .into_any_element()
     }
 }

@@ -6,6 +6,8 @@ use super::model::{BlockReason, ContentPrefs};
 use super::Player;
 use crate::toast::{ToastKind, Toaster};
 
+pub const BLOCKED_OPACITY: f32 = 0.5;
+
 const CONTENT_KEY: &str = "content_prefs";
 
 struct ActiveContentPrefs(ContentPrefs);
