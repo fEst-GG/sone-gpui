@@ -278,6 +278,7 @@ impl AlbumView {
                     RowContent::new(index, track),
                     TrackColumns::ALBUM,
                     RowPlayback {
+                        player: self.player.clone(),
                         is_active,
                         is_playing_here: is_active && is_playing,
                     },

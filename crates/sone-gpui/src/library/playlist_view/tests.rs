@@ -1,4 +1,5 @@
 mod loading;
+mod playback;
 
 use std::cell::RefCell;
 use std::rc::Rc;

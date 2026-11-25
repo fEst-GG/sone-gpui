@@ -237,6 +237,7 @@ impl MixView {
                 RowContent::new(index, track),
                 TrackColumns::PLAYLIST,
                 RowPlayback {
+                    player: self.player.clone(),
                     is_active,
                     is_playing_here: is_active && is_playing,
                 },

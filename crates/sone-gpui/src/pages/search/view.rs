@@ -129,6 +129,7 @@ impl SearchView {
                 RowContent::new(index, track),
                 columns,
                 RowPlayback {
+                    player: self.player.clone(),
                     is_active,
                     is_playing_here: is_active && is_playing,
                 },
