@@ -160,6 +160,9 @@ async fn handle(context: ServerContext, request: Request<Body>) -> Response<Body
     if request.path.starts_with("/media/") {
         return serve_media(&context, &request).await;
     }
+    if request.path.starts_with("/images/") {
+        return serve_image(&context, &request).await;
+    }
     let is_authorized = {
         let state = lock(&context.state);
         request.header("authorization") == Some(&format!("Bearer {}", state.access_token))
@@ -209,6 +212,17 @@ async fn serve_media(context: &ServerContext, request: &FakeRequest) -> Response
         None => {}
     }
     let reply = lock(&context.state).read_media(request);
+    wait_for_release(context, request).await;
+    respond(reply)
+}
+
+async fn serve_image(context: &ServerContext, request: &FakeRequest) -> Response<Body> {
+    match take_fault(context, request) {
+        Some(Fault::Status(status, body)) => return respond(Reply::text(status, body)),
+        Some(Fault::DropBeforeApply | Fault::DropAfterApply) => return drop_connection(),
+        None => {}
+    }
+    let reply = lock(&context.state).read_image(request);
     wait_for_release(context, request).await;
     respond(reply)
 }

@@ -10,6 +10,7 @@ use sone_sync::Collection;
 use tidal_client::tidal_api::TidalClient;
 use tokio::sync::{mpsc, Notify};
 
+use crate::cover::IMAGE_BASE_URL;
 use crate::directory::{read_free_bytes, OfflineDirectory};
 use crate::event::{OfflineEvent, PauseReason};
 use crate::key_check::KeyCheck;
@@ -19,6 +20,7 @@ use crate::{EncryptedReader, FileIdentity, OfflineError};
 
 pub const OFFLINE_LIMIT_SECS: u64 = 30 * 24 * 60 * 60;
 const CLOCK_TOLERANCE_SECS: u64 = 24 * 60 * 60;
+const COVERS_FOLDER: &str = "covers";
 
 pub type FreeSpaceProbe = Arc<dyn Fn(&Path) -> std::io::Result<u64> + Send + Sync>;
 
@@ -32,6 +34,7 @@ pub struct OfflineOptions {
     pub network_retry: Duration,
     pub disk_retry: Duration,
     pub track_retry_secs: u64,
+    pub image_base_url: String,
 }
 
 impl OfflineOptions {
@@ -45,6 +48,7 @@ impl OfflineOptions {
             network_retry: Duration::from_secs(5),
             disk_retry: Duration::from_secs(60),
             track_retry_secs: 30,
+            image_base_url: IMAGE_BASE_URL.into(),
         }
     }
 }
@@ -55,6 +59,7 @@ pub(crate) struct OfflineContext {
     pub(crate) crypto: Arc<Crypto>,
     pub(crate) collection: Collection,
     pub(crate) directory: OfflineDirectory,
+    pub(crate) covers: OfflineDirectory,
     pub(crate) options: OfflineOptions,
     pub(crate) wake_signal: Notify,
     pub(crate) key_check: KeyCheck,
@@ -137,6 +142,7 @@ impl OfflineLibrary {
             crypto,
             collection,
             directory: OfflineDirectory::new(options.directory.clone()),
+            covers: OfflineDirectory::new(options.directory.join(COVERS_FOLDER)),
             quality_ceiling: RwLock::new(options.quality_ceiling.clone()),
             options,
             wake_signal: Notify::new(),

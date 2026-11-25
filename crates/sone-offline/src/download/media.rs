@@ -9,21 +9,49 @@ use crate::OfflineError;
 
 const SEGMENT_TIMEOUT: Duration = Duration::from_secs(60);
 const MAX_SEGMENT_BYTES: u64 = 64 * 1024 * 1024;
+const MAX_IMAGE_BYTES: u64 = 8 * 1024 * 1024;
 const PROTECTION_BOXES: [&[u8; 4]; 5] = [b"enca", b"encv", b"sinf", b"pssh", b"tenc"];
 
 pub(super) async fn fetch_segment(http: &ProxiedHttp, url: &str) -> Result<Vec<u8>, OfflineError> {
+    fetch_bytes(http, url, MAX_SEGMENT_BYTES).await
+}
+
+pub(super) async fn fetch_image(http: &ProxiedHttp, url: &str) -> Result<Vec<u8>, OfflineError> {
+    let bytes = fetch_bytes(http, url, MAX_IMAGE_BYTES)
+        .await
+        .map_err(|error| match error {
+            OfflineError::UnsupportedMedia => OfflineError::NotImage,
+            error => error,
+        })?;
+    match is_image(&bytes) {
+        true => Ok(bytes),
+        false => Err(OfflineError::NotImage),
+    }
+}
+
+fn is_image(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"\x89PNG")
+        || bytes.starts_with(&[0xff, 0xd8, 0xff])
+        || (bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP")
+}
+
+async fn fetch_bytes(
+    http: &ProxiedHttp,
+    url: &str,
+    max_bytes: u64,
+) -> Result<Vec<u8>, OfflineError> {
     let (generation, client) = http.client_at();
     let client = client.map_err(|e| SoneError::ProxyBlocked { reason: e.cause })?;
     let request = async {
         let response = http.observe_at(generation, client.get(url).send().await);
-        read_segment(response.map_err(reqwest::Error::without_url)?).await
+        read_body(response.map_err(reqwest::Error::without_url)?, max_bytes).await
     };
     tokio::time::timeout(SEGMENT_TIMEOUT, request)
         .await
-        .map_err(|_| SoneError::Interrupted("a segment took too long".into()))?
+        .map_err(|_| SoneError::Interrupted("the media server took too long".into()))?
 }
 
-async fn read_segment(response: reqwest::Response) -> Result<Vec<u8>, OfflineError> {
+async fn read_body(response: reqwest::Response, max_bytes: u64) -> Result<Vec<u8>, OfflineError> {
     match response.status() {
         StatusCode::OK => {}
         StatusCode::TOO_MANY_REQUESTS => {
@@ -35,12 +63,23 @@ async fn read_segment(response: reqwest::Response) -> Result<Vec<u8>, OfflineErr
     }
     let is_too_large = response
         .content_length()
-        .is_some_and(|size| size > MAX_SEGMENT_BYTES);
+        .is_some_and(|size| size > max_bytes);
     if is_too_large {
         return Err(OfflineError::UnsupportedMedia);
     }
-    let body = response.bytes().await;
-    Ok(body.map_err(reqwest::Error::without_url)?.to_vec())
+    let mut response = response;
+    let mut body = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(reqwest::Error::without_url)?
+    {
+        if (body.len() + chunk.len()) as u64 > max_bytes {
+            return Err(OfflineError::UnsupportedMedia);
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(body)
 }
 
 impl From<reqwest::Error> for OfflineError {

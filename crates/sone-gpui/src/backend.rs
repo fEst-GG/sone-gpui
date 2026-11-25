@@ -44,6 +44,7 @@ impl AppState {
     ) -> Self {
         let tidal_client = TidalClient::new(http.clone());
         Self::with_client(
+            None,
             tidal_client,
             runtime,
             http,
@@ -54,7 +55,9 @@ impl AppState {
         )
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn with_client(
+        image_base_url: Option<String>,
         tidal_client: TidalClient,
         runtime: Runtime,
         http: ProxiedHttp,
@@ -66,10 +69,13 @@ impl AppState {
         let (requester, scheduler) = SyncScheduler::new();
         let (collection, events) = Collection::new(tidal_client.clone(), store, requester);
         runtime.spawn(scheduler.run(collection.clone()));
-        let options = OfflineOptions::new(
+        let mut options = OfflineOptions::new(
             settings_path.with_file_name("offline"),
             Settings::default().max_quality,
         );
+        if let Some(image_base_url) = image_base_url {
+            options.image_base_url = image_base_url;
+        }
         let (offline, download_queue, offline_events) =
             OfflineLibrary::new(collection.clone(), http.clone(), crypto.clone(), options);
         runtime.spawn(download_queue.run());
@@ -108,9 +114,15 @@ impl AppState {
     }
 
     #[cfg(test)]
-    pub fn with_tidal_client(self, tidal_client: TidalClient, http: ProxiedHttp) -> Self {
+    pub fn with_tidal_client(
+        self,
+        tidal_client: TidalClient,
+        http: ProxiedHttp,
+        image_base_url: String,
+    ) -> Self {
         let test_dir = self._test_dir.expect("only tests connect a state");
         let state = Self::with_client(
+            Some(image_base_url),
             tidal_client,
             self.runtime,
             http,
