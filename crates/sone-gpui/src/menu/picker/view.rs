@@ -4,6 +4,7 @@ use gpui_kit::*;
 
 use super::{Choice, Picker, PickerPurpose};
 use crate::appearance::{DerivedTheme, TypeRole};
+use crate::library::filter_input::render_placeholder;
 use crate::menu::item::render_menu_frame;
 
 const PICKER_WIDTH: f32 = 320.;
@@ -66,12 +67,20 @@ impl Picker {
                     .text_color(theme.text_faint),
             )
             .child(
-                div().flex_1().min_w_0().text_size(px(13.)).child(
-                    Input::new(&self.search)
-                        .appearance(false)
-                        .bordered(false)
-                        .focus_bordered(false),
-                ),
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_w_0()
+                    .text_size(px(13.))
+                    .child(
+                        Input::new(&self.search)
+                            .appearance(false)
+                            .bordered(false)
+                            .focus_bordered(false),
+                    )
+                    .when(self.query.is_empty(), |this| {
+                        this.child(render_placeholder(self.placeholder, theme))
+                    }),
             )
             .when(!self.query.is_empty(), |this| {
                 this.child(

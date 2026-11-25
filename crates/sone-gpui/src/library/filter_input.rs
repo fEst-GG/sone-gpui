@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use tidal_client::tidal_api::TidalTrack;
 
@@ -8,8 +9,23 @@ use crate::appearance::DerivedTheme;
 
 const FILTER_DELAY: Duration = Duration::from_millis(300);
 pub(crate) const FILTER_HEIGHT: f32 = 37.;
+const INPUT_PADDING: f32 = 10.;
 
 pub(crate) struct FilterChanged;
+
+pub(crate) fn render_placeholder(text: &'static str, theme: &DerivedTheme) -> Div {
+    div()
+        .debug_selector(|| "input-placeholder".into())
+        .absolute()
+        .inset_0()
+        .pl(px(INPUT_PADDING))
+        .flex()
+        .items_center()
+        .overflow_hidden()
+        .whitespace_nowrap()
+        .text_color(theme.text_disabled)
+        .child(text)
+}
 
 pub(crate) struct FilterInput {
     placeholder: &'static str,
@@ -47,8 +63,7 @@ impl FilterInput {
         if let Some(input) = &self.input {
             return input.clone();
         }
-        let placeholder = self.placeholder;
-        let input = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder));
+        let input = cx.new(|cx| InputState::new(window, cx));
         self._subscription = Some(cx.subscribe(&input, |this, _, event, cx| {
             if matches!(event, InputEvent::Change) {
                 this.schedule_change(cx);
@@ -76,6 +91,7 @@ impl Render for FilterInput {
         let theme = *DerivedTheme::global(cx);
         let input = self.open_input(window, cx);
         let is_focused = input.read(cx).focus_handle(cx).is_focused(window);
+        let is_empty = input.read(cx).value().is_empty();
         div()
             .h(px(FILTER_HEIGHT))
             .pl(px(13.))
@@ -105,12 +121,16 @@ impl Render for FilterInput {
                     .min_w_0()
                     .text_size(px(13.))
                     .text_color(theme.text_primary)
+                    .relative()
                     .child(
                         Input::new(&input)
                             .appearance(false)
                             .bordered(false)
                             .focus_bordered(false),
-                    ),
+                    )
+                    .when(is_empty, |this| {
+                        this.child(render_placeholder(self.placeholder, &theme))
+                    }),
             )
     }
 }
