@@ -5,6 +5,9 @@ mod gapless;
 mod lifecycle;
 mod model;
 mod modes;
+mod normalization;
+#[cfg(test)]
+mod normalization_tests;
 mod notices;
 mod persist;
 mod queue;
@@ -77,6 +80,7 @@ pub struct Player {
     device_busy_retries: u8,
     quality_ceiling: String,
     is_normalization_enabled: bool,
+    is_bit_perfect: bool,
     _play_task: Option<Task<()>>,
     _event_task: Task<()>,
     _quit_subscription: Subscription,
@@ -159,6 +163,7 @@ impl Player {
             device_busy_retries: 0,
             quality_ceiling,
             is_normalization_enabled,
+            is_bit_perfect: false,
             _play_task: None,
             _event_task: event_task,
             _quit_subscription: cx.on_app_quit(|this, cx| this.save_on_quit(cx)),
@@ -205,6 +210,10 @@ impl Player {
 
     pub fn volume(&self) -> f32 {
         self.volume
+    }
+
+    pub fn is_bit_perfect(&self) -> bool {
+        self.is_bit_perfect
     }
 
     pub fn stream_info(&self) -> Option<&StreamInfo> {
@@ -279,12 +288,15 @@ impl Player {
     pub fn set_volume(&mut self, volume: f32, cx: &mut Context<Self>) {
         self.volume = volume;
         cx.notify();
-        self.send_audio_command(cx, move |audio_player| audio_player.set_volume(volume));
+        if !self.is_bit_perfect {
+            AppState::global(cx).audio_commands.set_volume(volume);
+        }
     }
 
     pub fn apply_gapless_settings(&mut self, settings: GaplessSettings, cx: &mut Context<Self>) {
         self.is_gapless_enabled =
             settings.is_gapless && !settings.is_exclusive && !settings.is_bit_perfect;
+        self.is_bit_perfect = settings.is_bit_perfect;
         self.refresh_gapless(cx);
     }
 

@@ -8,16 +8,42 @@ use crate::backend::AppState;
 use crate::collection::test_support::{open_library, wait_until};
 use crate::playback::Player;
 
-struct Fixture {
-    player: Entity<Player>,
-    settings: Entity<AppSettings>,
-    events: Rc<RefCell<Vec<Vec<String>>>>,
+pub(super) struct Fixture {
+    pub(super) player: Entity<Player>,
+    pub(super) settings: Entity<AppSettings>,
+    pub(super) events: Rc<RefCell<Vec<Vec<String>>>>,
 }
 
-fn open(cx: &mut TestAppContext) -> (Fixture, &mut VisualTestContext) {
+pub(super) fn open(cx: &mut TestAppContext) -> (Fixture, &mut VisualTestContext) {
+    open_with(cx, |_| {})
+}
+
+pub(super) fn open_with(
+    cx: &mut TestAppContext,
+    edit: impl FnOnce(&mut tidal_client::settings::Settings),
+) -> (Fixture, &mut VisualTestContext) {
     open_library(cx, |_| {});
+    cx.update(|cx| AppState::global(cx).settings_file.update(edit).unwrap());
     let (_, audio_events) = tokio::sync::mpsc::unbounded_channel();
-    let player = cx.new(|cx| Player::new(audio_events, 1., "HI_RES_LOSSLESS".into(), false, cx));
+    let stored = read_stored_in(cx);
+    let player = cx.new(|cx| {
+        let mut player = Player::new(
+            audio_events,
+            stored.volume,
+            "HI_RES_LOSSLESS".into(),
+            stored.volume_normalization,
+            cx,
+        );
+        player.apply_gapless_settings(
+            crate::playback::GaplessSettings {
+                is_gapless: stored.gapless,
+                is_exclusive: stored.exclusive_mode,
+                is_bit_perfect: stored.bit_perfect,
+            },
+            cx,
+        );
+        player
+    });
     cx.update(|cx| AppSettings::init(player.clone(), cx));
     let settings = cx.update(|cx| AppSettings::global(cx));
     let events = Rc::new(RefCell::new(Vec::new()));
@@ -36,7 +62,11 @@ fn open(cx: &mut TestAppContext) -> (Fixture, &mut VisualTestContext) {
     (fixture, cx.add_empty_window())
 }
 
-fn read_stored(cx: &mut VisualTestContext) -> tidal_client::settings::Settings {
+fn read_stored_in(cx: &mut TestAppContext) -> tidal_client::settings::Settings {
+    cx.update(|cx| AppState::global(cx).settings_file.load().unwrap())
+}
+
+pub(super) fn read_stored(cx: &mut VisualTestContext) -> tidal_client::settings::Settings {
     cx.update(|_, cx| AppState::global(cx).settings_file.load().unwrap())
 }
 

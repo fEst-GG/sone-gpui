@@ -41,7 +41,6 @@ impl Player {
         let generation = self.play_generation;
         let state = AppState::global(cx);
         state.audio_commands.supersede(generation);
-        let gain_mode = (self.model.uses_track_gain(), self.is_normalization_enabled);
         let offline = allows_local.then(|| state.offline.clone());
         let stream_request = state.spawn(resolve_stream(
             state.tidal_client.clone(),
@@ -64,9 +63,10 @@ impl Player {
                     return;
                 }
             };
-            let gain = stream.gain(gain_mode.0, gain_mode.1);
             this.update(cx, |this, cx| {
                 if this.play_generation == generation {
+                    let gain =
+                        stream.gain(this.model.uses_track_gain(), this.is_normalization_enabled);
                     if !stream.is_local {
                         Library::global(cx).update(cx, Library::mark_reachable);
                     }

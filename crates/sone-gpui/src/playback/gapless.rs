@@ -5,23 +5,24 @@ use serde::Deserialize;
 use tidal_client::tidal_api::{StreamInfo, TidalTrack};
 
 use super::audio_engine::NextTrack;
-use super::source::{resolve_stream, PlayableStream};
+use super::source::{compute_gain, resolve_stream, PlayableStream};
 use super::Player;
 use crate::backend::AppState;
 use crate::offline::Downloads;
 
 const FAILED_RETRY_DELAY: Duration = Duration::from_secs(10);
 
-struct ArmedTrack {
-    track_id: u64,
-    qid: u64,
-    stream_info: StreamInfo,
-    is_local: bool,
+pub(super) struct ArmedTrack {
+    pub(super) track_id: u64,
+    pub(super) qid: u64,
+    pub(super) uri: String,
+    pub(super) stream_info: StreamInfo,
+    pub(super) is_local: bool,
 }
 
 #[derive(Default)]
 pub(super) struct GaplessSlot {
-    armed_track: Option<ArmedTrack>,
+    pub(super) armed_track: Option<ArmedTrack>,
     requested: Option<(u64, u64)>,
     failed: Option<(u64, u64, Instant)>,
     generation: u64,
@@ -128,6 +129,7 @@ impl Player {
             }
         };
         let gain = stream.gain(self.model.uses_track_gain(), self.is_normalization_enabled);
+        let uri = stream.uri.clone();
         AppState::global(cx).audio_commands.set_next(NextTrack {
             is_dash: stream.is_dash(),
             uri: stream.uri,
@@ -141,8 +143,29 @@ impl Player {
         self.gapless.armed_track = Some(ArmedTrack {
             track_id,
             qid,
+            uri,
             stream_info: stream.stream_info,
             is_local: stream.is_local,
+        });
+    }
+
+    pub(super) fn rearm_gapless_gain(&self, cx: &mut Context<Self>) {
+        let Some(armed_track) = &self.gapless.armed_track else {
+            return;
+        };
+        let gain = compute_gain(
+            &armed_track.stream_info,
+            self.model.uses_track_gain(),
+            self.is_normalization_enabled,
+        );
+        AppState::global(cx).audio_commands.set_next(NextTrack {
+            is_dash: armed_track.stream_info.manifest.is_some(),
+            uri: armed_track.uri.clone(),
+            norm_gain: gain.norm_gain,
+            track_id: armed_track.track_id,
+            qid: armed_track.qid.to_string(),
+            replay_gain: gain.replay_gain,
+            peak_amplitude: gain.peak_amplitude,
         });
     }
 

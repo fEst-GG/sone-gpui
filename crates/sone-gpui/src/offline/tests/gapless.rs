@@ -81,6 +81,7 @@ fn the_next_downloaded_track_is_armed_and_adopted_when_the_pipeline_advances(
         track_id: 2,
         qid: player.read_with(cx, |p, _| p.model().context()[0].qid.to_string()),
         uri: "appsrc://2".into(),
+        norm_gain: 1.,
     }));
 
     let qid = player.read_with(cx, |player, _| player.model().context()[0].qid);

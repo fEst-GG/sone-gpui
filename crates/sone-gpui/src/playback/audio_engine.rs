@@ -52,8 +52,25 @@ pub enum AudioCall {
         track_id: u64,
         qid: String,
         uri: String,
+        norm_gain: f64,
     },
     ClearNext,
+    SetNormalizationGain {
+        gain: f64,
+    },
+    SetGapless {
+        is_enabled: bool,
+    },
+    SetExclusive {
+        is_enabled: bool,
+        device: Option<String>,
+    },
+    SetBitPerfect {
+        is_enabled: bool,
+    },
+    SetVolume {
+        volume: f32,
+    },
 }
 
 trait PlayTarget {
@@ -176,11 +193,45 @@ impl AudioCommandQueue {
         }
     }
 
+    pub fn set_normalization_gain(&self, gain: f64) {
+        if !self.record(AudioCall::SetNormalizationGain { gain }) {
+            self.send(move |audio_player| audio_player.set_normalization_gain(gain));
+        }
+    }
+
+    pub fn set_gapless(&self, is_enabled: bool) {
+        if !self.record(AudioCall::SetGapless { is_enabled }) {
+            self.send(move |audio_player| audio_player.set_gapless(is_enabled));
+        }
+    }
+
+    pub fn set_exclusive(&self, is_enabled: bool, device: Option<String>) {
+        if !self.record(AudioCall::SetExclusive {
+            is_enabled,
+            device: device.clone(),
+        }) {
+            self.send(move |audio_player| audio_player.set_exclusive_mode(is_enabled, device));
+        }
+    }
+
+    pub fn set_bit_perfect(&self, is_enabled: bool) {
+        if !self.record(AudioCall::SetBitPerfect { is_enabled }) {
+            self.send(move |audio_player| audio_player.set_bit_perfect(is_enabled));
+        }
+    }
+
+    pub fn set_volume(&self, volume: f32) {
+        if !self.record(AudioCall::SetVolume { volume }) {
+            self.send(move |audio_player| audio_player.set_volume(volume));
+        }
+    }
+
     pub fn set_next(&self, next: NextTrack) {
         let call = AudioCall::SetNext {
             track_id: next.track_id,
             qid: next.qid.clone(),
             uri: next.uri.clone(),
+            norm_gain: next.norm_gain,
         };
         if self.record(call) {
             return;

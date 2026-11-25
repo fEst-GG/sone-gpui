@@ -86,7 +86,9 @@ fn main() {
         audio_player.set_bit_perfect(true).ok();
     }
     audio_player.set_gapless(settings.gapless).ok();
-    audio_player.set_volume(settings.volume).ok();
+    if !settings.bit_perfect {
+        audio_player.set_volume(settings.volume).ok();
+    }
 
     gpui_kit::application()
         .with_assets(AppAssets)

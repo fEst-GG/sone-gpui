@@ -1,9 +1,13 @@
 mod file;
+mod output;
+#[cfg(test)]
+mod output_tests;
 #[cfg(test)]
 mod setter_tests;
 mod setters;
 #[cfg(test)]
 mod tests;
+mod volume;
 
 use std::future::Future;
 
@@ -36,7 +40,15 @@ pub struct AppSettings {
     saves: UnboundedSender<SaveJob>,
     current: Settings,
     player: Entity<Player>,
+    mode: output::AudioMode,
+    device: Option<String>,
+    previous_output: Option<output::PreviousOutput>,
+    is_output_switching: bool,
+    stored_volume: f32,
+    volume_task: Option<(f32, Task<()>)>,
     _change_task: Task<()>,
+    _volume_subscription: Subscription,
+    _quit_subscription: Subscription,
 }
 
 struct ActiveSettings(#[allow(dead_code)] Entity<AppSettings>);
@@ -77,11 +89,21 @@ impl AppSettings {
                 }
             }
         });
+        let volume_subscription = cx.observe(&player, |this, _, cx| this.schedule_volume_save(cx));
+        let quit_subscription = cx.on_app_quit(|this, cx| this.flush_volume(cx));
         Self {
             saves,
+            mode: output::AudioMode::from_settings(&current),
+            device: current.exclusive_device.clone(),
+            previous_output: None,
+            is_output_switching: false,
+            stored_volume: current.volume,
+            volume_task: None,
             current,
             player,
             _change_task: change_task,
+            _volume_subscription: volume_subscription,
+            _quit_subscription: quit_subscription,
         }
     }
 
@@ -122,6 +144,16 @@ impl AppSettings {
         effect: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
         cx: &mut Context<Self>,
     ) {
+        self.persist_or_else(edit, effect, |_, _| {}, cx);
+    }
+
+    fn persist_or_else(
+        &self,
+        edit: impl FnOnce(&mut Settings) + Send + 'static,
+        effect: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
+        failure: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
+        cx: &mut Context<Self>,
+    ) {
         let save_result = self.save(edit);
         cx.spawn(async move |this, cx| match save_result.await {
             Ok(()) => {
@@ -130,6 +162,7 @@ impl AppSettings {
             Err(message) => {
                 log::error!("[settings] {message}");
                 cx.update(|cx| Toaster::show("Settings were not saved", ToastKind::Error, cx));
+                this.update(cx, |this, cx| failure(this, cx)).ok();
             }
         })
         .detach();
