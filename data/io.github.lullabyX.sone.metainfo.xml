@@ -13,9 +13,9 @@
   <description>
     <p>SONE is a native, lightweight desktop client for TIDAL on Linux that pairs a
        modern, polished interface with bit-perfect, lossless Hi-Res audio — no
-       compromise on either. Built with Tauri and Rust, it's small and fully native.
+       compromise on either. Written in Rust with a GPU-drawn interface, it's small and fully native.
        The interface is customizable to the core: a full-screen player with
-       karaoke-style synced lyrics, a floating miniplayer, and a theming engine that
+       karaoke-style synced lyrics, a compact miniplayer, and a theming engine that
        derives a complete light or dark palette from any two colors.</p>
     <p>It streams your library in lossless FLAC and Hi-Res quality up to
        24-bit/192kHz, with gapless, silence-free playback. For bit-perfect output,
@@ -34,19 +34,13 @@
       <li>Gapless, silence-free playback</li>
       <li>Volume normalization (ReplayGain) with automatic album/track switching</li>
     </ul>
-    <p>Video</p>
-    <ul>
-      <li>Music video playback in a dedicated player — full-screen or minimized to the player bar, with HLS streaming that starts at your selected quality and adapts to your bandwidth (video audio is streamed, not the bit-perfect path)</li>
-      <li>Videos and tracks share one queue, with shuffle, repeat, autoplay, and history across both</li>
-      <li>Favorite videos, browse them in Loved Tracks/Videos tabs, add them to playlists, and find them in Explore and search</li>
-    </ul>
     <p>Interface and customization</p>
     <ul>
       <li>Modern, fully customizable light and dark themes</li>
       <li>15 theme presets and a full color picker that derives a complete palette from any two colors</li>
       <li>Full-screen player with album art, a blurred backdrop, and auto-hiding controls</li>
       <li>Karaoke-style synced lyrics — click a line to seek</li>
-      <li>Floating, resizable miniplayer</li>
+      <li>Resizable miniplayer</li>
       <li>Tabbed home page that remembers your last view</li>
       <li>Optional custom title bar — toggle native window decorations</li>
       <li>Customizable in-app keyboard shortcuts</li>
@@ -60,6 +54,7 @@
       <li>Queue with append and persistence across restarts</li>
       <li>Track and mix radio</li>
       <li>Explicit and AI-content filters</li>
+      <li>Offline downloads of the playlists, albums and Loved Tracks you choose, stored encrypted</li>
     </ul>
     <p>Integrations and system</p>
     <ul>
@@ -69,14 +64,11 @@
       <li>System tray with single-instance focus</li>
       <li>Open and share tidal:// deep links for tracks, albums, playlists, artists, and mixes</li>
       <li>Keep Awake — prevents the screen from sleeping during playback on X11, Wayland, and D-Bus</li>
-      <li>MCP server — external AI agents like Claude Code can search your library and control playback (off by default)</li>
-      <li>OBS stream overlay — a built-in browser source shows the current track, album art, and a live progress bar in OBS and other streaming software, styled with your theme (off by default)</li>
       <li>Play reporting — finished plays are reported to TIDAL so Recently Played stays in sync (on by default)</li>
       <li>Proxy support — HTTP, HTTPS, and SOCKS5</li>
-      <li>Sign in securely with PKCE inside the app</li>
+      <li>Sign in with a login code or through TIDAL's login in your browser</li>
     </ul>
-    <p>Unofficial client — requires an active TIDAL subscription. SONE is a
-       streaming client only and does not support offline downloads.</p>
+    <p>Unofficial client — requires an active TIDAL subscription.</p>
   </description>
 
   <categories>
@@ -112,10 +104,6 @@
     <keyword>themes</keyword>
     <keyword>dark mode</keyword>
     <keyword>proxy</keyword>
-    <keyword>mcp</keyword>
-    <keyword>music video</keyword>
-    <keyword>music videos</keyword>
-    <keyword>video</keyword>
   </keywords>
 
   <launchable type="desktop-id">io.github.lullabyX.sone.desktop</launchable>
