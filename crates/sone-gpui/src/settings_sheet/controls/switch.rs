@@ -4,8 +4,9 @@ use std::time::Duration;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
-use super::{is_ring_visible, render_focus_ring, use_focus_handle, Handler};
+use super::Handler;
 use crate::appearance::{blend_colors, ease_standard, DerivedTheme};
+use crate::appearance::{is_ring_visible, render_focus_ring, use_focus_handle};
 
 const TRACK_WIDTH: f32 = 32.;
 const TRACK_HEIGHT: f32 = 18.;

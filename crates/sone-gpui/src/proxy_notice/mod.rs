@@ -8,9 +8,9 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use sone_net::proxy::ProxyStatus;
 
+use crate::appearance::{is_ring_visible, render_focus_ring, use_focus_handle};
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::settings::AppSettings;
-use crate::settings_sheet::controls::{is_ring_visible, render_focus_ring, use_focus_handle};
 use notice::{describe, Notice};
 
 const POLL_INTERVAL: Duration = Duration::from_secs(15);

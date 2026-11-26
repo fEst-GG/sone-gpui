@@ -1,7 +1,8 @@
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
-use super::{is_ring_visible, render_focus_ring, Handler};
+use super::Handler;
+use crate::appearance::{is_ring_visible, render_focus_ring};
 use crate::appearance::{DerivedTheme, TypeRole};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

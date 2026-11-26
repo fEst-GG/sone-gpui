@@ -3,8 +3,8 @@ use std::rc::Rc;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
+use crate::appearance::{is_ring_visible, render_focus_ring, use_focus_handle};
 use crate::appearance::{new_tooltip, DerivedTheme, TypeRole};
-use crate::settings_sheet::controls::{is_ring_visible, render_focus_ring, use_focus_handle};
 
 type Handler = Rc<dyn Fn(&mut Window, &mut App)>;
 
