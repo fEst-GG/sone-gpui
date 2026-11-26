@@ -35,8 +35,8 @@ impl QualityTier {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct QualityBadge {
     tier: QualityTier,
-    label: &'static str,
-    detail: String,
+    pub(super) label: &'static str,
+    pub(super) detail: String,
 }
 
 pub(crate) fn resolve_quality_badge(

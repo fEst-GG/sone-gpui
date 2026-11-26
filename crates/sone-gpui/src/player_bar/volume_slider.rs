@@ -6,16 +6,23 @@ use gpui_kit::*;
 use crate::appearance::DerivedTheme;
 use crate::pages::measure::MeasuredBounds;
 use crate::playback::Player;
+use crate::popup_menu::render_menu_panel;
 
 const WHEEL_STEP: f32 = 0.05;
 const KNOB_SIZE: f32 = 10.;
 const LOCKED_OPACITY: f32 = 0.4;
+const POPOVER_BAR_WIDTH: f32 = 120.;
+const POPOVER_PADDING: f32 = 12.;
+const COMPACT_ICON_SIZE: f32 = 28.;
 
 pub struct VolumeSlider {
     player: Entity<Player>,
     width: f32,
     bounds: MeasuredBounds,
     is_dragging: bool,
+    is_compact: bool,
+    is_icon_hovered: bool,
+    is_popover_hovered: bool,
     slider: Entity<SliderState>,
     _slider_subscription: Subscription,
     _player_observation: Subscription,
@@ -23,6 +30,14 @@ pub struct VolumeSlider {
 
 impl VolumeSlider {
     pub fn new(player: Entity<Player>, width: f32, cx: &mut Context<Self>) -> Self {
+        Self::build(player, width, false, cx)
+    }
+
+    pub fn new_compact(player: Entity<Player>, cx: &mut Context<Self>) -> Self {
+        Self::build(player, POPOVER_BAR_WIDTH, true, cx)
+    }
+
+    fn build(player: Entity<Player>, width: f32, is_compact: bool, cx: &mut Context<Self>) -> Self {
         let slider = cx.new(|_| SliderState::new().min(0.).max(1.).step(0.01));
         let slider_subscription = cx.subscribe(&slider, |this, _, event: &SliderEvent, cx| {
             let (SliderEvent::Change(value) | SliderEvent::Release(value)) = event;
@@ -36,6 +51,9 @@ impl VolumeSlider {
             width,
             bounds: MeasuredBounds::default(),
             is_dragging: false,
+            is_compact,
+            is_icon_hovered: false,
+            is_popover_hovered: false,
             slider,
             _slider_subscription: slider_subscription,
             _player_observation: player_observation,
@@ -78,6 +96,166 @@ impl VolumeSlider {
     fn toggle_mute(&mut self, cx: &mut Context<Self>) {
         self.player.update(cx, |player, cx| player.toggle_mute(cx));
     }
+
+    fn step_by_wheel(&mut self, event: &ScrollEvent, window: &Window, cx: &mut Context<Self>) {
+        let delta = event.delta.pixel_delta(window.line_height()).y;
+        if delta == px(0.) {
+            return;
+        }
+        let step = if delta > px(0.) {
+            WHEEL_STEP
+        } else {
+            -WHEEL_STEP
+        };
+        let volume = self.volume(cx);
+        self.set_volume(((volume + step) * 100.).round() / 100., cx);
+    }
+
+    fn render_bar(
+        &self,
+        volume: f32,
+        is_active: bool,
+        cursor: CursorStyle,
+        theme: &DerivedTheme,
+    ) -> impl IntoElement {
+        let fill = relative(volume);
+        let bar_height = if is_active { 4. } else { 3. };
+        Slider::new(&self.slider).flex_1().cursor(cursor).child(
+            SliderTrack::new(&self.slider)
+                .w_full()
+                .h(px(12.))
+                .flex()
+                .items_center()
+                .child(
+                    SliderIndicator::new(&self.slider)
+                        .debug_selector(|| "volume-bar".into())
+                        .relative()
+                        .w_full()
+                        .h(px(bar_height))
+                        .rounded_full()
+                        .bg(theme.slider_track)
+                        .child(
+                            div()
+                                .absolute()
+                                .top_0()
+                                .left_0()
+                                .h_full()
+                                .w(fill)
+                                .rounded_full()
+                                .bg(if is_active {
+                                    theme.accent
+                                } else {
+                                    theme.slider_fill
+                                }),
+                        )
+                        .when(is_active, |this| {
+                            this.child(
+                                div()
+                                    .debug_selector(|| "volume-knob".into())
+                                    .absolute()
+                                    .top(px((bar_height - KNOB_SIZE) / 2.))
+                                    .left(fill)
+                                    .ml(px(-KNOB_SIZE / 2.))
+                                    .size(px(KNOB_SIZE))
+                                    .rounded_full()
+                                    .bg(theme.text_primary)
+                                    .shadow_sm(),
+                            )
+                        }),
+                ),
+        )
+    }
+
+    fn render_mute_button(
+        &self,
+        icon: &'static str,
+        is_locked: bool,
+        theme: &DerivedTheme,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let hit_size = self.is_compact.then_some(COMPACT_ICON_SIZE);
+        let hover_text = theme.text_primary;
+        let icon_color = if is_locked {
+            theme.text_faint
+        } else {
+            theme.text_secondary
+        };
+        let cursor = if is_locked {
+            CursorStyle::OperationNotAllowed
+        } else {
+            CursorStyle::PointingHand
+        };
+        div()
+            .id("volume-mute")
+            .debug_selector(|| "volume-mute".into())
+            .flex_shrink_0()
+            .when_some(hit_size, |this, size| {
+                this.size(px(size)).flex().items_center().justify_center()
+            })
+            .cursor(cursor)
+            .text_color(icon_color)
+            .when(!is_locked, |this| {
+                this.hover(move |style| style.text_color(hover_text))
+            })
+            .child(svg().path(icon).size(px(16.)).text_color(icon_color))
+            .on_click(cx.listener(|this, _, _, cx| this.toggle_mute(cx)))
+    }
+
+    fn render_compact(
+        &mut self,
+        icon: &'static str,
+        volume: f32,
+        is_locked: bool,
+        theme: &DerivedTheme,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let is_popover_open =
+            !is_locked && (self.is_icon_hovered || self.is_popover_hovered || self.is_dragging);
+        let cursor = if is_locked {
+            CursorStyle::OperationNotAllowed
+        } else {
+            CursorStyle::PointingHand
+        };
+        div()
+            .id("volume-slider")
+            .relative()
+            .flex_shrink_0()
+            .when(is_locked, |this| this.opacity(LOCKED_OPACITY))
+            .child(
+                self.render_mute_button(icon, is_locked, theme, cx)
+                    .on_hover(cx.listener(|this, is_hovered: &bool, _, cx| {
+                        this.is_icon_hovered = *is_hovered;
+                        cx.notify();
+                    }))
+                    .on_scroll(cx.listener(|this, event: &ScrollEvent, window, cx| {
+                        this.step_by_wheel(event, window, cx);
+                    })),
+            )
+            .when(is_popover_open, |this| {
+                let panel = render_menu_panel(theme)
+                    .id("volume-popover")
+                    .w(px(POPOVER_BAR_WIDTH + 2. * POPOVER_PADDING))
+                    .p(px(POPOVER_PADDING))
+                    .on_hover(cx.listener(|this, is_hovered: &bool, _, cx| {
+                        this.is_popover_hovered = *is_hovered;
+                        cx.notify();
+                    }))
+                    .on_scroll(cx.listener(|this, event: &ScrollEvent, window, cx| {
+                        this.step_by_wheel(event, window, cx);
+                    }))
+                    .child(
+                        div()
+                            .w_full()
+                            .flex()
+                            .items_center()
+                            .child(self.render_bar(volume, true, cursor, theme)),
+                    );
+                this.child(
+                    deferred(div().absolute().bottom_full().right_0().child(panel))
+                        .with_priority(1),
+                )
+            })
+    }
 }
 
 impl Render for VolumeSlider {
@@ -96,20 +274,17 @@ impl Render for VolumeSlider {
         } else {
             "icons/volume-2.svg"
         };
-        let fill = relative(volume);
-        let hover_text = theme.text_primary;
-        let icon_color = if is_locked {
-            theme.text_faint
-        } else {
-            theme.text_secondary
-        };
+        if self.is_compact {
+            return self
+                .render_compact(icon, volume, is_locked, &theme, cx)
+                .into_any_element();
+        }
         let is_active = self.is_dragging || self.bounds.contains(&window.mouse_position());
         let cursor = if is_locked {
             CursorStyle::OperationNotAllowed
         } else {
             CursorStyle::PointingHand
         };
-        let bar_height = if is_active { 4. } else { 3. };
         div()
             .id("volume-slider")
             .w(px(self.width))
@@ -120,75 +295,10 @@ impl Render for VolumeSlider {
             .gap_2()
             .when(is_locked, |this| this.opacity(LOCKED_OPACITY))
             .on_scroll(cx.listener(|this, event: &ScrollEvent, window, cx| {
-                let delta = event.delta.pixel_delta(window.line_height()).y;
-                if delta == px(0.) {
-                    return;
-                }
-                let step = if delta > px(0.) {
-                    WHEEL_STEP
-                } else {
-                    -WHEEL_STEP
-                };
-                let volume = this.volume(cx);
-                this.set_volume(((volume + step) * 100.).round() / 100., cx);
+                this.step_by_wheel(event, window, cx);
             }))
-            .child(
-                div()
-                    .id("volume-mute")
-                    .flex_shrink_0()
-                    .cursor(cursor)
-                    .text_color(icon_color)
-                    .when(!is_locked, |this| {
-                        this.hover(move |style| style.text_color(hover_text))
-                    })
-                    .child(svg().path(icon).size(px(16.)).text_color(icon_color))
-                    .on_click(cx.listener(|this, _, _, cx| this.toggle_mute(cx))),
-            )
-            .child(
-                Slider::new(&self.slider).flex_1().cursor(cursor).child(
-                    SliderTrack::new(&self.slider)
-                        .w_full()
-                        .h(px(12.))
-                        .flex()
-                        .items_center()
-                        .child(
-                            SliderIndicator::new(&self.slider)
-                                .debug_selector(|| "volume-bar".into())
-                                .relative()
-                                .w_full()
-                                .h(px(bar_height))
-                                .rounded_full()
-                                .bg(theme.slider_track)
-                                .child(
-                                    div()
-                                        .absolute()
-                                        .top_0()
-                                        .left_0()
-                                        .h_full()
-                                        .w(fill)
-                                        .rounded_full()
-                                        .bg(if is_active {
-                                            theme.accent
-                                        } else {
-                                            theme.slider_fill
-                                        }),
-                                )
-                                .when(is_active, |this| {
-                                    this.child(
-                                        div()
-                                            .debug_selector(|| "volume-knob".into())
-                                            .absolute()
-                                            .top(px((bar_height - KNOB_SIZE) / 2.))
-                                            .left(fill)
-                                            .ml(px(-KNOB_SIZE / 2.))
-                                            .size(px(KNOB_SIZE))
-                                            .rounded_full()
-                                            .bg(theme.text_primary)
-                                            .shadow_sm(),
-                                    )
-                                }),
-                        ),
-                ),
-            )
+            .child(self.render_mute_button(icon, is_locked, &theme, cx))
+            .child(self.render_bar(volume, is_active, cursor, &theme))
+            .into_any_element()
     }
 }

@@ -55,7 +55,7 @@ fn a_change_redraws_only_the_area_that_shows_it(cx: &mut TestAppContext) {
                     })
                 })
             },
-            &["page"],
+            &["page", "player bar"],
         ),
     ];
     for (label, change, expected) in cases {

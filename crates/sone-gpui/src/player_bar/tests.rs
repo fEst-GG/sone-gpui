@@ -47,7 +47,7 @@ fn open_player_bar(
     build_player_bar(cx)
 }
 
-fn build_player_bar(
+pub(super) fn build_player_bar(
     cx: &mut TestAppContext,
 ) -> (Entity<Player>, Entity<PlayerBar>, &mut VisualTestContext) {
     let (_, events) = tokio::sync::mpsc::unbounded_channel();
@@ -247,7 +247,7 @@ fn play_one_track(player: &Entity<Player>, cx: &mut VisualTestContext) {
     );
 }
 
-fn play_track(
+pub(super) fn play_track(
     player: &Entity<Player>,
     track: serde_json::Value,
     source_kind: &str,

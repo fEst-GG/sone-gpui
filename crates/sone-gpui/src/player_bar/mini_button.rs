@@ -1,10 +1,17 @@
-use crate::icon_button::IconButton;
+use gpui_kit::App;
 
-fn tooltip_for(is_open: bool) -> &'static str {
+use crate::icon_button::IconButton;
+use crate::mini_player::MiniPlayer;
+
+pub(super) fn tooltip_for(is_open: bool) -> &'static str {
     match is_open {
         true => "Close miniplayer",
         false => "Open miniplayer",
     }
+}
+
+pub(super) fn toggle_mini_player(cx: &mut App) {
+    MiniPlayer::global(cx).update(cx, |mini_player, cx| mini_player.toggle(cx));
 }
 
 pub(super) fn render_mini_player_button(is_open: bool) -> IconButton {

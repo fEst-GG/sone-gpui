@@ -10,6 +10,8 @@ use crate::playback::{Player, PositionChanged, Repeat};
 use buttons::{render_mode_button, render_round_button};
 use scrubber::render_scrubber;
 
+const MIN_WIDTH: f32 = 228.;
+
 #[derive(Clone, Copy)]
 pub struct TransportStyle {
     pub max_width: f32,
@@ -129,6 +131,7 @@ impl Render for TransportControls {
         let theme = &theme;
         div()
             .w(relative(0.4))
+            .min_w(px(MIN_WIDTH))
             .max_w(px(style.max_width))
             .flex()
             .flex_col()
@@ -167,6 +170,7 @@ impl Render for TransportControls {
                     .child(
                         div()
                             .id("play-pause")
+                            .debug_selector(|| "play-pause".to_string())
                             .size(px(style.play_size))
                             .rounded_full()
                             .bg(theme.text_primary)

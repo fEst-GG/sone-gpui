@@ -12,6 +12,7 @@ pub(super) fn render_round_button(
     let hover_bg = theme.border_subtle;
     div()
         .id(id)
+        .debug_selector(|| id.to_string())
         .size(px(32.))
         .rounded_full()
         .flex()
@@ -43,6 +44,7 @@ pub(super) fn render_mode_button(
     };
     div()
         .id(id)
+        .debug_selector(|| id.to_string())
         .group(id)
         .relative()
         .size(px(32.))
