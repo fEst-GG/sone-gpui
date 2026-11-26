@@ -79,3 +79,18 @@ fn a_click_on_another_row_plays_it(cx: &mut TestAppContext) {
 
     assert_eq!(read_playback(&player, cx), (Some(2), true));
 }
+
+#[gpui_kit::test]
+fn the_play_button_of_a_paused_playlist_resumes_it(cx: &mut TestAppContext) {
+    let server = connect_library(cx, |_| {});
+    let _held_stream = server.hold_next("GET", "playbackinfo");
+    let (player, cx) = play_first_row(cx, &server);
+    click_row(cx, "track-row-0", 1);
+    assert_eq!(read_playback(&player, cx), (Some(1), false));
+
+    let button = cx.debug_bounds("playlist-play").unwrap();
+    cx.simulate_click(button.center(), Modifiers::default());
+    redraw(cx);
+
+    assert_eq!(read_playback(&player, cx), (Some(1), true));
+}

@@ -8,6 +8,7 @@ use crate::format::format_total_duration;
 use crate::library::track_list::{render_page_column, HEADER_HEIGHT};
 use crate::navigation::{format_playlist_count, resolve_creator_name};
 use crate::pages::banner::{render_cover_banner, BannerVariant};
+use crate::pages::controls::render_source_buttons;
 
 const LONG_DESCRIPTION_LENGTH: usize = 120;
 
@@ -170,16 +171,6 @@ impl PlaylistView {
     }
 
     fn render_controls(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> Div {
-        let player = self.player.read(cx);
-        let is_this_source = player
-            .source()
-            .is_some_and(|source| source.id == self.playlist.uuid);
-        let (play_icon, play_label) = match (is_this_source, player.is_playing()) {
-            (true, true) => ("icons/pause-filled.svg", "Pause"),
-            (true, false) => ("icons/play-filled.svg", "Resume"),
-            (false, _) => ("icons/play-filled.svg", "Play"),
-        };
-        let button_hover = theme.bg_button.alpha(0.6);
         div()
             .px_8()
             .pt(px(18.))
@@ -188,66 +179,17 @@ impl PlaylistView {
             .items_center()
             .justify_between()
             .child(
-                div()
-                    .relative()
-                    .top(px(1.))
-                    .flex()
-                    .items_center()
-                    .gap_3()
-                    .child(
-                        div()
-                            .id("playlist-play")
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .px_6()
-                            .py(px(10.))
-                            .rounded_full()
-                            .bg(theme.accent)
-                            .shadow_lg()
-                            .cursor_pointer()
-                            .text_size(px(14.))
-                            .font_weight(TypeRole::LabelLarge.emphasized_weight())
-                            .text_color(theme.on_accent)
-                            .child(
-                                svg()
-                                    .path(play_icon)
-                                    .size(px(18.))
-                                    .text_color(theme.on_accent),
-                            )
-                            .child(play_label)
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                if is_this_source {
-                                    this.player.update(cx, |player, cx| player.toggle_play(cx));
-                                } else {
-                                    this.play_first(cx);
-                                }
-                            })),
-                    )
-                    .child(
-                        div()
-                            .id("playlist-shuffle")
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .px_6()
-                            .py(px(10.))
-                            .rounded_full()
-                            .bg(theme.bg_button.alpha(0.4))
-                            .hover(move |style| style.bg(button_hover))
-                            .cursor_pointer()
-                            .text_size(px(14.))
-                            .font_weight(TypeRole::LabelLarge.emphasized_weight())
-                            .text_color(theme.text_primary)
-                            .child(
-                                svg()
-                                    .path("icons/shuffle.svg")
-                                    .size(px(18.))
-                                    .text_color(theme.text_primary),
-                            )
-                            .child("Shuffle")
-                            .on_click(cx.listener(|this, _, _, cx| this.play_shuffled(cx))),
-                    ),
+                render_source_buttons(
+                    "playlist",
+                    ("playlist", &self.playlist.uuid),
+                    &self.player,
+                    theme,
+                    cx,
+                    |this: &mut Self, cx| this.play_first(cx),
+                    |this: &mut Self, cx| this.play_shuffled(cx),
+                )
+                .relative()
+                .top(px(1.)),
             )
             .child(self.render_actions(theme, cx))
     }

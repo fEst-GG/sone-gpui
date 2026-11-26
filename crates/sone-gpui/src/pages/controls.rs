@@ -37,6 +37,7 @@ pub fn render_source_buttons<V: 'static>(
         .child(
             div()
                 .id(SharedString::from(format!("{prefix}-play")))
+                .debug_selector(move || format!("{prefix}-play"))
                 .flex()
                 .items_center()
                 .gap_2()
@@ -63,6 +64,7 @@ pub fn render_source_buttons<V: 'static>(
         .child(
             div()
                 .id(SharedString::from(format!("{prefix}-shuffle")))
+                .debug_selector(move || format!("{prefix}-shuffle"))
                 .flex()
                 .items_center()
                 .gap_2()

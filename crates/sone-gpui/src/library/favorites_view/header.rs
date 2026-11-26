@@ -6,6 +6,7 @@ use super::{FavoritesTab, FavoritesView, TRACKS_SOURCE_ID, VIDEOS_SOURCE_ID};
 use crate::appearance::{render_loved_icon, render_tracked_text, DerivedTheme, TypeRole};
 use crate::library::track_list::render_page_column;
 use crate::offline::DownloadToggle;
+use crate::pages::controls::render_source_buttons;
 
 pub(super) const HEADER_HEIGHT: f32 = 430.;
 pub(super) const TABS_HEIGHT: f32 = 47.;
@@ -90,64 +91,26 @@ impl FavoritesView {
             FavoritesTab::Tracks => TRACKS_SOURCE_ID,
             FavoritesTab::Videos => VIDEOS_SOURCE_ID,
         };
-        let player = self.player.read(cx);
-        let is_this_source = player
-            .source()
-            .is_some_and(|source| source.is_from("favorites", source_id));
-        let (icon, label) = match (is_this_source, player.is_playing()) {
-            (true, true) => ("icons/pause-filled.svg", "Pause"),
-            (true, false) => ("icons/play-filled.svg", "Resume"),
-            (false, _) => ("icons/play-filled.svg", "Play"),
-        };
-        let button_hover = theme.bg_button.alpha(0.6);
-        let render_button = |id: &'static str, icon: &'static str, color: Rgba| {
-            div()
-                .id(id)
-                .debug_selector(move || id.into())
-                .flex()
-                .items_center()
-                .gap_2()
-                .px_6()
-                .py(px(10.))
-                .rounded_full()
-                .cursor_pointer()
-                .text_size(px(14.))
-                .font_weight(TypeRole::LabelLarge.emphasized_weight())
-                .text_color(color)
-                .child(svg().path(icon).size(px(18.)).text_color(color))
-        };
-        div()
-            .px_8()
-            .pt_5()
-            .pb(px(19.))
-            .flex()
-            .items_center()
-            .gap_3()
-            .child(
-                render_button("favorites-play", icon, theme.on_accent)
-                    .bg(theme.accent)
-                    .shadow_lg()
-                    .child(label)
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        if is_this_source {
-                            this.player.update(cx, |player, cx| player.toggle_play(cx));
-                        } else if this.tab == FavoritesTab::Tracks {
-                            this.play_all(cx);
-                        }
-                    })),
+        div().px_8().pt_5().pb(px(19.)).child(
+            render_source_buttons(
+                "favorites",
+                ("favorites", source_id),
+                &self.player,
+                theme,
+                cx,
+                |this: &mut Self, cx| {
+                    if this.tab == FavoritesTab::Tracks {
+                        this.play_all(cx);
+                    }
+                },
+                |this: &mut Self, cx| {
+                    if this.tab == FavoritesTab::Tracks {
+                        this.play_shuffled(cx);
+                    }
+                },
             )
-            .child(
-                render_button("favorites-shuffle", "icons/shuffle.svg", theme.text_primary)
-                    .bg(theme.bg_button.alpha(0.4))
-                    .hover(move |style| style.bg(button_hover))
-                    .child("Shuffle")
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        if this.tab == FavoritesTab::Tracks {
-                            this.play_shuffled(cx);
-                        }
-                    })),
-            )
-            .children(self.render_download())
+            .children(self.render_download()),
+        )
     }
 
     fn render_download(&self) -> Option<DownloadToggle> {
