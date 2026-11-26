@@ -1,6 +1,4 @@
-mod favorite_lists;
-mod library_list;
-mod row;
+mod library;
 #[cfg(test)]
 mod tests;
 mod view;
@@ -11,16 +9,14 @@ use gpui_kit::*;
 
 use serde_json::json;
 
-use super::{
-    AppView, FeedUnseen, LibraryFilter, LibrarySort, SortChanged, SortDropdown, ViewSelected,
-};
+use super::{AppView, FeedUnseen, ViewSelected};
 use crate::appearance::ease_in_out;
 use crate::backend::AppState;
 use crate::collection::Library;
 use crate::now_playing::Transition;
 use crate::offline::Downloads;
 use crate::redraw::render_cached;
-use crate::smooth_scroll::SmoothScroll;
+pub use library::{CollapseRequested, LibraryPanel};
 
 pub struct Sidebar {
     current_view: AppView,
@@ -28,15 +24,11 @@ pub struct Sidebar {
     width: Transition,
     feed_unseen: Entity<FeedUnseen>,
     _restore_task: Option<Task<()>>,
-    active_filter: LibraryFilter,
-    user_id: Option<u64>,
-    scroll_handle: ScrollHandle,
-    smooth_scroll: SmoothScroll,
-    sort_dropdowns: Vec<Entity<SortDropdown>>,
+    panel: Entity<LibraryPanel>,
     _library_observation: Subscription,
     _downloads_observation: Subscription,
     _feed_observation: Subscription,
-    _sort_subscriptions: Vec<Subscription>,
+    _panel_subscriptions: [Subscription; 2],
 }
 
 const COLLAPSED_PREFERENCE: &str = "sidebar-collapsed";
@@ -69,30 +61,27 @@ impl Sidebar {
     pub fn new(current_view: AppView, cx: &mut Context<Self>) -> Self {
         let library = Library::global(cx);
         let feed_unseen = FeedUnseen::global(cx);
-        let sort_dropdowns: Vec<Entity<SortDropdown>> = LibraryFilter::ALL
-            .into_iter()
-            .map(|filter| cx.new(|cx| SortDropdown::new(filter, true, cx)))
-            .collect();
-        let sort_subscriptions = sort_dropdowns
-            .iter()
-            .map(|dropdown| cx.subscribe(dropdown, |_, _, _: &SortChanged, cx| cx.notify()))
-            .collect();
-        let scroll_handle = ScrollHandle::new();
+        let user_id = AppState::global(cx).tidal_client.user_id();
+        let panel = cx.new(|cx| LibraryPanel::new(current_view.clone(), user_id, false, cx));
+        let panel_subscriptions = [
+            cx.subscribe(&panel, |_, _, ViewSelected(view), cx| {
+                cx.emit(ViewSelected(view.clone()))
+            }),
+            cx.subscribe(&panel, |this, _, _: &CollapseRequested, cx| {
+                this.toggle_collapsed(cx)
+            }),
+        ];
         let mut sidebar = Self {
             current_view,
             is_collapsed: false,
             width: Transition::new(EXPANDED_WIDTH, WIDTH_DURATION, ease_in_out),
             feed_unseen: feed_unseen.clone(),
             _restore_task: None,
-            active_filter: LibraryFilter::Playlists,
-            user_id: AppState::global(cx).tidal_client.user_id(),
-            smooth_scroll: SmoothScroll::new(&scroll_handle),
-            scroll_handle,
+            panel,
             _library_observation: cx.observe(&library, |_, _, cx| cx.notify()),
             _downloads_observation: cx.observe(&Downloads::global(cx), |_, _, cx| cx.notify()),
             _feed_observation: cx.observe(&feed_unseen, |_, _, cx| cx.notify()),
-            sort_dropdowns,
-            _sort_subscriptions: sort_subscriptions,
+            _panel_subscriptions: panel_subscriptions,
         };
         sidebar.restore_collapsed(cx);
         sidebar
@@ -108,6 +97,9 @@ impl Sidebar {
             this.update(cx, |this, cx| match result {
                 Ok(value) => {
                     this.is_collapsed = value.and_then(|value| value.as_bool()).unwrap_or(false);
+                    let is_collapsed = this.is_collapsed;
+                    this.panel
+                        .update(cx, |panel, cx| panel.set_collapsed(is_collapsed, cx));
                     let width = resolve_width(this.is_collapsed);
                     this.width = Transition::new(width, WIDTH_DURATION, ease_in_out);
                     cx.notify();
@@ -128,6 +120,9 @@ impl Sidebar {
 
     fn toggle_collapsed(&mut self, cx: &mut Context<Self>) {
         self.is_collapsed = !self.is_collapsed;
+        let is_collapsed = self.is_collapsed;
+        self.panel
+            .update(cx, |panel, cx| panel.set_collapsed(is_collapsed, cx));
         self.animate_width(cx);
         let collection = Library::global(cx).read(cx).collection().clone();
         let is_collapsed = self.is_collapsed;
@@ -145,23 +140,23 @@ impl Sidebar {
     }
 
     pub fn set_user_id(&mut self, user_id: u64, cx: &mut Context<Self>) {
-        self.user_id = Some(user_id);
+        self.panel
+            .update(cx, |panel, cx| panel.set_user_id(user_id, cx));
         self.feed_unseen
             .update(cx, |feed_unseen, cx| feed_unseen.load(user_id, cx));
         cx.notify();
     }
 
     pub fn set_current_view(&mut self, view: AppView, cx: &mut Context<Self>) {
+        self.panel
+            .update(cx, |panel, cx| panel.set_current_view(view.clone(), cx));
         self.current_view = view;
         cx.notify();
     }
 
-    fn sort_of(&self, filter: LibraryFilter, cx: &App) -> LibrarySort {
-        let index = LibraryFilter::ALL
-            .iter()
-            .position(|candidate| *candidate == filter)
-            .unwrap_or_default();
-        self.sort_dropdowns[index].read(cx).sort()
+    #[cfg(test)]
+    pub fn panel(&self) -> &Entity<LibraryPanel> {
+        &self.panel
     }
 
     fn navigate(&mut self, view: AppView, cx: &mut Context<Self>) {

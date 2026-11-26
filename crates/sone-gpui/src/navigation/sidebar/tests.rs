@@ -1,5 +1,3 @@
-use std::cell::RefCell;
-use std::rc::Rc;
 use std::time::Duration;
 
 use gpui_kit::base::Root;
@@ -8,21 +6,18 @@ use gpui_kit::{
     Render, ScrollDelta, ScrollEvent, Styled, TestAppContext, VisualTestContext, Window,
 };
 use serde_json::json;
-use sone_store::{
-    Favorite, FolderContents, FolderEntry, FolderItem, LibraryStore, Playlist, ROOT_FOLDER_ID,
-};
-use tidal_client::tidal_api::FavoriteKind;
+use sone_store::{FolderContents, FolderEntry, FolderItem, LibraryStore, Playlist, ROOT_FOLDER_ID};
 
 use super::{render_sidebar, Sidebar};
 use crate::appearance::DerivedTheme;
 use crate::collection::test_support::{open_library, sync_library};
 use crate::collection::Library;
-use crate::navigation::{AppView, FeedUnseen, LibraryFilter, ViewSelected};
+use crate::navigation::{AppView, FeedUnseen};
 use crate::shell::render_layout;
 
 const PLAYLIST_COUNT: usize = 60;
 
-struct Harness {
+pub(super) struct Harness {
     sidebar: Entity<Sidebar>,
 }
 
@@ -38,7 +33,7 @@ impl Render for Harness {
     }
 }
 
-fn store_playlists(store: &LibraryStore, titles: &[String]) {
+pub(super) fn store_playlists(store: &LibraryStore, titles: &[String]) {
     let entries = titles
         .iter()
         .enumerate()
@@ -61,7 +56,7 @@ fn store_playlists(store: &LibraryStore, titles: &[String]) {
         .unwrap();
 }
 
-fn open_sidebar(
+pub(super) fn open_sidebar(
     cx: &mut TestAppContext,
     fill: impl FnOnce(&LibraryStore),
 ) -> (Entity<Sidebar>, &mut VisualTestContext) {
@@ -111,48 +106,6 @@ fn playlists_changed_elsewhere_appear_and_disappear(cx: &mut TestAppContext) {
 
     assert!(cx.debug_bounds("sidebar-playlist-p0").is_some());
     assert!(cx.debug_bounds("sidebar-playlist-p1").is_none());
-}
-
-#[gpui_kit::test]
-fn the_pills_list_the_favorites_of_their_kind(cx: &mut TestAppContext) {
-    let (sidebar, cx) = open_sidebar(cx, |store| {
-        store_playlists(store, &["A".into()]);
-        for (kind, item) in [
-            (FavoriteKind::Album, json!({ "title": "Album" })),
-            (FavoriteKind::Artist, json!({ "name": "Artist" })),
-            (FavoriteKind::Mix, json!({ "title": "Mix" })),
-        ] {
-            let favorite = Favorite {
-                id: "7".into(),
-                added_at: "2026".into(),
-                item,
-            };
-            store.upsert_favorites(kind, &[favorite]).unwrap();
-        }
-    });
-    let views = Rc::new(RefCell::new(Vec::new()));
-    let _subscription = cx.update(|_, cx| {
-        let views = views.clone();
-        cx.subscribe(&sidebar, move |_, ViewSelected(view), _| {
-            views.borrow_mut().push(view.title().to_string());
-        })
-    });
-
-    for (filter, selector) in [
-        (LibraryFilter::Albums, "sidebar-album-7"),
-        (LibraryFilter::Artists, "sidebar-artist-7"),
-        (LibraryFilter::Mixes, "sidebar-mix-7"),
-    ] {
-        sidebar.update(cx, |sidebar, cx| {
-            sidebar.active_filter = filter;
-            cx.notify();
-        });
-        cx.update(|window, cx| window.draw(cx).clear(cx));
-        let row = cx.debug_bounds(selector).expect(selector);
-        cx.simulate_click(row.center(), Modifiers::default());
-    }
-
-    assert_eq!(*views.borrow(), ["Album", "Artist", "Mix"]);
 }
 
 fn measure_sidebar_width(cx: &mut VisualTestContext) -> f32 {
@@ -228,38 +181,6 @@ fn the_feed_shows_a_dot_while_it_has_unseen_activity(cx: &mut TestAppContext) {
     });
     cx.update(|window, cx| window.draw(cx).clear(cx));
     assert!(cx.debug_bounds("feed-unseen-dot").is_none());
-}
-
-#[gpui_kit::test]
-fn the_sort_dropdown_reorders_the_playlists_and_remembers_the_order(cx: &mut TestAppContext) {
-    let titles: Vec<String> = ["b-two", "a-one", "c-three"].map(String::from).to_vec();
-    let (_, cx) = open_sidebar(cx, |store| store_playlists(store, &titles));
-    cx.run_until_parked();
-    let top = |cx: &mut VisualTestContext, selector: &'static str| {
-        cx.update(|window, cx| window.draw(cx).clear(cx));
-        f32::from(cx.debug_bounds(selector).expect(selector).origin.y)
-    };
-
-    let dropdown = cx.debug_bounds("library-sort").expect("sort button");
-    cx.simulate_click(dropdown.center(), Modifiers::default());
-    cx.update(|window, cx| window.draw(cx).clear(cx));
-    let option = cx.debug_bounds("sort-option-NAME").expect("name option");
-    cx.simulate_click(option.center(), Modifiers::default());
-    cx.run_until_parked();
-
-    assert!(top(cx, "sidebar-playlist-p1") < top(cx, "sidebar-playlist-p0"));
-    assert!(top(cx, "sidebar-playlist-p0") < top(cx, "sidebar-playlist-p2"));
-    cx.update(|_, cx| {
-        let collection = Library::global(cx).read(cx).collection().clone();
-        let stored_value = collection
-            .store()
-            .preference("library-sort-playlists")
-            .unwrap();
-        assert_eq!(
-            stored_value,
-            Some(json!({ "order": "NAME", "direction": "ASC" }))
-        );
-    });
 }
 
 #[gpui_kit::test]

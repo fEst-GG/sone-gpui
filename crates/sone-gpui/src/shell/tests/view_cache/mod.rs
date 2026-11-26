@@ -71,20 +71,30 @@ impl Fixture {
         settle(cx);
     }
 
-    fn list_cached_views(&self, cx: &VisualTestContext) -> [EntityId; 4] {
-        self.layout.read_with(cx, |layout, _| {
+    fn list_cached_views(&self, cx: &VisualTestContext) -> [Vec<EntityId>; 4] {
+        self.layout.read_with(cx, |layout, cx| {
             [
-                layout.sidebar.entity_id(),
-                layout.page_area.entity_id(),
-                layout.player_bar.entity_id(),
-                layout.drawer_view.entity_id(),
+                vec![
+                    layout.sidebar.entity_id(),
+                    layout.sidebar.read(cx).panel().entity_id(),
+                ],
+                vec![layout.page_area.entity_id()],
+                vec![layout.player_bar.entity_id()],
+                vec![layout.drawer_view.entity_id()],
             ]
         })
     }
 
     fn count_renders(&self, cx: &mut VisualTestContext) -> [usize; 4] {
         let views = self.list_cached_views(cx);
-        cx.update(|_, cx| views.map(|view_id| count_renders(view_id, cx)))
+        cx.update(|_, cx| {
+            views.map(|view_ids| {
+                view_ids
+                    .into_iter()
+                    .map(|view_id| count_renders(view_id, cx))
+                    .sum()
+            })
+        })
     }
 
     fn list_redrawn(

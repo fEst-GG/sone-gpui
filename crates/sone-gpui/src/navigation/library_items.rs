@@ -96,44 +96,9 @@ pub fn resolve_creator_name(playlist: &PlaylistSummary) -> Option<String> {
     }
 }
 
-pub fn format_playlist_subtitle(playlist: &PlaylistSummary, user_id: Option<u64>) -> String {
-    let creator = if is_own_playlist(playlist, user_id) {
-        Some("You".to_string())
-    } else {
-        resolve_creator_name(playlist)
-    };
-    let count = playlist
-        .number_of_tracks
-        .map(|_| format_playlist_count(playlist.number_of_tracks, playlist.number_of_videos));
-    let subtitle = [creator, count]
-        .into_iter()
-        .flatten()
-        .filter(|part| !part.is_empty())
-        .collect::<Vec<_>>()
-        .join(" · ");
-    if subtitle.is_empty() {
-        "Playlist".to_string()
-    } else {
-        subtitle
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{
-        format_folder_subtitle, format_playlist_count, format_playlist_subtitle, PlaylistSummary,
-    };
-
-    fn make_summary(creator_id: Option<u64>, creator_name: Option<&str>) -> PlaylistSummary {
-        PlaylistSummary {
-            uuid: "uuid".into(),
-            title: "Mix".into(),
-            number_of_tracks: Some(3),
-            creator_id,
-            creator_name: creator_name.map(str::to_string),
-            ..Default::default()
-        }
-    }
+    use super::{format_folder_subtitle, format_playlist_count};
 
     #[test]
     fn count_labels_match_the_web_wording() {
@@ -146,27 +111,5 @@ mod tests {
         assert_eq!(format_folder_subtitle(None), "Folder");
         assert_eq!(format_folder_subtitle(Some(1)), "1 playlist");
         assert_eq!(format_folder_subtitle(Some(0)), "0 playlists");
-    }
-
-    #[test]
-    fn subtitles_name_the_creator_unless_the_playlist_is_yours() {
-        assert_eq!(
-            format_playlist_subtitle(&make_summary(Some(7), None), Some(7)),
-            "You · 3 Tracks"
-        );
-        assert_eq!(
-            format_playlist_subtitle(&make_summary(Some(0), None), Some(7)),
-            "TIDAL · 3 Tracks"
-        );
-        assert_eq!(
-            format_playlist_subtitle(&make_summary(Some(9), Some("Ana")), Some(7)),
-            "Ana · 3 Tracks"
-        );
-        let mut unknown_count = make_summary(Some(9), None);
-        unknown_count.number_of_tracks = None;
-        assert_eq!(
-            format_playlist_subtitle(&unknown_count, Some(7)),
-            "Playlist"
-        );
     }
 }

@@ -11,7 +11,6 @@ pub struct SortChanged(pub LibrarySort);
 pub struct SortDropdown {
     filter: LibraryFilter,
     sort: LibrarySort,
-    is_compact: bool,
     is_open: bool,
     _restore_task: Option<Task<()>>,
 }
@@ -19,20 +18,15 @@ pub struct SortDropdown {
 impl EventEmitter<SortChanged> for SortDropdown {}
 
 impl SortDropdown {
-    pub fn new(filter: LibraryFilter, is_compact: bool, cx: &mut Context<Self>) -> Self {
+    pub fn new(filter: LibraryFilter, cx: &mut Context<Self>) -> Self {
         let mut dropdown = Self {
             filter,
             sort: LibrarySort::default_for(filter),
-            is_compact,
             is_open: false,
             _restore_task: None,
         };
         dropdown.restore(cx);
         dropdown
-    }
-
-    pub fn sort(&self) -> LibrarySort {
-        self.sort
     }
 
     fn restore(&mut self, cx: &mut Context<Self>) {
@@ -140,7 +134,6 @@ impl Render for SortDropdown {
         let hover_text = theme.text_primary;
         let hover_bg = theme.border_subtle;
         let tooltip = SharedString::from(format!("Sort by: {}", self.sort.label(self.filter)));
-        let is_compact = self.is_compact;
         div()
             .relative()
             .child(
@@ -153,37 +146,22 @@ impl Render for SortDropdown {
                     .gap(px(6.))
                     .cursor_pointer()
                     .text_color(theme.text_muted)
-                    .hover(move |style| {
-                        let style = style.text_color(hover_text);
-                        if is_compact {
-                            style
-                        } else {
-                            style.bg(hover_bg)
-                        }
-                    })
-                    .map(|this| {
-                        if is_compact {
-                            this.p_1()
-                        } else {
-                            this.px(px(10.))
-                                .py_1()
-                                .rounded_md()
-                                .text_size(px(12.))
-                                .line_height(px(16.))
-                        }
-                    })
+                    .hover(move |style| style.text_color(hover_text).bg(hover_bg))
+                    .px(px(10.))
+                    .py_1()
+                    .rounded_md()
+                    .text_size(px(12.))
+                    .line_height(px(16.))
                     .tooltip(move |window, cx| new_tooltip(tooltip.clone()).build(window, cx))
                     .child(
                         svg()
                             .path("icons/arrow-up-down.svg")
-                            .size(px(if is_compact { 14. } else { 13. }))
+                            .size(px(13.))
                             .text_color(theme.text_muted)
                             .group_hover("library-sort", move |style| style.text_color(hover_text)),
                     )
-                    .when(!is_compact, |this| {
-                        this.child(self.sort.label(self.filter))
-                            .child(div().text_size(px(10.)).child(self.arrow()))
-                    })
+                    .child(self.sort.label(self.filter))
+                    .child(div().text_size(px(10.)).child(self.arrow()))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.is_open = !this.is_open;
                         cx.notify();

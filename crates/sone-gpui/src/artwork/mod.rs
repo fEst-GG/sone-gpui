@@ -110,7 +110,7 @@ pub fn render_image(image: &Arc<RenderImage>) -> Img {
     })
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ImageKind {
     Album,
     Playlist,

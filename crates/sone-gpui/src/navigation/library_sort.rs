@@ -1,5 +1,4 @@
 use serde_json::{json, Value};
-use sone_store::{Favorite, FolderEntry, FolderItem};
 
 use super::LibraryFilter;
 
@@ -106,71 +105,11 @@ impl LibrarySort {
             is_ascending: value.get("direction")?.as_str()? == "ASC",
         })
     }
-
-    fn apply<T>(self, items: &mut [T], key: impl Fn(&T) -> String) {
-        items.sort_by_cached_key(|item| key(item));
-        if !self.is_ascending {
-            items.reverse();
-        }
-    }
-
-    pub fn sort_entries(self, entries: &mut [FolderEntry]) {
-        self.apply(entries, |entry| match (&entry.item, self.order) {
-            (FolderItem::Folder(folder), "NAME") => folder.name.to_lowercase(),
-            (FolderItem::Playlist(playlist), "NAME") => playlist.title.to_lowercase(),
-            (FolderItem::Folder(folder), "DATE_UPDATED") => folder.last_modified.clone(),
-            (FolderItem::Playlist(playlist), "DATE_UPDATED") => playlist.last_modified.clone(),
-            _ => entry.added_at.clone(),
-        });
-    }
-
-    pub fn sort_favorites(self, favorites: &mut [Favorite]) {
-        let text = |favorite: &Favorite, path: &str| {
-            favorite
-                .item
-                .pointer(path)
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_lowercase()
-        };
-        self.apply(favorites, |favorite| match self.order {
-            "NAME" => {
-                let name = text(favorite, "/title");
-                if name.is_empty() {
-                    text(favorite, "/name")
-                } else {
-                    name
-                }
-            }
-            "ARTIST" => text(favorite, "/artist/name"),
-            "RELEASE_DATE" => text(favorite, "/releaseDate"),
-            "MIX_TYPE" => text(favorite, "/mixType"),
-            _ => favorite.added_at.clone(),
-        });
-    }
 }
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
-    use sone_store::Favorite;
-
     use super::{LibraryFilter, LibrarySort};
-
-    fn album(id: &str, title: &str, artist: &str, added_at: &str) -> Favorite {
-        Favorite {
-            id: id.into(),
-            added_at: added_at.into(),
-            item: json!({ "title": title, "artist": { "name": artist } }),
-        }
-    }
-
-    fn ids(favorites: &[Favorite]) -> Vec<&str> {
-        favorites
-            .iter()
-            .map(|favorite| favorite.id.as_str())
-            .collect()
-    }
 
     #[test]
     fn selecting_the_same_order_flips_the_direction_and_a_new_one_resets_it() {
@@ -179,25 +118,6 @@ mod tests {
         assert!(sort.select("DATE").is_ascending);
         assert!(sort.select("NAME").is_ascending);
         assert!(!sort.select("ARTIST").is_ascending);
-    }
-
-    #[test]
-    fn favorites_sort_by_the_chosen_order() {
-        let mut favorites = vec![
-            album("1", "beta", "Zoe", "2026-01-01"),
-            album("2", "Alpha", "adam", "2026-01-03"),
-            album("3", "gamma", "Mia", "2026-01-02"),
-        ];
-        let sort = |order, is_ascending| LibrarySort {
-            order,
-            is_ascending,
-        };
-        sort("NAME", true).sort_favorites(&mut favorites);
-        assert_eq!(ids(&favorites), ["2", "1", "3"]);
-        sort("ARTIST", false).sort_favorites(&mut favorites);
-        assert_eq!(ids(&favorites), ["1", "3", "2"]);
-        sort("DATE", false).sort_favorites(&mut favorites);
-        assert_eq!(ids(&favorites), ["2", "3", "1"]);
     }
 
     #[test]

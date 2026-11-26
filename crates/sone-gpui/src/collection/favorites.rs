@@ -59,6 +59,10 @@ impl Library {
             .unwrap_or_default()
     }
 
+    pub fn favorite_count(&self, kind: FavoriteKind) -> usize {
+        self.favorite_ids.get(&kind).map_or(0, HashSet::len)
+    }
+
     pub fn favorites_revision(&self, kind: FavoriteKind) -> usize {
         self.favorites
             .get(&kind)

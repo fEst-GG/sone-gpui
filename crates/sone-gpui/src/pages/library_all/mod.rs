@@ -93,7 +93,7 @@ impl LibraryAllView {
         });
         let placeholder = resolve_view_labels(filter).1;
         let filter_input = cx.new(|_| FilterInput::new(placeholder));
-        let sort_dropdown = cx.new(|cx| SortDropdown::new(filter, false, cx));
+        let sort_dropdown = cx.new(|cx| SortDropdown::new(filter, cx));
         let filter_subscription =
             cx.subscribe(&filter_input, |this, input, _: &FilterChanged, cx| {
                 this.query = input.read(cx).query().to_string();

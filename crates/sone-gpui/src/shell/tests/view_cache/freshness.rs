@@ -216,8 +216,8 @@ const LIBRARY_ACTIONS: [(&str, Action); 10] = [
 ];
 
 const SHELL_ACTIONS: [(&str, Action); 20] = [
-    ("sort menu", |_, cx| click("library-sort", cx)),
-    ("sort option", |_, cx| click("sort-option-NAME", cx)),
+    ("chip", |_, cx| click("library-chip-albums", cx)),
+    ("cleared chip", |_, cx| click("library-chip-clear", cx)),
     ("favorites", Fixture::show_favorites),
     ("row hover", |_, cx| hover(ROW_POSITION, cx)),
     ("shortcuts over a hovered row", |_, cx| {
