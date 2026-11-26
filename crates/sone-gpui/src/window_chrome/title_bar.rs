@@ -9,28 +9,16 @@ const INACTIVE_CONTROLS_OPACITY: f32 = 0.6;
 const CONTROL_WIDTH: f32 = 28.;
 const CONTROL_GAP: f32 = 4.;
 const CLOSE_HOVER_TEXT: u32 = 0xef4444ff;
-const PRESSED_DIMMING: f32 = 0.8;
 
 struct GlyphColors {
     rest: Rgba,
     hover: Rgba,
-    pressed: Rgba,
-}
-
-fn dim(color: Rgba) -> Rgba {
-    Rgba {
-        r: color.r * PRESSED_DIMMING,
-        g: color.g * PRESSED_DIMMING,
-        b: color.b * PRESSED_DIMMING,
-        a: color.a,
-    }
 }
 
 fn pick_glyph_colors(hover: Rgba, theme: &DerivedTheme) -> GlyphColors {
     GlyphColors {
         rest: theme.text_muted,
         hover,
-        pressed: dim(hover),
     }
 }
 
@@ -50,21 +38,25 @@ fn render_control(
     colors: GlyphColors,
     on_click: impl Fn(&mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
-    let (hover, pressed) = (colors.hover, colors.pressed);
+    let hover = colors.hover;
     div()
         .id(id)
         .debug_selector(move || id.into())
+        .group(id)
         .w(px(CONTROL_WIDTH))
         .h_full()
         .flex()
         .items_center()
         .justify_center()
         .cursor_pointer()
-        .text_color(colors.rest)
-        .hover(move |style| style.text_color(hover))
-        .active(move |style| style.text_color(pressed))
         .tooltip(move |window, cx| new_tooltip(tooltip).build(window, cx))
-        .child(svg().path(icon).size(px(icon_size)))
+        .child(
+            svg()
+                .path(icon)
+                .size(px(icon_size))
+                .text_color(colors.rest)
+                .group_hover(id, move |style| style.text_color(hover)),
+        )
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_click(move |_, window, cx| on_click(window, cx))
 }
@@ -198,9 +190,7 @@ mod tests {
     }
 
     #[gpui_kit::test]
-    fn the_glyph_colors_change_on_hover_and_dim_on_press_and_close_turns_red(
-        cx: &mut TestAppContext,
-    ) {
+    fn the_glyph_brightens_on_hover_and_the_close_glyph_turns_red(cx: &mut TestAppContext) {
         cx.update(|cx| {
             gpui_kit::init(cx);
             apply_theme(DEFAULT_THEME, cx);
@@ -213,7 +203,6 @@ mod tests {
         assert_eq!(close.hover, rgba(0xef4444ff));
         for colors in [plain, close] {
             assert_ne!(colors.rest, colors.hover);
-            assert!(colors.pressed.r < colors.hover.r && colors.pressed.g <= colors.hover.g);
         }
     }
 
