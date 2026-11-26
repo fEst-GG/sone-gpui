@@ -11,6 +11,7 @@ use crate::collection::test_support::wait_until;
 use crate::main_window::MainWindow;
 use crate::navigation::{AppView, PlaylistSummary};
 use crate::shell::Layout;
+use crate::window_layout::{AdaptiveLayout, LayoutClass};
 
 const SCROLL_DISTANCE: f32 = 2000.;
 
@@ -184,4 +185,32 @@ fn a_round_trip_keeps_a_fullscreen_window_fullscreen(cx: &mut TestAppContext) {
     toggle(&fixture, cx);
 
     assert_eq!(read_window_mode(cx), (false, true));
+}
+
+fn read_size_class(cx: &mut TestAppContext) -> (LayoutClass, bool) {
+    cx.update(|cx| {
+        let layout = AdaptiveLayout::global(cx);
+        let layout = layout.read(cx);
+        (layout.class(), layout.is_short())
+    })
+}
+
+#[gpui_kit::test]
+fn the_mini_player_leaves_the_layout_class_alone(cx: &mut TestAppContext) {
+    let fixture = open_fixture(cx, &[1]);
+    let handle = read_main_handle(cx);
+    cx.simulate_window_resize(handle, size(px(1240.), px(680.)));
+    cx.run_until_parked();
+    assert_eq!(read_size_class(cx), (LayoutClass::Wide, true));
+
+    toggle(&fixture, cx);
+    cx.simulate_window_resize(handle, size(px(300.), px(150.)));
+    cx.run_until_parked();
+    assert_eq!(read_size_class(cx), (LayoutClass::Wide, true));
+    toggle(&fixture, cx);
+    assert_eq!(read_size_class(cx), (LayoutClass::Wide, true));
+
+    cx.simulate_window_resize(handle, size(px(620.), px(680.)));
+    cx.run_until_parked();
+    assert_eq!(read_size_class(cx), (LayoutClass::Mobile, true));
 }

@@ -17,6 +17,7 @@ use crate::idle_inhibition::IdleInhibition;
 use crate::lyrics::LyricsCache;
 use crate::maximized_player::{MaximizedPlayer, MaximizedView};
 use crate::menu::MenuHost;
+use crate::mini_player::MiniPlayer;
 use crate::navigation::FeedUnseen;
 use crate::now_playing::Drawer;
 use crate::pages::CurrentUser;
@@ -27,6 +28,7 @@ use crate::settings_sheet::{RefreshRequested, SettingsHost, SettingsSheet, Sheet
 use crate::signal_path::SignalPathView;
 use crate::toast::Toaster;
 use crate::window_chrome::{render_resize_edges, render_title_bar, TitleBarMode};
+use crate::window_layout::AdaptiveLayout;
 
 enum Screen {
     Login(Entity<Login>),
@@ -112,6 +114,7 @@ impl RootView {
             _login_subscription: None,
             _logout_subscription: None,
         };
+        root.sync_adaptive_layout(window, cx);
         if is_signed_in {
             root.show_library(cx);
         } else {
@@ -134,7 +137,10 @@ impl RootView {
 
     fn observe_window(window: &mut Window, cx: &mut Context<Self>) -> Vec<Subscription> {
         vec![
-            cx.observe_window_bounds(window, |_, _, cx| cx.notify()),
+            cx.observe_window_bounds(window, |this, window, cx| {
+                this.sync_adaptive_layout(window, cx);
+                cx.notify();
+            }),
             cx.observe_window_activation(window, |_, window, cx| {
                 let trigger = match window.is_window_active() {
                     true => SyncTrigger::WindowActivated,
@@ -144,6 +150,16 @@ impl RootView {
                 cx.notify();
             }),
         ]
+    }
+
+    fn sync_adaptive_layout(&self, window: &Window, cx: &mut App) {
+        let is_mini_open = MiniPlayer::try_global(cx).is_some_and(|mini| mini.read(cx).is_open());
+        if is_mini_open || self.mini_view.is_some() {
+            return;
+        }
+        let viewport = window.viewport_size();
+        AdaptiveLayout::global(cx)
+            .update(cx, |layout, cx| layout.apply_viewport_size(viewport, cx));
     }
 
     #[cfg(test)]
@@ -177,6 +193,7 @@ impl RootView {
     pub fn attach_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.window_handle = window.window_handle();
         self._window_subscriptions = Self::observe_window(window, cx);
+        self.sync_adaptive_layout(window, cx);
         self.maximized
             .update(cx, |maximized, cx| maximized.attach_window(window, cx));
         if let Screen::Library(layout) = &self.screen {

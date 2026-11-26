@@ -54,6 +54,7 @@ mod test_scope;
 mod toast;
 mod tray;
 mod window_chrome;
+mod window_layout;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
