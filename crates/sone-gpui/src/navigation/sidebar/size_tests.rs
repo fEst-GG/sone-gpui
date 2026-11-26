@@ -1,10 +1,11 @@
 use std::time::Duration;
 
-use gpui_kit::{point, px, Modifiers, MouseButton, TestAppContext, VisualTestContext};
+use gpui_kit::{point, px, size, Modifiers, MouseButton, TestAppContext, VisualTestContext};
 use serde_json::json;
 
 use super::tests::{measure_sidebar_width, open_sidebar, store_playlists};
 use crate::collection::Library;
+use crate::window_layout::AdaptiveLayout;
 
 fn click(cx: &mut VisualTestContext, selector: &'static str) {
     let bounds = cx.debug_bounds(selector).expect(selector);
@@ -141,4 +142,88 @@ fn the_edge_follows_the_width_through_a_slow_drag(cx: &mut TestAppContext) {
     cx.run_until_parked();
 
     assert_eq!(measure_sidebar_width(cx), 60.);
+}
+
+fn apply_window_size(cx: &mut VisualTestContext, width: f32, height: f32) {
+    cx.update(|_, cx| {
+        AdaptiveLayout::global(cx).update(cx, |layout, cx| {
+            layout.apply_viewport_size(size(px(width), px(height)), cx)
+        })
+    });
+    cx.executor().advance_clock(Duration::from_millis(400));
+    cx.run_until_parked();
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+}
+
+#[gpui_kit::test]
+fn narrow_clamps_the_width_and_wide_restores_the_users_choice(cx: &mut TestAppContext) {
+    let (_, cx) = open_sidebar(cx, |_| {});
+    click(cx, "library-enlarge");
+    cx.executor().advance_clock(Duration::from_millis(400));
+    cx.run_until_parked();
+
+    apply_window_size(cx, 1000., 800.);
+    assert_eq!(measure_sidebar_width(cx), 240.);
+    assert!(cx.debug_bounds("library-column-headers").is_none());
+    assert!(cx.debug_bounds("sidebar-edge").is_none());
+    assert_eq!(read_preference(cx, "sidebar-width"), Some(json!(560.)));
+
+    apply_window_size(cx, 1400., 800.);
+    assert_eq!(measure_sidebar_width(cx), 560.);
+    assert!(cx.debug_bounds("sidebar-edge").is_some());
+}
+
+#[gpui_kit::test]
+fn narrow_keeps_the_users_collapse(cx: &mut TestAppContext) {
+    let (_, cx) = open_sidebar(cx, |_| {});
+    apply_window_size(cx, 1000., 800.);
+    assert_eq!(measure_sidebar_width(cx), 240.);
+
+    click(cx, "library-collapse");
+    assert_eq!(measure_sidebar_width(cx), 60.);
+    assert_eq!(read_preference(cx, "sidebar-collapsed"), Some(json!(true)));
+
+    apply_window_size(cx, 1400., 800.);
+    assert_eq!(measure_sidebar_width(cx), 60.);
+    click(cx, "library-collapse");
+    assert_eq!(measure_sidebar_width(cx), 280.);
+}
+
+#[gpui_kit::test]
+fn rail_shows_the_rail_and_a_peek_is_not_persisted(cx: &mut TestAppContext) {
+    let (_, cx) = open_sidebar(cx, |_| {});
+    apply_window_size(cx, 840., 700.);
+    assert_eq!(measure_sidebar_width(cx), 60.);
+    assert!(cx.debug_bounds("sidebar-edge").is_none());
+
+    click(cx, "library-collapse");
+    assert_eq!(measure_sidebar_width(cx), 240.);
+    assert_eq!(read_preference(cx, "sidebar-collapsed"), None);
+
+    click(cx, "library-collapse");
+    assert_eq!(measure_sidebar_width(cx), 60.);
+
+    click(cx, "library-collapse");
+    apply_window_size(cx, 1400., 800.);
+    assert_eq!(measure_sidebar_width(cx), 280.);
+    assert_eq!(read_preference(cx, "sidebar-width"), None);
+}
+
+#[gpui_kit::test]
+fn narrow_ignores_the_enlarge_and_fullscreen_requests(cx: &mut TestAppContext) {
+    let (sidebar, cx) = open_sidebar(cx, |_| {});
+    apply_window_size(cx, 1000., 800.);
+
+    cx.update(|_, cx| {
+        sidebar.update(cx, |sidebar, cx| {
+            sidebar.toggle_enlarged(cx);
+            sidebar.toggle_fullscreen(cx);
+        })
+    });
+    cx.executor().advance_clock(Duration::from_millis(400));
+    cx.run_until_parked();
+
+    assert_eq!(measure_sidebar_width(cx), 240.);
+    assert!(!sidebar.read_with(cx, |sidebar, _| sidebar.is_fullscreen()));
+    assert_eq!(read_preference(cx, "sidebar-width"), None);
 }

@@ -16,6 +16,7 @@ use crate::now_playing::Transition;
 use crate::offline::Downloads;
 use crate::playback::Player;
 use crate::redraw::render_cached;
+use crate::window_layout::{AdaptiveLayout, LayoutClass};
 pub use library::{LibraryPanel, SizeRequest};
 pub use size::SidebarMode;
 use size::{default_width, WIDTH_DURATION};
@@ -25,6 +26,8 @@ pub struct Sidebar {
     is_collapsed: bool,
     is_fullscreen: bool,
     is_resizing: bool,
+    layout: LayoutClass,
+    is_peeking: bool,
     open_width: f32,
     width: Transition,
     _persist_task: Option<Task<()>>,
@@ -34,6 +37,7 @@ pub struct Sidebar {
     _library_observation: Subscription,
     _downloads_observation: Subscription,
     _feed_observation: Subscription,
+    _layout_observation: Subscription,
     _panel_subscriptions: [Subscription; 2],
 }
 
@@ -56,6 +60,7 @@ impl Sidebar {
         let library = Library::global(cx);
         let feed_unseen = FeedUnseen::global(cx);
         let user_id = AppState::global(cx).tidal_client.user_id();
+        let adaptive_layout = AdaptiveLayout::global(cx);
         let panel = cx.new(|cx| {
             LibraryPanel::new(
                 current_view.clone(),
@@ -80,6 +85,8 @@ impl Sidebar {
             is_collapsed: false,
             is_fullscreen: false,
             is_resizing: false,
+            layout: adaptive_layout.read(cx).class(),
+            is_peeking: false,
             open_width: default_width(),
             width: Transition::new(default_width(), WIDTH_DURATION, ease_in_out),
             _persist_task: None,
@@ -89,6 +96,10 @@ impl Sidebar {
             _library_observation: cx.observe(&library, |_, _, cx| cx.notify()),
             _downloads_observation: cx.observe(&Downloads::global(cx), |_, _, cx| cx.notify()),
             _feed_observation: cx.observe(&feed_unseen, |_, _, cx| cx.notify()),
+            _layout_observation: cx.observe(&adaptive_layout, |this, layout, cx| {
+                let class = layout.read(cx).class();
+                this.set_layout(class, cx)
+            }),
             _panel_subscriptions: panel_subscriptions,
         };
         sidebar.restore_size(cx);

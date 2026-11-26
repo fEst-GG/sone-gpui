@@ -164,14 +164,19 @@ impl Render for Sidebar {
                         cx,
                     )),
             )
-            .child(div().flex_1().min_h_0().when(!self.is_fullscreen, |this| {
-                this.child(render_cached(self.panel.clone(), window).size_full())
-            }))
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .when(!self.is_fullscreen(), |this| {
+                        this.child(render_cached(self.panel.clone(), window).size_full())
+                    }),
+            )
             .children(render_sidebar_status(self.is_rail(), &theme, cx))
             .on_drag_move(cx.listener(|this, event: &DragMoveEvent<EdgeDrag>, _, cx| {
                 this.drag_to(f32::from(event.event.position.x - event.bounds.left()), cx);
             }))
-            .when(!self.is_fullscreen, |this| {
+            .when(!self.is_fullscreen() && !self.is_adapted(), |this| {
                 this.child(self.render_edge(&theme))
             })
             .when(is_resizing, |this| this.child(render_resize_cursor()))
