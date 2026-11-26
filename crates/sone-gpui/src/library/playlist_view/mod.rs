@@ -25,6 +25,7 @@ use crate::menu::{PlaylistContext, TrackTarget};
 use crate::navigation::{PlaylistSummary, ViewSelected};
 use crate::offline::Downloads;
 use crate::pages::detail_header::HeaderMetrics;
+use crate::pages::measure::MeasuredSize;
 use crate::pages::loading::PageError;
 use crate::pages::page::render_list_backdrop;
 use crate::pages::skeleton::{render_detail_skeleton, DetailKind};
@@ -54,6 +55,7 @@ pub struct PlaylistView {
     player: Entity<Player>,
     scroll_handle: VirtualListScrollHandle,
     smooth_scroll: SmoothScroll,
+    header_size: MeasuredSize,
     _load_task: Option<Task<()>>,
     _summary_task: Option<Task<()>>,
     _sort_task: Option<Task<()>>,
@@ -115,6 +117,7 @@ impl PlaylistView {
             player,
             smooth_scroll: SmoothScroll::new(scroll_handle.base_handle()),
             scroll_handle,
+            header_size: MeasuredSize::default(),
             _load_task: None,
             _summary_task: None,
             _sort_task: None,
@@ -183,8 +186,17 @@ impl PlaylistView {
 
     fn item_sizes(&self, cx: &App) -> Rc<Vec<Size<Pixels>>> {
         let metrics = HeaderMetrics::PLAYLIST.resolve(cx);
+        // The stacked header height follows title wrapping, so its slot uses the measured size.
+        let header_height = match metrics.is_stacked() {
+            true => self
+                .header_size
+                .get()
+                .map(|size| f32::from(size.height))
+                .unwrap_or(metrics.measure_height(HEADER_HEIGHT, 0.)),
+            false => metrics.measure_height(HEADER_HEIGHT, 0.),
+        };
         let mut sizes = vec![
-            size(px(0.), px(metrics.measure_height(HEADER_HEIGHT, 0.))),
+            size(px(0.), px(header_height)),
             size(px(0.), px(FILTER_HEIGHT + metrics.row_bottom())),
             size(px(0.), px(COLUMN_HEADER_HEIGHT)),
         ];

@@ -43,25 +43,29 @@ impl PlaylistView {
                 .into_any_element(),
             theme,
         );
-        DetailHeader::new(
+        let header = DetailHeader::new(
             art.into_any_element(),
             "Playlist",
             self.playlist.title.clone(),
             buttons.into_any_element(),
             theme,
         )
-        .metrics(metrics)
-        .height(metrics.measure_height(HEADER_HEIGHT, 0.))
-        .banner(render_cover_banner(
-            cover,
-            BannerVariant::Blur,
-            theme,
-            window,
-            cx,
-        ))
-        .actions(self.render_actions(theme, cx))
-        .details(self.render_details(theme))
-        .into_any_element()
+        .metrics(metrics);
+        let header = match metrics.is_stacked() {
+            true => header.with_measured_size(self.header_size.clone()),
+            false => header.height(metrics.measure_height(HEADER_HEIGHT, 0.)),
+        };
+        header
+            .banner(render_cover_banner(
+                cover,
+                BannerVariant::Blur,
+                theme,
+                window,
+                cx,
+            ))
+            .actions(self.render_actions(theme, cx))
+            .details(self.render_details(theme))
+            .into_any_element()
     }
 
     fn render_details(&self, theme: &DerivedTheme) -> Vec<AnyElement> {

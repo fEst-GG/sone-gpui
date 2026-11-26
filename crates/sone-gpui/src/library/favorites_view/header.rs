@@ -58,17 +58,21 @@ impl FavoritesView {
                 metrics.scale_to_cover(80.),
                 Corners::all(px(8.)),
             ));
-        DetailHeader::new(
+        let header = DetailHeader::new(
             cover.into_any_element(),
             "Collection",
             "Loved Tracks",
             buttons.into_any_element(),
             theme,
         )
-        .metrics(metrics)
-        .height(measure_header(metrics))
-        .banner(self.banner.clone())
-        .details([div()
+        .metrics(metrics);
+        let header = match metrics.is_stacked() {
+            true => header.with_measured_size(self.header_size.clone()),
+            false => header.height(measure_header(metrics)),
+        };
+        header
+            .banner(self.banner.clone())
+            .details([div()
             .mt(px(9.))
             .text_size(px(12.))
             .font_weight(TypeRole::LabelMedium.weight())
@@ -80,13 +84,13 @@ impl FavoritesView {
                 0.025,
             ))
             .into_any_element()])
-        .footer(
-            div()
-                .px_8()
-                .pb(px(metrics.row_bottom()))
-                .child(self.filter.clone()),
-        )
-        .into_any_element()
+            .footer(
+                div()
+                    .px_8()
+                    .pb(px(metrics.row_bottom()))
+                    .child(self.filter.clone()),
+            )
+            .into_any_element()
     }
 
     fn render_download(&self) -> Option<DownloadToggle> {

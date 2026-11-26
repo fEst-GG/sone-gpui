@@ -23,6 +23,7 @@ use crate::library::filter_input::{is_match, FilterChanged, FilterInput};
 use crate::library::track_sort::TrackSort;
 use crate::navigation::ViewSelected;
 use crate::offline::Downloads;
+use crate::pages::measure::MeasuredSize;
 use crate::playback::Player;
 use crate::smooth_scroll::SmoothScroll;
 use banner::Banner;
@@ -86,6 +87,7 @@ pub struct FavoritesView {
     scroll_handle: VirtualListScrollHandle,
     smooth_scroll: SmoothScroll,
     content_width: Rc<Cell<Pixels>>,
+    header_size: MeasuredSize,
     _sort_task: Option<Task<()>>,
     last_sort_save: Option<oneshot::Receiver<()>>,
     _subscriptions: [Subscription; 4],
@@ -139,6 +141,7 @@ impl FavoritesView {
             smooth_scroll: SmoothScroll::new(scroll_handle.base_handle()),
             scroll_handle,
             content_width: Rc::default(),
+            header_size: MeasuredSize::default(),
             _sort_task: None,
             last_sort_save: None,
             _subscriptions: subscriptions,

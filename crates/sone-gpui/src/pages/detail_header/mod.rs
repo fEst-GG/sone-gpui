@@ -6,6 +6,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 pub use self::metrics::HeaderMetrics;
+use super::measure::MeasuredSize;
 use super::page::render_page_container;
 use crate::appearance::{render_tracked_text, DerivedTheme, TypeRole};
 
@@ -14,6 +15,7 @@ pub struct DetailHeader {
     theme: DerivedTheme,
     metrics: HeaderMetrics,
     height: Option<f32>,
+    measure: Option<MeasuredSize>,
     banner: Option<AnyElement>,
     cover: AnyElement,
     label: &'static str,
@@ -36,6 +38,7 @@ impl DetailHeader {
             theme: *theme,
             metrics: HeaderMetrics::STANDARD,
             height: None,
+            measure: None,
             banner: None,
             cover,
             label,
@@ -54,6 +57,11 @@ impl DetailHeader {
 
     pub fn height(mut self, height: f32) -> Self {
         self.height = Some(height);
+        self
+    }
+
+    pub fn with_measured_size(mut self, size: MeasuredSize) -> Self {
+        self.measure = Some(size);
         self
     }
 
@@ -156,6 +164,7 @@ impl RenderOnce for DetailHeader {
             .w_full()
             .when_some(self.height, |this, height| this.h(px(height)))
             .children(self.banner)
+            .when_some(self.measure, |this, size| this.child(size.probe()))
             .child(
                 render_page_container()
                     .relative()

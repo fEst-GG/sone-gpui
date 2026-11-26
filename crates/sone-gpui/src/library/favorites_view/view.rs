@@ -74,7 +74,15 @@ impl FavoritesView {
 
     fn item_height(&self, item: &ListItem, metrics: HeaderMetrics) -> f32 {
         match item {
-            ListItem::Header => measure_header(metrics),
+            // The stacked header height follows title wrapping, so its slot uses the measured size.
+            ListItem::Header => match metrics.is_stacked() {
+                true => self
+                    .header_size
+                    .get()
+                    .map(|size| f32::from(size.height))
+                    .unwrap_or(measure_header(metrics)),
+                false => measure_header(metrics),
+            },
             ListItem::Tabs => measure_tabs(metrics),
             ListItem::ColumnHeader => COLUMN_HEADER_HEIGHT,
             ListItem::Skeleton | ListItem::Track(_) => ROW_HEIGHT,

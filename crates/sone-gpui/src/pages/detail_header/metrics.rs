@@ -136,6 +136,10 @@ impl HeaderMetrics {
         self.row_bottom
     }
 
+    pub fn is_stacked(self) -> bool {
+        self.is_stacked
+    }
+
     pub fn scale_to_cover(self, regular_size: f32) -> f32 {
         regular_size * self.cover_size / REGULAR_COVER_SIZE
     }

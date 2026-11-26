@@ -64,6 +64,23 @@ fn a_short_window_shows_track_rows_below_the_header(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_mobile_header_keeps_the_tabs_below_the_controls(cx: &mut TestAppContext) {
+    let cx = open_loved_tracks(cx);
+    apply_window_size(cx, 620., 680.);
+    cx.simulate_resize(size(px(620.), px(680.)));
+    settle(cx);
+
+    let controls = read_bounds(cx, "favorites-play");
+    let tabs = read_bounds(cx, "favorites-Tracks");
+    assert!(
+        tabs.origin.y > controls.bottom(),
+        "tabs must start below the header controls, tabs y {} vs controls bottom {}",
+        tabs.origin.y,
+        controls.bottom()
+    );
+}
+
+#[gpui_kit::test]
 fn the_header_adapts_to_short_desktop_and_mobile_windows(cx: &mut TestAppContext) {
     let cx = open_loved_tracks(cx);
     let cases = [
