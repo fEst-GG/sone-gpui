@@ -17,7 +17,7 @@ log = "0.4"
 base64 = "0.21"
 md5 = "0.7"
 image = "0.25"
-gstreamer = "0.23"
+gstreamer = "0.25"
 libc = "0.2"
 tempfile = "3"
 
