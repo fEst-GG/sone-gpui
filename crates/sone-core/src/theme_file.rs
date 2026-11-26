@@ -20,7 +20,7 @@ pub const THEME_FILE_VERSION: u32 = 1;
 /// The `"preset"` meaning "use the `custom` colors".
 pub const CUSTOM_PRESET: &str = "custom";
 
-/// Preset names, in sync with `PRESET_THEMES` in `src/lib/theme.ts`.
+/// Preset names, in sync with `PRESET_THEMES` of the app's appearance presets.
 pub const PRESET_NAMES: &[&str] = &[
     "Midnight Cyan",
     "Violet Night",

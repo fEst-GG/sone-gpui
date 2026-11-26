@@ -1,8 +1,7 @@
 //! Pipeline probe: gathers ground-truth info about the audio pipeline
 //! from /proc/asound (kernel hw_params) and pactl (OS mixer state and routing).
-//! Called by the `refresh_signal_path` Tauri command and the modal's
-//! 2 s heartbeat. Runs in the Tauri command handler thread — never on
-//! the audio thread.
+//! Called by the signal path panel's 2 s heartbeat on a background
+//! thread — never on the audio thread.
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -597,9 +596,8 @@ impl PipelineProbe {
         Self { signal_path, audio_player }
     }
 
-    /// One-shot refresh: probe all sources, push into tracker. Runs in the
-    /// Tauri command handler thread; at most three pactl shell-outs. Never
-    /// blocks on audio thread.
+    /// Probes all sources and pushes the result into the tracker, shelling out to
+    /// PulseAudio at most three times, on a background thread and never on the audio thread.
     pub fn refresh(&self) {
         // 1. OS mixer state via pactl. Best-effort; None on failure.
         let backend = self.signal_path.snapshot().backend;

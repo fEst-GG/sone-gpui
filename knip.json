@@ -1,5 +1,0 @@
-{
-  "ignore": ["src-tauri/**", "crates/**", "target/**"],
-  "ignoreDependencies": ["autoprefixer"],
-  "entry": ["src/hooks/usePlayback.ts"]
-}

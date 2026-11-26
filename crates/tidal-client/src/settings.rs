@@ -70,7 +70,7 @@ pub struct Settings {
     #[serde(default)]
     pub decorations: bool,
     /// One-shot flag: was the user migrated from native chrome to the
-    /// custom React title bar? `false` (or missing) on existing installations
+    /// custom title bar? `false` (or missing) on existing installations
     /// triggers a silent flip of `decorations` to `false` at startup.
     #[serde(default)]
     pub titlebar_migration_v1: bool,

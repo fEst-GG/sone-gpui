@@ -32,13 +32,3 @@ tempfile = "3"
 [lints]
 workspace = true
 
-[workspace]
-
-[workspace.lints.rust]
-warnings = "deny"
-
-[workspace.lints.clippy]
-all = { level = "deny", priority = -1 }
-
-[profile.release]
-strip = true

@@ -6616,7 +6616,7 @@ mod rate_limit_error_tests {
     use super::rate_limited_error;
     use sone_core::SoneError;
 
-    /// Pins the wire contract that src/lib/trackAvailability.ts parses:
+    /// Pins the wire contract that the app's playback failure handling parses:
     /// status 429, a numeric `retryAfterSecs`, and a non-empty `userMessage`.
     #[test]
     fn synthesized_429_carries_retry_after_and_a_human_message() {
@@ -6739,7 +6739,7 @@ mod direct_hit_tests {
         assert_eq!(hit.title.as_deref(), Some("No Duration Here"));
     }
 
-    /// The wire contract src/types.ts DirectHitItem.track relies on: the
+    /// The wire contract the app's search suggestions rely on: the
     /// serialized hit must actually expose the three fields the flat projection
     /// dropped, under the camelCase names the frontend reads.
     #[test]
@@ -6841,7 +6841,7 @@ mod direct_hit_tests {
         assert!(hit.track.is_none(), "a video is not a track");
     }
 
-    /// The wire contract src/types.ts DirectHitItem.video relies on.
+    /// The wire contract of a video hit.
     #[test]
     fn serialized_video_hit_exposes_artists_and_explicit() {
         let hit = DirectHitItem::from_typed_value(&video_hit(serde_json::json!({

@@ -1,4 +1,4 @@
-//! Watches `theme.json` for external edits, shared by the Tauri and native apps.
+//! Watches `theme.json` for external edits.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};

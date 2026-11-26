@@ -189,7 +189,7 @@ fn a_tray_that_fails_with_no_window_open_brings_the_window_back(cx: &mut TestApp
 
 #[test]
 fn zbus_works_without_a_tokio_runtime() {
-    let lockfile = include_str!("../../Cargo.lock");
+    let lockfile = include_str!("../../../../Cargo.lock");
     let packages = lockfile.split("[[package]]");
     let zbus: Vec<&str> = packages
         .filter(|package| package.contains("\nname = \"zbus\"\n"))

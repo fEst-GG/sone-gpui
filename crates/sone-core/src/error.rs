@@ -13,7 +13,6 @@ pub enum ErrorKind {
 }
 
 /// Structured error type for all Sone backend operations.
-/// Serialized as JSON to the frontend via Tauri IPC.
 #[derive(Debug, Clone, thiserror::Error, Serialize)]
 #[serde(tag = "kind", content = "message")]
 pub enum SoneError {

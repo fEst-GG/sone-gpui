@@ -63,8 +63,8 @@ fn derive_route(
 /// The system's configuration arrives as a thunk, for two reasons.
 ///
 /// It must be *lazy*: producing it parses captured URIs, and parsing a
-/// `socks5h://` one resolves its host. `AppState::new` builds a client
-/// synchronously inside Tauri's `setup` closure, so evaluating it eagerly would
+/// SOCKS URI with remote DNS resolves its host. `main` builds a client
+/// synchronously before the first window opens. Evaluating it eagerly would
 /// stall startup on a `getaddrinfo` for a value the proxied path discards
 /// unused — and the ordinary configuration, sidecar on and settings on, is
 /// exactly that path. Only the `Direct` arm needs it.
@@ -513,8 +513,8 @@ mod tests {
 
     /// Producing the captured environment parses URIs, and parsing a
     /// `socks5h://` one resolves its host — so it must not happen on a path
-    /// that discards the result. `AppState::new` builds a client synchronously
-    /// inside Tauri's `setup` closure, which is where an eager call would
+    /// that discards the result. `main` builds a client synchronously before
+    /// the first window opens. An eager call there would
     /// become a `getaddrinfo` stall at startup in the ordinary configuration:
     /// sidecar on, settings on, so the route is `Via` and the captured values
     /// are never looked at.
@@ -1128,7 +1128,7 @@ mod tests {
 
     /// A smoke test, and labelled as one so it is not mistaken for the proof.
     ///
-    /// The property — `block` runs inline on the Tauri runtime and must never
+    /// The property — `block` runs inline on the async runtime and must never
     /// wait on another writer's `getaddrinfo` — is carried by the structure:
     /// `replace` builds outside every lock, so there is nothing for `block` to
     /// queue behind. The structure is what to check in review.

@@ -434,7 +434,7 @@ impl TidalReporter {
 
     /// Build and send entirely in the background. Nothing here may await the
     /// TIDAL client lock on the caller's path: lifecycle hooks are fire-and-
-    /// forget commands that Tauri runs concurrently, and a caller stalled on
+    /// forget calls that run concurrently, and a caller stalled on
     /// that lock lets two rapid track starts install their sessions out of
     /// order.
     fn dispatch(&self, ev: SessionEvent) {

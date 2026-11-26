@@ -200,9 +200,9 @@ impl SoneDiscordClient {
     /// Same client, explicit search roots.
     ///
     /// Exists so `connect()` can be tested without mutating the environment —
-    /// `tests/source_guards.rs` forbids setting or removing environment
-    /// variables anywhere under `src/`, which would otherwise make this type
-    /// untestable.
+    /// The source guards forbid setting or removing environment variables
+    /// anywhere in the crates' sources outside the app's main file, which would
+    /// otherwise make this type untestable.
     pub(crate) fn with_bases(client_id: &str, bases: Vec<PathBuf>) -> Self {
         Self {
             client_id: client_id.to_string(),

@@ -2270,7 +2270,7 @@ impl AudioPlayer {
                                 Err(blocked) => {
                                     // Refuse rather than play direct. This is the
                                     // containment boundary: the gapless advance
-                                    // path reaches no Tauri command, so a
+                                    // path reaches no UI command, so a
                                     // command-layer check cannot cover it.
                                     log::warn!("[proxy] refusing playback: {}", blocked.cause);
                                     return Err(format!("proxy blocked: {}", blocked.cause));
@@ -3304,7 +3304,7 @@ impl AudioPlayer {
                         // can store a branch built under the old route immediately
                         // after this take found the slot empty — and nothing
                         // downstream would ever refuse it: the gapless advance that
-                        // promotes it reaches no Tauri command, and `SetNextTrack`'s
+                        // promotes it reaches no UI command, and `SetNextTrack`'s
                         // dedup makes it sticky once it is armed.
                         let stale = {
                             let mut guard = match next_bin.lock() {

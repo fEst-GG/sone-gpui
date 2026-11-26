@@ -1,6 +1,5 @@
 [workspace]
-members = ["src-tauri", "crates/*"]
-exclude = ["crates/sone-gpui"]
+members = ["crates/*"]
 resolver = "2"
 
 [workspace.lints.rust]
@@ -21,3 +20,6 @@ image = "0.25"
 gstreamer = "0.23"
 libc = "0.2"
 tempfile = "3"
+
+[profile.release]
+strip = true
