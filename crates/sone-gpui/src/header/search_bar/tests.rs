@@ -305,3 +305,26 @@ fn pressing_inside_an_open_menu_keeps_the_dropdown_open(cx: &mut TestAppContext)
 
     assert!(search_bar.read_with(cx, |bar, _| bar.is_open));
 }
+
+#[gpui_kit::test]
+fn only_a_track_hit_has_a_play_overlay_on_its_cover(cx: &mut TestAppContext) {
+    let (search_bar, _, cx) = open_search_bar(cx);
+    let response = json!({
+        "textSuggestions": [{ "query": "daft punk", "source": "suggestion" }],
+        "directHits": [
+            { "hitType": "ARTISTS", "id": 1, "name": "Daft Punk" },
+            { "hitType": "TRACKS", "id": 3, "title": "One More Time", "duration": 320,
+              "artistName": "Daft Punk", "albumId": 2, "albumTitle": "Discovery" }
+        ]
+    });
+    search_bar.update(cx, |bar, cx| {
+        bar.query = "daft".into();
+        bar.is_open = true;
+        bar.suggestions = parse_suggestions(&response);
+        cx.notify();
+    });
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+
+    assert!(cx.debug_bounds("search-cover-1-play").is_none());
+    assert!(cx.debug_bounds("search-cover-2-play").is_some());
+}

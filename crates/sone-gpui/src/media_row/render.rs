@@ -41,11 +41,14 @@ impl RowContent {
                 .px(px(6.))
                 .rounded_md(),
             RowStyle::Feed => base.flex().items_center().gap_4().p_2().rounded_md(),
+            RowStyle::SearchHit => base.flex().items_center().gap_3().p_3(),
+            RowStyle::TopHit => base.flex().items_center().gap_4().p_3().rounded_md(),
         };
+        let active_bg = self.style.active_background(theme);
         let base = match (self.is_inert, self.is_active, self.style) {
             (true, false, _) => base.cursor_default(),
-            (true, true, _) => base.cursor_default().bg(theme.hl_med),
-            (false, true, _) => base.cursor_pointer().bg(theme.hl_med),
+            (true, true, _) => base.cursor_default().bg(active_bg),
+            (false, true, _) => base.cursor_pointer().bg(active_bg),
             (false, false, RowStyle::Tile) => base
                 .cursor_pointer()
                 .hover(move |style| style.bg(hover_bg).shadow_md()),
@@ -68,7 +71,7 @@ impl RowContent {
         let frame = div().size(size).flex_shrink_0();
         let frame = match self.style {
             RowStyle::Tile => frame,
-            RowStyle::List => frame
+            RowStyle::List | RowStyle::SearchHit | RowStyle::TopHit => frame
                 .rounded(px(4.))
                 .overflow_hidden()
                 .bg(theme.bg_surface_hover),
@@ -79,6 +82,7 @@ impl RowContent {
                 .bg(theme.bg_surface_hover)
                 .shadow_sm(),
         }
+        .when(self.is_cover_round, |this| this.rounded_full())
         .children(self.cover.take());
         let on_play = self.on_play.take().filter(|_| !self.is_collapsed);
         let play = on_play.map(|on_play| CoverPlay {
@@ -95,6 +99,7 @@ impl RowContent {
         let metrics = self.style.metrics();
         let weight = match self.style {
             RowStyle::Tile | RowStyle::Feed => TypeRole::TitleSmall.emphasized_weight(),
+            RowStyle::SearchHit | RowStyle::TopHit => TypeRole::BodyMedium.weight(),
             _ => TypeRole::TitleSmall.weight(),
         };
         let title = div()

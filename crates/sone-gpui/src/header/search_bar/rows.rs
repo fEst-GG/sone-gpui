@@ -8,12 +8,12 @@ use crate::header::suggestions::DirectHit;
 use crate::library::track_list::{
     format_artist_names, format_display_title, render_ai_badge, render_explicit_badge,
 };
+use crate::media_row::{MediaRow, RowStyle};
 use crate::menu::{open_on_right_click, render_hover_more_button};
 use crate::pages::item::resolve_artist_image;
 use crate::pages::menu_target::build_hit_menu_target;
-use crate::playback::{ContentPrefs, BLOCKED_OPACITY};
+use crate::playback::ContentPrefs;
 
-const ROW_IMAGE_SIZE: f32 = 48.;
 const TEXT_ROW_HEIGHT: f32 = 39.5;
 const HISTORY_ROW_HEIGHT: f32 = 43.5;
 
@@ -37,16 +37,6 @@ fn render_row_frame(index: usize, is_highlighted: bool, theme: &DerivedTheme) ->
         .hover(move |style| style.bg(hover_bg))
 }
 
-fn render_caption(text: String, theme: &DerivedTheme) -> Div {
-    div()
-        .text_size(px(11.))
-        .line_height(px(16.))
-        .font_weight(TypeRole::BodySmall.weight())
-        .text_color(theme.text_faint)
-        .truncate()
-        .child(text)
-}
-
 fn render_title(text: String, size: f32, theme: &DerivedTheme) -> Div {
     div()
         .min_w_0()
@@ -67,7 +57,12 @@ impl SearchBar {
         theme: &DerivedTheme,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let group = SharedString::from(format!("search-row-{index}"));
+        if let Row::Hit(hit_index) = row {
+            return match self.suggestions.hits.get(*hit_index) {
+                Some(hit) => self.render_hit(index, *hit_index, hit, is_highlighted, theme, cx),
+                None => div().into_any_element(),
+            };
+        }
         let activate = row.clone();
         let frame = render_row_frame(index, is_highlighted, theme)
             .on_click(cx.listener(move |this, _, _, cx| this.activate(activate.clone(), cx)));
@@ -158,44 +153,20 @@ impl SearchBar {
                 .child("View all results")
                 .on_click(cx.listener(|this, _, _, cx| this.activate(Row::ViewAll, cx)))
                 .into_any_element(),
-            Row::Hit(hit_index) => match self.suggestions.hits.get(*hit_index) {
-                Some(hit) => self.render_hit(frame, *hit_index, hit, group, theme, cx),
-                None => div().into_any_element(),
-            },
+            Row::Hit(_) => div().into_any_element(),
         }
     }
 
     fn render_hit(
         &self,
-        frame: Stateful<Div>,
+        index: usize,
         hit_index: usize,
         hit: &DirectHit,
-        group: SharedString,
+        is_highlighted: bool,
         theme: &DerivedTheme,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let thumbnail = |image, kind, is_round: bool| {
-            div()
-                .size(px(ROW_IMAGE_SIZE))
-                .flex_shrink_0()
-                .overflow_hidden()
-                .bg(theme.bg_surface_hover)
-                .map(|this| {
-                    if is_round {
-                        this.rounded_full()
-                    } else {
-                        this.rounded(px(4.))
-                    }
-                })
-                .child({
-                    let image = TidalImage::new(image, kind);
-                    if is_round {
-                        image.circle()
-                    } else {
-                        image.rounded(px(4.))
-                    }
-                })
-        };
+        let group = SharedString::from(format!("search-row-{index}"));
         let target = build_hit_menu_target(hit, cx);
         let more_button = render_hover_more_button(
             ElementId::NamedInteger("search-more".into(), hit_index as u64),
@@ -203,154 +174,103 @@ impl SearchBar {
             target.clone(),
             theme,
         );
-        let frame = frame.on_mouse_down(MouseButton::Right, open_on_right_click(target));
-        match hit {
-            DirectHit::Artist { name, picture, .. } => frame
-                .child(thumbnail(
-                    resolve_artist_image(picture, 160),
-                    ImageKind::Artist,
-                    true,
-                ))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .child(render_title(name.clone(), 14., theme))
-                        .child(render_caption("Artist".to_string(), theme)),
-                )
-                .child(more_button)
-                .into_any_element(),
+        let image = |image, kind| TidalImage::new(image, kind).rounded(px(4.));
+        let mut badges = Vec::new();
+        let (cover, title, subtitle) = match hit {
+            DirectHit::Artist { name, picture, .. } => (
+                TidalImage::new(resolve_artist_image(picture, 160), ImageKind::Artist)
+                    .circle()
+                    .into_any_element(),
+                name.clone(),
+                "Artist".to_string(),
+            ),
             DirectHit::Album {
                 title,
                 cover,
                 artist_name,
                 is_ai,
                 ..
-            } => frame
-                .child(thumbnail(
-                    cover.as_deref().and_then(|id| to_tidal_image_url(id, 80)),
-                    ImageKind::Album,
-                    false,
-                ))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(px(6.))
-                                .min_w_0()
-                                .child(render_title(title.clone(), 14., theme))
-                                .when(*is_ai, |this| this.child(render_ai_badge(theme))),
-                        )
-                        .child(render_caption(
-                            format!(
-                                "Album \u{b7} {}",
-                                artist_name.as_deref().unwrap_or("Unknown")
-                            ),
-                            theme,
-                        )),
-                )
-                .child(more_button)
-                .into_any_element(),
-            DirectHit::Track {
-                track, album_id, ..
             } => {
+                if *is_ai {
+                    badges.push(render_ai_badge(theme).into_any_element());
+                }
+                (
+                    image(
+                        cover.as_deref().and_then(|id| to_tidal_image_url(id, 80)),
+                        ImageKind::Album,
+                    )
+                    .into_any_element(),
+                    title.clone(),
+                    format!(
+                        "Album \u{b7} {}",
+                        artist_name.as_deref().unwrap_or("Unknown")
+                    ),
+                )
+            }
+            DirectHit::Track { track, .. } => {
+                if track.explicit == Some(true) {
+                    badges.push(render_explicit_badge(theme).into_any_element());
+                }
+                if track.ai == Some(true) {
+                    badges.push(render_ai_badge(theme).into_any_element());
+                }
                 let cover = track
                     .album
                     .as_ref()
                     .and_then(|album| album.cover.as_deref())
                     .and_then(|id| to_tidal_image_url(id, 80));
-                let is_blocked = ContentPrefs::current(cx).blocks(track);
-                frame
-                    .when(album_id.is_none(), |this| this.cursor_default())
-                    .when(is_blocked, |this| this.opacity(BLOCKED_OPACITY))
-                    .child(
-                        div()
-                            .id(("search-play", hit_index))
-                            .relative()
-                            .size(px(ROW_IMAGE_SIZE))
-                            .flex_shrink_0()
-                            .rounded(px(4.))
-                            .overflow_hidden()
-                            .bg(theme.bg_surface_hover)
-                            .child(TidalImage::new(cover, ImageKind::Album).rounded(px(4.)))
-                            .child(
-                                div()
-                                    .absolute()
-                                    .inset_0()
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .bg(rgba(0x00000066))
-                                    .invisible()
-                                    .group_hover(group, |style| style.visible())
-                                    .child(
-                                        svg()
-                                            .path("icons/play-filled.svg")
-                                            .size(px(16.))
-                                            .text_color(rgb(0xffffff)),
-                                    ),
-                            )
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                cx.stop_propagation();
-                                this.play_hit(hit_index, cx);
-                            })),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap(px(6.))
-                                    .min_w_0()
-                                    .child(render_title(format_display_title(track), 14., theme))
-                                    .when(track.explicit == Some(true), |this| {
-                                        this.child(render_explicit_badge(theme))
-                                    })
-                                    .when(track.ai == Some(true), |this| {
-                                        this.child(render_ai_badge(theme))
-                                    }),
-                            )
-                            .child(render_caption(
-                                format!("Track \u{b7} {}", format_artist_names(track)),
-                                theme,
-                            )),
-                    )
-                    .child(more_button)
-                    .into_any_element()
+                (
+                    image(cover, ImageKind::Album).into_any_element(),
+                    format_display_title(track),
+                    format!("Track \u{b7} {}", format_artist_names(track)),
+                )
             }
             DirectHit::Playlist {
                 title,
-                image,
+                image: cover,
                 number_of_tracks,
                 ..
-            } => frame
-                .child(thumbnail(
-                    image.as_deref().and_then(|id| to_tidal_image_url(id, 80)),
+            } => (
+                image(
+                    cover.as_deref().and_then(|id| to_tidal_image_url(id, 80)),
                     ImageKind::Playlist,
-                    false,
-                ))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .child(render_title(title.clone(), 14., theme))
-                        .child(render_caption(
-                            match number_of_tracks.filter(|count| *count > 0) {
-                                Some(count) => format!("Playlist \u{b7} {count} tracks"),
-                                None => "Playlist".to_string(),
-                            },
-                            theme,
-                        )),
                 )
-                .child(more_button)
                 .into_any_element(),
-        }
+                title.clone(),
+                match number_of_tracks.filter(|count| *count > 0) {
+                    Some(count) => format!("Playlist \u{b7} {count} tracks"),
+                    None => "Playlist".to_string(),
+                },
+            ),
+        };
+        let (is_blocked, is_inert) = match hit {
+            DirectHit::Track {
+                track, album_id, ..
+            } => (ContentPrefs::current(cx).blocks(track), album_id.is_none()),
+            _ => (false, false),
+        };
+        let view = cx.entity();
+        let activate = Row::Hit(hit_index);
+        let row = MediaRow::new(("search-row", index), RowStyle::SearchHit, cover, title)
+            .hover_group(group)
+            .selector(format!("search-row-{index}"))
+            .cover_selector(format!("search-cover-{index}"))
+            .subtitle(subtitle)
+            .with_round_cover(matches!(hit, DirectHit::Artist { .. }))
+            .with_active(is_highlighted)
+            .with_blocked(is_blocked)
+            .with_inert(is_inert)
+            .when(matches!(hit, DirectHit::Track { .. }), |this| {
+                this.on_play(move |_, cx| {
+                    view.update(cx, |this, cx| this.play_hit(hit_index, cx));
+                })
+            })
+            .on_click(cx.listener(move |this, _, _, cx| this.activate(activate.clone(), cx)))
+            .on_mouse_down(MouseButton::Right, open_on_right_click(target));
+        badges
+            .into_iter()
+            .fold(row, |row, badge| row.badge(badge))
+            .child(more_button)
+            .into_any_element()
     }
 }

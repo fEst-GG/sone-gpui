@@ -9,6 +9,8 @@ pub enum RowStyle {
     Sidebar,
     Compact,
     Feed,
+    SearchHit,
+    TopHit,
 }
 
 pub(super) struct Metrics {
@@ -60,6 +62,24 @@ impl RowStyle {
                 subtitle_size: 14.,
                 subtitle_line_height: 20.,
             },
+            Self::SearchHit => Metrics {
+                cover_size: 48.,
+                icon_size: 16.,
+                scrim: 0x00000066,
+                title_size: 14.,
+                title_line_height: Some(21.),
+                subtitle_size: 11.,
+                subtitle_line_height: 16.,
+            },
+            Self::TopHit => Metrics {
+                cover_size: 48.,
+                icon_size: 16.,
+                scrim: 0x00000066,
+                title_size: 14.,
+                title_line_height: Some(20.),
+                subtitle_size: 12.,
+                subtitle_line_height: 16.,
+            },
             Self::Compact => Metrics {
                 cover_size: 24.,
                 icon_size: 11.,
@@ -75,14 +95,21 @@ impl RowStyle {
     pub(super) fn hover_background(self, theme: &DerivedTheme) -> Rgba {
         match self {
             Self::Tile | Self::List => theme.bg_inset,
-            Self::Sidebar | Self::Compact => theme.border_subtle,
+            Self::Sidebar | Self::Compact | Self::SearchHit | Self::TopHit => theme.border_subtle,
             Self::Feed => theme.bg_surface_hover,
+        }
+    }
+
+    pub(super) fn active_background(self, theme: &DerivedTheme) -> Rgba {
+        match self {
+            Self::SearchHit => theme.border_subtle,
+            _ => theme.hl_med,
         }
     }
 
     pub(super) fn subtitle_color(self, theme: &DerivedTheme) -> Rgba {
         match self {
-            Self::Sidebar => theme.text_faint,
+            Self::Sidebar | Self::SearchHit | Self::TopHit => theme.text_faint,
             Self::Feed => theme.text_secondary,
             _ => theme.text_muted,
         }

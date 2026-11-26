@@ -31,6 +31,7 @@ struct RowContent {
     is_blocked: bool,
     is_inert: bool,
     is_collapsed: bool,
+    is_cover_round: bool,
 }
 
 impl MediaRow {
@@ -60,6 +61,7 @@ impl MediaRow {
                 is_blocked: false,
                 is_inert: false,
                 is_collapsed: false,
+                is_cover_round: false,
             },
         }
     }
@@ -111,6 +113,11 @@ impl MediaRow {
 
     pub fn with_inert(mut self, is_inert: bool) -> Self {
         self.content.is_inert = is_inert;
+        self
+    }
+
+    pub fn with_round_cover(mut self, is_cover_round: bool) -> Self {
+        self.content.is_cover_round = is_cover_round;
         self
     }
 
