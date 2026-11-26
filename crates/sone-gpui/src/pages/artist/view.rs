@@ -1,4 +1,3 @@
-use crate::appearance::new_tooltip;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
@@ -10,9 +9,9 @@ use crate::empty_state::{EmptySize, EmptyState};
 use crate::library::track_rows::{
     render_track_header, render_track_row, RowContent, RowPlayback, TrackColumns,
 };
-use crate::menu::{open_on_click, MediaTarget, MenuTarget};
+use crate::menu::{MediaTarget, MenuTarget};
 use crate::navigation::{AppView, ViewSelected};
-use crate::pages::controls::{copy_share_link, render_source_buttons};
+use crate::pages::controls::{copy_share_link, render_source_buttons, ActionButton};
 use crate::pages::detail::render_load_failure;
 use crate::pages::loading::LoadState;
 use crate::pages::not_found::render_not_found_content;
@@ -21,41 +20,6 @@ use crate::pages::skeleton::render_artist_skeleton;
 use crate::section_header::{SectionHeader, ViewAll, ViewAllStyle};
 
 const TRACK_PREVIEW_COUNT: usize = 10;
-
-fn render_header_action(
-    id: &'static str,
-    icon: &'static str,
-    label: &'static str,
-    is_active: bool,
-    theme: &DerivedTheme,
-) -> Stateful<Div> {
-    let color = if is_active {
-        theme.accent
-    } else {
-        theme.text_secondary
-    };
-    let hover_text = theme.text_primary;
-    div()
-        .id(id)
-        .debug_selector(|| id.to_string())
-        .flex()
-        .flex_col()
-        .items_center()
-        .gap(px(6.))
-        .cursor_pointer()
-        .text_color(color)
-        .when(!is_active, |this| {
-            this.hover(move |style| style.text_color(hover_text))
-        })
-        .child(svg().path(icon).size(px(22.)).text_color(color))
-        .child(
-            div()
-                .text_size(px(11.))
-                .line_height(px(16.5))
-                .font_weight(TypeRole::LabelSmall.emphasized_weight())
-                .child(label),
-        )
-}
 
 impl ArtistView {
     fn render_hero(
@@ -106,53 +70,39 @@ impl ArtistView {
                     .items_center()
                     .gap(px(28.))
                     .child(
-                        render_header_action(
-                            "artist-follow",
+                        ActionButton::new(
                             if is_followed {
                                 "icons/check.svg"
                             } else {
                                 "icons/plus.svg"
                             },
                             if is_followed { "Following" } else { "Follow" },
-                            is_followed,
-                            theme,
                         )
+                        .selector("artist-follow")
+                        .with_active(is_followed)
+                        .build(theme)
                         .on_click(move |_, _, cx| follow.toggle(cx)),
                     )
                     .when(has_radio, |this| {
                         this.child(
-                            render_header_action(
-                                "artist-radio",
-                                "icons/radio.svg",
-                                "Artist radio",
-                                false,
-                                theme,
-                            )
-                            .on_click(cx.listener(|this, _, _, cx| this.open_radio(cx))),
+                            ActionButton::new("icons/radio.svg", "Artist radio")
+                                .selector("artist-radio")
+                                .build(theme)
+                                .on_click(cx.listener(|this, _, _, cx| this.open_radio(cx))),
                         )
                     })
                     .child(
-                        render_header_action(
-                            "artist-share",
-                            "icons/share.svg",
-                            "Share",
-                            false,
-                            theme,
-                        )
-                        .on_click(
-                            cx.listener(move |_, _, _, cx| copy_share_link(share.clone(), cx)),
-                        ),
+                        ActionButton::new("icons/share.svg", "Share")
+                            .selector("artist-share")
+                            .build(theme)
+                            .on_click(
+                                cx.listener(move |_, _, _, cx| copy_share_link(share.clone(), cx)),
+                            ),
                     )
                     .child(
-                        render_header_action(
-                            "artist-more",
-                            "icons/ellipsis.svg",
-                            "More",
-                            false,
-                            theme,
-                        )
-                        .tooltip(|window, cx| new_tooltip("More options").build(window, cx))
-                        .on_click(open_on_click(more_target)),
+                        ActionButton::more(more_target)
+                            .selector("artist-more")
+                            .build(theme),
                     ),
             );
         div()

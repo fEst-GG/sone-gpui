@@ -8,8 +8,6 @@ mod recommended;
 mod rows;
 mod sort;
 
-pub(crate) use header_actions::HeaderAction;
-
 use std::rc::Rc;
 
 use gpui_kit::component::{v_virtual_list, VirtualListScrollHandle};

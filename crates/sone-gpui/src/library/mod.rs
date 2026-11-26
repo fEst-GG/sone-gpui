@@ -8,7 +8,6 @@ pub(crate) mod track_rows;
 pub(crate) mod track_sort;
 
 pub use favorites_view::{play_loved_tracks, FavoritesView};
-pub(crate) use playlist_view::HeaderAction;
 pub use playlist_view::PlaylistView;
 pub use track_list::{format_artist_names, format_display_title};
 pub(crate) use track_list::{render_ai_badge, render_explicit_badge, track_cover_id};

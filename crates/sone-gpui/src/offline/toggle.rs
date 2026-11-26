@@ -5,8 +5,8 @@ use sone_store::OfflineCollection;
 use super::{Downloads, TrackDownload};
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::collection::show_failure;
-use crate::library::HeaderAction;
 use crate::menu::{DeletionTarget, MenuHost};
+use crate::pages::controls::ActionButton;
 use crate::toast::{ToastKind, Toaster};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -127,13 +127,11 @@ impl RenderOnce for DownloadToggle {
         let is_enabled = downloads.read(cx).is_enabled(&self.collection);
         let label = self.describe(is_enabled, downloads.read(cx));
         let button = match self.shape {
-            ToggleShape::HeaderAction => HeaderAction {
-                icon: label.icon,
-                label: label.label,
-                tooltip: label.tooltip,
-                is_active: is_enabled,
-            }
-            .render(&theme),
+            ToggleShape::HeaderAction => ActionButton::new(label.icon, label.label)
+                .tooltip(label.tooltip)
+                .with_active(is_enabled)
+                .selector(format!("playlist-{}", label.label))
+                .build(&theme),
             ToggleShape::Pill => render_pill(label, is_enabled, &theme),
         };
         let Self {
