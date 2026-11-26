@@ -8,11 +8,13 @@ pub enum RowStyle {
     List,
     Sidebar,
     Compact,
+    Feed,
 }
 
 pub(super) struct Metrics {
     pub cover_size: f32,
     pub icon_size: f32,
+    pub scrim: u32,
     pub title_size: f32,
     pub title_line_height: Option<f32>,
     pub subtitle_size: f32,
@@ -25,6 +27,7 @@ impl RowStyle {
             Self::Tile => Metrics {
                 cover_size: 56.,
                 icon_size: 18.,
+                scrim: 0x00000066,
                 title_size: 13.,
                 title_line_height: None,
                 subtitle_size: 12.,
@@ -33,6 +36,7 @@ impl RowStyle {
             Self::List => Metrics {
                 cover_size: 40.,
                 icon_size: 14.,
+                scrim: 0x00000066,
                 title_size: 14.,
                 title_line_height: Some(21.),
                 subtitle_size: 12.,
@@ -41,14 +45,25 @@ impl RowStyle {
             Self::Sidebar => Metrics {
                 cover_size: 40.,
                 icon_size: 14.,
+                scrim: 0x00000066,
                 title_size: 14.,
                 title_line_height: Some(19.25),
                 subtitle_size: 12.,
                 subtitle_line_height: 16.5,
             },
+            Self::Feed => Metrics {
+                cover_size: 56.,
+                icon_size: 20.,
+                scrim: 0x0000004d,
+                title_size: 14.,
+                title_line_height: Some(20.),
+                subtitle_size: 14.,
+                subtitle_line_height: 20.,
+            },
             Self::Compact => Metrics {
                 cover_size: 24.,
                 icon_size: 11.,
+                scrim: 0x00000066,
                 title_size: 13.,
                 title_line_height: Some(18.),
                 subtitle_size: 12.,
@@ -61,12 +76,14 @@ impl RowStyle {
         match self {
             Self::Tile | Self::List => theme.bg_inset,
             Self::Sidebar | Self::Compact => theme.border_subtle,
+            Self::Feed => theme.bg_surface_hover,
         }
     }
 
     pub(super) fn subtitle_color(self, theme: &DerivedTheme) -> Rgba {
         match self {
             Self::Sidebar => theme.text_faint,
+            Self::Feed => theme.text_secondary,
             _ => theme.text_muted,
         }
     }

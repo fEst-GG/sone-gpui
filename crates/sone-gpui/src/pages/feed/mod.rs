@@ -11,6 +11,7 @@ use super::play::{play_media, MediaTarget};
 use crate::appearance::{render_tracked_text, DerivedTheme, TypeRole};
 use crate::artwork::{ImageKind, TidalImage};
 use crate::library::track_list::render_ai_badge;
+use crate::media_row::{MediaRow, RowStyle};
 use crate::menu::MenuHost;
 use crate::navigation::{FeedUnseen, ViewSelected};
 use crate::playback::Player;
@@ -131,119 +132,53 @@ impl FeedView {
     ) -> AnyElement {
         let is_inert = entry.kind == "unknown";
         let group = SharedString::from(format!("feed-row-{key}"));
-        let hover_bg = theme.bg_surface_hover;
         let open_entry = entry.clone();
         let play_entry = entry.clone();
         let subtitle = feed_subtitle(entry);
         let menu = build_entry_menu_target(entry);
         let is_menu_open = self.menu_row == Some(key) && MenuHost::global(cx).read(cx).is_open();
-        div()
-            .id(("feed-row", key))
-            .debug_selector(|| format!("feed-row-{key}"))
-            .group(group.clone())
-            .flex()
-            .items_center()
-            .gap_4()
-            .px_2()
-            .py_2()
-            .rounded_md()
-            .when_some(menu.clone(), |this, target| {
-                this.on_mouse_down(
-                    MouseButton::Right,
-                    cx.listener(move |this, event: &MouseDownEvent, window, cx| {
-                        open_row_menu(this, key, target.clone(), event.position, window, cx);
-                    }),
-                )
+        let image =
+            TidalImage::new(item::image(&entry.item, 160), ImageKind::Album).rounded(px(6.));
+        let view = cx.entity();
+        let row = MediaRow::new(
+            ("feed-row", key),
+            RowStyle::Feed,
+            image.into_any_element(),
+            item::title(&entry.item),
+        )
+        .hover_group(group.clone())
+        .selector(format!("feed-row-{key}"))
+        .cover_selector(format!("feed-cover-{key}"))
+        .with_inert(is_inert)
+        .when(entry.item.flag("ai") == Some(true), |this| {
+            this.badge(render_ai_badge(theme))
+        })
+        .when(!subtitle.is_empty(), |this| this.subtitle(subtitle))
+        .when(!is_inert, |this| {
+            this.on_play(move |_, cx| {
+                view.update(cx, |this, cx| this.play(&play_entry, cx));
             })
-            .when(!is_inert, |this| {
-                this.cursor_pointer()
-                    .hover(move |style| style.bg(hover_bg))
-                    .on_click(cx.listener(move |this, _, _, cx| this.open(&open_entry, cx)))
-            })
-            .child(
-                div()
-                    .relative()
-                    .size(px(56.))
-                    .flex_shrink_0()
-                    .rounded_md()
-                    .overflow_hidden()
-                    .bg(theme.bg_surface_hover)
-                    .shadow_sm()
-                    .child(
-                        TidalImage::new(item::image(&entry.item, 160), ImageKind::Album)
-                            .rounded(px(6.)),
-                    )
-                    .when(!is_inert, |this| {
-                        this.child(
-                            div()
-                                .id(("feed-play", key))
-                                .absolute()
-                                .inset_0()
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .bg(rgba(0x0000004d))
-                                .invisible()
-                                .group_hover(&group, |style| style.visible())
-                                .child(
-                                    svg()
-                                        .path("icons/play-filled.svg")
-                                        .size(px(20.))
-                                        .text_color(rgb(0xffffff)),
-                                )
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    cx.stop_propagation();
-                                    this.play(&play_entry, cx);
-                                })),
-                        )
-                    }),
+            .on_click(cx.listener(move |this, _, _, cx| this.open(&open_entry, cx)))
+        })
+        .when_some(menu.clone(), |this, target| {
+            this.on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                    open_row_menu(this, key, target.clone(), event.position, window, cx);
+                }),
             )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(6.))
-                            .min_w_0()
-                            .child(
-                                div()
-                                    .min_w_0()
-                                    .text_size(px(14.))
-                                    .line_height(px(20.))
-                                    .font_weight(TypeRole::TitleSmall.emphasized_weight())
-                                    .text_color(theme.text_primary)
-                                    .truncate()
-                                    .child(item::title(&entry.item)),
-                            )
-                            .when(entry.item.flag("ai") == Some(true), |this| {
-                                this.child(render_ai_badge(theme))
-                            }),
-                    )
-                    .when(!subtitle.is_empty(), |this| {
-                        this.child(
-                            div()
-                                .text_size(px(14.))
-                                .line_height(px(20.))
-                                .text_color(theme.text_secondary)
-                                .truncate()
-                                .child(subtitle),
-                        )
-                    }),
-            )
-            .when_some(menu, |this, target| {
-                this.child(render_row_more_button(
-                    key,
-                    group,
-                    is_menu_open,
-                    target,
-                    theme,
-                    cx,
-                ))
-            })
-            .into_any_element()
+        });
+        row.when_some(menu, |this, target| {
+            this.child(render_row_more_button(
+                key,
+                group,
+                is_menu_open,
+                target,
+                theme,
+                cx,
+            ))
+        })
+        .into_any_element()
     }
 }
 

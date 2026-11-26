@@ -8,6 +8,7 @@ pub struct CoverPlay {
     pub id: ElementId,
     pub group: SharedString,
     pub icon_size: f32,
+    pub scrim: Rgba,
     pub on_play: PlayHandler,
 }
 
@@ -22,6 +23,7 @@ pub fn render_cover(cover: Div, selector: Option<String>, play: Option<CoverPlay
         id,
         group,
         icon_size,
+        scrim,
         on_play,
     } = play;
     let overlay_selector = selector.as_ref().map(|selector| format!("{selector}-play"));
@@ -31,7 +33,7 @@ pub fn render_cover(cover: Div, selector: Option<String>, play: Option<CoverPlay
         .flex()
         .items_center()
         .justify_center()
-        .bg(rgba(0x00000066))
+        .bg(scrim)
         .invisible()
         .group_hover(group, |style| style.visible())
         .child(

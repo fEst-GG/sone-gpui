@@ -103,3 +103,22 @@ fn a_feed_group_label_is_as_tall_as_the_web_heading(cx: &mut TestAppContext) {
 
     assert_eq!(f32::from(label.size.height), 20.);
 }
+
+#[gpui_kit::test]
+fn only_an_openable_feed_row_has_a_play_overlay_on_its_cover(cx: &mut TestAppContext) {
+    let player = open_player(cx);
+    cx.update(|cx| cx.set_global(CurrentUser(Some(1))));
+    let feed = cx.new(|cx| FeedView::new(player, cx));
+    let cx = open_page(cx, feed.clone().into());
+    wait_for_requests(&feed, cx);
+    let items = json!({ "items": [
+        { "kind": "album", "occurredAt": "2026-11-01T00:00:00Z",
+          "item": { "id": 5, "title": "Discovery" } },
+        { "occurredAt": "2026-11-01T00:00:00Z",
+          "item": { "id": 6, "title": "Unknown" } }
+    ] });
+    feed.update(cx, |feed, cx| feed.apply(Ok(items), cx));
+
+    assert!(is_shown(cx, "feed-cover-1-play"));
+    assert!(!is_shown(cx, "feed-cover-2-play"));
+}

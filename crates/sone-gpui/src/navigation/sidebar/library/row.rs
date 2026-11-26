@@ -69,6 +69,7 @@ pub(super) fn render_cell(
                 id: cover_id.into(),
                 group,
                 icon_size: 14.,
+                scrim: rgba(0x00000066),
                 on_play,
             }),
         ))
