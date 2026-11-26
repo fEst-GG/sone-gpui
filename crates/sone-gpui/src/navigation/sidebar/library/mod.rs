@@ -113,6 +113,11 @@ impl LibraryPanel {
         cx.notify();
     }
 
+    #[cfg(test)]
+    pub fn mode(&self) -> SidebarMode {
+        self.mode
+    }
+
     fn is_collapsed(&self) -> bool {
         self.mode == SidebarMode::Collapsed
     }
