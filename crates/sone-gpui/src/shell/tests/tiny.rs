@@ -1,4 +1,4 @@
-use gpui_kit::{Entity, EntityId, TestAppContext, VisualTestContext};
+use gpui_kit::{px, Entity, EntityId, TestAppContext, VisualTestContext};
 
 use super::layout_class::{open_playing_layout, resize};
 use super::{click, current_view, Layout};
@@ -107,5 +107,77 @@ fn the_tiny_controls_act_on_the_player_and_the_links_stay_inert(cx: &mut TestApp
 
         assert_eq!(count_shown(cx, &MINI_CONTROLS), MINI_CONTROLS.len());
         assert_eq!(current_view(&layout, cx), view, "{selector}");
+    }
+}
+
+const EDGE_SELECTORS: [&str; 9] = [
+    "mini-play",
+    "mini-previous",
+    "mini-next",
+    "mini-art",
+    "mini-title",
+    "mini-artist",
+    "mini-heart-false",
+    "mini-volume",
+    "mini-source",
+];
+const REQUIRED_SELECTORS: [&str; 3] = ["mini-play", "mini-title", "mini-artist"];
+
+#[gpui_kit::test]
+fn every_tiny_size_keeps_the_controls_inside_the_window(cx: &mut TestAppContext) {
+    let (layout, cx) = open_playing_layout(cx);
+    let long_text = "Very long ".repeat(12);
+    let track = serde_json::from_value(serde_json::json!({
+        "id": 9, "title": long_text, "duration": 180,
+        "artist": { "id": 2, "name": long_text },
+        "album": { "id": 3, "title": "Album" },
+    }))
+    .unwrap();
+    let source = crate::playback::PlaybackSource {
+        kind: "search".into(),
+        id: "q".into(),
+        name: long_text.clone(),
+    };
+    layout.update(cx, |layout, cx| {
+        layout.player.update(cx, |player, cx| {
+            player.play_queue(vec![track], 0, source, cx)
+        });
+    });
+    for (width, height) in [
+        (300., 330.),
+        (620., 330.),
+        (390., 350.),
+        (300., 200.),
+        (620., 150.),
+        (360., 120.),
+        (250., 100.),
+        (500., 70.),
+        (244., 56.),
+    ] {
+        resize(cx, width, height);
+
+        let out_of_bounds: Vec<_> = EDGE_SELECTORS
+            .into_iter()
+            .filter_map(|selector| cx.debug_bounds(selector).map(|bounds| (selector, bounds)))
+            .filter(|(_, bounds)| {
+                bounds.left() < px(0.)
+                    || bounds.top() < px(0.)
+                    || bounds.right() > px(width)
+                    || bounds.bottom() > px(height)
+            })
+            .collect();
+        assert!(
+            out_of_bounds.is_empty(),
+            "at {width}x{height}: {out_of_bounds:?}"
+        );
+        assert_eq!(
+            count_shown(cx, &REQUIRED_SELECTORS),
+            REQUIRED_SELECTORS.len(),
+            "at {width}x{height}"
+        );
+        assert!(
+            cx.debug_bounds("mini-heart-false").is_some(),
+            "at {width}x{height}"
+        );
     }
 }
