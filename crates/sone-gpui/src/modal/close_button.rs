@@ -4,6 +4,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use crate::appearance::{new_tooltip, DerivedTheme, TypeRole};
+use crate::settings_sheet::controls::{is_ring_visible, render_focus_ring, use_focus_handle};
 
 type Handler = Rc<dyn Fn(&mut Window, &mut App)>;
 
@@ -30,14 +31,18 @@ impl CloseButton {
 }
 
 impl RenderOnce for CloseButton {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
+        let focus_handle = use_focus_handle(self.id, "focus", window, cx);
+        let is_ringed = is_ring_visible(&focus_handle, window);
         let (id, on_click) = (self.id, self.on_click);
         let (hover_bg, hover_text) = (theme.bg_inset, theme.text_primary);
         div()
             .id(id)
             .debug_selector(move || id.into())
             .group(id)
+            .relative()
+            .track_focus(&focus_handle)
             .size_8()
             .flex_shrink_0()
             .flex()
@@ -57,6 +62,7 @@ impl RenderOnce for CloseButton {
                     .text_color(theme.text_muted)
                     .group_hover(id, move |style| style.text_color(hover_text)),
             )
+            .children(is_ringed.then(|| render_focus_ring(0., 16., &theme)))
     }
 }
 
