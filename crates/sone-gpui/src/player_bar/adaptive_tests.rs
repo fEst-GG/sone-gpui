@@ -267,3 +267,12 @@ fn hovering_the_volume_icon_opens_a_slider_that_sets_the_volume(cx: &mut TestApp
     let volume = player.read_with(cx, |player, _| player.volume());
     assert!((volume - 0.25).abs() <= 0.02, "volume {volume}");
 }
+
+#[gpui_kit::test]
+fn clicking_the_overflow_button_while_its_menu_is_open_closes_it(cx: &mut TestAppContext) {
+    let (_server, _, cx) = open_at(cx, 760.);
+    click(cx, "player-overflow");
+    assert!(cx.debug_bounds("overflow-drawer-Lyrics").is_some());
+    click(cx, "player-overflow");
+    assert!(cx.debug_bounds("overflow-drawer-Lyrics").is_none());
+}

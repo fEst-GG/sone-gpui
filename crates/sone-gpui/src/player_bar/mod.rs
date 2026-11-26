@@ -23,6 +23,7 @@ use crate::menu::{new_more_button, MenuTarget, TrackTarget};
 use crate::mini_player::MiniPlayer;
 use crate::navigation::ViewSelected;
 use crate::now_playing::{Drawer, DrawerTab, Transition, PLAYER_BAR_HEIGHT};
+use crate::pages::measure::MeasuredBounds;
 use crate::pages::CurrentUser;
 use crate::playback::Player;
 use crate::window_layout::AdaptiveLayout;
@@ -41,6 +42,7 @@ pub struct PlayerBar {
     compact_volume_slider: Entity<VolumeSlider>,
     layout: Entity<AdaptiveLayout>,
     is_overflow_open: bool,
+    overflow_bounds: MeasuredBounds,
     transport: Entity<TransportControls>,
     cover_zoom: Transition,
     _player_observation: Subscription,
@@ -69,6 +71,7 @@ impl PlayerBar {
             compact_volume_slider: cx.new(|cx| VolumeSlider::new_compact(player.clone(), cx)),
             layout,
             is_overflow_open: false,
+            overflow_bounds: MeasuredBounds::default(),
             volume_slider: cx.new(|cx| VolumeSlider::new(player.clone(), 120., cx)),
             transport: cx
                 .new(|cx| TransportControls::new(player.clone(), TransportStyle::PLAYER_BAR, cx)),

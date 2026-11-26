@@ -53,13 +53,17 @@ impl PlayerBar {
         div()
             .relative()
             .flex_shrink_0()
+            .child(self.overflow_bounds.probe())
             .child(button)
             .when(self.is_overflow_open, |this| {
                 let panel = render_menu_panel(theme)
                     .id("player-overflow-menu")
                     .min_w(px(MENU_MIN_WIDTH))
                     .py_1()
-                    .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                    .on_mouse_down_out(cx.listener(|this, event: &MouseDownEvent, _, cx| {
+                        if this.overflow_bounds.contains(&event.position) {
+                            return;
+                        }
                         this.is_overflow_open = false;
                         cx.notify();
                     }))
