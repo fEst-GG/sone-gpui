@@ -166,11 +166,15 @@ fn narrow_clamps_the_width_and_wide_restores_the_users_choice(cx: &mut TestAppCo
     assert_eq!(measure_sidebar_width(cx), 240.);
     assert!(cx.debug_bounds("library-column-headers").is_none());
     assert!(cx.debug_bounds("sidebar-edge").is_none());
+    assert!(cx.debug_bounds("library-enlarge").is_none());
+    assert!(cx.debug_bounds("library-fullscreen").is_none());
     assert_eq!(read_preference(cx, "sidebar-width"), Some(json!(560.)));
 
     apply_window_size(cx, 1400., 800.);
     assert_eq!(measure_sidebar_width(cx), 560.);
     assert!(cx.debug_bounds("sidebar-edge").is_some());
+    assert!(cx.debug_bounds("library-enlarge").is_some());
+    assert!(cx.debug_bounds("library-fullscreen").is_some());
 }
 
 #[gpui_kit::test]
@@ -198,6 +202,7 @@ fn rail_shows_the_rail_and_a_peek_is_not_persisted(cx: &mut TestAppContext) {
 
     click(cx, "library-collapse");
     assert_eq!(measure_sidebar_width(cx), 240.);
+    assert!(cx.debug_bounds("library-enlarge").is_none());
     assert_eq!(read_preference(cx, "sidebar-collapsed"), None);
 
     click(cx, "library-collapse");

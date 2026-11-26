@@ -62,8 +62,10 @@ impl LibraryPanel {
             SidebarMode::Fullscreen => ("icons/minimize.svg", "Exit full screen"),
             _ => ("icons/maximize.svg", "Expand Your Library to full screen"),
         };
-        let can_enlarge = matches!(mode, SidebarMode::Default | SidebarMode::Expanded);
-        let can_fullscreen = matches!(mode, SidebarMode::Expanded | SidebarMode::Fullscreen);
+        let can_enlarge =
+            self.can_resize && matches!(mode, SidebarMode::Default | SidebarMode::Expanded);
+        let can_fullscreen =
+            self.can_resize && matches!(mode, SidebarMode::Expanded | SidebarMode::Fullscreen);
         header
             .when_some(folder.clone(), |this, _| {
                 this.child(

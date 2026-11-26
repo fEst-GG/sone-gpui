@@ -48,6 +48,7 @@ pub struct LibraryPanel {
     user_id: Option<u64>,
     player: Entity<Player>,
     mode: SidebarMode,
+    can_resize: bool,
     query: LibraryQuery,
     folder_path: Vec<PlaylistFolder>,
     sort: ListSort,
@@ -82,6 +83,7 @@ impl LibraryPanel {
             user_id,
             player,
             mode,
+            can_resize: true,
             query: LibraryQuery::default(),
             folder_path: Vec::new(),
             sort: ListSort::default(),
@@ -112,6 +114,11 @@ impl LibraryPanel {
 
     pub fn set_user_id(&mut self, user_id: u64, cx: &mut Context<Self>) {
         self.user_id = Some(user_id);
+        cx.notify();
+    }
+
+    pub fn set_resizable(&mut self, can_resize: bool, cx: &mut Context<Self>) {
+        self.can_resize = can_resize;
         cx.notify();
     }
 

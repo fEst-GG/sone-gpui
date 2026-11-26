@@ -85,6 +85,14 @@ impl Sidebar {
         }
     }
 
+    fn sync_panel(&self, cx: &mut Context<Self>) {
+        let (mode, can_resize) = (self.shown_mode(), !self.is_adapted());
+        self.panel.update(cx, |panel, cx| {
+            panel.set_resizable(can_resize, cx);
+            panel.set_mode(mode, cx)
+        });
+    }
+
     pub(super) fn set_layout(&mut self, layout: LayoutClass, cx: &mut Context<Self>) {
         if self.layout == layout {
             return;
@@ -95,8 +103,7 @@ impl Sidebar {
     }
 
     pub(super) fn apply_mode(&mut self, cx: &mut Context<Self>) {
-        let mode = self.shown_mode();
-        self.panel.update(cx, |panel, cx| panel.set_mode(mode, cx));
+        self.sync_panel(cx);
         let width = self.target_width();
         match cx.reduce_motion() {
             true => self.width = Transition::new(width, WIDTH_DURATION, ease_in_out),
@@ -180,8 +187,7 @@ impl Sidebar {
         if !self.is_collapsed {
             self.open_width = clamp_width(width);
         }
-        let mode = self.shown_mode();
-        self.panel.update(cx, |panel, cx| panel.set_mode(mode, cx));
+        self.sync_panel(cx);
         self.width = Transition::new(self.target_width(), WIDTH_DURATION, ease_in_out);
         let (collapsed, open_width) = (self.is_collapsed, self.open_width);
         self._persist_task = Some(cx.spawn(async move |this, cx| {
@@ -233,8 +239,7 @@ impl Sidebar {
                     }
                     Err(e) => log::warn!("[sidebar] {e}"),
                 }
-                let mode = this.shown_mode();
-                this.panel.update(cx, |panel, cx| panel.set_mode(mode, cx));
+                this.sync_panel(cx);
                 this.width = Transition::new(this.target_width(), WIDTH_DURATION, ease_in_out);
                 cx.notify();
             })
