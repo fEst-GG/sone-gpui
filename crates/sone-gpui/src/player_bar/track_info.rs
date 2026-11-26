@@ -37,10 +37,10 @@ impl PlayerBar {
         let source_view = source
             .as_ref()
             .and_then(|source| resolve_source_view(source, cx));
-        let album_view = track.album.as_ref().map(|album| AppView::Album {
-            album_id: album.id,
-            title: album.title.clone(),
-        });
+        let album_view = track
+            .album
+            .as_ref()
+            .map(|album| AppView::focus_track(album.id, album.title.clone(), track.id));
         let artists = collect_track_artist_refs(track);
         let title = format_display_title(track);
         let is_explicit = track.explicit == Some(true);

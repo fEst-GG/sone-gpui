@@ -284,10 +284,9 @@ impl SearchBar {
                         album_id,
                         album_title,
                     } => match album_id {
-                        Some(album_id) => Some(AppView::Album {
-                            album_id,
-                            title: album_title,
-                        }),
+                        Some(album_id) => {
+                            Some(AppView::focus_track(album_id, album_title, track.id))
+                        }
                         None => {
                             play_single(&self.player, *track, cx);
                             None

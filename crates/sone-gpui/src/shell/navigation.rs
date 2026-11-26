@@ -111,6 +111,8 @@ impl Layout {
 
     pub(super) fn show_current(&mut self, cx: &mut Context<Self>) {
         let view = self.history.current().clone();
+        let history_view = view.clone().without_track_focus();
+        self.history.replace_current(history_view.clone());
         self._page_subscription = None;
         self.favorites_view = None;
         self.is_favorites_pending = view == AppView::Favorites;
@@ -162,7 +164,7 @@ impl Layout {
             search_bar.update(cx, |search_bar, cx| search_bar.set_query(query, cx));
         }
         self.sidebar
-            .update(cx, |sidebar, cx| sidebar.set_current_view(view, cx));
+            .update(cx, |sidebar, cx| sidebar.set_current_view(history_view, cx));
         allocator::trim_soon(cx);
         cx.notify();
     }

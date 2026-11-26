@@ -126,6 +126,23 @@ fn navigating_after_going_back_drops_the_forward_views(cx: &mut TestAppContext) 
     assert_eq!(current_view(&layout, cx), make_second_view());
 }
 
+#[gpui_kit::test]
+fn a_track_focus_is_not_replayed_when_the_album_is_revisited(cx: &mut TestAppContext) {
+    let (layout, cx) = open_layout(cx);
+    let album_track = AppView::focus_track(3, "Album", 9);
+
+    visit(&layout, cx, &[album_track, make_second_view()]);
+    click(cx, "header-back");
+
+    assert_eq!(
+        current_view(&layout, cx),
+        AppView::Album {
+            album_id: 3,
+            title: "Album".into()
+        }
+    );
+}
+
 fn tall_view() -> AppView {
     let playlists = (0..60)
         .map(|index| ProfilePlaylistSummary {

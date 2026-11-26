@@ -88,7 +88,20 @@ pub fn build_page(
         AppView::Album { album_id, title } => {
             let (album_id, title) = (*album_id, title.clone());
             Some(mount(
-                cx.new(|cx| album::AlbumView::new(album_id, title, player, scroll, cx)),
+                cx.new(|cx| album::AlbumView::new(album_id, title, player, scroll, None, cx)),
+                cx,
+            ))
+        }
+        AppView::AlbumTrack {
+            album_id,
+            title,
+            track_id,
+        } => {
+            let (album_id, title, track_id) = (*album_id, title.clone(), *track_id);
+            Some(mount(
+                cx.new(|cx| {
+                    album::AlbumView::new(album_id, title, player, scroll, Some(track_id), cx)
+                }),
                 cx,
             ))
         }

@@ -195,10 +195,8 @@ impl SearchView {
                 album_id,
                 album_title,
             } => {
-                let view = album_id.map(|album_id| AppView::Album {
-                    album_id,
-                    title: album_title.clone(),
-                });
+                let view = album_id
+                    .map(|album_id| AppView::focus_track(album_id, album_title.clone(), track.id));
                 let play_track = track.clone();
                 let cover = track
                     .album

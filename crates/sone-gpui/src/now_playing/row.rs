@@ -51,10 +51,8 @@ pub fn render_row_text<V: EventEmitter<ViewSelected> + 'static>(
     let hover_text = theme.text_primary;
     let artists = collect_track_artist_refs(track);
     let album = track.album.as_ref().filter(|album| !album.title.is_empty());
-    let album_view = album.map(|album| AppView::Album {
-        album_id: album.id,
-        title: album.title.clone(),
-    });
+    let album_view =
+        album.map(|album| AppView::focus_track(album.id, album.title.clone(), track.id));
     div()
         .flex_1()
         .min_w_0()

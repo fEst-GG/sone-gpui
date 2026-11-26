@@ -274,7 +274,7 @@ impl AlbumView {
                 let track = &data.tracks[index];
                 let is_active = is_this_source && current_id == Some(track.id);
                 let track_id = track.id;
-                list = list.child(render_track_row(
+                let row = render_track_row(
                     RowContent::new(index, track),
                     TrackColumns::ALBUM,
                     RowPlayback {
@@ -285,7 +285,8 @@ impl AlbumView {
                     theme,
                     cx,
                     move |this: &mut Self, _, _, cx| this.play(Some(track_id), false, cx),
-                ));
+                );
+                list = list.child(self.render_highlighted_row(row, track_id, theme));
             }
         }
         render_page_container().child(list)

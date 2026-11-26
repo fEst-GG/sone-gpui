@@ -62,6 +62,11 @@ pub enum AppView {
         album_id: u64,
         title: String,
     },
+    AlbumTrack {
+        album_id: u64,
+        title: String,
+        track_id: u64,
+    },
     Artist {
         artist_id: u64,
         name: String,
@@ -127,6 +132,23 @@ pub struct ProfilePlaylistSummary {
 }
 
 impl AppView {
+    pub fn focus_track(album_id: u64, title: impl Into<String>, track_id: u64) -> Self {
+        AppView::AlbumTrack {
+            album_id,
+            title: title.into(),
+            track_id,
+        }
+    }
+
+    pub fn without_track_focus(self) -> Self {
+        match self {
+            AppView::AlbumTrack {
+                album_id, title, ..
+            } => AppView::Album { album_id, title },
+            view => view,
+        }
+    }
+
     pub fn title(&self) -> SharedString {
         match self {
             AppView::Home => "Home".into(),
@@ -136,7 +158,9 @@ impl AppView {
             AppView::Playlist { playlist, .. } => playlist.title.clone().into(),
             AppView::PlaylistFolder(folder) => folder.name.clone().into(),
             AppView::LibraryViewAll(filter) => filter.label().into(),
-            AppView::Album { title, .. } => title.clone().into(),
+            AppView::Album { title, .. } | AppView::AlbumTrack { title, .. } => {
+                title.clone().into()
+            }
             AppView::Artist { name, .. } => name.clone().into(),
             AppView::Search { query, .. } => format!("Results for \"{query}\"").into(),
             AppView::ViewAll { title, .. } | AppView::ExplorePage { title, .. } => {

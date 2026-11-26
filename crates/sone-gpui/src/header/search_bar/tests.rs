@@ -135,6 +135,26 @@ fn arrow_keys_move_through_the_rows_and_enter_opens_the_highlighted_hit(cx: &mut
 }
 
 #[gpui_kit::test]
+fn a_track_hit_opens_its_album_focused_on_the_track(cx: &mut TestAppContext) {
+    let (search_bar, selected_views, cx) = open_search_bar(cx);
+    let response = json!({
+        "directHits": [{
+            "hitType": "TRACKS", "id": 3, "title": "One More Time", "duration": 320,
+            "artistName": "Daft Punk", "albumId": 2, "albumTitle": "Discovery"
+        }]
+    });
+    search_bar.update(cx, |bar, cx| {
+        bar.suggestions = parse_suggestions(&response);
+        bar.activate(Row::Hit(0), cx);
+    });
+
+    assert_eq!(
+        *selected_views.borrow(),
+        vec![AppView::focus_track(2, "Discovery", 3)]
+    );
+}
+
+#[gpui_kit::test]
 fn the_dropdown_pads_its_row_groups_like_the_web_dropdown(cx: &mut TestAppContext) {
     let (search_bar, _, cx) = open_search_bar(cx);
     inject_results(&search_bar, cx);

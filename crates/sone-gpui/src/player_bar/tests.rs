@@ -438,10 +438,7 @@ fn the_title_opens_the_album_and_each_artist_opens_its_page(cx: &mut TestAppCont
     assert_eq!(
         *views.borrow(),
         vec![
-            AppView::Album {
-                album_id: 3,
-                title: "Album".into()
-            },
+            AppView::focus_track(3, "Album", 1),
             AppView::Artist {
                 artist_id: 2,
                 name: "Artist".into()

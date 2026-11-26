@@ -1,5 +1,10 @@
 use fake_tidal::Fault;
-use gpui_kit::{AppContext, ScrollHandle, TestAppContext};
+use std::time::Duration;
+
+use gpui_kit::{
+    div, px, AnyView, AppContext, Context, InteractiveElement, IntoElement, ParentElement, Render,
+    ScrollHandle, StatefulInteractiveElement, Styled, TestAppContext, Window,
+};
 use serde_json::json;
 
 use super::AlbumView;
@@ -27,6 +32,7 @@ fn open_album_page(
             "Discovery".into(),
             player,
             PageScroll(ScrollHandle::new()),
+            None,
             cx,
         )
     });
@@ -88,6 +94,7 @@ fn an_album_loads_behind_a_control_bar_and_eight_track_rows(cx: &mut TestAppCont
             "Discovery".into(),
             player,
             PageScroll(ScrollHandle::new()),
+            None,
             cx,
         )
     });
@@ -143,4 +150,147 @@ fn the_download_toggle_of_an_album_header_enables_its_offline_copy(cx: &mut Test
         list_enabled_collections(cx) == [sone_store::OfflineCollection::Album(5)]
     });
     assert!(is_shown(cx, "playlist-Downloading") || is_shown(cx, "playlist-Downloaded"));
+}
+
+struct ScrollingPage {
+    handle: ScrollHandle,
+    page: AnyView,
+}
+
+impl Render for ScrollingPage {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .id("scrolling-page")
+            .h(px(500.))
+            .overflow_y_scroll()
+            .track_scroll(&self.handle)
+            .child(self.page.clone())
+    }
+}
+
+fn open_focused_album(
+    cx: &mut TestAppContext,
+    focus_track_id: u64,
+) -> (
+    gpui_kit::Entity<AlbumView>,
+    ScrollHandle,
+    &mut gpui_kit::VisualTestContext,
+) {
+    let player = open_player(cx);
+    let handle = ScrollHandle::new();
+    let scroll = PageScroll(handle.clone());
+    let view = cx.new(|cx| {
+        AlbumView::new(
+            5,
+            "Discovery".into(),
+            player,
+            scroll,
+            Some(focus_track_id),
+            cx,
+        )
+    });
+    let page: AnyView = view.clone().into();
+    let scroller = cx.new(|_| ScrollingPage {
+        handle: handle.clone(),
+        page,
+    });
+    let cx = open_page(cx, scroller.into());
+    (view, handle, cx)
+}
+
+fn forty_tracks() -> serde_json::Value {
+    let tracks: Vec<_> = (1..=40)
+        .map(|id| json!({ "id": id, "title": format!("Song {id}"), "duration": 60 }))
+        .collect();
+    json!({ "album": { "id": 5, "title": "Discovery" }, "tracks": tracks })
+}
+
+fn load_album(
+    view: &gpui_kit::Entity<AlbumView>,
+    page: serde_json::Value,
+    cx: &mut gpui_kit::VisualTestContext,
+) {
+    wait_until(cx, |cx| {
+        view.read_with(cx, |view, _| !matches!(view.state, LoadState::Loading))
+    });
+    view.update(cx, |view, cx| view.apply(Ok(page), cx));
+    for _ in 0..4 {
+        cx.update(|window, cx| {
+            window.simulate_next_frame(cx);
+            window.draw(cx).clear(cx);
+        });
+    }
+}
+
+#[gpui_kit::test]
+fn a_focused_track_is_scrolled_into_view_once_the_album_arrives(cx: &mut TestAppContext) {
+    let (view, handle, cx) = open_focused_album(cx, 30);
+    assert_eq!(handle.offset().y, px(0.));
+
+    load_album(&view, forty_tracks(), cx);
+
+    let row = read_bounds(cx, "track-row-29");
+    let viewport = handle.bounds();
+    assert!(handle.offset().y < px(0.));
+    assert!(row.top() >= viewport.top() && row.bottom() <= viewport.bottom());
+    let centered = (row.center().y - viewport.center().y).abs();
+    assert!(centered < px(2.), "row is {centered:?} from the center");
+}
+
+#[gpui_kit::test]
+fn a_focused_track_is_highlighted_and_the_highlight_ends(cx: &mut TestAppContext) {
+    let (view, _, cx) = open_focused_album(cx, 3);
+    load_album(&view, forty_tracks(), cx);
+    assert_eq!(
+        view.read_with(cx, |view, _| view.highlighted_track_id),
+        Some(3)
+    );
+
+    cx.executor().advance_clock(Duration::from_millis(2100));
+    cx.run_until_parked();
+
+    assert_eq!(
+        view.read_with(cx, |view, _| view.highlighted_track_id),
+        None
+    );
+}
+
+#[gpui_kit::test]
+fn a_track_missing_from_the_album_leaves_it_at_the_top_without_a_highlight(
+    cx: &mut TestAppContext,
+) {
+    let (view, handle, cx) = open_focused_album(cx, 999);
+
+    load_album(&view, forty_tracks(), cx);
+
+    assert_eq!(handle.offset().y, px(0.));
+    assert_eq!(
+        view.read_with(cx, |view, _| view.highlighted_track_id),
+        None
+    );
+}
+
+#[gpui_kit::test]
+fn an_album_opened_without_a_focused_track_is_not_highlighted(cx: &mut TestAppContext) {
+    let player = open_player(cx);
+    let handle = ScrollHandle::new();
+    let view = cx.new(|cx| {
+        AlbumView::new(
+            5,
+            "Discovery".into(),
+            player,
+            PageScroll(handle.clone()),
+            None,
+            cx,
+        )
+    });
+    let cx = open_page(cx, view.clone().into());
+
+    load_album(&view, forty_tracks(), cx);
+
+    assert_eq!(
+        view.read_with(cx, |view, _| view.highlighted_track_id),
+        None
+    );
+    assert_eq!(handle.offset().y, px(0.));
 }

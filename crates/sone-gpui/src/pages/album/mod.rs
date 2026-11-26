@@ -1,4 +1,8 @@
+mod focus;
 mod view;
+
+use std::cell::Cell;
+use std::rc::Rc;
 
 use gpui_kit::*;
 use serde_json::Value;
@@ -25,7 +29,11 @@ pub struct AlbumView {
     title_hint: String,
     player: Entity<Player>,
     state: LoadState<AlbumData>,
-    _scroll: PageScroll,
+    scroll: PageScroll,
+    focus_track_id: Option<u64>,
+    highlighted_track_id: Option<u64>,
+    is_scroll_pending: Rc<Cell<bool>>,
+    _highlight_task: Option<Task<()>>,
     _task: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
@@ -38,6 +46,7 @@ impl AlbumView {
         title_hint: String,
         player: Entity<Player>,
         scroll: PageScroll,
+        focus_track_id: Option<u64>,
         cx: &mut Context<Self>,
     ) -> Self {
         let task = request(
@@ -50,7 +59,11 @@ impl AlbumView {
             title_hint,
             player,
             state: LoadState::Loading,
-            _scroll: scroll,
+            scroll,
+            focus_track_id,
+            highlighted_track_id: None,
+            is_scroll_pending: Rc::new(Cell::new(false)),
+            _highlight_task: None,
             _task: Some(task),
             _subscriptions: Vec::new(),
         }
@@ -68,6 +81,7 @@ impl AlbumView {
             }
             Ok(page) => LoadState::Ready(self.read_page(&page, cx)),
         };
+        self.start_track_focus(cx);
         cx.notify();
     }
 

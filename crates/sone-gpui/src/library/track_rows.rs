@@ -110,10 +110,7 @@ fn render_album_link<V: EventEmitter<ViewSelected> + 'static>(
 ) -> Stateful<Div> {
     let hover_text = theme.text_primary;
     let album = track.album.as_ref();
-    let view = album.map(|album| AppView::Album {
-        album_id: album.id,
-        title: album.title.clone(),
-    });
+    let view = album.map(|album| AppView::focus_track(album.id, album.title.clone(), track.id));
     div()
         .id(("album-link", index))
         .min_w_0()
