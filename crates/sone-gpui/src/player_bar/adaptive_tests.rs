@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use fake_tidal::FakeTidal;
 use gpui_kit::{
     point, px, size, Bounds, Entity, Modifiers, Pixels, ScrollDelta, ScrollEvent, TestAppContext,
@@ -275,4 +277,26 @@ fn clicking_the_overflow_button_while_its_menu_is_open_closes_it(cx: &mut TestAp
     assert!(cx.debug_bounds("overflow-drawer-Lyrics").is_some());
     click(cx, "player-overflow");
     assert!(cx.debug_bounds("overflow-drawer-Lyrics").is_none());
+}
+
+#[gpui_kit::test]
+fn the_volume_slider_stays_while_the_pointer_crosses_a_gap(cx: &mut TestAppContext) {
+    let (_server, _, cx) = open_at(cx, 760.);
+    let icon = cx.debug_bounds("volume-mute").unwrap();
+    cx.simulate_mouse_move(icon.center(), None, Modifiers::default());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    let gap = point(icon.left() - px(40.), icon.center().y);
+
+    cx.simulate_mouse_move(gap, None, Modifiers::default());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    let bar = cx.debug_bounds("volume-bar").unwrap();
+    cx.simulate_mouse_move(bar.center(), None, Modifiers::default());
+    cx.executor().advance_clock(Duration::from_millis(600));
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    assert!(cx.debug_bounds("volume-bar").is_some());
+
+    cx.simulate_mouse_move(gap, None, Modifiers::default());
+    cx.executor().advance_clock(Duration::from_millis(600));
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    assert!(cx.debug_bounds("volume-bar").is_none());
 }

@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use gpui_kit::base::slider::{SliderEvent, SliderState};
 use gpui_kit::base::{Slider, SliderIndicator, SliderTrack};
 use gpui_kit::prelude::FluentBuilder;
@@ -14,6 +16,7 @@ const LOCKED_OPACITY: f32 = 0.4;
 const POPOVER_BAR_WIDTH: f32 = 120.;
 const POPOVER_PADDING: f32 = 12.;
 const COMPACT_ICON_SIZE: f32 = 28.;
+const POPOVER_CLOSE_DELAY: Duration = Duration::from_millis(300);
 
 pub struct VolumeSlider {
     player: Entity<Player>,
@@ -23,6 +26,8 @@ pub struct VolumeSlider {
     is_compact: bool,
     is_icon_hovered: bool,
     is_popover_hovered: bool,
+    is_popover_open: bool,
+    close_task: Option<Task<()>>,
     slider: Entity<SliderState>,
     _slider_subscription: Subscription,
     _player_observation: Subscription,
@@ -43,6 +48,7 @@ impl VolumeSlider {
             let (SliderEvent::Change(value) | SliderEvent::Release(value)) = event;
             this.is_dragging = matches!(event, SliderEvent::Change(_)) && !this.is_locked(cx);
             this.set_volume(value.end(), cx);
+            this.sync_popover(cx);
             cx.notify();
         });
         let player_observation = cx.observe(&player, |_, _, cx| cx.notify());
@@ -54,10 +60,34 @@ impl VolumeSlider {
             is_compact,
             is_icon_hovered: false,
             is_popover_hovered: false,
+            is_popover_open: false,
+            close_task: None,
             slider,
             _slider_subscription: slider_subscription,
             _player_observation: player_observation,
         }
+    }
+
+    fn sync_popover(&mut self, cx: &mut Context<Self>) {
+        if self.is_icon_hovered || self.is_popover_hovered || self.is_dragging {
+            self.is_popover_open = true;
+            self.close_task = None;
+            return;
+        }
+        if !self.is_popover_open || self.close_task.is_some() {
+            return;
+        }
+        self.close_task = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(POPOVER_CLOSE_DELAY).await;
+            this.update(cx, |this, cx| {
+                this.close_task = None;
+                if !(this.is_icon_hovered || this.is_popover_hovered || this.is_dragging) {
+                    this.is_popover_open = false;
+                    cx.notify();
+                }
+            })
+            .ok();
+        }));
     }
 
     pub fn is_dragging(&self) -> bool {
@@ -209,8 +239,7 @@ impl VolumeSlider {
         theme: &DerivedTheme,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let is_popover_open =
-            !is_locked && (self.is_icon_hovered || self.is_popover_hovered || self.is_dragging);
+        let is_popover_open = !is_locked && self.is_popover_open;
         let cursor = if is_locked {
             CursorStyle::OperationNotAllowed
         } else {
@@ -225,6 +254,7 @@ impl VolumeSlider {
                 self.render_mute_button(icon, is_locked, theme, cx)
                     .on_hover(cx.listener(|this, is_hovered: &bool, _, cx| {
                         this.is_icon_hovered = *is_hovered;
+                        this.sync_popover(cx);
                         cx.notify();
                     }))
                     .on_scroll(cx.listener(|this, event: &ScrollEvent, window, cx| {
@@ -238,6 +268,7 @@ impl VolumeSlider {
                     .p(px(POPOVER_PADDING))
                     .on_hover(cx.listener(|this, is_hovered: &bool, _, cx| {
                         this.is_popover_hovered = *is_hovered;
+                        this.sync_popover(cx);
                         cx.notify();
                     }))
                     .on_scroll(cx.listener(|this, event: &ScrollEvent, window, cx| {
