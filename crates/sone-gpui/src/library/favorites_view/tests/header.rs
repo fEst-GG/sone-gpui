@@ -64,13 +64,13 @@ fn a_short_window_shows_track_rows_below_the_header(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn the_header_compresses_only_in_a_short_desktop_window(cx: &mut TestAppContext) {
+fn the_header_adapts_to_short_desktop_and_mobile_windows(cx: &mut TestAppContext) {
     let cx = open_loved_tracks(cx);
     let cases = [
         ((1278., 698.), 140.),
         ((940., 500.), 140.),
         ((840., 700.), 140.),
-        ((620., 680.), 232.),
+        ((620., 680.), 128.),
         ((1278., 900.), 232.),
     ];
     for ((width, height), cover_size) in cases {
