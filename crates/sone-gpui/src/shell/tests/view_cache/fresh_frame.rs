@@ -10,7 +10,7 @@ use crate::collection::test_support::wait_until;
 pub(super) struct LaidOutTexts(Arc<Mutex<HashSet<String>>>);
 
 impl LaidOutTexts {
-    fn take(&self) -> HashSet<String> {
+    pub(super) fn take(&self) -> HashSet<String> {
         std::mem::take(&mut self.0.lock().unwrap())
     }
 }

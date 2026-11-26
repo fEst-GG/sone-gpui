@@ -1,6 +1,8 @@
 mod fresh_frame;
 mod freshness;
+mod fullscreen;
 mod redraws;
+mod tooltips;
 
 use std::time::Duration;
 

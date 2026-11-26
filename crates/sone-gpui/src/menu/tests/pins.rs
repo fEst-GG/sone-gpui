@@ -65,3 +65,27 @@ fn the_menu_pins_and_unpins_a_playlist_of_the_library(cx: &mut TestAppContext) {
     open_playlist_menu(cx, "elsewhere");
     assert!(cx.debug_bounds("menu-TogglePin").is_none());
 }
+
+#[gpui_kit::test]
+fn a_context_menu_opened_in_a_window_corner_stays_inside_the_window(cx: &mut TestAppContext) {
+    open_library(cx, |_| {});
+    let cx = open_window(cx, None);
+    let window = cx.update(|window, _| window.viewport_size());
+    cx.update(|window, cx| {
+        let target = MenuTarget::Media(MediaTarget::Playlist {
+            playlist: PlaylistSummary::default(),
+            is_user_playlist: true,
+        });
+        let corner = point(
+            window.viewport_size().width - px(2.),
+            window.viewport_size().height - px(2.),
+        );
+        MenuHost::open(target, MenuAnchor::Cursor(corner), window, cx);
+    });
+    finish_animations(cx);
+
+    let menu = cx.debug_bounds("context-menu").unwrap();
+
+    assert!(menu.left() >= px(0.) && menu.top() >= px(0.));
+    assert!(menu.right() <= window.width && menu.bottom() <= window.height);
+}

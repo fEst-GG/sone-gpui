@@ -133,14 +133,16 @@ impl LibraryPanel {
             .items_center()
             .gap(px(4.))
             .child(self.render_search(theme, cx))
+            .when(!self.is_search_open, |this| this.child(div().flex_1()))
             .child(self.render_picker(theme, cx))
     }
 }
 
 impl Render for LibraryPanel {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         #[cfg(test)]
         crate::redraw::record_render(cx);
+        let window_width = f32::from(window.viewport_size().width);
         let theme = *DerivedTheme::global(cx);
         self.refresh_folder_path(cx);
         div()
@@ -168,7 +170,7 @@ impl Render for LibraryPanel {
                             .track_scroll(&self.scroll_handle)
                             .px(px(6.))
                             .pb_2()
-                            .child(self.render_items(&theme, cx)),
+                            .child(self.render_items(window_width, &theme, cx)),
                     )
                     .child(self.list_width.probe())
                     .child(self.smooth_scroll.render_listener())

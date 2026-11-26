@@ -5,7 +5,7 @@ use serde_json::Value;
 use super::arrangement::{ListOrder, ListSort, SORT_PREFERENCE, VIEW_PREFERENCE};
 use super::view_mode::ListView;
 use super::LibraryPanel;
-use crate::appearance::{new_tooltip, DerivedTheme, TypeRole};
+use crate::appearance::{new_tooltip, render_popover, DerivedTheme, TypeRole};
 use crate::collection::Library;
 
 impl LibraryPanel {
@@ -117,10 +117,7 @@ impl LibraryPanel {
             false => "\u{2193}",
         };
         div()
-            .absolute()
-            .right_0()
-            .top_full()
-            .mt_1()
+            .debug_selector(|| "library-picker-menu".into())
             .py_1()
             .min_w(px(180.))
             .bg(theme.bg_surface)
@@ -129,6 +126,10 @@ impl LibraryPanel {
             .rounded_md()
             .shadow_lg()
             .occlude()
+            .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                this.is_picker_open = false;
+                cx.notify();
+            }))
             .child(heading("Sort by"))
             .children(ListOrder::ALL.into_iter().map(|order| {
                 let id = format!("sort-option-{order:?}");
@@ -172,7 +173,11 @@ impl LibraryPanel {
                     .font_weight(TypeRole::LabelMedium.weight())
                     .text_color(theme.text_muted)
                     .hover(move |style| style.text_color(hover_text).bg(hover_bg))
-                    .tooltip(move |window, cx| new_tooltip(tooltip.clone()).build(window, cx))
+                    .when(!self.is_picker_open, |this| {
+                        this.tooltip(move |window, cx| {
+                            new_tooltip(tooltip.clone()).build(window, cx)
+                        })
+                    })
                     .child(self.sort.order.label())
                     .child(
                         svg()
@@ -186,15 +191,7 @@ impl LibraryPanel {
                     })),
             )
             .when(self.is_picker_open, |this| {
-                this.child(
-                    deferred(self.render_menu(theme, cx).on_mouse_down_out(cx.listener(
-                        |this, _, _, cx| {
-                            this.is_picker_open = false;
-                            cx.notify();
-                        },
-                    )))
-                    .with_priority(1),
-                )
+                this.child(render_popover(Anchor::TopLeft, self.render_menu(theme, cx)))
             })
     }
 }

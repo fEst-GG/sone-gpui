@@ -1,4 +1,4 @@
-use gpui_kit::{Modifiers, TestAppContext, VisualTestContext};
+use gpui_kit::{px, size, Modifiers, TestAppContext, VisualTestContext};
 use serde_json::json;
 
 use super::super::tests::{open_sidebar, show_sidebar, store_playlists, store_playlists_by};
@@ -134,4 +134,36 @@ fn a_stored_arrangement_does_not_overwrite_a_choice_made_before_it_arrived(
         origin_of(cx, "sidebar-playlist-p0").0,
         origin_of(cx, "sidebar-playlist-p1").0
     );
+}
+
+fn measure_bounds(
+    cx: &mut VisualTestContext,
+    selector: &'static str,
+) -> gpui_kit::Bounds<gpui_kit::Pixels> {
+    cx.debug_bounds(selector).expect(selector)
+}
+
+#[gpui_kit::test]
+fn the_picker_opens_below_its_button_inside_the_window(cx: &mut TestAppContext) {
+    let (_, cx) = open_sidebar(cx, |_| {});
+    click(cx, "library-sort");
+    let window = cx.update(|window, _| window.viewport_size());
+    let menu = measure_bounds(cx, "library-picker-menu");
+    let button = measure_bounds(cx, "library-sort");
+
+    assert!(menu.left() >= px(0.) && menu.right() <= window.width);
+    assert!(menu.top() >= button.bottom() && menu.bottom() <= window.height);
+    assert!(menu.left() >= button.left() - px(1.) || menu.right() == window.width - px(8.));
+}
+
+#[gpui_kit::test]
+fn the_picker_stays_inside_a_narrow_window(cx: &mut TestAppContext) {
+    let (_, cx) = open_sidebar(cx, |_| {});
+    cx.simulate_resize(size(px(300.), px(700.)));
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    click(cx, "library-sort");
+
+    let menu = measure_bounds(cx, "library-picker-menu");
+
+    assert!(menu.left() >= px(0.) && menu.right() <= px(300.));
 }

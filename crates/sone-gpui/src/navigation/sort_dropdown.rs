@@ -1,4 +1,4 @@
-use crate::appearance::new_tooltip;
+use crate::appearance::{new_tooltip, render_popover};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
@@ -87,10 +87,6 @@ impl SortDropdown {
     fn render_menu(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> Div {
         let hover_bg = theme.border_subtle;
         div()
-            .absolute()
-            .right_0()
-            .top_full()
-            .mt_1()
             .py_1()
             .min_w(px(140.))
             .bg(theme.bg_surface)
@@ -152,7 +148,11 @@ impl Render for SortDropdown {
                     .rounded_md()
                     .text_size(px(12.))
                     .line_height(px(16.))
-                    .tooltip(move |window, cx| new_tooltip(tooltip.clone()).build(window, cx))
+                    .when(!self.is_open, |this| {
+                        this.tooltip(move |window, cx| {
+                            new_tooltip(tooltip.clone()).build(window, cx)
+                        })
+                    })
                     .child(
                         svg()
                             .path("icons/arrow-up-down.svg")
@@ -168,15 +168,13 @@ impl Render for SortDropdown {
                     })),
             )
             .when(self.is_open, |this| {
-                this.child(
-                    deferred(self.render_menu(&theme, cx).on_mouse_down_out(cx.listener(
-                        |this, _, _, cx| {
-                            this.is_open = false;
-                            cx.notify();
-                        },
-                    )))
-                    .with_priority(1),
-                )
+                let menu = self.render_menu(&theme, cx).on_mouse_down_out(cx.listener(
+                    |this, _, _, cx| {
+                        this.is_open = false;
+                        cx.notify();
+                    },
+                ));
+                this.child(render_popover(Anchor::TopRight, menu))
             })
     }
 }

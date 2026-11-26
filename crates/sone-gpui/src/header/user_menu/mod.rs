@@ -2,7 +2,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use sone_audio::audio::AudioDevice;
 
-use crate::appearance::{DerivedTheme, TypeRole};
+use crate::appearance::{render_popover, DerivedTheme, TypeRole};
 use crate::artwork::{ImageKind, TidalImage};
 use crate::navigation::{AppView, ViewSelected};
 use crate::pages::json::JsonExt;
@@ -181,10 +181,6 @@ impl UserMenu {
                     cx.notify();
                 }
             }))
-            .absolute()
-            .right_0()
-            .top_full()
-            .mt_2()
             .w(px(MENU_WIDTH))
             .py_1()
             .rounded_lg()
@@ -291,7 +287,10 @@ impl Render for UserMenu {
                     })),
             )
             .when(self.is_open, |this| {
-                this.child(deferred(self.render_menu(&theme, cx)))
+                this.child(render_popover(
+                    Anchor::TopRight,
+                    self.render_menu(&theme, cx),
+                ))
             })
     }
 }

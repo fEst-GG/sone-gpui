@@ -135,3 +135,22 @@ fn a_playlist_page_with_a_cursor_and_no_readable_entries_is_followed_by_the_next
     assert_eq!(request.query("cursor"), "2");
     assert_eq!(request.query("offset"), "2");
 }
+
+#[gpui_kit::test]
+fn the_sort_menu_of_a_library_page_stays_inside_the_window(cx: &mut TestAppContext) {
+    let player = open_player(cx);
+    let view = cx.new(|cx| LibraryAllView::new(LibraryFilter::Albums, None, player, cx));
+    let cx = open_page(cx, view.clone().into());
+    view.update(cx, |view, cx| {
+        view.apply(0, Ok(json!({ "items": [], "totalNumberOfItems": 0 })), cx)
+    });
+    let button = cx.debug_bounds("library-sort").unwrap();
+    cx.simulate_click(button.center(), gpui_kit::Modifiers::default());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+
+    let window = cx.update(|window, _| window.viewport_size());
+    let option = cx.debug_bounds("sort-option-NAME").unwrap();
+
+    assert!(option.left() >= gpui_kit::px(0.) && option.right() <= window.width);
+    assert!(option.top() >= button.bottom());
+}

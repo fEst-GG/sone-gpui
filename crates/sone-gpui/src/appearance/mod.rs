@@ -4,6 +4,7 @@ mod easing;
 mod font;
 mod loved_gradient;
 mod palette;
+mod popover;
 mod presets;
 mod scroll_gutter;
 mod scrollbar;
@@ -22,6 +23,7 @@ pub use easing::{ease_drawer, ease_emphasized, ease_in_out, ease_out, ease_stand
 pub use font::{new_tooltip, open_window, ui_font};
 pub use loved_gradient::render_loved_icon;
 pub use palette::{derive_theme, DerivedTheme};
+pub use popover::render_popover;
 #[cfg(test)]
 pub use presets::Theme;
 pub use presets::{DEFAULT_THEME, PRESET_THEMES};

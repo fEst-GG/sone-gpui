@@ -158,12 +158,13 @@ impl LibraryPanel {
         }))
     }
 
-    fn measure_cells(&self) -> (f32, usize) {
+    fn measure_cells(&self, window_width: f32) -> (f32, usize) {
         let min_size = match self.view {
             ListView::CompactGrid => 52.,
             _ => 100.,
         };
-        let width = self.list_width.get().unwrap_or(268.) - 12.;
+        let measured = self.list_width.get().unwrap_or(268.);
+        let width = measured.min(window_width) - 12.;
         let columns = ((width / min_size).floor() as usize).max(1);
         ((width / columns as f32).floor(), columns)
     }
@@ -211,7 +212,12 @@ impl LibraryPanel {
             )
     }
 
-    pub(super) fn render_items(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> Div {
+    pub(super) fn render_items(
+        &self,
+        window_width: f32,
+        theme: &DerivedTheme,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let library = Library::global(cx);
         let library = library.read(cx);
         if library.is_loading() {
@@ -231,7 +237,7 @@ impl LibraryPanel {
             && entries
                 .iter()
                 .all(|entry| matches!(entry.target, EntryTarget::Loved));
-        let (cell_size, _) = self.measure_cells();
+        let (cell_size, _) = self.measure_cells(window_width);
         let rows: Vec<_> = entries
             .iter()
             .map(|entry| self.render_entry(entry, cell_size, theme, cx))
@@ -240,7 +246,12 @@ impl LibraryPanel {
         let has_headers =
             self.mode.has_columns() && self.view == ListView::List && !self.is_collapsed();
         let list = match is_grid {
-            true => render_list().flex_row().flex_wrap().gap(px(0.)),
+            true => render_list()
+                .flex_row()
+                .flex_wrap()
+                .w_full()
+                .min_w_0()
+                .gap(px(0.)),
             false => render_list(),
         }
         .children(has_headers.then(|| self.render_column_headers(theme)))

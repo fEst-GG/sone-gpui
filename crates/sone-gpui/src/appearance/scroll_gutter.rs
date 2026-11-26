@@ -72,8 +72,11 @@ impl ScrollGutter {
         canvas(
             move |_, window, cx| {
                 let state = gutter.0.get();
-                let next_state =
-                    state.follow_layout(has_overflow(&handle), handle.bounds().size, Instant::now());
+                let next_state = state.follow_layout(
+                    has_overflow(&handle),
+                    handle.bounds().size,
+                    Instant::now(),
+                );
                 gutter.0.set(next_state);
                 if next_state.is_shown != state.is_shown {
                     notify_after_draw(window, cx);
@@ -233,6 +236,10 @@ mod tests {
 
         let state = gutter.0.get();
         assert!(state.is_shown);
-        assert!(!state.follow_layout(false, viewport, Instant::now()).is_shown);
+        assert!(
+            !state
+                .follow_layout(false, viewport, Instant::now())
+                .is_shown
+        );
     }
 }

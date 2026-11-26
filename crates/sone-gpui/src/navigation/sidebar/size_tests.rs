@@ -99,3 +99,46 @@ fn fullscreen_takes_the_library_out_of_the_sidebar(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("sidebar-playlist-p0").is_none());
     assert!(cx.debug_bounds("sidebar-edge").is_none());
 }
+
+#[gpui_kit::test]
+fn a_second_drag_from_the_moved_edge_still_snaps_to_collapsed(cx: &mut TestAppContext) {
+    let (_, cx) = open_sidebar(cx, |_| {});
+
+    drag_edge_to(cx, 200.);
+    assert_eq!(measure_sidebar_width(cx), 240.);
+    let edge = cx.debug_bounds("sidebar-edge").unwrap();
+    assert!(
+        edge.right() >= px(238.) && edge.left() > px(230.),
+        "{edge:?}"
+    );
+
+    drag_edge_to(cx, 50.);
+
+    assert_eq!(measure_sidebar_width(cx), 60.);
+}
+
+#[gpui_kit::test]
+fn the_edge_follows_the_width_through_a_slow_drag(cx: &mut TestAppContext) {
+    let (_, cx) = open_sidebar(cx, |_| {});
+    let edge = cx.debug_bounds("sidebar-edge").unwrap().center();
+    cx.simulate_mouse_down(edge, MouseButton::Left, Modifiers::default());
+
+    let mut x = f32::from(edge.x);
+    while x > 20. {
+        x -= 7.;
+        cx.simulate_mouse_move(
+            point(px(x), edge.y),
+            Some(MouseButton::Left),
+            Modifiers::default(),
+        );
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+    }
+    cx.simulate_mouse_up(
+        point(px(x), edge.y),
+        MouseButton::Left,
+        Modifiers::default(),
+    );
+    cx.run_until_parked();
+
+    assert_eq!(measure_sidebar_width(cx), 60.);
+}

@@ -108,7 +108,7 @@ impl Sidebar {
             .top_0()
             .right_0()
             .h_full()
-            .w(px(6.))
+            .w(px(8.))
             .cursor_col_resize()
             .hover(move |style| style.bg(hover_bg))
             .on_drag(EdgeDrag, |_, _, _, cx| cx.new(|_| EmptyDragView))

@@ -137,3 +137,15 @@ fn a_click_away_from_the_menu_closes_it(cx: &mut TestAppContext) {
 
     assert!(cx.debug_bounds("user-menu-profile").is_none());
 }
+
+#[gpui_kit::test]
+fn the_menu_stays_inside_a_narrow_window(cx: &mut TestAppContext) {
+    let (_, cx) = open_menu(cx);
+    cx.simulate_resize(size(px(300.), px(500.)));
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+
+    click(cx, "user-menu-button");
+
+    let row = cx.debug_bounds("user-menu-profile").unwrap();
+    assert!(row.left() >= px(0.) && row.right() <= px(300.));
+}
