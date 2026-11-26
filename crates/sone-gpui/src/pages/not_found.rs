@@ -2,50 +2,23 @@ use gpui_kit::*;
 
 use super::page::render_page_root;
 use crate::appearance::{DerivedTheme, TypeRole};
+use crate::empty_state::{EmptySize, EmptyState};
 use crate::navigation::{AppView, ViewSelected};
 
 pub fn render_not_found_content(
     theme: &DerivedTheme,
     on_home: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> Div {
-    div()
-        .size_full()
-        .flex()
-        .flex_col()
-        .items_center()
-        .justify_center()
-        .gap_4()
-        .px_8()
-        .text_center()
-        .child(
-            svg()
-                .path("icons/compass.svg")
-                .size(px(48.))
-                .text_color(theme.text_disabled),
-        )
-        .child(
-            div()
-                .text_size(px(18.))
-                .line_height(px(28.))
-                .font_weight(TypeRole::TitleMedium.emphasized_weight())
-                .text_color(theme.text_primary)
-                .child("Page not found"),
-        )
-        .child(
-            div()
-                .max_w(px(448.))
-                .text_size(px(14.))
-                .line_height(px(20.))
-                .font_weight(TypeRole::BodyMedium.weight())
-                .text_color(theme.text_muted)
-                .child("Something went wrong. The page you're looking for doesn't exist."),
-        )
-        .child({
-            let hover_bg = theme.accent_hover;
+) -> EmptyState {
+    let hover_background = theme.accent_hover;
+    EmptyState::new("Page not found")
+        .size(EmptySize::Large)
+        .icon("icons/compass.svg")
+        .message("Something went wrong. The page you're looking for doesn't exist.")
+        .action(
             div()
                 .id("go-home")
                 .debug_selector(|| "go-home".into())
-                .mt_2()
+                .mt_6()
                 .px_6()
                 .py_2()
                 .rounded_full()
@@ -54,10 +27,11 @@ pub fn render_not_found_content(
                 .text_size(px(14.))
                 .font_weight(TypeRole::LabelLarge.emphasized_weight())
                 .cursor_pointer()
-                .hover(move |style| style.bg(hover_bg))
+                .hover(move |style| style.bg(hover_background))
                 .child("Go home")
-                .on_click(on_home)
-        })
+                .on_click(on_home),
+        )
+        .fill()
 }
 
 pub struct NotFound;

@@ -8,6 +8,7 @@ use super::view_mode::ListView;
 use super::LibraryPanel;
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::collection::Library;
+use crate::empty_state::{EmptySize, EmptyState};
 use crate::menu::{MenuHost, PlaylistDraft};
 use crate::navigation::sidebar::SidebarMode;
 use crate::navigation::LibraryFilter;
@@ -63,24 +64,10 @@ impl LibraryPanel {
         ((width / columns as f32).floor(), columns)
     }
 
-    fn render_empty_text(&self, text: impl Into<SharedString>, theme: &DerivedTheme) -> Div {
-        div()
-            .w_full()
-            .px_3()
-            .py_8()
-            .flex()
-            .flex_col()
-            .items_center()
-            .text_center()
-            .text_size(px(14.))
-            .font_weight(TypeRole::BodyMedium.weight())
-            .text_color(theme.text_muted)
-            .child(text.into())
-    }
-
-    fn render_create_prompt(&self, theme: &DerivedTheme) -> Div {
-        self.render_empty_text("Create your first playlist", theme)
-            .child(
+    fn render_create_prompt(&self, theme: &DerivedTheme) -> EmptyState {
+        EmptyState::new("Create your first playlist")
+            .size(EmptySize::Compact)
+            .action(
                 div()
                     .id("create-playlist")
                     .debug_selector(|| "create-playlist".into())
@@ -163,13 +150,17 @@ impl LibraryPanel {
         }
         if query.has_chips() || !query.text.is_empty() {
             return match is_empty {
-                true => list.child(self.render_empty_text(self.describe_no_results(), theme)),
+                true => {
+                    list.child(EmptyState::new(self.describe_no_results()).size(EmptySize::Compact))
+                }
                 false => list,
             };
         }
         match (is_bare, is_empty && self.current_folder().is_some()) {
             (true, _) => list.child(self.render_create_prompt(theme)),
-            (_, true) => list.child(self.render_empty_text("This folder is empty", theme)),
+            (_, true) => {
+                list.child(EmptyState::new("This folder is empty").size(EmptySize::Compact))
+            }
             _ => list,
         }
     }

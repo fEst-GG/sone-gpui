@@ -5,9 +5,10 @@ use super::item_grid::{render_grid_skeleton, ItemGrid, SKELETON_COUNT};
 use super::json::JsonExt;
 use super::loading::{request, LoadState, PageError};
 use super::measure::MeasuredWidth;
-use super::page::{render_empty, render_error, render_page_container, render_page_root};
+use super::page::{render_page_container, render_page_root};
 use super::{api, PageScroll};
 use crate::appearance::{render_tracked_text, DerivedTheme, TypeRole};
+use crate::empty_state::EmptyState;
 use crate::navigation::ViewSelected;
 use crate::playback::Player;
 
@@ -168,11 +169,11 @@ impl Render for ViewAllView {
             LoadState::Loading => {
                 render_grid_skeleton(width, SKELETON_COUNT, &theme).into_any_element()
             }
-            LoadState::Failed(error) => {
-                render_error(&theme, "Failed to load content", &error.message).into_any_element()
-            }
+            LoadState::Failed(error) => EmptyState::new("Failed to load content")
+                .message(error.message.clone())
+                .into_any_element(),
             LoadState::Ready(()) if is_empty => {
-                render_empty(&theme, "No items found").into_any_element()
+                EmptyState::new("No items found").into_any_element()
             }
             LoadState::Ready(()) => self.grid.clone().into_any_element(),
         };

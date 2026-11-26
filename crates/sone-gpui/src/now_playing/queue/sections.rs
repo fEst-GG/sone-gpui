@@ -113,10 +113,8 @@ pub fn render_divider(label: Div, height: f32) -> Div {
     div().h(px(height)).flex().items_end().pb_3().child(label)
 }
 
-pub fn render_empty(theme: &DerivedTheme, top_padding: f32) -> Div {
-    div().pt(px(top_padding)).child(render_empty_state(
-        "icons/music.svg",
-        "Queue is empty",
-        theme,
-    ))
+pub fn render_empty(top_padding: f32) -> Div {
+    div()
+        .pt(px(top_padding))
+        .child(render_empty_state("icons/music.svg", "Queue is empty"))
 }

@@ -6,6 +6,7 @@ use super::data::format_fans;
 use super::hero::{render_hero_background, HERO_HEIGHT};
 use super::{ArtistView, SectionView};
 use crate::appearance::{DerivedTheme, TypeRole};
+use crate::empty_state::{EmptySize, EmptyState};
 use crate::library::track_rows::{
     render_track_header, render_track_row, RowContent, RowPlayback, TrackColumns,
 };
@@ -15,7 +16,7 @@ use crate::pages::controls::{copy_share_link, render_source_buttons};
 use crate::pages::detail::render_load_failure;
 use crate::pages::loading::LoadState;
 use crate::pages::not_found::render_not_found_content;
-use crate::pages::page::{render_page_container, render_page_root, render_titled_empty};
+use crate::pages::page::{render_page_container, render_page_root};
 use crate::pages::skeleton::render_artist_skeleton;
 use crate::section_header::{SectionHeader, ViewAll, ViewAllStyle};
 
@@ -355,14 +356,13 @@ impl Render for ArtistView {
                     .children(sections)
                     .when(is_empty, |this| {
                         this.child(
-                            render_titled_empty(
-                                Some("icons/user.svg"),
-                                "No content available",
-                                "This artist doesn't have any tracks or albums yet.",
-                                &theme,
-                            )
-                            .debug_selector(|| "artist-empty".into())
-                            .px_8(),
+                            div().px_8().child(
+                                EmptyState::new("No content available")
+                                    .size(EmptySize::Large)
+                                    .icon("icons/user.svg")
+                                    .message("This artist doesn't have any tracks or albums yet.")
+                                    .selector("artist-empty"),
+                            ),
                         )
                     }),
             )

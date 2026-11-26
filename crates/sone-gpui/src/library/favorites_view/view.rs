@@ -2,6 +2,7 @@ use std::rc::Rc;
 
 use gpui_kit::base::ElementExt;
 use gpui_kit::component::v_virtual_list;
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use sone_core::ErrorKind;
 use tidal_client::tidal_api::FavoriteKind;
@@ -10,6 +11,7 @@ use super::header::{COLUMN_HEADER_HEIGHT, HEADER_HEIGHT, TABS_HEIGHT};
 use super::{FavoritesTab, FavoritesView, TrackMatch};
 use crate::appearance::{render_scrollbar, DerivedTheme, TypeRole, SCROLLBAR_WIDTH};
 use crate::collection::{describe_failure, Library};
+use crate::empty_state::{EmptySize, EmptyState};
 use crate::library::track_list::{render_page_column, render_skeleton_row, ROW_HEIGHT};
 use crate::library::track_rows::{render_track_row, RowContent, RowPlayback, TrackColumns};
 use crate::menu::TrackTarget;
@@ -183,50 +185,31 @@ impl FavoritesView {
             ),
         };
         let has_link = kind == FavoriteKind::Video && !is_filtered && error.is_none();
-        div()
-            .debug_selector(|| "favorites-empty".into())
-            .py_16()
-            .flex()
-            .flex_col()
-            .items_center()
-            .text_center()
-            .children(icon.map(|icon| {
-                svg()
-                    .path(icon)
-                    .size(px(48.))
-                    .mb_4()
-                    .text_color(theme.text_disabled)
-            }))
-            .child(
-                div()
-                    .mb_2()
-                    .text_size(px(18.))
-                    .font_weight(TypeRole::TitleLarge.emphasized_weight())
-                    .text_color(theme.text_primary)
-                    .child(title),
-            )
-            .child(
-                div()
-                    .text_size(px(14.))
-                    .text_color(theme.text_muted)
-                    .child(text),
-            )
-            .children(has_link.then(|| {
-                div()
-                    .id("go-to-videos")
-                    .mt_5()
-                    .px_5()
-                    .py_2()
-                    .rounded_full()
-                    .bg(theme.text_primary)
-                    .text_size(px(13.))
-                    .font_weight(TypeRole::LabelLarge.emphasized_weight())
-                    .text_color(theme.bg_base)
-                    .cursor_pointer()
-                    .hover(|style| style.opacity(0.9))
-                    .child("Go to videos")
-                    .on_click(cx.listener(|_, _, _, cx| cx.emit(ViewSelected(AppView::Explore))))
-            }))
+        EmptyState::new(title)
+            .size(EmptySize::Large)
+            .message(text)
+            .selector("favorites-empty")
+            .when_some(icon, |this, icon| this.icon(icon))
+            .when(has_link, |this| {
+                this.action(
+                    div()
+                        .id("go-to-videos")
+                        .mt_5()
+                        .px_5()
+                        .py_2()
+                        .rounded_full()
+                        .bg(theme.text_primary)
+                        .text_size(px(13.))
+                        .font_weight(TypeRole::LabelLarge.emphasized_weight())
+                        .text_color(theme.bg_base)
+                        .cursor_pointer()
+                        .hover(|style| style.opacity(0.9))
+                        .child("Go to videos")
+                        .on_click(
+                            cx.listener(|_, _, _, cx| cx.emit(ViewSelected(AppView::Explore))),
+                        ),
+                )
+            })
             .into_any_element()
     }
 }

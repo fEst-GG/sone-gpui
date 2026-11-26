@@ -3,12 +3,13 @@ use serde_json::Value;
 
 use super::{is_nav_link_section, parse_nav_links, NavLink};
 use crate::appearance::{render_tracked_text, DerivedTheme, TypeRole};
+use crate::empty_state::EmptyState;
 use crate::navigation::{AppView, ViewSelected};
 use crate::pages::api;
 use crate::pages::item_grid::render_grid_skeleton;
 use crate::pages::json::JsonExt;
 use crate::pages::loading::{request, LoadState, PageError};
-use crate::pages::page::{render_empty, render_error, render_page_container, render_page_root};
+use crate::pages::page::{render_page_container, render_page_root};
 use crate::pages::sections::{build_sections, SectionView};
 use crate::pages::view_all::collect_section_items;
 use crate::playback::Player;
@@ -80,11 +81,11 @@ impl Render for ExploreSubView {
             LoadState::Loading => {
                 render_grid_skeleton(1000., SUB_PAGE_SKELETON_COUNT, &theme).into_any_element()
             }
-            LoadState::Failed(error) => {
-                render_error(&theme, "Failed to load content", &error.message).into_any_element()
-            }
+            LoadState::Failed(error) => EmptyState::new("Failed to load content")
+                .message(error.message.clone())
+                .into_any_element(),
             LoadState::Ready(()) if self.nav_items.is_empty() && self.sections.is_empty() => {
-                render_empty(&theme, "No content found").into_any_element()
+                EmptyState::new("No content found").into_any_element()
             }
             LoadState::Ready(()) if !self.nav_items.is_empty() => div()
                 .grid()

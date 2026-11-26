@@ -134,12 +134,8 @@ impl Render for CreditsView {
             Some(track) if !self.has_nothing_to_show() => {
                 self.render_details(&track, &theme, cx).into_any_element()
             }
-            _ => render_empty_state(
-                "icons/users.svg",
-                "No credits available for this track",
-                &theme,
-            )
-            .into_any_element(),
+            _ => render_empty_state("icons/users.svg", "No credits available for this track")
+                .into_any_element(),
         };
         render_scroll_area(
             "credits-scroll",

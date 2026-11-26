@@ -236,7 +236,7 @@ impl Render for LyricsView {
         let theme = *DerivedTheme::global(cx);
         let content = match &self.content {
             Content::Loading => states::render_skeleton(&theme).into_any_element(),
-            Content::Missing => states::render_empty(&theme).into_any_element(),
+            Content::Missing => states::render_empty().into_any_element(),
             Content::Ready(lyrics) if lyrics.lines.is_empty() => {
                 return self.render_plain_area(&theme).into_any_element()
             }

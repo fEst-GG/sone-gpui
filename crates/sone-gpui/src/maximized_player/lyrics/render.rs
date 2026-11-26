@@ -6,6 +6,7 @@ use gpui_kit::*;
 use super::layout::{mask_alpha, RowLayout};
 use super::{Content, MaximizedLyrics, SCROLL_DURATION};
 use crate::appearance::{ease_in_out, DerivedTheme, TypeRole};
+use crate::empty_state::{EmptySize, EmptyState};
 use crate::motion::SKELETON_MAX_FPS;
 use crate::now_playing::{LineAnimation, Transition};
 
@@ -33,7 +34,7 @@ impl Render for MaximizedLyrics {
                     &theme,
                 ))
                 .into_any_element(),
-            Content::Missing => frame.child(render_missing(&theme)).into_any_element(),
+            Content::Missing => frame.child(render_missing()).into_any_element(),
             Content::Ready(_) => {
                 let now = Instant::now();
                 self.prepare_lines(width, tier.line_size, tier.line_height, now, cx);
@@ -186,26 +187,10 @@ fn render_skeleton(line_size: f32, line_height: f32, height: f32, theme: &Derive
         .children(bars)
 }
 
-fn render_missing(theme: &DerivedTheme) -> Div {
-    div()
-        .debug_selector(|| "max-lyrics-missing".to_string())
-        .size_full()
-        .flex()
-        .flex_col()
-        .items_center()
-        .justify_center()
-        .text_color(theme.text_disabled)
-        .child(
-            svg()
-                .path("icons/mic-vocal.svg")
-                .size(px(40.))
-                .mb_3()
-                .text_color(theme.text_disabled),
-        )
-        .child(
-            div()
-                .text_size(px(14.))
-                .line_height(px(21.))
-                .child("No synced lyrics available"),
-        )
+fn render_missing() -> EmptyState {
+    EmptyState::new("No synced lyrics available")
+        .size(EmptySize::Compact)
+        .icon("icons/mic-vocal.svg")
+        .selector("max-lyrics-missing")
+        .fill()
 }

@@ -1,6 +1,7 @@
 use gpui_kit::*;
 
-use crate::appearance::{render_scrollbar, DerivedTheme, ScrollGutter, TypeRole};
+use crate::appearance::{render_scrollbar, DerivedTheme, ScrollGutter};
+use crate::empty_state::{EmptySize, EmptyState};
 use crate::smooth_scroll::SmoothScroll;
 
 pub fn render_scroll_area(
@@ -31,28 +32,9 @@ pub fn render_scroll_area(
         .child(render_scrollbar(handle, theme))
 }
 
-pub fn render_empty_state(icon: &'static str, message: &'static str, theme: &DerivedTheme) -> Div {
-    div()
-        .debug_selector(|| "drawer-empty".to_string())
-        .flex()
-        .flex_col()
-        .items_center()
-        .justify_center()
-        .py_16()
-        .child(
-            div().mb_3().child(
-                svg()
-                    .path(icon)
-                    .size(px(40.))
-                    .text_color(theme.text_disabled),
-            ),
-        )
-        .child(
-            div()
-                .text_size(px(14.))
-                .line_height(px(21.))
-                .font_weight(TypeRole::BodyMedium.weight())
-                .text_color(theme.text_disabled)
-                .child(message),
-        )
+pub fn render_empty_state(icon: &'static str, message: &'static str) -> EmptyState {
+    EmptyState::new(message)
+        .size(EmptySize::Compact)
+        .icon(icon)
+        .selector("drawer-empty")
 }

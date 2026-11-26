@@ -55,7 +55,7 @@ pub(crate) fn open_player(cx: &mut TestAppContext) -> Entity<Player> {
     cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx))
 }
 
-pub(super) fn open_page(cx: &mut TestAppContext, page: AnyView) -> &mut VisualTestContext {
+pub(crate) fn open_page(cx: &mut TestAppContext, page: AnyView) -> &mut VisualTestContext {
     let (_, cx) = cx.add_window_view(|window, cx| {
         let harness = cx.new(|cx| Harness {
             pages: vec![page],

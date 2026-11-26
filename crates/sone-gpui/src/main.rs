@@ -8,6 +8,7 @@ mod backend;
 mod chip;
 mod collection;
 mod deep_link;
+mod empty_state;
 mod format;
 mod header;
 mod idle_inhibition;

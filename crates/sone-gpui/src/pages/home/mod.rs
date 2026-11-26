@@ -11,10 +11,11 @@ use serde_json::Value;
 use super::item;
 use super::json::JsonExt;
 use super::loading::{request, LoadState, PageError};
-use super::page::{render_empty, render_page_container, render_page_root};
+use super::page::{render_page_container, render_page_root};
 use super::sections::{build_sections, SectionView};
 use super::{api, PageScroll};
 use crate::appearance::DerivedTheme;
+use crate::empty_state::EmptyState;
 use crate::navigation::ViewSelected;
 use crate::playback::Player;
 
@@ -293,9 +294,9 @@ impl Render for Home {
         let body = match &self.state {
             LoadState::Loading => skeleton::render_loading(&theme, &tabs, &self.active_slug, cx),
             LoadState::Failed(error) if !has_content => {
-                self.render_failure(Some(error.message.clone().into()), &tabs, &theme, cx)
+                self.render_failure(Some(error.message.clone().into()), &tabs, cx)
             }
-            LoadState::Ready(()) if !has_content => self.render_failure(None, &tabs, &theme, cx),
+            LoadState::Ready(()) if !has_content => self.render_failure(None, &tabs, cx),
             _ => {
                 if self.scroll.is_near_bottom(LOAD_MORE_DISTANCE) && !self.is_loading_more {
                     cx.defer_in(window, |this, _, cx| this.load_more(cx));
@@ -312,12 +313,11 @@ impl Home {
         &self,
         message: Option<SharedString>,
         tabs: &[HomeTab],
-        theme: &DerivedTheme,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let content = match message {
-            Some(message) => tabs::render_retry(theme, &message, cx),
-            None => render_empty(theme, "Nothing to show here yet").py_20(),
+            Some(message) => tabs::render_retry(&message, cx).into_any_element(),
+            None => EmptyState::new("Nothing to show here yet").into_any_element(),
         };
         div()
             .child(tabs::render_tabs(tabs, &self.active_slug, 32., cx))

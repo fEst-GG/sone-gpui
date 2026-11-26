@@ -4,6 +4,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use crate::appearance::{DerivedTheme, TypeRole};
+use crate::empty_state::EmptyState;
 use crate::lyrics::Lyrics;
 use crate::motion::SKELETON_MAX_FPS;
 use crate::now_playing::scroll_area::render_empty_state;
@@ -42,12 +43,8 @@ pub fn render_skeleton(theme: &DerivedTheme) -> Div {
         .children(bars)
 }
 
-pub fn render_empty(theme: &DerivedTheme) -> Div {
-    render_empty_state(
-        "icons/mic-vocal.svg",
-        "No lyrics available for this track",
-        theme,
-    )
+pub fn render_empty() -> EmptyState {
+    render_empty_state("icons/mic-vocal.svg", "No lyrics available for this track")
 }
 
 pub fn render_provider(lyrics: &Lyrics, theme: &DerivedTheme) -> Option<Div> {

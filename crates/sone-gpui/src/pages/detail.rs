@@ -2,6 +2,7 @@ use gpui_kit::*;
 
 use super::page::render_page_root;
 use crate::appearance::{cover_glow, DerivedTheme, TypeRole};
+use crate::empty_state::{EmptySize, EmptyState};
 use crate::navigation::{AppView, ViewSelected};
 
 pub fn render_load_failure<V: EventEmitter<ViewSelected> + 'static>(
@@ -11,43 +12,14 @@ pub fn render_load_failure<V: EventEmitter<ViewSelected> + 'static>(
     theme: &DerivedTheme,
     cx: &mut Context<V>,
 ) -> Div {
-    render_page_root(theme)
-        .h_full()
-        .flex()
-        .items_center()
-        .justify_center()
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .items_center()
-                .gap_4()
-                .px_8()
-                .text_center()
-                .child(
-                    svg()
-                        .path(icon)
-                        .size(px(48.))
-                        .text_color(theme.text_disabled),
-                )
-                .child(
-                    div()
-                        .text_size(px(18.))
-                        .line_height(px(28.))
-                        .font_weight(TypeRole::TitleMedium.emphasized_weight())
-                        .text_color(theme.text_primary)
-                        .child(title.to_string()),
-                )
-                .child(
-                    div()
-                        .max_w(px(448.))
-                        .text_size(px(14.))
-                        .line_height(px(20.))
-                        .text_color(theme.text_muted)
-                        .child(message.to_string()),
-                )
-                .child(render_go_back(theme, cx)),
-        )
+    render_page_root(theme).h_full().child(
+        EmptyState::new(title.to_string())
+            .size(EmptySize::Large)
+            .icon(icon)
+            .message(message.to_string())
+            .action(render_go_back(theme, cx))
+            .fill(),
+    )
 }
 
 pub fn render_go_back<V: EventEmitter<ViewSelected> + 'static>(
@@ -57,7 +29,7 @@ pub fn render_go_back<V: EventEmitter<ViewSelected> + 'static>(
     div()
         .id("go-back")
         .debug_selector(|| "go-back".into())
-        .mt_2()
+        .mt_6()
         .px_6()
         .py_2()
         .rounded_full()

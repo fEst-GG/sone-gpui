@@ -2,6 +2,7 @@ use gpui_kit::*;
 
 use super::{Home, HomeTab};
 use crate::appearance::{DerivedTheme, TypeRole};
+use crate::empty_state::EmptyState;
 use crate::tab::Tab;
 
 pub fn render_tabs(
@@ -22,42 +23,29 @@ pub fn render_tabs(
     }))
 }
 
-pub fn render_retry(theme: &DerivedTheme, message: &str, cx: &mut Context<Home>) -> Div {
+pub fn render_retry(message: &str, cx: &mut Context<Home>) -> EmptyState {
+    EmptyState::new("Couldn't load Home")
+        .message(message.to_string())
+        .action(render_retry_button(cx))
+}
+
+fn render_retry_button(cx: &mut Context<Home>) -> impl IntoElement {
+    let theme = *DerivedTheme::global(cx);
     let accent_border = theme.accent.alpha(0.5);
     let hover_text = theme.text_primary;
     div()
-        .py_20()
-        .text_center()
-        .child(
-            div()
-                .text_size(px(14.))
-                .font_weight(TypeRole::TitleSmall.emphasized_weight())
-                .text_color(theme.text_primary)
-                .child("Couldn't load Home"),
-        )
-        .child(
-            div()
-                .mt_1()
-                .text_size(px(12.))
-                .text_color(theme.text_faint)
-                .child(message.to_string()),
-        )
-        .child(
-            div().mt_4().flex().justify_center().child(
-                div()
-                    .id("home-retry")
-                    .px_4()
-                    .py_2()
-                    .rounded_full()
-                    .border_1()
-                    .border_color(theme.border_subtle)
-                    .text_size(px(12.))
-                    .font_weight(TypeRole::LabelMedium.emphasized_weight())
-                    .text_color(theme.text_secondary)
-                    .cursor_pointer()
-                    .hover(move |style| style.border_color(accent_border).text_color(hover_text))
-                    .child("Retry")
-                    .on_click(cx.listener(|this, _, _, cx| this.retry(cx))),
-            ),
-        )
+        .id("home-retry")
+        .mt_4()
+        .px_4()
+        .py_2()
+        .rounded_full()
+        .border_1()
+        .border_color(theme.border_subtle)
+        .text_size(px(12.))
+        .font_weight(TypeRole::LabelMedium.emphasized_weight())
+        .text_color(theme.text_secondary)
+        .cursor_pointer()
+        .hover(move |style| style.border_color(accent_border).text_color(hover_text))
+        .child("Retry")
+        .on_click(cx.listener(|this, _, _, cx| this.retry(cx)))
 }

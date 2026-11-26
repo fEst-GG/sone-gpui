@@ -1,9 +1,10 @@
 use gpui_kit::*;
 
 use super::item_grid::ItemGrid;
-use super::page::{render_empty, render_page_container, render_page_root};
+use super::page::{render_page_container, render_page_root};
 use super::profile::build_playlist_card_item;
 use crate::appearance::{render_tracked_text, DerivedTheme, TypeRole};
+use crate::empty_state::EmptyState;
 use crate::navigation::{ProfilePlaylistSummary, ViewSelected};
 use crate::playback::Player;
 
@@ -72,7 +73,7 @@ impl Render for ProfilePlaylistsView {
                         ),
                 )
                 .child(div().px_8().pb_8().child(if self.count == 0 {
-                    render_empty(&theme, "No public playlists").into_any_element()
+                    EmptyState::new("No public playlists").into_any_element()
                 } else {
                     self.grid.clone().into_any_element()
                 })),

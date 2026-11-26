@@ -5,14 +5,12 @@ use tidal_client::tidal_api::TidalTrack;
 use super::api;
 use super::controls::render_source_buttons;
 use super::loading::{request, LoadState, PageError};
-use super::page::{
-    animate_pulse, render_page_container, render_page_root, render_skeleton_bar,
-    render_titled_empty,
-};
+use super::page::{animate_pulse, render_page_container, render_page_root, render_skeleton_bar};
 use super::play::{parse_tracks, play_shuffled, play_tracks};
 use super::view_all::parse_artist_page_items;
 use super::PageScroll;
 use crate::appearance::{DerivedTheme, TypeRole};
+use crate::empty_state::{EmptySize, EmptyState};
 use crate::library::track_rows::{
     render_track_header, render_track_row, RowContent, RowPlayback, TrackColumns,
 };
@@ -216,13 +214,10 @@ impl Render for ArtistTracksView {
         let mut list = div().px_8().pb_8();
         if self.tracks.is_empty() {
             list = list.child(
-                render_titled_empty(
-                    None,
-                    "No tracks available",
-                    "This artist doesn't have any popular tracks yet.",
-                    &theme,
-                )
-                .debug_selector(|| "artist-tracks-empty".into()),
+                EmptyState::new("No tracks available")
+                    .size(EmptySize::Large)
+                    .message("This artist doesn't have any popular tracks yet.")
+                    .selector("artist-tracks-empty"),
             );
         } else {
             list = list.child(render_track_header(columns, &theme));

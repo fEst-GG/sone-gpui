@@ -2,6 +2,7 @@ use gpui_kit::*;
 
 use super::{SearchResults, SearchView, PREVIEW_TRACKS, TAB_ORDER};
 use crate::appearance::{DerivedTheme, TypeRole};
+use crate::empty_state::{EmptySize, EmptyState};
 use crate::library::track_rows::{
     render_track_header, render_track_row, RowContent, RowPlayback, TrackColumns,
 };
@@ -13,34 +14,11 @@ use crate::pages::skeleton::render_search_skeleton;
 use crate::section_header::{HeaderSize, SectionHeader, ViewAll, ViewAllStyle};
 use crate::tab::Tab;
 
-fn render_empty_state(title: &str, hint: &str, theme: &DerivedTheme) -> Div {
-    div()
-        .flex()
-        .flex_col()
-        .items_center()
-        .justify_center()
-        .py_20()
-        .child(
-            svg()
-                .path("icons/search.svg")
-                .size(px(48.))
-                .mb_4()
-                .text_color(theme.text_disabled),
-        )
-        .child(
-            div()
-                .mb_1()
-                .text_size(px(18.))
-                .font_weight(TypeRole::TitleMedium.emphasized_weight())
-                .text_color(theme.text_primary)
-                .child(title.to_string()),
-        )
-        .child(
-            div()
-                .text_size(px(14.))
-                .text_color(theme.text_disabled)
-                .child(hint.to_string()),
-        )
+fn render_empty_state(title: &'static str, hint: &'static str) -> EmptyState {
+    EmptyState::new(title)
+        .size(EmptySize::Large)
+        .icon("icons/search.svg")
+        .message(hint)
 }
 
 impl SearchView {
@@ -173,7 +151,7 @@ impl SearchView {
         match self.tab {
             SearchTab::All => self.render_all(results, theme, cx).into_any_element(),
             SearchTab::TopHits if results.top_hits.is_empty() => {
-                render_empty_state("No top hits", "Try the other tabs for more results", theme)
+                render_empty_state("No top hits", "Try the other tabs for more results")
                     .into_any_element()
             }
             SearchTab::TopHits => div()
@@ -253,8 +231,7 @@ impl Render for SearchView {
                 .child(self.render_tab_body(results, &theme, cx))
                 .into_any_element()
         } else {
-            render_empty_state("No results found", "Try a different search term", &theme)
-                .into_any_element()
+            render_empty_state("No results found", "Try a different search term").into_any_element()
         };
         root.child(
             render_page_container()

@@ -7,8 +7,9 @@ use super::api;
 use super::item_grid::ItemGrid;
 use super::json::JsonExt;
 use super::loading::{request, CurrentUser, LoadState, PageError};
-use super::page::{render_empty, render_error, render_page_container, render_page_root};
+use super::page::{render_page_container, render_page_root};
 use crate::appearance::{render_tracked_text, DerivedTheme, TypeRole};
+use crate::empty_state::EmptyState;
 use crate::library::filter_input::{FilterChanged, FilterInput};
 use crate::navigation::{
     LibraryFilter, LibrarySort, PlaylistFolder, SortChanged, SortDropdown, ViewSelected,
@@ -270,18 +271,17 @@ impl Render for LibraryAllView {
         };
         let body = match &self.state {
             LoadState::Loading => return skeleton::render_skeleton(&theme).into_any_element(),
-            LoadState::Failed(error) => {
-                render_error(&theme, "Failed to load content", &error.message).into_any_element()
-            }
-            LoadState::Ready(()) if visible == 0 => render_empty(
-                &theme,
-                &if self.query.trim().is_empty() {
+            LoadState::Failed(error) => EmptyState::new("Failed to load content")
+                .message(error.message.clone())
+                .into_any_element(),
+            LoadState::Ready(()) if visible == 0 => {
+                EmptyState::new(if self.query.trim().is_empty() {
                     format!("No {plural} yet")
                 } else {
                     format!("No {plural} match your search")
-                },
-            )
-            .into_any_element(),
+                })
+                .into_any_element()
+            }
             LoadState::Ready(()) => self.grid.clone().into_any_element(),
         };
         render_page_root(&theme)

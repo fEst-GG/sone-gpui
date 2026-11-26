@@ -100,7 +100,6 @@ impl Render for SuggestedView {
             _ => render_empty_state(
                 "icons/sparkles.svg",
                 "No suggested tracks available for this track",
-                &theme,
             )
             .into_any_element(),
         };

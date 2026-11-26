@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use gpui_kit::*;
 
-use crate::appearance::{DerivedTheme, TypeRole, SCROLLBAR_WIDTH};
+use crate::appearance::{DerivedTheme, SCROLLBAR_WIDTH};
 use crate::motion::SKELETON_MAX_FPS;
 
 pub const PAGE_MAX_WIDTH: f32 = 1520.;
@@ -64,72 +64,4 @@ pub fn animate_pulse<E: Styled + IntoElement + 'static>(element: E) -> AnyElemen
 
 pub fn render_skeleton_bar(width: DefiniteLength, height: f32, color: Rgba) -> AnyElement {
     animate_pulse(div().w(width).h(px(height)).rounded(px(4.)).bg(color))
-}
-
-pub fn render_error(theme: &DerivedTheme, title: &str, message: &str) -> Div {
-    div()
-        .py_12()
-        .text_center()
-        .child(
-            div()
-                .text_size(px(14.))
-                .font_weight(TypeRole::BodyMedium.weight())
-                .text_color(theme.text_muted)
-                .child(title.to_string()),
-        )
-        .child(
-            div()
-                .mt_1()
-                .text_size(px(12.))
-                .font_weight(TypeRole::BodySmall.weight())
-                .text_color(theme.text_faint)
-                .child(message.to_string()),
-        )
-}
-
-pub fn render_empty(theme: &DerivedTheme, message: &str) -> Div {
-    div().py_12().text_center().child(
-        div()
-            .text_size(px(14.))
-            .font_weight(TypeRole::BodyMedium.weight())
-            .text_color(theme.text_muted)
-            .child(message.to_string()),
-    )
-}
-
-pub fn render_titled_empty(
-    icon: Option<&'static str>,
-    title: &str,
-    hint: &str,
-    theme: &DerivedTheme,
-) -> Div {
-    div()
-        .py_16()
-        .flex()
-        .flex_col()
-        .items_center()
-        .text_center()
-        .children(icon.map(|icon| {
-            svg()
-                .path(icon)
-                .size(px(48.))
-                .mb_4()
-                .text_color(theme.text_disabled)
-        }))
-        .child(
-            div()
-                .mb_2()
-                .text_size(px(18.))
-                .line_height(px(28.))
-                .font_weight(TypeRole::TitleMedium.emphasized_weight())
-                .text_color(theme.text_primary)
-                .child(title.to_string()),
-        )
-        .child(
-            div()
-                .text_size(px(14.))
-                .line_height(px(20.))
-                .text_color(theme.text_muted)
-                .child(hint.to_string()),
-        )
 }

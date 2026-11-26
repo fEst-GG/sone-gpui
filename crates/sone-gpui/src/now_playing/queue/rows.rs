@@ -116,7 +116,7 @@ impl QueueView {
                     DIVIDER_HEIGHT,
                 )
             }
-            QueueItem::Empty => render_empty(theme, top_padding),
+            QueueItem::Empty => render_empty(top_padding),
             QueueItem::Footer => div().h(px(16.)),
             QueueItem::Row(position) => return self.render_queue_row(position, theme, cx),
         };
