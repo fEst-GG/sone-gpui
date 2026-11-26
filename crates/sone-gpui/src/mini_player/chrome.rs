@@ -10,6 +10,7 @@ const DRAG_GAP: f32 = 2.;
 pub(super) const DRAG_STRIP: f32 = 16.;
 pub(super) const NARROW_DRAG_STRIP: f32 = 20.;
 const GRIP_MAX_OPACITY: f32 = 0.6;
+const CLOSE_HOVER_COLOR: u32 = 0xef4444ff;
 
 fn render_dots(columns: usize, color: Rgba) -> Div {
     let dot = || div().size(px(DRAG_DOT)).rounded_full().bg(color);
@@ -55,33 +56,30 @@ impl MiniView {
         colors: &VibrantColors,
         opacity: f32,
     ) -> impl IntoElement {
-        let background = if colors.is_dark {
-            rgba(0xffffff26)
-        } else {
-            rgba(0x0000001a)
-        };
         div()
             .id("mini-close")
             .debug_selector(|| "mini-close".to_string())
+            .group("mini-close")
             .absolute()
             .occlude()
             .top(px(4.))
-            .left(px(if tier == Tier::Narrow { 2. } else { 6. }))
+            .right(px(if tier == Tier::Narrow { 2. } else { 6. }))
             .size(px(20.))
-            .rounded_full()
             .flex()
             .items_center()
             .justify_center()
             .cursor_pointer()
-            .bg(background)
             .opacity(opacity)
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(|_, _, cx| MiniPlayer::global(cx).update(cx, |mini, cx| mini.close(cx)))
             .child(
                 svg()
                     .path("icons/x.svg")
-                    .size(px(11.))
-                    .text_color(colors.text_primary),
+                    .size(px(12.))
+                    .text_color(colors.text_primary)
+                    .group_hover("mini-close", |style| {
+                        style.text_color(rgba(CLOSE_HOVER_COLOR))
+                    }),
             )
     }
 
