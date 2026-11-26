@@ -6,7 +6,7 @@ pub(crate) mod track_list;
 pub(crate) mod track_rows;
 pub(crate) mod track_sort;
 
-pub use favorites_view::FavoritesView;
+pub use favorites_view::{play_loved_tracks, FavoritesView};
 pub(crate) use filter_input::render_placeholder;
 pub(crate) use playlist_view::HeaderAction;
 pub use playlist_view::PlaylistView;

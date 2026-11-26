@@ -341,7 +341,12 @@ impl Home {
                 cx,
             ))
             .when(self.has_shortcuts, |this| {
-                this.child(shortcuts::render_shortcuts(&self.shortcut_items, theme, cx))
+                this.child(shortcuts::render_shortcuts(
+                    &self.shortcut_items,
+                    &self.player,
+                    theme,
+                    cx,
+                ))
             })
             .children(sections)
             .when(self.is_loading_more, |this| {
@@ -350,3 +355,6 @@ impl Home {
             .into_any_element()
     }
 }
+
+#[cfg(test)]
+mod tests;

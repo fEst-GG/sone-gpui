@@ -2,6 +2,7 @@ mod banner;
 mod blobs;
 mod columns;
 mod header;
+mod loved_tracks;
 mod sort_preference;
 #[cfg(test)]
 mod tests;
@@ -22,9 +23,12 @@ use crate::library::filter_input::{is_match, FilterChanged, FilterInput};
 use crate::library::track_sort::TrackSort;
 use crate::navigation::ViewSelected;
 use crate::offline::Downloads;
-use crate::playback::{is_video, PlaybackSource, Player};
+use crate::playback::Player;
 use crate::smooth_scroll::SmoothScroll;
 use banner::Banner;
+use loved_tracks::{build_loved_source, find_first_playable_id, play_queue_at};
+
+pub use loved_tracks::play_loved_tracks;
 
 pub(super) const TRACKS_SOURCE_ID: &str = "favorites";
 pub(super) const VIDEOS_SOURCE_ID: &str = "favorites-videos";
@@ -241,55 +245,29 @@ impl FavoritesView {
         cx.notify();
     }
 
-    fn play_all(&mut self, cx: &mut Context<Self>) {
-        let downloads = Downloads::global(cx).read(cx);
-        let first_id = self
-            .tracks
+    fn loved_queue(&self) -> Vec<TidalTrack> {
+        self.tracks
             .loved_positions
             .iter()
-            .map(|position| self.tracks.tracks[*position].id)
-            .find(|track_id| downloads.is_playable(*track_id, cx));
-        if let Some(track_id) = first_id {
-            self.play_track(track_id, cx);
+            .map(|position| self.tracks.tracks[*position].clone())
+            .collect()
+    }
+
+    fn play_all(&mut self, cx: &mut Context<Self>) {
+        let queue = self.loved_queue();
+        if let Some(track_id) = find_first_playable_id(&queue, cx) {
+            play_queue_at(&self.player, queue, track_id, cx);
         }
     }
 
     fn play_shuffled(&mut self, cx: &mut Context<Self>) {
-        let queue: Vec<TidalTrack> = self
-            .tracks
-            .loved_positions
-            .iter()
-            .map(|position| self.tracks.tracks[*position].clone())
-            .collect();
-        let source = PlaybackSource {
-            kind: "favorites".into(),
-            id: TRACKS_SOURCE_ID.into(),
-            name: "Loved Tracks".into(),
-        };
-        self.player
-            .update(cx, |player, cx| player.play_all(queue, source, true, cx));
+        let queue = self.loved_queue();
+        self.player.update(cx, |player, cx| {
+            player.play_all(queue, build_loved_source(), true, cx)
+        });
     }
 
     fn play_track(&mut self, track_id: u64, cx: &mut Context<Self>) {
-        let queue: Vec<TidalTrack> = self
-            .tracks
-            .loved_positions
-            .iter()
-            .map(|position| self.tracks.tracks[*position].clone())
-            .collect();
-        let is_playable = Downloads::global(cx).read(cx).is_playable(track_id, cx);
-        let index = queue
-            .iter()
-            .position(|track| track.id == track_id && !is_video(track) && is_playable);
-        let Some(index) = index else {
-            return;
-        };
-        let source = PlaybackSource {
-            kind: "favorites".into(),
-            id: TRACKS_SOURCE_ID.into(),
-            name: "Loved Tracks".into(),
-        };
-        self.player
-            .update(cx, |player, cx| player.play_queue(queue, index, source, cx));
+        play_queue_at(&self.player, self.loved_queue(), track_id, cx);
     }
 }

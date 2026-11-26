@@ -5,7 +5,7 @@ use super::FavoritesView;
 use crate::collection::Library;
 use crate::library::track_sort::{SortColumn, TrackSort};
 
-const SORT_PREFERENCE: &str = "track-sort-favorites";
+pub(super) const SORT_PREFERENCE: &str = "track-sort-favorites";
 
 impl FavoritesView {
     pub(super) fn sort_by(&mut self, column: SortColumn, cx: &mut Context<Self>) {

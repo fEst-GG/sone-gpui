@@ -5,10 +5,14 @@ use serde_json::Value;
 use super::Home;
 use crate::appearance::{render_loved_icon, DerivedTheme, TypeRole};
 use crate::artwork::{left_corners, ImageKind, TidalImage};
+use crate::library::play_loved_tracks;
 use crate::library::track_list::render_ai_badge;
 use crate::navigation::{AppView, ViewSelected};
-use crate::pages::item::{self, ItemAction};
+use crate::pages::cards::resolve_media_target;
+use crate::pages::item::{self, ItemAction, ItemKind};
 use crate::pages::json::JsonExt;
+use crate::pages::play::{parse_tracks, play_media, play_tracks};
+use crate::playback::{PlaybackSource, Player};
 
 const SHORTCUT_LIMIT: usize = 7;
 const TILE_HEIGHT: f32 = 56.;
@@ -19,6 +23,8 @@ fn render_tile(
     image: AnyElement,
     title: String,
     is_ai: bool,
+    cover_selector: String,
+    on_play: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     theme: &DerivedTheme,
 ) -> Stateful<Div> {
     let hover_bg = theme.bg_inset;
@@ -38,9 +44,15 @@ fn render_tile(
         .hover(move |style| style.bg(hover_bg).shadow_md())
         .child(
             div()
+                .id(SharedString::from(cover_selector.clone()))
+                .debug_selector(move || cover_selector)
                 .relative()
                 .size(px(TILE_HEIGHT))
                 .flex_shrink_0()
+                .on_click(move |event, window, cx| {
+                    cx.stop_propagation();
+                    on_play(event, window, cx);
+                })
                 .child(image)
                 .child(
                     div()
@@ -81,18 +93,49 @@ fn render_tile(
         )
 }
 
-pub fn render_shortcuts(items: &[Value], theme: &DerivedTheme, cx: &mut Context<Home>) -> Div {
+fn play_shortcut(item: &Value, items: &[Value], player: &Entity<Player>, cx: &mut App) {
+    let hint = Some("SHORTCUT_LIST");
+    if item::kind(item, hint) == ItemKind::Track {
+        let tracks: Vec<Value> = items
+            .iter()
+            .filter(|candidate| item::kind(candidate, hint) == ItemKind::Track)
+            .cloned()
+            .collect();
+        let source = PlaybackSource {
+            kind: "home-section".into(),
+            id: "Shortcuts".into(),
+            name: "Shortcuts".into(),
+        };
+        play_tracks(player, parse_tracks(&tracks), item.count("id"), source, cx);
+    } else if let Some((target, name)) = resolve_media_target(item, hint) {
+        play_media(target, name, player.clone(), cx);
+    }
+}
+
+pub fn render_shortcuts(
+    items: &[Value],
+    player: &Entity<Player>,
+    theme: &DerivedTheme,
+    cx: &mut Context<Home>,
+) -> Div {
+    let loved_player = player.clone();
     let loved_tile = render_tile(
         "shortcut-loved".into(),
         render_loved_icon(22., left_corners(px(4.))).into_any_element(),
         "Loved Tracks".to_string(),
         false,
+        "shortcut-cover-loved".to_string(),
+        move |_, _, cx| play_loved_tracks(loved_player.clone(), cx),
         theme,
     )
     .on_click(cx.listener(|_, _, _, cx| cx.emit(ViewSelected(AppView::Favorites))));
     let mut tiles = vec![loved_tile.into_any_element()];
-    for (index, shortcut) in items.iter().take(SHORTCUT_LIMIT).enumerate() {
+    let shortcut_items: Vec<Value> = items.iter().take(SHORTCUT_LIMIT).cloned().collect();
+    for (index, shortcut) in shortcut_items.iter().enumerate() {
         let target = shortcut.clone();
+        let cover_target = shortcut.clone();
+        let queue_items = shortcut_items.clone();
+        let item_player = player.clone();
         tiles.push(
             render_tile(
                 ElementId::NamedInteger("shortcut".into(), index as u64),
@@ -101,6 +144,8 @@ pub fn render_shortcuts(items: &[Value], theme: &DerivedTheme, cx: &mut Context<
                     .into_any_element(),
                 item::title(shortcut),
                 shortcut.flag("ai") == Some(true),
+                format!("shortcut-cover-{index}"),
+                move |_, _, cx| play_shortcut(&cover_target, &queue_items, &item_player, cx),
                 theme,
             )
             .on_click(cx.listener(move |_, _, _, cx| {
