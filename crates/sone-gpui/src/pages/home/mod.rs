@@ -304,7 +304,15 @@ impl Render for Home {
                 self.render_content(&tabs, &theme, cx)
             }
         };
-        root.child(render_page_container().px_6().py_8().child(body))
+        let is_failed = matches!(self.state, LoadState::Failed(_)) && !has_content;
+        root.when(is_failed, |this| this.h_full().flex().flex_col())
+            .child(
+                render_page_container()
+                    .px_6()
+                    .py_8()
+                    .when(is_failed, |this| this.flex_1().flex().flex_col())
+                    .child(body),
+            )
     }
 }
 
@@ -315,13 +323,20 @@ impl Home {
         tabs: &[HomeTab],
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let message_is_error = message.is_some();
         let content = match message {
             Some(message) => tabs::render_retry(&message, cx).into_any_element(),
             None => EmptyState::new("Nothing to show here yet").into_any_element(),
         };
+        let is_failed = message_is_error;
         div()
+            .when(is_failed, |this| this.flex_1().flex().flex_col())
             .child(tabs::render_tabs(tabs, &self.active_slug, 32., cx))
-            .child(content)
+            .child(if is_failed {
+                div().flex_1().child(content).into_any_element()
+            } else {
+                content
+            })
             .into_any_element()
     }
 

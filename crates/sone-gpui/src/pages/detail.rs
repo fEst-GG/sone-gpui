@@ -1,25 +1,46 @@
 use gpui_kit::*;
 
+use super::load_error::render_load_error;
 use super::page::render_page_root;
 use crate::appearance::{cover_glow, DerivedTheme, TypeRole};
-use crate::empty_state::{EmptySize, EmptyState};
 use crate::navigation::{AppView, ViewSelected};
 
 pub fn render_load_failure<V: EventEmitter<ViewSelected> + 'static>(
-    icon: &'static str,
     title: &str,
     message: &str,
     theme: &DerivedTheme,
     cx: &mut Context<V>,
+    on_retry: impl Fn(&mut V, &mut Context<V>) + 'static,
 ) -> Div {
-    render_page_root(theme).h_full().child(
-        EmptyState::new(title.to_string())
-            .size(EmptySize::Large)
-            .icon(icon)
-            .message(message.to_string())
-            .action(render_go_back(theme, cx))
-            .fill(),
-    )
+    let back = render_secondary_go_back(theme, cx).into_any_element();
+    render_page_root(theme)
+        .h_full()
+        .child(render_load_error(title, message, "retry", Some(back), theme, cx, on_retry).fill())
+}
+
+pub fn render_secondary_go_back<V: EventEmitter<ViewSelected> + 'static>(
+    theme: &DerivedTheme,
+    cx: &mut Context<V>,
+) -> Stateful<Div> {
+    div()
+        .id("go-back")
+        .debug_selector(|| "go-back".into())
+        .px_6()
+        .py_2()
+        .rounded_full()
+        .border_1()
+        .border_color(theme.border_subtle)
+        .text_color(theme.text_secondary)
+        .text_size(px(14.))
+        .font_weight(TypeRole::LabelLarge.emphasized_weight())
+        .cursor_pointer()
+        .hover({
+            let accent_border = theme.accent.alpha(0.5);
+            let hover_text = theme.text_primary;
+            move |style| style.border_color(accent_border).text_color(hover_text)
+        })
+        .child("Go back")
+        .on_click(cx.listener(|_, _, _, cx| cx.emit(ViewSelected(AppView::Home))))
 }
 
 pub fn render_go_back<V: EventEmitter<ViewSelected> + 'static>(

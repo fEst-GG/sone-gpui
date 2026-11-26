@@ -17,7 +17,7 @@ use tidal_client::tidal_api::FavoriteKind;
 use crate::appearance::{apply_theme, DEFAULT_THEME};
 use crate::artwork::ArtworkCache;
 use crate::backend::AppState;
-use crate::collection::test_support::open_library;
+use crate::collection::test_support::{open_library, wait_until};
 use crate::collection::Library;
 use crate::menu::MenuHost;
 use crate::navigation::{AppView, ViewSelected};
@@ -120,6 +120,36 @@ pub(crate) fn click(cx: &mut VisualTestContext, selector: &str) {
         .unwrap_or_else(|| panic!("{selector} is not drawn"));
     cx.simulate_click(bounds.center(), Modifiers::default());
     cx.update(|window, cx| window.draw(cx).clear(cx));
+}
+
+pub(crate) fn fail_page_once(server: &fake_tidal::FakeTidal, path: &str, page: serde_json::Value) {
+    server.state().pages.insert(path.to_string(), page);
+    server.fail_next(
+        "GET",
+        path,
+        fake_tidal::Fault::Status(500, "{}".to_string()),
+    );
+}
+
+pub(crate) fn assert_error_centered(cx: &mut VisualTestContext, retry_selector: &str) {
+    let center = read_bounds(cx, retry_selector).center();
+    assert!((center.x - px(600.)).abs() < px(80.), "{center:?}");
+    assert!(center.y > px(400.) && center.y < px(560.), "{center:?}");
+}
+
+pub(crate) fn assert_retry_reloads(
+    cx: &mut VisualTestContext,
+    server: &fake_tidal::FakeTidal,
+    path: &str,
+) {
+    wait_until(cx, |cx| is_shown(cx, "retry"));
+    assert_eq!(server.requests_to("GET", path).len(), 1);
+    assert_error_centered(cx, "retry");
+
+    click(cx, "retry");
+
+    wait_until(cx, |cx| !is_shown(cx, "retry"));
+    assert_eq!(server.requests_to("GET", path).len(), 2);
 }
 
 pub(crate) fn store_loved_tracks(cx: &mut TestAppContext, server: &fake_tidal::FakeTidal) {

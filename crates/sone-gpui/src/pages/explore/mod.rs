@@ -6,8 +6,9 @@ use super::api;
 use super::horizontal_scroll::HorizontalScroll;
 use super::item;
 use super::json::JsonExt;
+use super::load_error::render_load_error;
 use super::loading::{request, LoadState, PageError};
-use super::page::{animate_pulse, render_page_container, render_page_root};
+use super::page::{animate_pulse, render_page_container, render_page_root, render_titled_page};
 use crate::appearance::{render_tracked_text, DerivedTheme, TypeRole};
 use crate::empty_state::EmptyState;
 use crate::navigation::{AppView, ViewSelected};
@@ -100,17 +101,26 @@ impl EventEmitter<ViewSelected> for ExploreView {}
 
 impl ExploreView {
     pub fn new(cx: &mut Context<Self>) -> Self {
-        let task = request(
-            cx,
-            |client| api::fetch_page(client, EXPLORE_PATH.to_string()),
-            |this, result, cx| this.apply(result, cx),
-        );
         Self {
             state: LoadState::Loading,
             pills: Vec::new(),
             icons: Vec::new(),
-            _task: Some(task),
+            _task: Some(Self::request_page(cx)),
         }
+    }
+
+    fn request_page(cx: &mut Context<Self>) -> Task<()> {
+        request(
+            cx,
+            |client| api::fetch_page(client, EXPLORE_PATH.to_string()),
+            |this, result, cx| this.apply(result, cx),
+        )
+    }
+
+    fn retry(&mut self, cx: &mut Context<Self>) {
+        self.state = LoadState::Loading;
+        self._task = Some(Self::request_page(cx));
+        cx.notify();
     }
 
     fn apply(&mut self, result: Result<Value, PageError>, cx: &mut Context<Self>) {
@@ -184,11 +194,20 @@ fn render_skeleton(theme: &DerivedTheme) -> Div {
 impl Render for ExploreView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
+        let is_failed = matches!(self.state, LoadState::Failed(_));
         let body = match &self.state {
             LoadState::Loading => render_skeleton(&theme).into_any_element(),
-            LoadState::Failed(error) => EmptyState::new("Failed to load content")
-                .message(error.message.clone())
-                .into_any_element(),
+            LoadState::Failed(error) => render_load_error(
+                "Failed to load content",
+                &error.message,
+                "retry",
+                None,
+                &theme,
+                cx,
+                |this, cx| this.retry(cx),
+            )
+            .fill()
+            .into_any_element(),
             LoadState::Ready(()) if self.pills.is_empty() && self.icons.is_empty() => {
                 EmptyState::new("No categories found").into_any_element()
             }
@@ -210,18 +229,16 @@ impl Render for ExploreView {
                     .into_any_element()
             }
         };
-        render_page_root(&theme).child(
-            render_page_container().px_8().py_10().child(
-                div()
-                    .child(
-                        div()
-                            .mb_10()
-                            .font_weight(TypeRole::HeadlineLarge.emphasized_weight())
-                            .text_color(theme.text_primary)
-                            .child(render_tracked_text("Explore", 32., -0.025)),
-                    )
-                    .child(body),
-            ),
+        render_titled_page(
+            render_page_root(&theme),
+            render_page_container().px_8().py_10(),
+            div()
+                .mb_10()
+                .font_weight(TypeRole::HeadlineLarge.emphasized_weight())
+                .text_color(theme.text_primary)
+                .child(render_tracked_text("Explore", 32., -0.025)),
+            body,
+            is_failed,
         )
     }
 }

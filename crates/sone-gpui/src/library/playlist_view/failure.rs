@@ -9,6 +9,13 @@ use crate::pages::not_found::render_not_found_content;
 use crate::pages::page::render_page_root;
 
 impl PlaylistView {
+    fn retry(&mut self, cx: &mut Context<Self>) {
+        self.error = None;
+        self.is_loading = true;
+        self.load_tracks(cx);
+        cx.notify();
+    }
+
     pub(super) fn render_failure(
         &self,
         error: &PageError,
@@ -25,11 +32,11 @@ impl PlaylistView {
                 .into_any_element();
         }
         render_load_failure(
-            "icons/music.svg",
             "Couldn't load playlist",
             &error.message,
             theme,
             cx,
+            |this, cx| this.retry(cx),
         )
         .into_any_element()
     }

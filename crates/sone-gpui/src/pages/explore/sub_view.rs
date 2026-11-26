@@ -8,8 +8,9 @@ use crate::navigation::{AppView, ViewSelected};
 use crate::pages::api;
 use crate::pages::item_grid::render_grid_skeleton;
 use crate::pages::json::JsonExt;
+use crate::pages::load_error::render_load_error;
 use crate::pages::loading::{request, LoadState, PageError};
-use crate::pages::page::{render_page_container, render_page_root};
+use crate::pages::page::{render_page_container, render_page_root, render_titled_page};
 use crate::pages::sections::{build_sections, SectionView};
 use crate::pages::view_all::collect_section_items;
 use crate::playback::Player;
@@ -18,6 +19,7 @@ const SUB_PAGE_SKELETON_COUNT: usize = 12;
 
 pub struct ExploreSubView {
     title: String,
+    api_path: String,
     state: LoadState<()>,
     nav_items: Vec<NavLink>,
     sections: Vec<SectionView>,
@@ -35,13 +37,10 @@ impl ExploreSubView {
         player: Entity<Player>,
         cx: &mut Context<Self>,
     ) -> Self {
-        let task = request(
-            cx,
-            move |client| api::fetch_page(client, api_path),
-            |this, result, cx| this.apply(result, cx),
-        );
+        let task = Self::request_page(api_path.clone(), cx);
         Self {
             title,
+            api_path,
             state: LoadState::Loading,
             nav_items: Vec::new(),
             sections: Vec::new(),
@@ -49,6 +48,20 @@ impl ExploreSubView {
             _subscriptions: Vec::new(),
             player,
         }
+    }
+
+    fn request_page(api_path: String, cx: &mut Context<Self>) -> Task<()> {
+        request(
+            cx,
+            move |client| api::fetch_page(client, api_path),
+            |this, result, cx| this.apply(result, cx),
+        )
+    }
+
+    fn retry(&mut self, cx: &mut Context<Self>) {
+        self.state = LoadState::Loading;
+        self._task = Some(Self::request_page(self.api_path.clone(), cx));
+        cx.notify();
     }
 
     fn apply(&mut self, result: Result<Value, PageError>, cx: &mut Context<Self>) {
@@ -77,13 +90,22 @@ impl Render for ExploreSubView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
         let hover_text = theme.text_primary;
+        let is_failed = matches!(self.state, LoadState::Failed(_));
         let body = match &self.state {
             LoadState::Loading => {
                 render_grid_skeleton(1000., SUB_PAGE_SKELETON_COUNT, &theme).into_any_element()
             }
-            LoadState::Failed(error) => EmptyState::new("Failed to load content")
-                .message(error.message.clone())
-                .into_any_element(),
+            LoadState::Failed(error) => render_load_error(
+                "Failed to load content",
+                &error.message,
+                "retry",
+                None,
+                &theme,
+                cx,
+                |this, cx| this.retry(cx),
+            )
+            .fill()
+            .into_any_element(),
             LoadState::Ready(()) if self.nav_items.is_empty() && self.sections.is_empty() => {
                 EmptyState::new("No content found").into_any_element()
             }
@@ -114,18 +136,16 @@ impl Render for ExploreSubView {
                 .children(self.sections.iter().map(SectionView::element))
                 .into_any_element(),
         };
-        render_page_root(&theme).child(
-            render_page_container().px_6().py_8().child(
-                div()
-                    .child(
-                        div()
-                            .mb_8()
-                            .font_weight(TypeRole::HeadlineLarge.emphasized_weight())
-                            .text_color(theme.text_primary)
-                            .child(render_tracked_text(&self.title, 32., -0.025)),
-                    )
-                    .child(body),
-            ),
+        render_titled_page(
+            render_page_root(&theme),
+            render_page_container().px_6().py_8(),
+            div()
+                .mb_8()
+                .font_weight(TypeRole::HeadlineLarge.emphasized_weight())
+                .text_color(theme.text_primary)
+                .child(render_tracked_text(&self.title, 32., -0.025)),
+            body,
+            is_failed,
         )
     }
 }

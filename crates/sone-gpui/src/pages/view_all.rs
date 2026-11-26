@@ -1,11 +1,13 @@
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use serde_json::Value;
 
 use super::item_grid::{render_grid_skeleton, ItemGrid, SKELETON_COUNT};
 use super::json::JsonExt;
+use super::load_error::render_load_error;
 use super::loading::{request, LoadState, PageError};
 use super::measure::MeasuredWidth;
-use super::page::{render_page_container, render_page_root};
+use super::page::{render_page_container, render_page_root, render_titled_page};
 use super::{api, PageScroll};
 use crate::appearance::{render_tracked_text, DerivedTheme, TypeRole};
 use crate::empty_state::EmptyState;
@@ -107,6 +109,12 @@ impl ViewAllView {
         self._tasks.push(task);
     }
 
+    fn retry(&mut self, cx: &mut Context<Self>) {
+        self.state = LoadState::Loading;
+        self.load_first(cx);
+        cx.notify();
+    }
+
     fn apply_page(
         &mut self,
         offset: u32,
@@ -165,36 +173,42 @@ impl Render for ViewAllView {
         }
         let width = self.width.get().unwrap_or(1000.);
         let is_empty = self.grid.read(cx).len() == 0;
+        let is_failed = matches!(self.state, LoadState::Failed(_));
         let body = match &self.state {
             LoadState::Loading => {
                 render_grid_skeleton(width, SKELETON_COUNT, &theme).into_any_element()
             }
-            LoadState::Failed(error) => EmptyState::new("Failed to load content")
-                .message(error.message.clone())
-                .into_any_element(),
+            LoadState::Failed(error) => render_load_error(
+                "Failed to load content",
+                &error.message,
+                "retry",
+                None,
+                &theme,
+                cx,
+                |this, cx| this.retry(cx),
+            )
+            .fill()
+            .into_any_element(),
             LoadState::Ready(()) if is_empty => {
                 EmptyState::new("No items found").into_any_element()
             }
             LoadState::Ready(()) => self.grid.clone().into_any_element(),
         };
-        render_page_root(&theme).child(
-            render_page_container().px_6().py_8().child(
-                div()
-                    .child(
-                        div()
-                            .mb_8()
-                            .font_weight(TypeRole::HeadlineLarge.emphasized_weight())
-                            .text_color(theme.text_primary)
-                            .child(render_tracked_text(&self.title, 32., -0.025)),
-                    )
-                    .child(
-                        div()
-                            .relative()
-                            .w_full()
-                            .child(self.width.probe())
-                            .child(body),
-                    ),
-            ),
+        render_titled_page(
+            render_page_root(&theme),
+            render_page_container().px_6().py_8(),
+            div()
+                .mb_8()
+                .font_weight(TypeRole::HeadlineLarge.emphasized_weight())
+                .text_color(theme.text_primary)
+                .child(render_tracked_text(&self.title, 32., -0.025)),
+            div()
+                .relative()
+                .w_full()
+                .when(is_failed, |this| this.h_full())
+                .child(self.width.probe())
+                .child(body),
+            is_failed,
         )
     }
 }

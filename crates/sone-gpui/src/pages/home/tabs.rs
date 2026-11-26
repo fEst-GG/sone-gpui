@@ -1,8 +1,9 @@
 use gpui_kit::*;
 
 use super::{Home, HomeTab};
-use crate::appearance::{DerivedTheme, TypeRole};
+use crate::appearance::DerivedTheme;
 use crate::empty_state::EmptyState;
+use crate::pages::load_error::render_load_error;
 use crate::tab::Tab;
 
 pub fn render_tabs(
@@ -24,28 +25,15 @@ pub fn render_tabs(
 }
 
 pub fn render_retry(message: &str, cx: &mut Context<Home>) -> EmptyState {
-    EmptyState::new("Couldn't load Home")
-        .message(message.to_string())
-        .action(render_retry_button(cx))
-}
-
-fn render_retry_button(cx: &mut Context<Home>) -> impl IntoElement {
     let theme = *DerivedTheme::global(cx);
-    let accent_border = theme.accent.alpha(0.5);
-    let hover_text = theme.text_primary;
-    div()
-        .id("home-retry")
-        .mt_4()
-        .px_4()
-        .py_2()
-        .rounded_full()
-        .border_1()
-        .border_color(theme.border_subtle)
-        .text_size(px(12.))
-        .font_weight(TypeRole::LabelMedium.emphasized_weight())
-        .text_color(theme.text_secondary)
-        .cursor_pointer()
-        .hover(move |style| style.border_color(accent_border).text_color(hover_text))
-        .child("Retry")
-        .on_click(cx.listener(|this, _, _, cx| this.retry(cx)))
+    render_load_error(
+        "Couldn't load Home",
+        message,
+        "home-retry",
+        None,
+        &theme,
+        cx,
+        |this, cx| this.retry(cx),
+    )
+    .fill()
 }

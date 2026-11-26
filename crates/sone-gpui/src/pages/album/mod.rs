@@ -49,11 +49,6 @@ impl AlbumView {
         focus_track_id: Option<u64>,
         cx: &mut Context<Self>,
     ) -> Self {
-        let task = request(
-            cx,
-            move |client| api::fetch_album_page(client, album_id),
-            |this, result, cx| this.apply(result, cx),
-        );
         Self {
             album_id,
             title_hint,
@@ -64,9 +59,23 @@ impl AlbumView {
             highlighted_track_id: None,
             is_scroll_pending: Rc::new(Cell::new(false)),
             _highlight_task: None,
-            _task: Some(task),
+            _task: Some(Self::request_page(album_id, cx)),
             _subscriptions: Vec::new(),
         }
+    }
+
+    fn request_page(album_id: u64, cx: &mut Context<Self>) -> Task<()> {
+        request(
+            cx,
+            move |client| api::fetch_album_page(client, album_id),
+            |this, result, cx| this.apply(result, cx),
+        )
+    }
+
+    fn retry(&mut self, cx: &mut Context<Self>) {
+        self.state = LoadState::Loading;
+        self._task = Some(Self::request_page(self.album_id, cx));
+        cx.notify();
     }
 
     fn apply(&mut self, result: Result<Value, PageError>, cx: &mut Context<Self>) {

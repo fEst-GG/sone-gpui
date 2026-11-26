@@ -318,11 +318,11 @@ impl Render for ArtistView {
             LoadState::Failed(error) => {
                 let message = error.message.clone();
                 return render_load_failure(
-                    "icons/user.svg",
                     "Couldn't load artist",
                     &message,
                     &theme,
                     cx,
+                    |this, cx| this.retry(cx),
                 )
                 .into_any_element();
             }

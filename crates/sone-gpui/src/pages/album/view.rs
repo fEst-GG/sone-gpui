@@ -328,13 +328,9 @@ impl Render for AlbumView {
                 .into_any_element(),
             LoadState::Failed(error) => {
                 let message = error.message.clone();
-                render_load_failure(
-                    "icons/music.svg",
-                    "Couldn't load album",
-                    &message,
-                    &theme,
-                    cx,
-                )
+                render_load_failure("Couldn't load album", &message, &theme, cx, |this, cx| {
+                    this.retry(cx)
+                })
                 .into_any_element()
             }
             LoadState::Ready(data) => render_page_root(&theme)

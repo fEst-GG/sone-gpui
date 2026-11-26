@@ -98,6 +98,7 @@ pub struct FakeState {
     pub playlists: BTreeMap<String, FakePlaylist>,
     pub folders: BTreeMap<String, FakeFolder>,
     pub albums: BTreeMap<u64, FakeAlbum>,
+    pub pages: BTreeMap<String, Value>,
     pub media: BTreeMap<u64, FakeMedia>,
     pub media_token: String,
     pub origin: String,
@@ -121,6 +122,7 @@ impl Default for FakeState {
             playlists: BTreeMap::new(),
             folders: BTreeMap::new(),
             albums: BTreeMap::new(),
+            pages: BTreeMap::new(),
             media: BTreeMap::new(),
             media_token: "t0".into(),
             origin: String::new(),
@@ -221,6 +223,7 @@ impl FakeState {
             (_, ["v2", "my-collection", "playlists", "folders", rest @ ..]) => {
                 self.apply_folders(rest, request)
             }
+            ("GET", _) if self.pages.contains_key(&path) => Reply::json(self.pages[&path].clone()),
             _ => Reply::not_found(),
         }
     }

@@ -8,7 +8,7 @@ use super::LibraryAllView;
 use crate::collection::test_support::{connect_library, wait_until};
 use crate::navigation::LibraryFilter;
 use crate::pages::loading::LoadState;
-use crate::pages::test_support::{is_shown, open_page, open_player};
+use crate::pages::test_support::{assert_error_centered, is_shown, open_page, open_player};
 
 #[gpui_kit::test]
 fn a_library_page_loads_behind_a_placeholder_header_filter_and_grid(cx: &mut TestAppContext) {
@@ -153,4 +153,18 @@ fn the_sort_menu_of_a_library_page_stays_inside_the_window(cx: &mut TestAppConte
 
     assert!(option.left() >= gpui_kit::px(0.) && option.right() <= window.width);
     assert!(option.top() >= button.bottom());
+}
+
+#[gpui_kit::test]
+fn a_failed_library_page_centers_its_error_below_the_header(cx: &mut TestAppContext) {
+    connect_library(cx, |_| {});
+    let player = open_player(cx);
+    let view = cx.new(|cx| LibraryAllView::new(LibraryFilter::Albums, None, player, cx));
+    let cx = open_page(cx, view.clone().into());
+    view.update(cx, |view, cx| {
+        view.state = LoadState::Failed("offline".to_string().into());
+        cx.notify();
+    });
+
+    assert_error_centered(cx, "retry");
 }

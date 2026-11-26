@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use crate::appearance::{DerivedTheme, SCROLLBAR_WIDTH};
@@ -40,6 +41,30 @@ pub fn render_list_backdrop(
                     linear_color_stop(theme.bg_surface, 0.),
                     linear_color_stop(theme.bg_base, 1.),
                 )),
+        )
+}
+
+pub fn render_titled_page(
+    root: Div,
+    container: Div,
+    header: impl IntoElement,
+    body: impl IntoElement,
+    is_failed: bool,
+) -> Div {
+    root.when(is_failed, |this| this.h_full().flex().flex_col())
+        .child(
+            container
+                .when(is_failed, |this| this.flex_1().flex().flex_col())
+                .child(
+                    div()
+                        .when(is_failed, |this| this.flex_1().flex().flex_col())
+                        .child(header)
+                        .child(if is_failed {
+                            div().flex_1().child(body).into_any_element()
+                        } else {
+                            body.into_any_element()
+                        }),
+                ),
         )
 }
 

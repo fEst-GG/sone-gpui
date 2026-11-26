@@ -10,7 +10,9 @@ use serde_json::json;
 use super::AlbumView;
 use crate::collection::test_support::{connect_library, wait_until};
 use crate::pages::loading::LoadState;
-use crate::pages::test_support::{click, is_shown, open_page, open_player, read_bounds};
+use crate::pages::test_support::{
+    assert_retry_reloads, click, fail_page_once, is_shown, open_page, open_player, read_bounds,
+};
 use crate::pages::PageScroll;
 use crate::toast::{ToastKind, Toaster};
 
@@ -310,4 +312,29 @@ fn the_highlight_starts_as_the_translucent_theme_color_and_fades_out() {
     let faded_color = fade_highlight(base, 0.8);
     assert!(faded_color.a > 0. && faded_color.a < base.a);
     assert_eq!(fade_highlight(base, 1.).a, 0.);
+}
+
+#[gpui_kit::test]
+fn a_failed_album_offers_a_retry_that_requests_it_again(cx: &mut TestAppContext) {
+    let server = connect_library(cx, |_| {});
+    let page = json!({ "rows": [{ "modules": [{
+        "type": "ALBUM_HEADER",
+        "album": { "id": 5, "title": "Discovery" }
+    }] }] });
+    fail_page_once(&server, "/v1/pages/album", page);
+    let player = open_player(cx);
+    let view = cx.new(|cx| {
+        AlbumView::new(
+            5,
+            "Discovery".into(),
+            player,
+            PageScroll(ScrollHandle::new()),
+            None,
+            cx,
+        )
+    });
+    let cx = open_page(cx, view.into());
+
+    assert_retry_reloads(cx, &server, "/v1/pages/album");
+    assert!(is_shown(cx, "Add"));
 }

@@ -1,13 +1,14 @@
 use gpui_kit::*;
 
 use super::{SearchResults, SearchView, PREVIEW_TRACKS, TAB_ORDER};
-use crate::appearance::{DerivedTheme, TypeRole};
+use crate::appearance::DerivedTheme;
 use crate::empty_state::{EmptySize, EmptyState};
 use crate::library::track_rows::{
     render_track_header, render_track_row, RowContent, RowPlayback, TrackColumns,
 };
 use crate::navigation::SearchTab;
-use crate::pages::detail::render_go_back;
+use crate::pages::detail::render_secondary_go_back;
+use crate::pages::load_error::render_load_error;
 use crate::pages::loading::LoadState;
 use crate::pages::page::{render_page_container, render_page_root};
 use crate::pages::skeleton::render_search_skeleton;
@@ -183,42 +184,22 @@ impl Render for SearchView {
         match &self.state {
             LoadState::Loading => return render_search_skeleton(&theme).into_any_element(),
             LoadState::Failed(error) => {
+                let back = render_secondary_go_back(&theme, cx).into_any_element();
                 return root
                     .h_full()
-                    .flex()
-                    .items_center()
-                    .justify_center()
                     .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .items_center()
-                            .gap_4()
-                            .px_8()
-                            .text_center()
-                            .child(
-                                svg()
-                                    .path("icons/search.svg")
-                                    .size(px(48.))
-                                    .text_color(theme.text_disabled),
-                            )
-                            .child(
-                                div()
-                                    .text_size(px(18.))
-                                    .font_weight(TypeRole::TitleMedium.emphasized_weight())
-                                    .text_color(theme.text_primary)
-                                    .child("Search failed"),
-                            )
-                            .child(
-                                div()
-                                    .max_w(px(448.))
-                                    .text_size(px(14.))
-                                    .text_color(theme.text_muted)
-                                    .child(error.message.clone()),
-                            )
-                            .child(render_go_back(&theme, cx)),
+                        render_load_error(
+                            "Search failed",
+                            &error.message,
+                            "retry",
+                            Some(back),
+                            &theme,
+                            cx,
+                            |this, cx| this.retry(cx),
+                        )
+                        .fill(),
                     )
-                    .into_any_element()
+                    .into_any_element();
             }
             LoadState::Ready(_) => {}
         }

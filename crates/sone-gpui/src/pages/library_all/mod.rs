@@ -1,11 +1,13 @@
 use std::time::Duration;
 
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use serde_json::Value;
 
 use super::api;
 use super::item_grid::ItemGrid;
 use super::json::JsonExt;
+use super::load_error::render_load_error;
 use super::loading::{request, CurrentUser, LoadState, PageError};
 use super::page::{render_page_container, render_page_root};
 use crate::appearance::{render_tracked_text, DerivedTheme, TypeRole};
@@ -133,6 +135,12 @@ impl LibraryAllView {
         self.is_complete = false;
         self.state = LoadState::Loading;
         self.refresh_grid(cx);
+        self.fetch(0, String::new(), cx);
+        cx.notify();
+    }
+
+    fn retry(&mut self, cx: &mut Context<Self>) {
+        self.state = LoadState::Loading;
         self.fetch(0, String::new(), cx);
         cx.notify();
     }
@@ -271,9 +279,17 @@ impl Render for LibraryAllView {
         };
         let body = match &self.state {
             LoadState::Loading => return skeleton::render_skeleton(&theme).into_any_element(),
-            LoadState::Failed(error) => EmptyState::new("Failed to load content")
-                .message(error.message.clone())
-                .into_any_element(),
+            LoadState::Failed(error) => render_load_error(
+                "Failed to load content",
+                &error.message,
+                "retry",
+                None,
+                &theme,
+                cx,
+                |this, cx| this.retry(cx),
+            )
+            .fill()
+            .into_any_element(),
             LoadState::Ready(()) if visible == 0 => {
                 EmptyState::new(if self.query.trim().is_empty() {
                     format!("No {plural} yet")
@@ -284,9 +300,12 @@ impl Render for LibraryAllView {
             }
             LoadState::Ready(()) => self.grid.clone().into_any_element(),
         };
+        let is_failed = matches!(self.state, LoadState::Failed(_));
         render_page_root(&theme)
+            .when(is_failed, |this| this.h_full().flex().flex_col())
             .child(
                 render_page_container()
+                    .when(is_failed, |this| this.flex_1().flex().flex_col())
                     .child(
                         div()
                             .px_8()
@@ -315,7 +334,13 @@ impl Render for LibraryAllView {
                             ),
                     )
                     .child(div().px_8().pb_6().child(self.filter_input.clone()))
-                    .child(div().px_8().pb_8().child(body)),
+                    .child(
+                        div()
+                            .px_8()
+                            .pb_8()
+                            .when(is_failed, |this| this.flex_1())
+                            .child(body),
+                    ),
             )
             .into_any_element()
     }

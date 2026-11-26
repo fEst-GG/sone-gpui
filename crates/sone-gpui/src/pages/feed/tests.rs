@@ -2,11 +2,12 @@ use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext};
 use serde_json::json;
 
 use super::FeedView;
-use crate::collection::test_support::wait_until;
+use crate::collection::test_support::{connect_library, wait_until};
 use crate::menu::MenuHost;
 use crate::pages::loading::CurrentUser;
 use crate::pages::test_support::{
-    click, collect_views, hover, is_shown, open_page, open_player, read_bounds, right_click,
+    assert_retry_reloads, click, collect_views, fail_page_once, hover, is_shown, open_page,
+    open_player, read_bounds, right_click,
 };
 
 fn wait_for_requests(feed: &Entity<FeedView>, cx: &mut VisualTestContext) {
@@ -121,4 +122,16 @@ fn only_an_openable_feed_row_has_a_play_overlay_on_its_cover(cx: &mut TestAppCon
 
     assert!(is_shown(cx, "feed-cover-1-play"));
     assert!(!is_shown(cx, "feed-cover-2-play"));
+}
+
+#[gpui_kit::test]
+fn a_failed_feed_offers_a_retry_that_requests_it_again(cx: &mut TestAppContext) {
+    let server = connect_library(cx, |_| {});
+    fail_page_once(&server, "/v2/feed/activities", json!({ "items": [] }));
+    let player = open_player(cx);
+    cx.update(|cx| cx.set_global(CurrentUser(Some(1))));
+    let feed = cx.new(|cx| FeedView::new(player, cx));
+    let cx = open_page(cx, feed.into());
+
+    assert_retry_reloads(cx, &server, "/v2/feed/activities");
 }

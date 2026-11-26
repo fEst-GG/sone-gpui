@@ -72,11 +72,6 @@ impl ArtistView {
         scroll: PageScroll,
         cx: &mut Context<Self>,
     ) -> Self {
-        let task = request(
-            cx,
-            move |client| api::fetch_artist_page(client, artist_id),
-            |this, result, cx| this.apply(result, cx),
-        );
         Self {
             artist_id,
             name_hint,
@@ -86,9 +81,23 @@ impl ArtistView {
             is_bio_open: false,
             hero_width: MeasuredWidth::default(),
             _scroll: scroll,
-            _task: Some(task),
+            _task: Some(Self::request_page(artist_id, cx)),
             _subscriptions: Vec::new(),
         }
+    }
+
+    fn request_page(artist_id: u64, cx: &mut Context<Self>) -> Task<()> {
+        request(
+            cx,
+            move |client| api::fetch_artist_page(client, artist_id),
+            |this, result, cx| this.apply(result, cx),
+        )
+    }
+
+    fn retry(&mut self, cx: &mut Context<Self>) {
+        self.state = LoadState::Loading;
+        self._task = Some(Self::request_page(self.artist_id, cx));
+        cx.notify();
     }
 
     fn apply(&mut self, result: Result<Value, PageError>, cx: &mut Context<Self>) {

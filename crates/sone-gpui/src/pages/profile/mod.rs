@@ -4,14 +4,15 @@ use serde_json::{json, Value};
 use super::api;
 use super::artist::bio::{parse_bio, BioParagraph};
 use super::card_row::{CardRow, RowSpec};
-use super::detail::render_go_back;
+use super::detail::render_secondary_go_back;
 use super::json::JsonExt;
+use super::load_error::render_load_error;
 use super::loading::{request, CurrentUser, LoadState, PageError};
 use super::not_found::render_not_found_content;
 use super::page::{render_page_container, render_page_root};
 use super::profile_art::pick_hero_file;
 use super::skeleton::render_profile_skeleton;
-use crate::appearance::{DerivedTheme, TypeRole};
+use crate::appearance::DerivedTheme;
 use crate::navigation::{AppView, ProfilePlaylistSummary, ViewSelected};
 use crate::playback::Player;
 
@@ -90,8 +91,18 @@ impl EventEmitter<ViewSelected> for ProfileView {}
 
 impl ProfileView {
     pub fn new(player: Entity<Player>, cx: &mut Context<Self>) -> Self {
+        Self {
+            state: LoadState::Loading,
+            playlists_row: None,
+            player,
+            _task: Some(Self::request_profile(cx)),
+            _subscription: None,
+        }
+    }
+
+    fn request_profile(cx: &mut Context<Self>) -> Task<()> {
         let user_id = cx.try_global::<CurrentUser>().and_then(|user| user.0);
-        let task = request(
+        request(
             cx,
             move |client| async move {
                 let user_id = match user_id {
@@ -103,14 +114,13 @@ impl ProfileView {
                 api::fetch_profile(client, user_id).await
             },
             |this, result, cx| this.apply(result, cx),
-        );
-        Self {
-            state: LoadState::Loading,
-            playlists_row: None,
-            player,
-            _task: Some(task),
-            _subscription: None,
-        }
+        )
+    }
+
+    fn retry(&mut self, cx: &mut Context<Self>) {
+        self.state = LoadState::Loading;
+        self._task = Some(Self::request_profile(cx));
+        cx.notify();
     }
 
     fn apply(&mut self, result: Result<Value, PageError>, cx: &mut Context<Self>) {
@@ -191,41 +201,20 @@ impl Render for ProfileView {
                 ))
                 .into_any_element(),
             LoadState::Failed(error) => {
-                let message = error.message.clone();
+                let back = render_secondary_go_back(&theme, cx).into_any_element();
                 render_page_root(&theme)
                     .h_full()
-                    .flex()
-                    .items_center()
-                    .justify_center()
                     .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .items_center()
-                            .gap_4()
-                            .px_8()
-                            .text_center()
-                            .child(
-                                svg()
-                                    .path("icons/user.svg")
-                                    .size(px(48.))
-                                    .text_color(theme.text_disabled),
-                            )
-                            .child(
-                                div()
-                                    .text_size(px(18.))
-                                    .font_weight(TypeRole::TitleMedium.emphasized_weight())
-                                    .text_color(theme.text_primary)
-                                    .child("Couldn't load profile"),
-                            )
-                            .child(
-                                div()
-                                    .max_w(px(448.))
-                                    .text_size(px(14.))
-                                    .text_color(theme.text_muted)
-                                    .child(message),
-                            )
-                            .child(render_go_back(&theme, cx)),
+                        render_load_error(
+                            "Couldn't load profile",
+                            &error.message,
+                            "retry",
+                            Some(back),
+                            &theme,
+                            cx,
+                            |this, cx| this.retry(cx),
+                        )
+                        .fill(),
                     )
                     .into_any_element()
             }

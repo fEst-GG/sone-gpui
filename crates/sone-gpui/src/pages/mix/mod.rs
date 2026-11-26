@@ -40,12 +40,7 @@ impl MixView {
         player: Entity<Player>,
         cx: &mut Context<Self>,
     ) -> Self {
-        let requested_id = mix_id.clone();
-        let task = request(
-            cx,
-            move |client| api::fetch_mix_items(client, requested_id),
-            |this, result, cx| this.apply(result, cx),
-        );
+        let task = Self::request_items(mix_id.clone(), cx);
         Self {
             mix_id,
             info: info.unwrap_or_default(),
@@ -53,6 +48,20 @@ impl MixView {
             state: LoadState::Loading,
             _task: Some(task),
         }
+    }
+
+    fn request_items(mix_id: String, cx: &mut Context<Self>) -> Task<()> {
+        request(
+            cx,
+            move |client| api::fetch_mix_items(client, mix_id),
+            |this, result, cx| this.apply(result, cx),
+        )
+    }
+
+    fn retry(&mut self, cx: &mut Context<Self>) {
+        self.state = LoadState::Loading;
+        self._task = Some(Self::request_items(self.mix_id.clone(), cx));
+        cx.notify();
     }
 
     fn apply(&mut self, result: Result<Value, PageError>, cx: &mut Context<Self>) {

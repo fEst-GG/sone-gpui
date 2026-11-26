@@ -6,7 +6,8 @@ use super::feed::FeedView;
 use super::item_grid::ItemGrid;
 use super::loading::CurrentUser;
 use super::test_support::{
-    click, collect_views, hover, is_shown, open_page, open_player, read_bounds, right_click,
+    assert_retry_reloads, click, collect_views, fail_page_once, hover, is_shown, open_page,
+    open_player, read_bounds, right_click,
 };
 use crate::artwork::ArtworkCache;
 use crate::collection::test_support::{connect_library, wait_until};
@@ -294,4 +295,34 @@ fn only_an_enabled_scroll_arrow_reports_a_click(cx: &mut TestAppContext) {
         harness.read_with(cx, |harness, _| harness.scrolls.clone()),
         [1.]
     );
+}
+
+#[gpui_kit::test]
+fn a_failed_explore_page_offers_a_retry_that_requests_it_again(cx: &mut TestAppContext) {
+    let server = connect_library(cx, |_| {});
+    fail_page_once(&server, "/v1/pages/explore", json!({ "rows": [] }));
+    let view = cx.new(super::explore::ExploreView::new);
+    let cx = open_page(cx, view.into());
+
+    assert_retry_reloads(cx, &server, "/v1/pages/explore");
+}
+
+#[gpui_kit::test]
+fn a_failed_view_all_page_offers_a_retry_that_requests_it_again(cx: &mut TestAppContext) {
+    let server = connect_library(cx, |_| {});
+    fail_page_once(&server, "/v1/pages/more", json!({ "rows": [] }));
+    let player = open_player(cx);
+    let view = cx.new(|cx| {
+        super::view_all::ViewAllView::new(
+            "More".into(),
+            "pages/more".into(),
+            None,
+            player,
+            super::PageScroll(gpui_kit::ScrollHandle::new()),
+            cx,
+        )
+    });
+    let cx = open_page(cx, view.into());
+
+    assert_retry_reloads(cx, &server, "/v1/pages/more");
 }

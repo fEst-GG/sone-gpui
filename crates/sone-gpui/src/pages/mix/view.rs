@@ -270,12 +270,13 @@ impl Render for MixView {
                 .into_any_element(),
             LoadState::Failed(error) => {
                 let message = error.message.clone();
-                let (icon, title) = if self.is_track_radio() {
-                    ("icons/radio.svg", "Couldn't load track radio")
+                let title = if self.is_track_radio() {
+                    "Couldn't load track radio"
                 } else {
-                    ("icons/music.svg", "Couldn't load mix")
+                    "Couldn't load mix"
                 };
-                render_load_failure(icon, title, &message, &theme, cx).into_any_element()
+                render_load_failure(title, &message, &theme, cx, |this, cx| this.retry(cx))
+                    .into_any_element()
             }
             LoadState::Ready(data) => render_page_root(&theme)
                 .child(self.render_header(data, &theme, window, cx))

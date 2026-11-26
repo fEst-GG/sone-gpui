@@ -5,8 +5,9 @@ use serde_json::Value;
 use super::api;
 use super::item;
 use super::json::JsonExt;
+use super::load_error::render_load_error;
 use super::loading::{request, Client, CurrentUser, LoadState, PageError};
-use super::page::{render_page_container, render_page_root};
+use super::page::{render_page_container, render_page_root, render_titled_page};
 use super::play::{play_media, MediaTarget};
 use crate::appearance::{render_tracked_text, DerivedTheme, TypeRole};
 use crate::artwork::{ImageKind, TidalImage};
@@ -49,14 +50,8 @@ impl EventEmitter<ViewSelected> for FeedView {}
 
 impl FeedView {
     pub fn new(player: Entity<Player>, cx: &mut Context<Self>) -> Self {
+        let feed_task = Self::request_feed(cx);
         let user_id = cx.try_global::<CurrentUser>().and_then(|user| user.0);
-        let feed_task = request(
-            cx,
-            move |client| async move {
-                api::fetch_feed(client.clone(), resolve_user_id(&client, user_id).await?).await
-            },
-            |this, result, cx| this.apply(result, cx),
-        );
         let seen_task = request(
             cx,
             move |client| async move {
@@ -86,6 +81,23 @@ impl FeedView {
                 cx.notify();
             }),
         }
+    }
+
+    fn request_feed(cx: &mut Context<Self>) -> Task<()> {
+        let user_id = cx.try_global::<CurrentUser>().and_then(|user| user.0);
+        request(
+            cx,
+            move |client| async move {
+                api::fetch_feed(client.clone(), resolve_user_id(&client, user_id).await?).await
+            },
+            |this, result, cx| this.apply(result, cx),
+        )
+    }
+
+    fn retry(&mut self, cx: &mut Context<Self>) {
+        self.state = LoadState::Loading;
+        self._tasks.push(Self::request_feed(cx));
+        cx.notify();
     }
 
     #[cfg(test)]
@@ -218,10 +230,19 @@ impl Render for FeedView {
                     .into_any_element(),
             );
         }
+        let is_failed = matches!(self.state, LoadState::Failed(_));
         let body = match &self.state {
-            LoadState::Failed(error) => EmptyState::new("Failed to load content")
-                .message(error.message.clone())
-                .into_any_element(),
+            LoadState::Failed(error) => render_load_error(
+                "Failed to load content",
+                &error.message,
+                "retry",
+                None,
+                &theme,
+                cx,
+                |this, cx| this.retry(cx),
+            )
+            .fill()
+            .into_any_element(),
             LoadState::Ready(groups) if groups.is_empty() => {
                 EmptyState::new("Nothing here yet").into_any_element()
             }
@@ -232,18 +253,16 @@ impl Render for FeedView {
                 .children(sections)
                 .into_any_element(),
         };
-        render_page_root(&theme).child(
-            render_page_container().px_8().py_10().child(
-                div()
-                    .child(
-                        div()
-                            .mb_10()
-                            .font_weight(TypeRole::HeadlineLarge.emphasized_weight())
-                            .text_color(theme.text_primary)
-                            .child(render_tracked_text("Feed", 32., -0.025)),
-                    )
-                    .child(body),
-            ),
+        render_titled_page(
+            render_page_root(&theme),
+            render_page_container().px_8().py_10(),
+            div()
+                .mb_10()
+                .font_weight(TypeRole::HeadlineLarge.emphasized_weight())
+                .text_color(theme.text_primary)
+                .child(render_tracked_text("Feed", 32., -0.025)),
+            body,
+            is_failed,
         )
     }
 }

@@ -6,8 +6,10 @@ use serde_json::json;
 use super::{Feed, Home, HomeFeedCache};
 use crate::collection::test_support::{connect_library, wait_until};
 use crate::pages::grid_section::{GridKind, GridSection, GridSpec};
+use crate::pages::loading::LoadState;
 use crate::pages::test_support::{
-    click, collect_views, open_page, open_player, read_bounds, store_loved_tracks,
+    assert_error_centered, click, collect_views, open_page, open_player, read_bounds,
+    store_loved_tracks,
 };
 use crate::pages::PageScroll;
 use crate::playback::Player;
@@ -130,4 +132,19 @@ fn a_click_on_the_loved_tracks_cover_of_a_recent_grid_plays_the_loved_tracks(
         (Some(2), Some(("favorites".into(), "favorites".into())))
     );
     assert!(views.borrow().is_empty());
+}
+
+#[gpui_kit::test]
+fn a_failed_home_centers_its_error_below_the_tabs(cx: &mut TestAppContext) {
+    connect_library(cx, |_| {});
+    let player = open_player(cx);
+    cx.update(|cx| cx.set_global(HomeFeedCache::default()));
+    let home = cx.new(|cx| Home::new(player, PageScroll(ScrollHandle::new()), cx));
+    let cx = open_page(cx, home.clone().into());
+    home.update(cx, |home, cx| {
+        home.state = LoadState::Failed("offline".to_string().into());
+        cx.notify();
+    });
+
+    assert_error_centered(cx, "home-retry");
 }

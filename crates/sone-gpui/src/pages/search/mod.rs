@@ -74,12 +74,7 @@ impl SearchView {
         scroll: PageScroll,
         cx: &mut Context<Self>,
     ) -> Self {
-        let trimmed_query = query.trim().to_string();
-        let task = request(
-            cx,
-            move |client| api::fetch_search_results(client, trimmed_query, RESULT_LIMIT),
-            |this, result, cx| this.apply(result, cx),
-        );
+        let task = Self::request_results(query.trim().to_string(), cx);
         Self {
             query,
             tab: tab.unwrap_or(SearchTab::All),
@@ -89,6 +84,20 @@ impl SearchView {
             _task: Some(task),
             _subscriptions: Vec::new(),
         }
+    }
+
+    fn request_results(query: String, cx: &mut Context<Self>) -> Task<()> {
+        request(
+            cx,
+            move |client| api::fetch_search_results(client, query, RESULT_LIMIT),
+            |this, result, cx| this.apply(result, cx),
+        )
+    }
+
+    fn retry(&mut self, cx: &mut Context<Self>) {
+        self.state = LoadState::Loading;
+        self._task = Some(Self::request_results(self.query.trim().to_string(), cx));
+        cx.notify();
     }
 
     fn grid(
