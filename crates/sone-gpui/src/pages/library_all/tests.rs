@@ -155,6 +155,48 @@ fn the_sort_menu_of_a_library_page_stays_inside_the_window(cx: &mut TestAppConte
     assert!(option.top() >= button.bottom());
 }
 
+fn open_sort_menu(cx: &mut TestAppContext) -> &mut gpui_kit::VisualTestContext {
+    let player = open_player(cx);
+    let view = cx.new(|cx| LibraryAllView::new(LibraryFilter::Albums, None, player, cx));
+    let cx = open_page(cx, view.clone().into());
+    view.update(cx, |view, cx| {
+        view.apply(0, Ok(json!({ "items": [], "totalNumberOfItems": 0 })), cx)
+    });
+    click_sort_button(cx);
+    cx
+}
+
+fn click_sort_button(cx: &mut gpui_kit::VisualTestContext) {
+    let button = cx.debug_bounds("library-sort").unwrap();
+    cx.simulate_click(button.center(), gpui_kit::Modifiers::default());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+}
+
+#[gpui_kit::test]
+fn the_sort_button_closes_its_open_menu(cx: &mut TestAppContext) {
+    let cx = open_sort_menu(cx);
+    assert!(cx.debug_bounds("sort-option-NAME").is_some());
+    click_sort_button(cx);
+    assert!(cx.debug_bounds("sort-option-NAME").is_none());
+}
+
+#[gpui_kit::test]
+fn a_click_outside_or_a_choice_closes_the_sort_menu(cx: &mut TestAppContext) {
+    let cx = open_sort_menu(cx);
+    cx.simulate_click(
+        gpui_kit::point(gpui_kit::px(5.), gpui_kit::px(500.)),
+        gpui_kit::Modifiers::default(),
+    );
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    assert!(cx.debug_bounds("sort-option-NAME").is_none());
+
+    click_sort_button(cx);
+    let option = cx.debug_bounds("sort-option-NAME").unwrap();
+    cx.simulate_click(option.center(), gpui_kit::Modifiers::default());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    assert!(cx.debug_bounds("sort-option-NAME").is_none());
+}
+
 #[gpui_kit::test]
 fn a_failed_library_page_centers_its_error_below_the_header(cx: &mut TestAppContext) {
     connect_library(cx, |_| {});

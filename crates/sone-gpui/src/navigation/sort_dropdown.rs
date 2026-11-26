@@ -5,6 +5,7 @@ use gpui_kit::*;
 use super::{LibraryFilter, LibrarySort};
 use crate::appearance::DerivedTheme;
 use crate::collection::Library;
+use crate::pages::measure::MeasuredBounds;
 use crate::popup_menu::{render_menu_panel, MenuRow, RowSize};
 
 pub struct SortChanged(pub LibrarySort);
@@ -13,6 +14,7 @@ pub struct SortDropdown {
     filter: LibraryFilter,
     sort: LibrarySort,
     is_open: bool,
+    bounds: MeasuredBounds,
     _restore_task: Option<Task<()>>,
 }
 
@@ -24,6 +26,7 @@ impl SortDropdown {
             filter,
             sort: LibrarySort::default_for(filter),
             is_open: false,
+            bounds: MeasuredBounds::default(),
             _restore_task: None,
         };
         dropdown.restore(cx);
@@ -110,6 +113,7 @@ impl Render for SortDropdown {
         let tooltip = SharedString::from(format!("Sort by: {}", self.sort.label(self.filter)));
         div()
             .relative()
+            .child(self.bounds.probe())
             .child(
                 div()
                     .id("library-sort")
@@ -146,12 +150,15 @@ impl Render for SortDropdown {
                     })),
             )
             .when(self.is_open, |this| {
-                let menu = self
-                    .render_menu(cx)
-                    .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                let menu = self.render_menu(cx).on_mouse_down_out(cx.listener(
+                    |this, event: &MouseDownEvent, _, cx| {
+                        if this.bounds.contains(&event.position) {
+                            return;
+                        }
                         this.is_open = false;
                         cx.notify();
-                    }));
+                    },
+                ));
                 this.child(render_popover(Anchor::TopRight, menu))
             })
     }

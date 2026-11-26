@@ -80,7 +80,10 @@ impl LibraryPanel {
             .debug_selector(|| "library-picker-menu".into())
             .py_1()
             .min_w(px(180.))
-            .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+            .on_mouse_down_out(cx.listener(|this, event: &MouseDownEvent, _, cx| {
+                if this.picker_bounds.contains(&event.position) {
+                    return;
+                }
                 this.is_picker_open = false;
                 cx.notify();
             }))
@@ -114,6 +117,7 @@ impl LibraryPanel {
         div()
             .relative()
             .flex_shrink_0()
+            .child(self.picker_bounds.probe())
             .child(
                 div()
                     .id("library-sort")

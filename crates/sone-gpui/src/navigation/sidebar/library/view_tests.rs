@@ -41,7 +41,6 @@ fn the_picker_sorts_the_list_and_remembers_the_order(cx: &mut TestAppContext) {
         Some(json!({ "order": "ALPHABETICAL", "direction": "ASC" }))
     );
 
-    click(cx, "library-sort");
     click(cx, "sort-option-Alphabetical");
     assert!(origin_of(cx, "sidebar-playlist-p2").1 < origin_of(cx, "sidebar-playlist-p0").1);
 }
@@ -177,4 +176,26 @@ fn the_picker_rows_are_compact_menu_rows(cx: &mut TestAppContext) {
         let bounds = measure_bounds(cx, selector);
         assert_eq!(f32::from(bounds.size.height), 30., "{selector}");
     }
+}
+
+#[gpui_kit::test]
+fn the_picker_button_closes_its_open_menu(cx: &mut TestAppContext) {
+    let (_, cx) = open_sidebar(cx, |_| {});
+    click(cx, "library-sort");
+    assert!(cx.debug_bounds("library-picker-menu").is_some());
+    click(cx, "library-sort");
+    assert!(cx.debug_bounds("library-picker-menu").is_none());
+}
+
+#[gpui_kit::test]
+fn a_click_outside_closes_the_picker_and_a_choice_closes_it_too(cx: &mut TestAppContext) {
+    let (_, cx) = open_sidebar(cx, |_| {});
+    click(cx, "library-sort");
+    cx.simulate_click(gpui_kit::point(px(700.), px(500.)), Modifiers::default());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    assert!(cx.debug_bounds("library-picker-menu").is_none());
+
+    click(cx, "library-sort");
+    click(cx, "view-option-Grid");
+    assert!(cx.debug_bounds("library-picker-menu").is_none());
 }

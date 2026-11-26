@@ -30,7 +30,7 @@ use super::SidebarMode;
 use crate::collection::Library;
 use crate::navigation::{AppView, PlaylistFolder, ViewSelected};
 use crate::offline::Downloads;
-use crate::pages::measure::MeasuredWidth;
+use crate::pages::measure::{MeasuredBounds, MeasuredWidth};
 use crate::playback::Player;
 use crate::smooth_scroll::SmoothScroll;
 use arrangement::ListSort;
@@ -54,6 +54,7 @@ pub struct LibraryPanel {
     sort: ListSort,
     view: ListView,
     is_picker_open: bool,
+    picker_bounds: MeasuredBounds,
     is_arrangement_chosen: bool,
     _restore_task: Option<Task<()>>,
     search_input: Option<Entity<InputState>>,
@@ -89,6 +90,7 @@ impl LibraryPanel {
             sort: ListSort::default(),
             view: ListView::default(),
             is_picker_open: false,
+            picker_bounds: MeasuredBounds::default(),
             is_arrangement_chosen: false,
             _restore_task: None,
             search_input: None,
