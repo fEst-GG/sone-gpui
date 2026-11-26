@@ -126,7 +126,9 @@ impl LibraryPanel {
             .pb_2()
             .flex()
             .items_center()
+            .gap(px(4.))
             .child(self.render_search(theme, cx))
+            .child(self.render_picker(theme, cx))
     }
 
     fn render_header(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> Div {
@@ -223,6 +225,7 @@ impl Render for LibraryPanel {
                             .pb_2()
                             .child(self.render_items(&theme, cx)),
                     )
+                    .child(self.list_width.probe())
                     .child(self.smooth_scroll.render_listener())
                     .child(render_scrollbar(&self.scroll_handle, &theme)),
             )

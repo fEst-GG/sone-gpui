@@ -215,7 +215,14 @@ const LIBRARY_ACTIONS: [(&str, Action); 10] = [
     }),
 ];
 
-const SHELL_ACTIONS: [(&str, Action); 24] = [
+const SHELL_ACTIONS: [(&str, Action); 28] = [
+    ("sort menu", |_, cx| click("library-sort", cx)),
+    ("sort option", |_, cx| click("sort-option-Alphabetical", cx)),
+    ("grid view", |_, cx| click("view-option-Grid", cx)),
+    ("list view", |_, cx| {
+        click("library-sort", cx);
+        click("view-option-List", cx);
+    }),
     ("chip", |_, cx| click("library-chip-albums", cx)),
     ("cleared chip", |_, cx| click("library-chip-clear", cx)),
     ("downloaded chip", |_, cx| {

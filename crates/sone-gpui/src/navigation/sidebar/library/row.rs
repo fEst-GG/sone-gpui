@@ -6,9 +6,15 @@ use super::LibraryPanel;
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::pages::page::animate_pulse;
 
+#[derive(Clone, Copy)]
+pub(super) struct CellLayout {
+    pub size: f32,
+    pub is_labeled: bool,
+}
+
 pub(super) struct RowLabels {
-    title: SharedString,
-    subtitle: SharedString,
+    pub(super) title: SharedString,
+    pub(super) subtitle: SharedString,
 }
 
 impl RowLabels {
@@ -86,6 +92,115 @@ impl LibraryPanel {
                         ),
                 )
             })
+    }
+}
+
+impl LibraryPanel {
+    pub(super) fn render_compact_row(
+        &self,
+        id: ElementId,
+        thumbnail: AnyElement,
+        title: SharedString,
+        is_active: bool,
+        theme: &DerivedTheme,
+    ) -> Stateful<Div> {
+        let hover_bg = theme.border_subtle;
+        let selector = format!("sidebar-{id}");
+        let tooltip_text = title.clone();
+        div()
+            .id(id)
+            .debug_selector(|| selector)
+            .w_full()
+            .h(px(32.))
+            .flex()
+            .items_center()
+            .gap(px(10.))
+            .px(px(6.))
+            .rounded_md()
+            .cursor_pointer()
+            .tooltip(move |window, cx| new_tooltip(tooltip_text.clone()).build(window, cx))
+            .map(|this| match is_active {
+                true => this.bg(theme.hl_med),
+                false => this.hover(move |style| style.bg(hover_bg)),
+            })
+            .child(
+                div()
+                    .size(px(24.))
+                    .flex_shrink_0()
+                    .rounded(px(4.))
+                    .overflow_hidden()
+                    .child(thumbnail),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .text_size(px(13.))
+                    .line_height(px(18.))
+                    .font_weight(TypeRole::TitleSmall.weight())
+                    .text_color(theme.text_primary)
+                    .truncate()
+                    .child(title),
+            )
+    }
+
+    pub(super) fn render_cell(
+        &self,
+        id: ElementId,
+        thumbnail: AnyElement,
+        labels: RowLabels,
+        layout: CellLayout,
+        is_active: bool,
+        theme: &DerivedTheme,
+    ) -> Stateful<Div> {
+        let hover_bg = theme.border_subtle;
+        let selector = format!("sidebar-{id}");
+        let (size, tooltip_text) = (layout.size, labels.title.clone());
+        div()
+            .id(id)
+            .debug_selector(|| selector)
+            .w(px(size))
+            .flex_shrink_0()
+            .flex()
+            .flex_col()
+            .gap(px(4.))
+            .p(px(4.))
+            .rounded_md()
+            .cursor_pointer()
+            .tooltip(move |window, cx| new_tooltip(tooltip_text.clone()).build(window, cx))
+            .map(|this| match is_active {
+                true => this.bg(theme.hl_med),
+                false => this.hover(move |style| style.bg(hover_bg)),
+            })
+            .child(
+                div()
+                    .size(px(size - 8.))
+                    .rounded(px(4.))
+                    .overflow_hidden()
+                    .child(thumbnail),
+            )
+            .children(layout.is_labeled.then(|| {
+                div()
+                    .min_w_0()
+                    .child(
+                        div()
+                            .text_size(px(13.))
+                            .line_height(px(18.))
+                            .font_weight(TypeRole::TitleSmall.weight())
+                            .text_color(theme.text_primary)
+                            .truncate()
+                            .child(labels.title),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .line_height(px(15.))
+                            .font_weight(TypeRole::BodySmall.weight())
+                            .text_color(theme.text_faint)
+                            .truncate()
+                            .child(labels.subtitle),
+                    )
+            }))
     }
 }
 

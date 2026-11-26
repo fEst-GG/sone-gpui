@@ -86,6 +86,7 @@ mod tests {
             image: None,
             image_kind: ImageKind::Playlist,
             added_at: String::new(),
+            creator: String::new(),
             is_own,
             is_downloaded,
         }

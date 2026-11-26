@@ -4,7 +4,7 @@ use tidal_client::tidal_api::FavoriteKind;
 
 use super::entry::{EntryTarget, LibraryEntry};
 use crate::artwork::{to_tidal_image_url, ImageKind};
-use crate::collection::{Library, RecentKind};
+use crate::collection::Library;
 use crate::navigation::library_items::{
     format_folder_subtitle, format_playlist_count, is_own_playlist, resolve_creator_name,
 };
@@ -54,6 +54,7 @@ impl LibraryEntry {
             image: None,
             image_kind: ImageKind::Playlist,
             added_at: String::new(),
+            creator: "You".into(),
             is_own: true,
             is_downloaded,
         }
@@ -74,6 +75,7 @@ impl LibraryEntry {
                     image: None,
                     image_kind: ImageKind::Folder,
                     added_at: entry.added_at.clone(),
+                    creator: "You".into(),
                     is_own: true,
                     is_downloaded: false,
                     target: EntryTarget::Folder(folder),
@@ -82,20 +84,21 @@ impl LibraryEntry {
             FolderItem::Playlist(playlist) => {
                 let playlist = PlaylistSummary::from(playlist);
                 let is_own = is_own_playlist(&playlist, user_id);
-                let owner = match is_own {
+                let owner_name = match is_own {
                     true => Some("You".to_string()),
                     false => resolve_creator_name(&playlist),
                 };
                 Self {
                     key: format!("playlist-{}", playlist.uuid),
                     title: playlist.title.clone(),
-                    subtitle: join_subtitle("Playlist", owner),
+                    subtitle: join_subtitle("Playlist", owner_name.clone()),
                     image: playlist
                         .image
                         .as_deref()
                         .and_then(|id| to_tidal_image_url(id, IMAGE_SIZE)),
                     image_kind: ImageKind::Playlist,
                     added_at: entry.added_at.clone(),
+                    creator: owner_name.unwrap_or_default(),
                     is_own,
                     is_downloaded: downloads
                         .is_enabled(&OfflineCollection::Playlist(playlist.uuid.clone())),
@@ -109,9 +112,11 @@ impl LibraryEntry {
         let item = &favorite.item;
         let album_id = favorite.id.parse().ok()?;
         let title = read_text(item, "/title")?.to_string();
+        let artists = format_artists(item);
         Some(Self {
             key: format!("album-{album_id}"),
-            subtitle: join_subtitle("Album", Some(format_artists(item))),
+            subtitle: join_subtitle("Album", Some(artists.clone())),
+            creator: artists,
             image: read_text(item, "/cover").and_then(|id| to_tidal_image_url(id, IMAGE_SIZE)),
             image_kind: ImageKind::Album,
             added_at: favorite.added_at.clone(),
@@ -137,6 +142,7 @@ impl LibraryEntry {
             image: picture.and_then(|id| to_tidal_image_url(id, IMAGE_SIZE)),
             image_kind: ImageKind::Artist,
             added_at: favorite.added_at.clone(),
+            creator: name.clone(),
             is_own: false,
             is_downloaded: false,
             target: EntryTarget::Artist {
@@ -164,6 +170,7 @@ impl LibraryEntry {
             image: read("/images/SMALL/url").map(Into::into),
             image_kind: ImageKind::Album,
             added_at: favorite.added_at.clone(),
+            creator: info.subtitle.clone().unwrap_or_default(),
             is_own: false,
             is_downloaded: false,
             target: EntryTarget::Mix {
@@ -209,25 +216,4 @@ pub(super) fn collect_entries(
             .map(LibraryEntry::from_mix),
     );
     entries
-}
-
-pub(super) fn sort_by_recents(entries: &mut [LibraryEntry], library: &Library) {
-    let rank = |entry: &LibraryEntry| {
-        let (kind, id) = match &entry.target {
-            EntryTarget::Playlist(playlist) => (RecentKind::Playlists, playlist.uuid.as_str()),
-            EntryTarget::Folder(folder) => (RecentKind::Folders, folder.id.as_str()),
-            _ => return None,
-        };
-        library
-            .recent_ids(kind)
-            .iter()
-            .position(|recent| recent == id)
-    };
-    entries.sort_by_cached_key(|entry| match &entry.target {
-        EntryTarget::Loved => (0, 0, std::cmp::Reverse(String::new())),
-        _ => match rank(entry) {
-            Some(rank) => (1, rank, std::cmp::Reverse(String::new())),
-            None => (2, 0, std::cmp::Reverse(entry.added_at.clone())),
-        },
-    });
 }

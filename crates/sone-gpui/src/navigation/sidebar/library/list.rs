@@ -1,10 +1,11 @@
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
-use super::collect::{collect_entries, sort_by_recents};
+use super::collect::collect_entries;
 use super::entry::{EntryTarget, LibraryEntry};
 use super::render::{open_menu_on_press, render_list};
-use super::row::{render_skeleton_row, RowLabels};
+use super::row::{render_skeleton_row, CellLayout, RowLabels};
+use super::view_mode::ListView;
 use super::LibraryPanel;
 use crate::appearance::{render_loved_icon, DerivedTheme, TypeRole};
 use crate::artwork::{ImageKind, TidalImage};
@@ -62,16 +63,36 @@ impl LibraryPanel {
     fn render_entry(
         &self,
         entry: &LibraryEntry,
+        cell_size: f32,
         theme: &DerivedTheme,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let row = self.render_row(
-            SharedString::from(entry.key.clone()).into(),
-            self.render_thumbnail(entry, theme),
-            RowLabels::new(entry.title.clone(), entry.subtitle.clone()),
-            entry.is_active(&self.current_view),
-            theme,
-        );
+        let id: ElementId = SharedString::from(entry.key.clone()).into();
+        let thumbnail = self.render_thumbnail(entry, theme);
+        let is_active = entry.is_active(&self.current_view);
+        let labels = || RowLabels::new(entry.title.clone(), entry.subtitle.clone());
+        let row = match (self.is_collapsed, self.view) {
+            (true, _) | (false, ListView::List) => {
+                self.render_row(id, thumbnail, labels(), is_active, theme)
+            }
+            (false, ListView::CompactList) => {
+                self.render_compact_row(id, thumbnail, entry.title.clone().into(), is_active, theme)
+            }
+            (false, ListView::Grid) => {
+                let layout = CellLayout {
+                    size: cell_size,
+                    is_labeled: true,
+                };
+                self.render_cell(id, thumbnail, labels(), layout, is_active, theme)
+            }
+            (false, ListView::CompactGrid) => {
+                let layout = CellLayout {
+                    size: cell_size,
+                    is_labeled: false,
+                };
+                self.render_cell(id, thumbnail, labels(), layout, is_active, theme)
+            }
+        };
         let row = match entry.menu_target(self.user_id) {
             Some(target) => row.on_mouse_down(MouseButton::Right, open_menu_on_press(target)),
             None => row,
@@ -80,8 +101,19 @@ impl LibraryPanel {
         row.on_click(cx.listener(move |this, _, _, cx| this.select(view.clone(), cx)))
     }
 
+    fn measure_cells(&self) -> (f32, usize) {
+        let min_size = match self.view {
+            ListView::CompactGrid => 52.,
+            _ => 100.,
+        };
+        let width = self.list_width.get().unwrap_or(268.) - 12.;
+        let columns = ((width / min_size).floor() as usize).max(1);
+        ((width / columns as f32).floor(), columns)
+    }
+
     fn render_empty_text(&self, text: impl Into<SharedString>, theme: &DerivedTheme) -> Div {
         div()
+            .w_full()
             .px_3()
             .py_8()
             .flex()
@@ -130,17 +162,23 @@ impl LibraryPanel {
         }
         let downloads = Downloads::global(cx);
         let mut entries = collect_entries(library, downloads.read(cx), self.user_id);
-        sort_by_recents(&mut entries, library);
+        self.sort.sort(&mut entries, library);
         entries.retain(|entry| self.query.matches(entry));
         let is_empty = entries.is_empty();
         let is_bare = entries
             .iter()
             .all(|entry| matches!(entry.target, EntryTarget::Loved));
+        let (cell_size, _) = self.measure_cells();
         let rows: Vec<_> = entries
             .iter()
-            .map(|entry| self.render_entry(entry, theme, cx))
+            .map(|entry| self.render_entry(entry, cell_size, theme, cx))
             .collect();
-        let list = render_list().children(rows);
+        let is_grid = self.view.is_grid() && !self.is_collapsed;
+        let list = match is_grid {
+            true => render_list().flex_row().flex_wrap().gap(px(0.)),
+            false => render_list(),
+        }
+        .children(rows);
         if self.is_collapsed {
             return list;
         }

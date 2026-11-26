@@ -24,6 +24,7 @@ pub(super) struct LibraryEntry {
     pub image: Option<SharedString>,
     pub image_kind: ImageKind,
     pub added_at: String,
+    pub creator: String,
     pub is_own: bool,
     pub is_downloaded: bool,
 }
