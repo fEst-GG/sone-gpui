@@ -548,11 +548,20 @@ hl.on("window.title", function(w)
 end)
 ```
 
-A window restored from the tray while the miniplayer is open starts with the
-`SONE Miniplayer` title, so float and size that title with a window rule as well:
+A window rule on the same title floats and sizes a window restored from the tray
+while the miniplayer is open, which starts with that title, and removes
+Hyprland's border, shadow and rounding from the miniplayer, which draws its own:
 
 ```lua
-hl.window_rule({ match = { title = "^SONE Miniplayer$" }, float = true, size = { 370, 195 } })
+hl.window_rule({
+    match = { title = "^SONE Miniplayer$" },
+    float = true,
+    size = { 370, 195 },
+    border_size = 0,
+    no_shadow = true,
+    rounding = 0,
+    decorate = false,
+})
 ```
 
 ## FAQ
