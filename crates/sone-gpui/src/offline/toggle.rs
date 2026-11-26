@@ -1,9 +1,9 @@
-use crate::appearance::new_tooltip;
 use gpui_kit::*;
 use sone_store::OfflineCollection;
 
 use super::{Downloads, TrackDownload};
-use crate::appearance::{DerivedTheme, TypeRole};
+use crate::appearance::DerivedTheme;
+use crate::button::{Button, ButtonSize, ButtonVariant};
 use crate::collection::show_failure;
 use crate::menu::{DeletionTarget, MenuHost};
 use crate::pages::controls::ActionButton;
@@ -149,29 +149,12 @@ impl RenderOnce for DownloadToggle {
 }
 
 fn render_pill(label: ToggleLabel, is_enabled: bool, theme: &DerivedTheme) -> Stateful<Div> {
-    let color = if is_enabled {
-        theme.accent
-    } else {
-        theme.text_primary
-    };
-    let button_hover = theme.bg_button.alpha(0.6);
-    let tooltip = label.tooltip;
-    div()
-        .id("download-toggle")
-        .debug_selector(|| format!("download-toggle-{}", label.label))
-        .flex()
-        .items_center()
-        .gap_2()
-        .px_6()
-        .py(px(10.))
-        .rounded_full()
-        .cursor_pointer()
-        .text_size(px(14.))
-        .font_weight(TypeRole::LabelLarge.emphasized_weight())
-        .text_color(color)
-        .bg(theme.bg_button.alpha(0.4))
-        .hover(move |style| style.bg(button_hover))
-        .tooltip(move |window, cx| new_tooltip(tooltip.clone()).build(window, cx))
-        .child(svg().path(label.icon).size(px(18.)).text_color(color))
-        .child(label.label)
+    Button::new("download-toggle", label.label)
+        .variant(ButtonVariant::Soft)
+        .size(ButtonSize::Large)
+        .icon(label.icon)
+        .with_active(is_enabled)
+        .tooltip(label.tooltip)
+        .selector(format!("download-toggle-{}", label.label))
+        .build(theme)
 }
