@@ -14,7 +14,7 @@ use crate::maximized_player::MaximizedPlayer;
 use crate::mini_player::geometry::PREFERENCE_KEY;
 use crate::mini_player::SAVE_DELAY;
 
-fn read_root_background(cx: &mut TestAppContext) -> Option<gpui_kit::Fill> {
+pub(super) fn read_root_background(cx: &mut TestAppContext) -> Option<gpui_kit::Fill> {
     let handle = read_main_handle(cx);
     cx.update(|cx| {
         handle

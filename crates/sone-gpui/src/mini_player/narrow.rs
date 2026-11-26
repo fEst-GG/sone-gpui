@@ -27,7 +27,9 @@ pub(super) fn render_cover(track: &TidalTrack, size: f32, image_size: u32) -> St
         .overflow_hidden()
         .rounded(px(ART_RADIUS))
         .cursor_pointer()
-        .on_click(|_, _, cx| leave_mini_player(cx))
+        .on_click(|_, _, cx| {
+            leave_mini_player(cx);
+        })
         .child(TidalImage::new(url, ImageKind::Album).rounded(px(ART_RADIUS)))
 }
 

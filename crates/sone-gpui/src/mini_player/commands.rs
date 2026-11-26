@@ -22,14 +22,19 @@ pub fn is_navigable(source: &PlaybackSource) -> bool {
     NAVIGABLE_SOURCES.contains(&source.kind.as_str())
 }
 
-pub fn leave_mini_player(cx: &mut App) {
-    MiniPlayer::global(cx).update(cx, |mini, cx| mini.close(cx));
+pub fn leave_mini_player(cx: &mut App) -> bool {
+    let Some(mini) = MiniPlayer::try_global(cx).filter(|mini| mini.read(cx).is_open()) else {
+        return false;
+    };
+    mini.update(cx, |mini, cx| mini.close(cx));
     cx.activate(true);
+    true
 }
 
 fn show_view(view: AppView, cx: &mut App) {
-    leave_mini_player(cx);
-    MenuHost::global(cx).update(cx, |_, cx| cx.emit(ViewSelected(view)));
+    if leave_mini_player(cx) {
+        MenuHost::global(cx).update(cx, |_, cx| cx.emit(ViewSelected(view)));
+    }
 }
 
 pub fn show_album(track: &TidalTrack, cx: &mut App) {

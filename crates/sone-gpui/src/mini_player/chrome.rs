@@ -178,3 +178,47 @@ pub(super) fn render_edges() -> impl IntoElement {
     ];
     div().absolute().size_full().children(zones)
 }
+
+pub(super) fn build_shadows(is_embedded: bool) -> Vec<BoxShadow> {
+    match is_embedded {
+        true => Vec::new(),
+        false => vec![
+            build_shadow(2., 4., 8., 0.4),
+            build_shadow(1., 3., 9., 0.25),
+            build_shadow(1., 1., 2., 0.15),
+        ],
+    }
+}
+
+fn build_shadow(x: f32, y: f32, blur: f32, alpha: f32) -> BoxShadow {
+    BoxShadow {
+        color: hsla(0., 0., 0., alpha),
+        offset: point(px(x), px(y)),
+        blur_radius: px(blur),
+        spread_radius: px(0.),
+        inset: false,
+    }
+}
+
+pub(super) fn render_error(message: SharedString) -> impl IntoElement {
+    div()
+        .debug_selector(|| "mini-error".to_string())
+        .absolute()
+        .size_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(
+            div()
+                .max_w(relative(0.9))
+                .px_3()
+                .py(px(6.))
+                .rounded_md()
+                .bg(rgba(0x7f1d1db3))
+                .text_color(rgb(0xffffff))
+                .text_size(px(11.))
+                .line_height(px(16.5))
+                .truncate()
+                .child(message),
+        )
+}

@@ -59,7 +59,9 @@ impl MiniView {
                     .items_center()
                     .justify_center()
                     .cursor_pointer()
-                    .on_click(|_, _, cx| leave_mini_player(cx))
+                    .on_click(|_, _, cx| {
+                        leave_mini_player(cx);
+                    })
                     .child(
                         div()
                             .debug_selector(|| "mini-art".to_string())

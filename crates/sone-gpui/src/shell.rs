@@ -6,6 +6,7 @@ use crate::collection::Library;
 use crate::header::{render_header, EntryOpened, LogOutRequested, MenuEntry, SearchBar, UserMenu};
 use crate::library::{FavoritesView, PlaylistView};
 use crate::menu::MenuHost;
+use crate::mini_player::MiniView;
 use crate::navigation::{AppView, NavigationHistory, Sidebar, ViewSelected};
 use crate::now_playing::{DrawerView, PLAYER_BAR_HEIGHT};
 use crate::pages::{CurrentUser, Page};
@@ -15,7 +16,7 @@ use crate::redraw::render_cached;
 use crate::settings_sheet::{SettingsHost, TabId};
 use crate::shortcuts::{self, ActionId};
 use crate::shortcuts_modal::ShortcutsModal;
-use crate::window_layout::AdaptiveLayout;
+use crate::window_layout::{AdaptiveLayout, LayoutClass};
 
 mod deep_link;
 mod desktop;
@@ -25,6 +26,7 @@ mod page_area;
 pub(crate) mod pointer_exit;
 mod root;
 mod session_retry;
+mod tiny;
 
 #[cfg(test)]
 pub use desktop::render_layout;
@@ -50,6 +52,7 @@ pub struct Layout {
     player: Entity<Player>,
     focus_handle: FocusHandle,
     mobile: MobileShell,
+    tiny_view: Option<Entity<MiniView>>,
     _sidebar_subscription: Subscription,
     _header_subscriptions: Vec<Subscription>,
     _page_subscription: Option<Subscription>,
@@ -126,6 +129,7 @@ impl Layout {
             player,
             focus_handle: cx.focus_handle(),
             mobile,
+            tiny_view: None,
             _sidebar_subscription: subscription,
             _header_subscriptions: header_subscriptions,
             _page_subscription: None,
@@ -204,10 +208,12 @@ impl Render for Layout {
         if window.focused(cx).is_none() {
             window.focus(&self.focus_handle, cx);
         }
-        let is_mobile = AdaptiveLayout::global(cx)
-            .read(cx)
-            .class()
-            .uses_mobile_shell();
+        let class = AdaptiveLayout::global(cx).read(cx).class();
+        let is_mobile = class.uses_mobile_shell();
+        let is_tiny = class == LayoutClass::Tiny;
+        if !is_tiny {
+            self.tiny_view = None;
+        }
         let search_shortcut = search_bar.clone();
         let title: SharedString = match self.history.current() {
             view @ AppView::Search { .. } => view.title(),
@@ -225,9 +231,10 @@ impl Render for Layout {
             Box::new(cx.listener(|this, _, _, cx| this.go_forward(cx))),
             &theme,
         );
-        let (layout, drawer_inset) = match is_mobile {
-            true => self.render_mobile(header, search_bar, &theme, window, cx),
-            false => (
+        let (layout, drawer_inset) = match (is_tiny, is_mobile) {
+            (true, _) => (self.render_tiny(window, cx), 0.),
+            (_, true) => self.render_mobile(header, search_bar, &theme, window, cx),
+            _ => (
                 self.render_desktop(header, &theme, window, cx),
                 PLAYER_BAR_HEIGHT,
             ),
@@ -247,6 +254,12 @@ impl Render for Layout {
                 };
                 cx.stop_propagation();
                 match action {
+                    ActionId::FocusSearch
+                    | ActionId::ToggleLibrary
+                    | ActionId::WidenLibrary
+                    | ActionId::NarrowLibrary
+                    | ActionId::ToggleLibraryFullscreen
+                        if is_tiny => {}
                     ActionId::FocusSearch if is_mobile => this.open_search(window, cx),
                     ActionId::ToggleLibrary
                     | ActionId::WidenLibrary
@@ -287,14 +300,14 @@ impl Render for Layout {
                 cx.listener(|this, _, _, cx| this.go_forward(cx)),
             );
         layout
-            .child(
+            .children((!is_tiny).then(|| {
                 render_cached(self.drawer_view.clone(), window)
                     .absolute()
                     .top_0()
                     .left_0()
                     .right_0()
-                    .bottom(px(drawer_inset)),
-            )
+                    .bottom(px(drawer_inset))
+            }))
             .child(ShortcutsModal::global(cx))
             .child(self.about_modal.clone())
     }

@@ -2,7 +2,7 @@ use std::time::{Duration, Instant};
 
 use gpui_kit::*;
 
-use super::chrome::{render_edges, DRAG_STRIP, NARROW_DRAG_STRIP};
+use super::chrome::{build_shadows, render_edges, render_error, DRAG_STRIP, NARROW_DRAG_STRIP};
 use super::colors::VibrantColors;
 use super::geometry::{Tier, SHADOW_PADDING};
 use super::layout::Metrics;
@@ -13,6 +13,7 @@ use crate::appearance::{blend_colors, ease_standard};
 use crate::artwork::ArtworkCache;
 use crate::collection::Library;
 use crate::now_playing::Transition;
+use crate::pages::measure::MeasuredSize;
 use crate::playback::Player;
 use crate::shell::pointer_exit::render_pointer_exit_listener;
 use crate::toast::Toaster;
@@ -40,13 +41,28 @@ pub struct MiniView {
     tint_from: Rgba,
     tint_to: Rgba,
     fade_task: Option<Task<()>>,
+    area: Option<MeasuredSize>,
     _subscriptions: [Subscription; 5],
 }
 
 impl MiniView {
     pub fn new(player: Entity<Player>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let view = Self::build(player, None, window, cx);
+        window.focus(&view.focus_handle, cx);
+        view
+    }
+
+    pub fn embedded(player: Entity<Player>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        Self::build(player, Some(MeasuredSize::default()), window, cx)
+    }
+
+    fn build(
+        player: Entity<Player>,
+        area: Option<MeasuredSize>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let focus_handle = cx.focus_handle();
-        window.focus(&focus_handle, cx);
         let tint = VibrantColors::for_track(player.read(cx).current_track()).tint;
         let volume = cx.new(|cx| MiniVolume::new(player.clone(), cx));
         let progress = cx.new(|cx| MiniProgress::new(player.clone(), cx));
@@ -58,8 +74,10 @@ impl MiniView {
                 cx.observe(&Toaster::global(cx), |this, toaster, cx| {
                     this.follow_toaster(&toaster, cx)
                 }),
-                cx.observe_window_bounds(window, |_, window, cx| {
-                    MiniPlayer::remember_bounds(window, cx);
+                cx.observe_window_bounds(window, |this, window, cx| {
+                    if this.area.is_none() {
+                        MiniPlayer::remember_bounds(window, cx);
+                    }
                     cx.notify();
                 }),
             ],
@@ -82,6 +100,7 @@ impl MiniView {
             tint_from: tint,
             tint_to: tint,
             fade_task: None,
+            area,
         }
     }
 
@@ -150,7 +169,9 @@ impl MiniView {
             "left" => self
                 .player
                 .update(cx, |player, cx| player.play_previous(cx)),
-            "escape" => MiniPlayer::global(cx).update(cx, |mini, cx| mini.close(cx)),
+            "escape" if self.area.is_none() => {
+                MiniPlayer::global(cx).update(cx, |mini, cx| mini.close(cx))
+            }
             _ => return false,
         }
         true
@@ -161,10 +182,15 @@ impl Render for MiniView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         ArtworkCache::schedule_eviction(cx);
         let now = Instant::now();
-        let viewport = window.viewport_size();
-        let inset = 2. * SHADOW_PADDING;
-        let width = (f32::from(viewport.width) - inset).max(0.);
-        let height = (f32::from(viewport.height) - inset).max(0.);
+        let is_embedded = self.area.is_some();
+        let viewport = self
+            .area
+            .as_ref()
+            .and_then(MeasuredSize::get)
+            .unwrap_or_else(|| window.viewport_size());
+        let frame_inset = if is_embedded { 0. } else { 2. * SHADOW_PADDING };
+        let width = (f32::from(viewport.width) - frame_inset).max(0.);
+        let height = (f32::from(viewport.height) - frame_inset).max(0.);
         let tier = Tier::for_height(height);
         self.follow_tier(tier, cx);
         let track = self.player.read(cx).current_track().cloned();
@@ -184,14 +210,10 @@ impl Render for MiniView {
             window.request_animation_frame();
         }
         let handle_offset = match tier {
+            _ if is_embedded => (0., 0.),
             Tier::Narrow => (NARROW_DRAG_STRIP * inset, 0.),
             _ => (0., DRAG_STRIP * inset),
         };
-        let shadows = vec![
-            build_shadow(2., 4., 8., 0.4),
-            build_shadow(1., 3., 9., 0.25),
-            build_shadow(1., 1., 2., 0.15),
-        ];
         let metrics = Metrics {
             width,
             height,
@@ -225,14 +247,14 @@ impl Render for MiniView {
             .relative()
             .size_full()
             .overflow_hidden()
-            .shadow(shadows)
+            .shadow(build_shadows(is_embedded))
             .child(div().absolute().size_full().bg(colors.base))
             .child(div().absolute().size_full().bg(tint))
             .child(div().absolute().size_full().bg(colors.overlay))
             .child(content)
-            .child(self.render_drag_handle(tier, chrome))
-            .child(self.render_close_button(&colors, chrome))
-            .child(self.render_resize_grip(&colors, chrome))
+            .children((!is_embedded).then(|| self.render_drag_handle(tier, chrome)))
+            .children((!is_embedded).then(|| self.render_close_button(&colors, chrome)))
+            .children((!is_embedded).then(|| self.render_resize_grip(&colors, chrome)))
             .children(self.error.clone().map(render_error))
             .child(
                 div()
@@ -245,6 +267,17 @@ impl Render for MiniView {
                         this.follow_hover(*is_hovered, cx)
                     })),
             );
+        let frame = match &self.area {
+            Some(area) => div()
+                .size_full()
+                .child(area.probe())
+                .child(div().size_full().child(container)),
+            None => div()
+                .size_full()
+                .child(render_pointer_exit_listener())
+                .child(render_edges())
+                .child(div().size_full().p(px(SHADOW_PADDING)).child(container)),
+        };
         div()
             .id("mini-player")
             .debug_selector(|| "mini-player".to_string())
@@ -256,41 +289,6 @@ impl Render for MiniView {
                     cx.stop_propagation();
                 }
             }))
-            .child(render_pointer_exit_listener())
-            .child(render_edges())
-            .child(div().size_full().p(px(SHADOW_PADDING)).child(container))
+            .child(frame)
     }
-}
-
-fn build_shadow(x: f32, y: f32, blur: f32, alpha: f32) -> BoxShadow {
-    BoxShadow {
-        color: hsla(0., 0., 0., alpha),
-        offset: point(px(x), px(y)),
-        blur_radius: px(blur),
-        spread_radius: px(0.),
-        inset: false,
-    }
-}
-
-fn render_error(message: SharedString) -> impl IntoElement {
-    div()
-        .debug_selector(|| "mini-error".to_string())
-        .absolute()
-        .size_full()
-        .flex()
-        .items_center()
-        .justify_center()
-        .child(
-            div()
-                .max_w(relative(0.9))
-                .px_3()
-                .py(px(6.))
-                .rounded_md()
-                .bg(rgba(0x7f1d1db3))
-                .text_color(rgb(0xffffff))
-                .text_size(px(11.))
-                .line_height(px(16.5))
-                .truncate()
-                .child(message),
-        )
 }

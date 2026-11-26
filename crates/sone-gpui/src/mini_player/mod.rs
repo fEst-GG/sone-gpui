@@ -21,10 +21,10 @@ use crate::backend::AppState;
 use crate::maximized_player::MaximizedPlayer;
 use crate::playback::Player;
 use geometry::{Geometry, DEFAULT_SIZE, PREFERENCE_KEY};
-use view::MiniView;
 use window::MainLayout;
 
 pub use geometry::MIN_SIZE;
+pub(crate) use view::MiniView;
 
 const SAVE_DELAY: Duration = Duration::from_millis(400);
 

@@ -1,5 +1,6 @@
 mod controls;
 mod details;
+mod embedded;
 mod input;
 mod layouts;
 mod main_layout;
