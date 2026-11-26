@@ -30,7 +30,6 @@ impl PlaylistView {
             "playlist",
             ("playlist", &self.playlist.uuid),
             &self.player,
-            theme,
             cx,
             |this: &mut Self, cx| this.play_first(cx),
             |this: &mut Self, cx| this.play_shuffled(cx),

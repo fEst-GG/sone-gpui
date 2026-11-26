@@ -272,7 +272,6 @@ impl Render for ArtistTracksView {
                     "artist-tracks",
                     ("artist-tracks", &source_id),
                     &self.player,
-                    &theme,
                     cx,
                     |this: &mut Self, cx| this.play(None, false, cx),
                     |this: &mut Self, cx| this.play(None, true, cx),

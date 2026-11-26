@@ -284,7 +284,6 @@ impl Render for LibraryAllView {
                 &error.message,
                 "retry",
                 None,
-                &theme,
                 cx,
                 |this, cx| this.retry(cx),
             )

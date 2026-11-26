@@ -196,12 +196,11 @@ impl Render for ProfileView {
             LoadState::Failed(error) if error.is_not_found() => render_page_root(&theme)
                 .h_full()
                 .child(render_not_found_content(
-                    &theme,
                     cx.listener(|_, _, _, cx| cx.emit(ViewSelected(AppView::Home))),
                 ))
                 .into_any_element(),
             LoadState::Failed(error) => {
-                let back = render_secondary_go_back(&theme, cx).into_any_element();
+                let back = render_secondary_go_back(cx).into_any_element();
                 render_page_root(&theme)
                     .h_full()
                     .child(
@@ -210,7 +209,6 @@ impl Render for ProfileView {
                             &error.message,
                             "retry",
                             Some(back),
-                            &theme,
                             cx,
                             |this, cx| this.retry(cx),
                         )

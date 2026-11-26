@@ -23,7 +23,6 @@ impl FavoritesView {
             "favorites",
             ("favorites", source_id),
             &self.player,
-            theme,
             cx,
             |this: &mut Self, cx| {
                 if this.tab == FavoritesTab::Tracks {

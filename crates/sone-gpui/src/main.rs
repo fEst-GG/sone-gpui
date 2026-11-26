@@ -5,6 +5,7 @@ mod artwork;
 mod assets;
 mod auth;
 mod backend;
+mod button;
 mod chip;
 mod collection;
 mod deep_link;

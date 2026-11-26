@@ -183,7 +183,6 @@ impl Render for ViewAllView {
                 &error.message,
                 "retry",
                 None,
-                &theme,
                 cx,
                 |this, cx| this.retry(cx),
             )

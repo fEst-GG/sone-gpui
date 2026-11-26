@@ -1,7 +1,6 @@
 use gpui_kit::*;
 
 use super::{Home, HomeTab};
-use crate::appearance::DerivedTheme;
 use crate::empty_state::EmptyState;
 use crate::pages::load_error::render_load_error;
 use crate::tab::Tab;
@@ -25,13 +24,11 @@ pub fn render_tabs(
 }
 
 pub fn render_retry(message: &str, cx: &mut Context<Home>) -> EmptyState {
-    let theme = *DerivedTheme::global(cx);
     render_load_error(
         "Couldn't load Home",
         message,
         "home-retry",
         None,
-        &theme,
         cx,
         |this, cx| this.retry(cx),
     )

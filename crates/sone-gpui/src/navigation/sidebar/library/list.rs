@@ -7,6 +7,7 @@ use super::row::render_skeleton_row;
 use super::view_mode::ListView;
 use super::LibraryPanel;
 use crate::appearance::{DerivedTheme, TypeRole};
+use crate::button::Button;
 use crate::collection::Library;
 use crate::empty_state::{EmptySize, EmptyState};
 use crate::menu::{MenuHost, PlaylistDraft};
@@ -64,32 +65,21 @@ impl LibraryPanel {
         ((width / columns as f32).floor(), columns)
     }
 
-    fn render_create_prompt(&self, theme: &DerivedTheme) -> EmptyState {
+    fn render_create_prompt(&self) -> EmptyState {
         EmptyState::new("Create your first playlist")
             .size(EmptySize::Compact)
             .action(
-                div()
-                    .id("create-playlist")
-                    .debug_selector(|| "create-playlist".into())
-                    .mx_auto()
-                    .mt_3()
-                    .px_4()
-                    .py_2()
-                    .rounded_full()
-                    .bg(theme.text_primary)
-                    .text_size(px(14.))
-                    .font_weight(TypeRole::LabelLarge.emphasized_weight())
-                    .text_color(theme.bg_base)
-                    .cursor_pointer()
-                    .hover(|style| style.opacity(0.9))
-                    .child("Create playlist")
-                    .on_click(|_, window, cx| {
-                        let draft = PlaylistDraft::New {
-                            track_ids: Vec::new(),
-                            folder_id: None,
-                        };
-                        MenuHost::open_playlist_dialog(draft, window, cx);
-                    }),
+                div().mx_auto().mt_3().child(
+                    Button::new("create-playlist", "Create playlist")
+                        .selector("create-playlist")
+                        .on_click(|_, window, cx| {
+                            let draft = PlaylistDraft::New {
+                                track_ids: Vec::new(),
+                                folder_id: None,
+                            };
+                            MenuHost::open_playlist_dialog(draft, window, cx);
+                        }),
+                ),
             )
     }
 
@@ -146,7 +136,7 @@ impl LibraryPanel {
             && !query.is_downloaded_only
             && query.text.is_empty();
         if is_plain_playlists && is_bare {
-            return list.child(self.render_create_prompt(theme));
+            return list.child(self.render_create_prompt());
         }
         if query.has_chips() || !query.text.is_empty() {
             return match is_empty {
@@ -157,7 +147,7 @@ impl LibraryPanel {
             };
         }
         match (is_bare, is_empty && self.current_folder().is_some()) {
-            (true, _) => list.child(self.render_create_prompt(theme)),
+            (true, _) => list.child(self.render_create_prompt()),
             (_, true) => {
                 list.child(EmptyState::new("This folder is empty").size(EmptySize::Compact))
             }

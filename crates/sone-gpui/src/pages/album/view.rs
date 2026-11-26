@@ -98,7 +98,6 @@ impl AlbumView {
             "album",
             ("album", &source_id),
             &self.player,
-            theme,
             cx,
             |this: &mut Self, cx| this.play(None, false, cx),
             |this: &mut Self, cx| this.play(None, true, cx),
@@ -322,7 +321,6 @@ impl Render for AlbumView {
             LoadState::Failed(error) if error.is_not_found() => render_page_root(&theme)
                 .h_full()
                 .child(render_not_found_content(
-                    &theme,
                     cx.listener(|_, _, _, cx| cx.emit(ViewSelected(AppView::Home))),
                 ))
                 .into_any_element(),

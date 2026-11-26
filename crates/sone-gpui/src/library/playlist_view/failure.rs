@@ -26,7 +26,6 @@ impl PlaylistView {
             return render_page_root(theme)
                 .h_full()
                 .child(render_not_found_content(
-                    theme,
                     cx.listener(|_, _, _, cx| cx.emit(ViewSelected(AppView::Home))),
                 ))
                 .into_any_element();

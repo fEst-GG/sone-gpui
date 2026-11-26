@@ -184,7 +184,7 @@ impl Render for SearchView {
         match &self.state {
             LoadState::Loading => return render_search_skeleton(&theme).into_any_element(),
             LoadState::Failed(error) => {
-                let back = render_secondary_go_back(&theme, cx).into_any_element();
+                let back = render_secondary_go_back(cx).into_any_element();
                 return root
                     .h_full()
                     .child(
@@ -193,7 +193,6 @@ impl Render for SearchView {
                             &error.message,
                             "retry",
                             Some(back),
-                            &theme,
                             cx,
                             |this, cx| this.retry(cx),
                         )

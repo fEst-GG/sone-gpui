@@ -59,7 +59,6 @@ impl ArtistView {
                 "artist",
                 ("artist", &source_id),
                 &self.player,
-                theme,
                 cx,
                 |this: &mut Self, cx| this.play_top_tracks(false, cx),
                 |this: &mut Self, cx| this.play_top_tracks(true, cx),
@@ -260,7 +259,6 @@ impl Render for ArtistView {
                 return render_page_root(&theme)
                     .h_full()
                     .child(render_not_found_content(
-                        &theme,
                         cx.listener(|_, _, _, cx| cx.emit(ViewSelected(AppView::Home))),
                     ))
                     .into_any_element()

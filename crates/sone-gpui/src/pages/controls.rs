@@ -5,6 +5,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use crate::appearance::{DerivedTheme, TypeRole};
+use crate::button::{Button, ButtonSize, ButtonVariant};
 use crate::collection::HeartTarget;
 use crate::menu::{open_on_click, MenuTarget};
 use crate::playback::Player;
@@ -13,7 +14,6 @@ pub fn render_source_buttons<V: 'static>(
     prefix: &'static str,
     (kind, source_id): (&str, &str),
     player: &Entity<Player>,
-    theme: &DerivedTheme,
     cx: &mut Context<V>,
     on_play: impl Fn(&mut V, &mut Context<V>) + 'static,
     on_shuffle: impl Fn(&mut V, &mut Context<V>) + 'static,
@@ -28,31 +28,19 @@ pub fn render_source_buttons<V: 'static>(
         (false, _) => ("icons/play-filled.svg", "Play"),
     };
     let player = player.clone();
-    let button_hover = theme.bg_button.alpha(0.6);
-    let accent_hover = theme.accent_hover;
+    let play_id = SharedString::from(format!("{prefix}-play"));
+    let shuffle_id = SharedString::from(format!("{prefix}-shuffle"));
     div()
         .flex()
         .items_center()
         .gap_3()
         .child(
-            div()
-                .id(SharedString::from(format!("{prefix}-play")))
-                .debug_selector(move || format!("{prefix}-play"))
-                .flex()
-                .items_center()
-                .gap_2()
-                .px_6()
-                .py(px(10.))
-                .rounded_full()
-                .bg(theme.accent)
-                .shadow_lg()
-                .cursor_pointer()
-                .text_size(px(14.))
-                .font_weight(TypeRole::LabelLarge.emphasized_weight())
-                .text_color(theme.on_accent)
-                .hover(move |style| style.bg(accent_hover))
-                .child(svg().path(icon).size(px(18.)).text_color(theme.on_accent))
-                .child(label)
+            Button::new(play_id.clone(), label)
+                .variant(ButtonVariant::Accent)
+                .size(ButtonSize::Large)
+                .icon(icon)
+                .shadow()
+                .selector(play_id)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if is_this_source {
                         player.update(cx, |player, cx| player.toggle_play(cx));
@@ -62,28 +50,11 @@ pub fn render_source_buttons<V: 'static>(
                 })),
         )
         .child(
-            div()
-                .id(SharedString::from(format!("{prefix}-shuffle")))
-                .debug_selector(move || format!("{prefix}-shuffle"))
-                .flex()
-                .items_center()
-                .gap_2()
-                .px_6()
-                .py(px(10.))
-                .rounded_full()
-                .bg(theme.bg_button.alpha(0.4))
-                .hover(move |style| style.bg(button_hover))
-                .cursor_pointer()
-                .text_size(px(14.))
-                .font_weight(TypeRole::LabelLarge.emphasized_weight())
-                .text_color(theme.text_primary)
-                .child(
-                    svg()
-                        .path("icons/shuffle.svg")
-                        .size(px(18.))
-                        .text_color(theme.text_primary),
-                )
-                .child("Shuffle")
+            Button::new(shuffle_id.clone(), "Shuffle")
+                .variant(ButtonVariant::Soft)
+                .size(ButtonSize::Large)
+                .icon("icons/shuffle.svg")
+                .selector(shuffle_id)
                 .on_click(cx.listener(move |this, _, _, cx| on_shuffle(this, cx))),
         )
 }

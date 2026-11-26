@@ -202,7 +202,6 @@ impl Render for ExploreView {
                 &error.message,
                 "retry",
                 None,
-                &theme,
                 cx,
                 |this, cx| this.retry(cx),
             )

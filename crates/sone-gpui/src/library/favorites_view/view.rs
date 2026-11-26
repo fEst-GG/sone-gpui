@@ -9,7 +9,8 @@ use tidal_client::tidal_api::FavoriteKind;
 
 use super::header::{COLUMN_HEADER_HEIGHT, HEADER_HEIGHT, TABS_HEIGHT};
 use super::{FavoritesTab, FavoritesView, TrackMatch};
-use crate::appearance::{render_scrollbar, DerivedTheme, TypeRole, SCROLLBAR_WIDTH};
+use crate::appearance::{render_scrollbar, DerivedTheme, SCROLLBAR_WIDTH};
+use crate::button::Button;
 use crate::collection::{describe_failure, Library};
 use crate::empty_state::{EmptySize, EmptyState};
 use crate::library::track_list::{render_page_column, render_skeleton_row, ROW_HEIGHT};
@@ -100,7 +101,7 @@ impl FavoritesView {
             ListItem::Track(track_match) => self.render_track(index, *track_match, theme, cx),
             ListItem::Footer(count) => render_footer(*count, theme),
             ListItem::VideoRow(videos) => self.render_video_row(videos, theme, cx),
-            ListItem::Empty => self.render_empty(theme, cx),
+            ListItem::Empty => self.render_empty(cx),
         }
     }
 
@@ -145,7 +146,7 @@ impl FavoritesView {
             .into_any_element()
     }
 
-    fn render_empty(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> AnyElement {
+    fn render_empty(&self, cx: &mut Context<Self>) -> AnyElement {
         let is_filtered = !self.videos.loved_positions.is_empty();
         let kind = self.tab.kind();
         let tab_tracks = match self.tab {
@@ -192,22 +193,13 @@ impl FavoritesView {
             .when_some(icon, |this, icon| this.icon(icon))
             .when(has_link, |this| {
                 this.action(
-                    div()
-                        .id("go-to-videos")
-                        .mt_5()
-                        .px_5()
-                        .py_2()
-                        .rounded_full()
-                        .bg(theme.text_primary)
-                        .text_size(px(13.))
-                        .font_weight(TypeRole::LabelLarge.emphasized_weight())
-                        .text_color(theme.bg_base)
-                        .cursor_pointer()
-                        .hover(|style| style.opacity(0.9))
-                        .child("Go to videos")
-                        .on_click(
-                            cx.listener(|_, _, _, cx| cx.emit(ViewSelected(AppView::Explore))),
-                        ),
+                    div().mt_5().child(
+                        Button::new("go-to-videos", "Go to videos")
+                            .selector("go-to-videos")
+                            .on_click(
+                                cx.listener(|_, _, _, cx| cx.emit(ViewSelected(AppView::Explore))),
+                            ),
+                    ),
                 )
             })
             .into_any_element()
