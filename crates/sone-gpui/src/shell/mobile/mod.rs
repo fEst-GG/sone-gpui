@@ -6,9 +6,11 @@ use gpui_kit::*;
 
 use super::Layout;
 use crate::appearance::DerivedTheme;
+use crate::collection::Library;
 use crate::header::SearchBar;
 use crate::icon_button::{IconButton, IconTone};
 use crate::navigation::{AppView, FeedUnseen};
+use crate::offline::{render_sidebar_status, Downloads};
 use crate::playback::Player;
 use crate::redraw::render_cached;
 use crate::window_layout::AdaptiveLayout;
@@ -18,7 +20,7 @@ use tab_bar::{NavigationTab, TabBar, TAB_BAR_HEIGHT};
 pub struct MobileShell {
     mini_bar: Entity<MiniBar>,
     has_track: bool,
-    _observations: [Subscription; 3],
+    _observations: [Subscription; 5],
 }
 
 impl MobileShell {
@@ -30,6 +32,8 @@ impl MobileShell {
             _observations: [
                 cx.observe(&layout, |_, _, cx| cx.notify()),
                 cx.observe(&feed_unseen, |_, _, cx| cx.notify()),
+                cx.observe(&Downloads::global(cx), |_, _, cx| cx.notify()),
+                cx.observe(&Library::global(cx), |_, _, cx| cx.notify()),
                 cx.observe(player, |this, player, cx| {
                     let has_track = player.read(cx).current_track().is_some();
                     if this.mobile.has_track != has_track {
@@ -109,6 +113,7 @@ impl Layout {
                     this.child(div().flex_shrink_0().px_6().pb_2().child(search_bar))
                 })
                 .child(page.flex_1().min_h_0())
+                .children(render_sidebar_status(false, theme, cx))
                 .when(has_track, |this| {
                     this.child(
                         render_cached(self.mobile.mini_bar.clone(), window)

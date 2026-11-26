@@ -1,7 +1,11 @@
 use gpui_kit::{Entity, TestAppContext, VisualTestContext};
+use sone_store::OfflineCollection;
+use sone_sync::{SyncMode, SyncScope};
 
 use super::layout_class::{open_playing_layout, resize};
 use super::{click, current_view, visit, Layout};
+use crate::backend::AppState;
+use crate::collection::test_support::wait_until;
 use crate::navigation::{AppView, FeedUnseen};
 use crate::now_playing::Drawer;
 
@@ -204,4 +208,27 @@ fn the_search_field_takes_focus_only_from_a_click_on_its_tab(cx: &mut TestAppCon
     let field = cx.debug_bounds("search-bar").unwrap();
     let back_button = cx.debug_bounds("header-back").unwrap();
     assert!(field.top() > back_button.bottom());
+}
+
+#[gpui_kit::test]
+fn active_downloads_show_the_offline_strip_above_the_mini_bar(cx: &mut TestAppContext) {
+    let (_layout, cx) = open_mobile_layout(cx);
+    assert!(!is_shown(cx, "offline-status"));
+
+    cx.update(|_, cx| {
+        let collection = AppState::global(cx).collection.clone();
+        collection
+            .enable_offline(&OfflineCollection::LovedTracks)
+            .unwrap();
+        let sync = collection.sync(SyncMode::Delta, SyncScope::All);
+        AppState::global(cx).block_on(sync).ok();
+    });
+    wait_until(cx, |cx| {
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        is_shown(cx, "offline-status")
+    });
+
+    let strip = cx.debug_bounds("offline-status").unwrap();
+    let mini_bar = cx.debug_bounds("mini-bar").unwrap();
+    assert_eq!(strip.bottom(), mini_bar.top());
 }
