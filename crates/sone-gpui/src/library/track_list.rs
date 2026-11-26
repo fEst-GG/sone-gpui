@@ -110,6 +110,10 @@ pub(crate) fn render_explicit_badge(theme: &DerivedTheme) -> impl IntoElement {
 }
 
 pub(crate) fn render_ai_badge(theme: &DerivedTheme) -> impl IntoElement {
+    render_tinted_ai_badge(theme.text_faint.alpha(0.15), theme.text_muted)
+}
+
+pub(crate) fn render_tinted_ai_badge(background: Rgba, color: Rgba) -> Div {
     div()
         .flex_shrink_0()
         .h(px(15.))
@@ -118,8 +122,8 @@ pub(crate) fn render_ai_badge(theme: &DerivedTheme) -> impl IntoElement {
         .flex()
         .items_center()
         .justify_center()
-        .bg(theme.text_faint.alpha(0.15))
-        .text_color(theme.text_muted)
+        .bg(background)
+        .text_color(color)
         .text_size(px(9.))
         .line_height(px(9.))
         .font_weight(TypeRole::LabelSmall.emphasized_weight())

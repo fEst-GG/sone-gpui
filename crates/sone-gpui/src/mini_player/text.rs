@@ -7,9 +7,8 @@ use super::commands::{is_navigable, show_album, show_artist, show_source};
 use super::view::MiniView;
 use crate::appearance::TypeRole;
 use crate::library::format_display_title;
+use crate::library::track_list::render_tinted_ai_badge;
 use crate::playback::PlaybackSource;
-
-const AI_BADGE_HEIGHT: f32 = 15.;
 
 pub(super) struct TextSizes {
     pub title: f32,
@@ -18,25 +17,13 @@ pub(super) struct TextSizes {
 }
 
 fn render_ai_badge(colors: &VibrantColors) -> impl IntoElement {
-    div()
+    let background = if colors.is_dark {
+        rgba(0xffffff26)
+    } else {
+        rgba(0x0000001a)
+    };
+    render_tinted_ai_badge(background, colors.text_secondary)
         .debug_selector(|| "mini-ai".to_string())
-        .flex_shrink_0()
-        .h(px(AI_BADGE_HEIGHT))
-        .px_1()
-        .rounded(px(3.))
-        .flex()
-        .items_center()
-        .justify_center()
-        .bg(if colors.is_dark {
-            rgba(0xffffff26)
-        } else {
-            rgba(0x0000001a)
-        })
-        .text_color(colors.text_secondary)
-        .text_size(px(9.))
-        .line_height(px(9.))
-        .font_weight(TypeRole::LabelSmall.emphasized_weight())
-        .child("AI")
 }
 
 fn render_line(
