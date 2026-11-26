@@ -1,3 +1,4 @@
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use tidal_client::tidal_api::TidalTrack;
 
@@ -8,6 +9,27 @@ use crate::menu::{AnchorButton, MenuAnchor, MenuHost, MenuTarget, TrackTarget};
 use crate::motion::render_bounce_bars;
 
 const COVER_SIZE: f32 = 40.;
+
+pub fn render_drawer_row_frame(
+    id: impl Into<ElementId>,
+    is_active: bool,
+    is_hoverable: bool,
+    theme: &DerivedTheme,
+) -> Stateful<Div> {
+    let hover_background = theme.hl_faint;
+    div()
+        .id(id)
+        .flex()
+        .items_center()
+        .gap_3()
+        .px_3()
+        .py_2()
+        .rounded_md()
+        .when(is_active, |this| this.bg(theme.hl_med))
+        .when(is_hoverable && !is_active, |this| {
+            this.hover(move |style| style.bg(hover_background))
+        })
+}
 
 pub fn render_cover(track: &TidalTrack, overlay: Option<AnyElement>, theme: &DerivedTheme) -> Div {
     let url = track_cover_id(track).and_then(|id| to_tidal_image_url(id, 80));

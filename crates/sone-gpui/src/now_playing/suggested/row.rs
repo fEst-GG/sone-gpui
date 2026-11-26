@@ -10,7 +10,8 @@ use crate::library::format_display_title;
 use crate::menu::TrackTarget;
 use crate::now_playing::row::{render_row_text, UNPLAYABLE_OPACITY};
 use crate::now_playing::row_parts::{
-    open_context_menu, render_circle_button, render_cover, render_more_button,
+    open_context_menu, render_circle_button, render_cover, render_drawer_row_frame,
+    render_more_button,
 };
 use crate::offline::{render_row_badge, Downloads};
 use crate::playback::{ContentPrefs, PlaybackSource};
@@ -72,7 +73,6 @@ impl SuggestedView {
     ) -> Stateful<Div> {
         let is_playable = !ContentPrefs::current(cx).blocks(track)
             && Downloads::global(cx).read(cx).is_playable(track.id, cx);
-        let hover_background = theme.hl_faint;
         let image_group = SharedString::from(format!("suggested-image-{index}"));
         let queued = track.clone();
         let played = track.clone();
@@ -108,62 +108,56 @@ impl SuggestedView {
                     }))
             })
             .child(render_cover(track, is_playable.then_some(overlay), theme));
-        div()
-            .id(("suggested-row", index))
-            .debug_selector(|| format!("suggested-row-{index}"))
-            .flex()
-            .items_center()
-            .gap_3()
-            .px_3()
-            .py_2()
-            .rounded_md()
-            .map(|this| match is_playable {
-                true => this
-                    .cursor_pointer()
-                    .when(is_active, |this| this.bg(theme.hl_med))
-                    .when(!is_active, |this| {
-                        this.hover(move |style| style.bg(hover_background))
-                    })
-                    .on_click(cx.listener(move |this, _, _, cx| this.add_to_queue(&queued, cx))),
-                false => this.cursor_default().opacity(UNPLAYABLE_OPACITY),
-            })
-            .on_mouse_down(
-                MouseButton::Right,
-                move |event: &MouseDownEvent, window, cx| {
-                    cx.stop_propagation();
-                    open_context_menu(&menu_track, event.position, window, cx);
-                },
-            )
-            .child(cover)
-            .child(render_row_text(
-                "suggested-row",
-                index,
-                track,
-                is_active,
-                theme,
-                cx,
-            ))
-            .children(render_row_badge(track.id, theme, cx))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_0p5()
-                    .flex_shrink_0()
-                    .child(render_more_button(
-                        index,
-                        TrackTarget {
-                            track: track.clone(),
-                            playlist: None,
-                        },
-                        theme,
-                    ))
-                    .child(HeartButton::for_drawer(
-                        ElementId::NamedInteger("suggested-heart".into(), index as u64),
-                        HeartTarget::for_track(track),
-                    ))
-                    .child(self.render_add_button(index, track, is_playable, theme, cx)),
-            )
+        render_drawer_row_frame(
+            ("suggested-row", index),
+            is_active && is_playable,
+            is_playable,
+            theme,
+        )
+        .debug_selector(|| format!("suggested-row-{index}"))
+        .map(|this| match is_playable {
+            true => this
+                .cursor_pointer()
+                .on_click(cx.listener(move |this, _, _, cx| this.add_to_queue(&queued, cx))),
+            false => this.cursor_default().opacity(UNPLAYABLE_OPACITY),
+        })
+        .on_mouse_down(
+            MouseButton::Right,
+            move |event: &MouseDownEvent, window, cx| {
+                cx.stop_propagation();
+                open_context_menu(&menu_track, event.position, window, cx);
+            },
+        )
+        .child(cover)
+        .child(render_row_text(
+            "suggested-row",
+            index,
+            track,
+            is_active,
+            theme,
+            cx,
+        ))
+        .children(render_row_badge(track.id, theme, cx))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap_0p5()
+                .flex_shrink_0()
+                .child(render_more_button(
+                    index,
+                    TrackTarget {
+                        track: track.clone(),
+                        playlist: None,
+                    },
+                    theme,
+                ))
+                .child(HeartButton::for_drawer(
+                    ElementId::NamedInteger("suggested-heart".into(), index as u64),
+                    HeartTarget::for_track(track),
+                ))
+                .child(self.render_add_button(index, track, is_playable, theme, cx)),
+        )
     }
 
     fn render_add_button(

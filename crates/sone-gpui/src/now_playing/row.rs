@@ -6,7 +6,8 @@ use gpui_kit::*;
 use tidal_client::tidal_api::TidalTrack;
 
 use super::row_parts::{
-    open_context_menu, render_circle_button, render_cover, render_more_button, render_playing_bars,
+    open_context_menu, render_circle_button, render_cover, render_drawer_row_frame,
+    render_more_button, render_playing_bars,
 };
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::collection::{HeartButton, HeartTarget};
@@ -136,7 +137,6 @@ pub fn render_drawer_row<V: EventEmitter<ViewSelected> + 'static>(
     } = row;
     let is_unavailable = is_unavailable_now(track) && !state.is_active;
     let is_playable = Downloads::global(cx).read(cx).is_playable(track.id, cx);
-    let hover_background = theme.hl_faint;
     let context_track = track.clone();
     let heart = HeartButton::for_drawer(
         ElementId::NamedInteger("drawer-heart".into(), index as u64),
@@ -144,83 +144,73 @@ pub fn render_drawer_row<V: EventEmitter<ViewSelected> + 'static>(
     );
     let cover_overlay = (state.is_active && state.is_playing && !is_unavailable)
         .then(|| render_playing_bars(theme));
-    div()
-        .id(ElementId::NamedInteger(id.into(), index as u64))
-        .debug_selector(|| format!("{id}-{index}"))
-        .flex()
-        .items_center()
-        .gap_3()
-        .px_3()
-        .py_2()
-        .rounded_md()
-        .when(state.is_active && !is_unavailable, |this| {
-            this.bg(theme.hl_med)
-        })
-        .map(|this| match (is_unavailable, is_playable) {
-            (true, _) => this
-                .cursor_default()
-                .opacity(UNAVAILABLE_OPACITY)
-                .on_click(|_, _, cx| {
-                    Toaster::show("Track unavailable", ToastKind::Info, cx);
-                }),
-            (false, false) => this.cursor_default().opacity(UNPLAYABLE_OPACITY),
-            (false, true) => this
-                .cursor_pointer()
-                .when(!state.is_active, |this| {
-                    this.hover(move |style| style.bg(hover_background))
-                })
-                .when(state.is_dimmed, |this| this.opacity(UNAVAILABLE_OPACITY))
-                .on_click(cx.listener(move |this, _, window, cx| on_click(this, window, cx))),
-        })
-        .on_mouse_down(
-            MouseButton::Right,
-            move |event: &MouseDownEvent, window, cx| {
-                cx.stop_propagation();
-                open_context_menu(&context_track, event.position, window, cx);
-            },
-        )
-        .child(render_cover(track, cover_overlay, theme))
-        .child(render_row_text(
-            id,
-            index,
-            track,
-            state.is_active,
-            theme,
-            cx,
-        ))
-        .children(render_row_badge(track.id, theme, cx))
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap_0p5()
-                .flex_shrink_0()
-                .child(render_more_button(
-                    index,
-                    TrackTarget {
-                        track: track.clone(),
-                        playlist: None,
-                    },
-                    theme,
-                ))
-                .child(heart)
-                .when_some(on_remove, |this, on_remove| {
-                    this.child(
-                        render_circle_button(
-                            ElementId::NamedInteger("drawer-remove".into(), index as u64),
-                            format!("{id}-remove-{index}"),
-                            "icons/x.svg",
-                            14.,
-                            theme,
-                        )
-                        .tooltip(|window, cx| new_tooltip("Remove").build(window, cx))
-                        .on_click(cx.listener(
-                            move |this, _, window, cx| {
-                                cx.stop_propagation();
-                                on_remove(this, window, cx);
-                            },
-                        )),
+    render_drawer_row_frame(
+        ElementId::NamedInteger(id.into(), index as u64),
+        state.is_active && !is_unavailable,
+        !is_unavailable && is_playable,
+        theme,
+    )
+    .debug_selector(|| format!("{id}-{index}"))
+    .map(|this| match (is_unavailable, is_playable) {
+        (true, _) => this
+            .cursor_default()
+            .opacity(UNAVAILABLE_OPACITY)
+            .on_click(|_, _, cx| {
+                Toaster::show("Track unavailable", ToastKind::Info, cx);
+            }),
+        (false, false) => this.cursor_default().opacity(UNPLAYABLE_OPACITY),
+        (false, true) => this
+            .cursor_pointer()
+            .when(state.is_dimmed, |this| this.opacity(UNAVAILABLE_OPACITY))
+            .on_click(cx.listener(move |this, _, window, cx| on_click(this, window, cx))),
+    })
+    .on_mouse_down(
+        MouseButton::Right,
+        move |event: &MouseDownEvent, window, cx| {
+            cx.stop_propagation();
+            open_context_menu(&context_track, event.position, window, cx);
+        },
+    )
+    .child(render_cover(track, cover_overlay, theme))
+    .child(render_row_text(
+        id,
+        index,
+        track,
+        state.is_active,
+        theme,
+        cx,
+    ))
+    .children(render_row_badge(track.id, theme, cx))
+    .child(
+        div()
+            .flex()
+            .items_center()
+            .gap_0p5()
+            .flex_shrink_0()
+            .child(render_more_button(
+                index,
+                TrackTarget {
+                    track: track.clone(),
+                    playlist: None,
+                },
+                theme,
+            ))
+            .child(heart)
+            .when_some(on_remove, |this, on_remove| {
+                this.child(
+                    render_circle_button(
+                        ElementId::NamedInteger("drawer-remove".into(), index as u64),
+                        format!("{id}-remove-{index}"),
+                        "icons/x.svg",
+                        14.,
+                        theme,
                     )
-                }),
-        )
+                    .tooltip(|window, cx| new_tooltip("Remove").build(window, cx))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        cx.stop_propagation();
+                        on_remove(this, window, cx);
+                    })),
+                )
+            }),
+    )
 }
