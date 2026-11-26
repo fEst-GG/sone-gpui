@@ -1,5 +1,5 @@
 use serde_json::Value;
-use sone_store::{Favorite, FolderEntry, FolderItem};
+use sone_store::{Favorite, FolderEntry, FolderItem, OfflineCollection};
 use tidal_client::tidal_api::FavoriteKind;
 
 use super::entry::{EntryTarget, LibraryEntry};
@@ -9,6 +9,7 @@ use crate::navigation::library_items::{
     format_folder_subtitle, format_playlist_count, is_own_playlist, resolve_creator_name,
 };
 use crate::navigation::{MixInfo, PlaylistFolder, PlaylistSummary};
+use crate::offline::Downloads;
 
 const IMAGE_SIZE: u32 = 160;
 
@@ -42,7 +43,7 @@ fn join_subtitle(kind: &str, detail: Option<String>) -> String {
 }
 
 impl LibraryEntry {
-    pub(super) fn from_loved_tracks(track_count: usize) -> Self {
+    pub(super) fn from_loved_tracks(track_count: usize, is_downloaded: bool) -> Self {
         let detail =
             (track_count > 0).then(|| format_playlist_count(Some(track_count as u32), None));
         Self {
@@ -53,10 +54,16 @@ impl LibraryEntry {
             image: None,
             image_kind: ImageKind::Playlist,
             added_at: String::new(),
+            is_own: true,
+            is_downloaded,
         }
     }
 
-    pub(super) fn from_folder_entry(entry: &FolderEntry, user_id: Option<u64>) -> Self {
+    pub(super) fn from_folder_entry(
+        entry: &FolderEntry,
+        user_id: Option<u64>,
+        downloads: &Downloads,
+    ) -> Self {
         match &entry.item {
             FolderItem::Folder(folder) => {
                 let folder = PlaylistFolder::from(folder);
@@ -67,12 +74,15 @@ impl LibraryEntry {
                     image: None,
                     image_kind: ImageKind::Folder,
                     added_at: entry.added_at.clone(),
+                    is_own: true,
+                    is_downloaded: false,
                     target: EntryTarget::Folder(folder),
                 }
             }
             FolderItem::Playlist(playlist) => {
                 let playlist = PlaylistSummary::from(playlist);
-                let owner = match is_own_playlist(&playlist, user_id) {
+                let is_own = is_own_playlist(&playlist, user_id);
+                let owner = match is_own {
                     true => Some("You".to_string()),
                     false => resolve_creator_name(&playlist),
                 };
@@ -86,13 +96,16 @@ impl LibraryEntry {
                         .and_then(|id| to_tidal_image_url(id, IMAGE_SIZE)),
                     image_kind: ImageKind::Playlist,
                     added_at: entry.added_at.clone(),
+                    is_own,
+                    is_downloaded: downloads
+                        .is_enabled(&OfflineCollection::Playlist(playlist.uuid.clone())),
                     target: EntryTarget::Playlist(playlist),
                 }
             }
         }
     }
 
-    pub(super) fn from_album(favorite: &Favorite) -> Option<Self> {
+    pub(super) fn from_album(favorite: &Favorite, downloads: &Downloads) -> Option<Self> {
         let item = &favorite.item;
         let album_id = favorite.id.parse().ok()?;
         let title = read_text(item, "/title")?.to_string();
@@ -102,6 +115,8 @@ impl LibraryEntry {
             image: read_text(item, "/cover").and_then(|id| to_tidal_image_url(id, IMAGE_SIZE)),
             image_kind: ImageKind::Album,
             added_at: favorite.added_at.clone(),
+            is_own: false,
+            is_downloaded: downloads.is_enabled(&OfflineCollection::Album(album_id)),
             target: EntryTarget::Album {
                 album_id,
                 title: title.clone(),
@@ -122,6 +137,8 @@ impl LibraryEntry {
             image: picture.and_then(|id| to_tidal_image_url(id, IMAGE_SIZE)),
             image_kind: ImageKind::Artist,
             added_at: favorite.added_at.clone(),
+            is_own: false,
+            is_downloaded: false,
             target: EntryTarget::Artist {
                 artist_id,
                 name: name.clone(),
@@ -147,6 +164,8 @@ impl LibraryEntry {
             image: read("/images/SMALL/url").map(Into::into),
             image_kind: ImageKind::Album,
             added_at: favorite.added_at.clone(),
+            is_own: false,
+            is_downloaded: false,
             target: EntryTarget::Mix {
                 mix_id: favorite.id.clone(),
                 info,
@@ -155,21 +174,27 @@ impl LibraryEntry {
     }
 }
 
-pub(super) fn collect_entries(library: &Library, user_id: Option<u64>) -> Vec<LibraryEntry> {
+pub(super) fn collect_entries(
+    library: &Library,
+    downloads: &Downloads,
+    user_id: Option<u64>,
+) -> Vec<LibraryEntry> {
+    let is_loved_downloaded = downloads.is_enabled(&OfflineCollection::LovedTracks);
     let mut entries = vec![LibraryEntry::from_loved_tracks(
         library.favorite_count(FavoriteKind::Track),
+        is_loved_downloaded,
     )];
     entries.extend(
         library
             .root_entries()
             .iter()
-            .map(|entry| LibraryEntry::from_folder_entry(entry, user_id)),
+            .map(|entry| LibraryEntry::from_folder_entry(entry, user_id, downloads)),
     );
     entries.extend(
         library
             .favorites(FavoriteKind::Album)
             .iter()
-            .filter_map(LibraryEntry::from_album),
+            .filter_map(|favorite| LibraryEntry::from_album(favorite, downloads)),
     );
     entries.extend(
         library

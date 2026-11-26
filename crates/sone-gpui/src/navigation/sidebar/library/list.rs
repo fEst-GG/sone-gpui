@@ -11,6 +11,7 @@ use crate::artwork::{ImageKind, TidalImage};
 use crate::collection::Library;
 use crate::menu::{MenuHost, PlaylistDraft};
 use crate::navigation::LibraryFilter;
+use crate::offline::Downloads;
 
 impl LibraryPanel {
     fn render_thumbnail(&self, entry: &LibraryEntry, theme: &DerivedTheme) -> AnyElement {
@@ -79,7 +80,7 @@ impl LibraryPanel {
         row.on_click(cx.listener(move |this, _, _, cx| this.select(view.clone(), cx)))
     }
 
-    fn render_empty_text(&self, text: &'static str, theme: &DerivedTheme) -> Div {
+    fn render_empty_text(&self, text: impl Into<SharedString>, theme: &DerivedTheme) -> Div {
         div()
             .px_3()
             .py_8()
@@ -90,7 +91,7 @@ impl LibraryPanel {
             .text_size(px(14.))
             .font_weight(TypeRole::BodyMedium.weight())
             .text_color(theme.text_muted)
-            .child(text)
+            .child(text.into())
     }
 
     fn render_create_prompt(&self, theme: &DerivedTheme) -> Div {
@@ -127,11 +128,10 @@ impl LibraryPanel {
         if library.is_loading() {
             return render_list().children((0..5).map(|index| render_skeleton_row(index, theme)));
         }
-        let mut entries = collect_entries(library, self.user_id);
+        let downloads = Downloads::global(cx);
+        let mut entries = collect_entries(library, downloads.read(cx), self.user_id);
         sort_by_recents(&mut entries, library);
-        if let Some(kind) = self.kind {
-            entries.retain(|entry| entry.is_of_kind(kind));
-        }
+        entries.retain(|entry| self.query.matches(entry));
         let is_empty = entries.is_empty();
         let is_bare = entries
             .iter()
@@ -144,20 +144,38 @@ impl LibraryPanel {
         if self.is_collapsed {
             return list;
         }
-        match self.kind {
-            None | Some(LibraryFilter::Playlists) if is_bare => {
-                list.child(self.render_create_prompt(theme))
-            }
-            Some(LibraryFilter::Albums) if is_empty => {
-                list.child(self.render_empty_text("No favorite albums yet", theme))
-            }
-            Some(LibraryFilter::Artists) if is_empty => {
-                list.child(self.render_empty_text("No followed artists yet", theme))
-            }
-            Some(LibraryFilter::Mixes) if is_empty => {
-                list.child(self.render_empty_text("No favorite mixes yet", theme))
-            }
-            _ => list,
+        let query = &self.query;
+        let is_plain_playlists = query.kind == Some(LibraryFilter::Playlists)
+            && query.owner.is_none()
+            && !query.is_downloaded_only
+            && query.text.is_empty();
+        if is_plain_playlists && is_bare {
+            return list.child(self.render_create_prompt(theme));
         }
+        if query.has_chips() || !query.text.is_empty() {
+            return match is_empty {
+                true => list.child(self.render_empty_text(self.describe_no_results(), theme)),
+                false => list,
+            };
+        }
+        match is_bare {
+            true => list.child(self.render_create_prompt(theme)),
+            false => list,
+        }
+    }
+
+    fn describe_no_results(&self) -> SharedString {
+        let query = &self.query;
+        if !query.text.is_empty() {
+            return format!("No results for \"{}\"", query.text).into();
+        }
+        match (query.is_downloaded_only, query.kind) {
+            (true, _) => "Nothing downloaded here yet",
+            (false, Some(LibraryFilter::Albums)) => "No favorite albums yet",
+            (false, Some(LibraryFilter::Artists)) => "No followed artists yet",
+            (false, Some(LibraryFilter::Mixes)) => "No favorite mixes yet",
+            (false, _) => "Nothing here yet",
+        }
+        .into()
     }
 }

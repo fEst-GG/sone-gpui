@@ -34,15 +34,20 @@ impl Render for Harness {
 }
 
 pub(super) fn store_playlists(store: &LibraryStore, titles: &[String]) {
-    let entries = titles
+    let playlists: Vec<(String, u64)> = titles.iter().map(|title| (title.clone(), 1)).collect();
+    store_playlists_by(store, &playlists);
+}
+
+pub(super) fn store_playlists_by(store: &LibraryStore, playlists: &[(String, u64)]) {
+    let entries = playlists
         .iter()
         .enumerate()
-        .map(|(index, title)| FolderEntry {
+        .map(|(index, (title, creator_id))| FolderEntry {
             item: FolderItem::Playlist(Playlist {
                 uuid: format!("p{index}"),
                 title: title.clone(),
                 number_of_tracks: Some(1),
-                creator_id: Some(1),
+                creator_id: Some(*creator_id),
                 ..Playlist::default()
             }),
             added_at: String::new(),
@@ -61,6 +66,10 @@ pub(super) fn open_sidebar(
     fill: impl FnOnce(&LibraryStore),
 ) -> (Entity<Sidebar>, &mut VisualTestContext) {
     open_library(cx, fill);
+    show_sidebar(cx)
+}
+
+pub(super) fn show_sidebar(cx: &mut TestAppContext) -> (Entity<Sidebar>, &mut VisualTestContext) {
     let sidebar = cx.new(|cx| Sidebar::new(AppView::Home, cx));
     let harness = cx.new(|_| Harness {
         sidebar: sidebar.clone(),
