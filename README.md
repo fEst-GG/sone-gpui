@@ -535,14 +535,16 @@ it by its title.
 On Hyprland, a window rule that matches the title is not applied when a window
 is renamed, so react to the title change instead. Hyprland does not let a
 floating window resize itself, so the miniplayer size is set here (`x` is the
-width, `y` the height):
+width, `y` the height). Pinning keeps the miniplayer on every workspace:
 
 ```lua
 hl.on("window.title", function(w)
     if w.title == "SONE Miniplayer" then
         hl.dispatch(hl.dsp.window.float({ action = "enable", window = w }))
         hl.dispatch(hl.dsp.window.resize({ x = 370, y = 195, window = w }))
+        hl.dispatch(hl.dsp.window.pin({ action = "enable", window = w }))
     elseif w.title == "SONE" then
+        hl.dispatch(hl.dsp.window.pin({ action = "disable", window = w }))
         hl.dispatch(hl.dsp.window.float({ action = "disable", window = w }))
     end
 end)
@@ -556,6 +558,7 @@ Hyprland's border, shadow and rounding from the miniplayer, which draws its own:
 hl.window_rule({
     match = { title = "^SONE Miniplayer$" },
     float = true,
+    pin = true,
     size = { 370, 195 },
     border_size = 0,
     no_shadow = true,

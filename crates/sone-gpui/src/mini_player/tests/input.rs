@@ -86,12 +86,12 @@ fn the_pointer_moving_onto_a_chrome_control_keeps_the_chrome_up(cx: &mut TestApp
 fn the_close_button_sits_in_the_top_right_corner_of_the_body_in_every_tier(
     cx: &mut TestAppContext,
 ) {
-    for (window, right) in [((372., 196.), 6.), ((348., 172.), 6.), ((348., 76.), 2.)] {
+    for window in [(372., 196.), (348., 172.), (348., 76.)] {
         let (_fixture, mut visual) = open_mini(cx, &[1], window);
         let container = visual.debug_bounds("mini-container").unwrap();
         let close = visual.debug_bounds("mini-close").unwrap();
-        assert_eq!(close.top() - container.top(), px(4.));
-        assert_eq!(container.right() - close.right(), px(right));
-        assert_eq!(close.size, gpui_kit::size(px(20.), px(20.)));
+        assert_eq!(close.top(), container.top());
+        assert_eq!(close.right(), container.right());
+        assert_eq!(close.size, gpui_kit::size(px(16.), px(16.)));
     }
 }

@@ -231,7 +231,7 @@ impl Render for MiniView {
             .child(div().absolute().size_full().bg(colors.overlay))
             .child(content)
             .child(self.render_drag_handle(tier, chrome))
-            .child(self.render_close_button(tier, &colors, chrome))
+            .child(self.render_close_button(&colors, chrome))
             .child(self.render_resize_grip(&colors, chrome))
             .children(self.error.clone().map(render_error))
             .child(

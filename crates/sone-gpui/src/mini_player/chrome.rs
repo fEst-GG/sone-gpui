@@ -52,7 +52,6 @@ impl MiniView {
 
     pub(super) fn render_close_button(
         &self,
-        tier: Tier,
         colors: &VibrantColors,
         opacity: f32,
     ) -> impl IntoElement {
@@ -62,9 +61,9 @@ impl MiniView {
             .group("mini-close")
             .absolute()
             .occlude()
-            .top(px(4.))
-            .right(px(if tier == Tier::Narrow { 2. } else { 6. }))
-            .size(px(20.))
+            .top_0()
+            .right_0()
+            .size(px(16.))
             .flex()
             .items_center()
             .justify_center()
