@@ -261,6 +261,6 @@ impl MiniView {
             .flex_shrink_0()
             .child(probe)
             .child(button)
-            .children(popup)
+            .children(popup.map(|popup| deferred(popup).with_priority(1)))
     }
 }

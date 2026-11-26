@@ -83,7 +83,7 @@ pub fn render_popup_frame(axis: VolumeAxis, button_width: f32, button_height: f3
         .absolute()
         .occlude()
         .rounded(px(POPUP_RADIUS))
-        .bg(rgba(0x1e1e1ef2))
+        .bg(rgb(0x1e1e1e))
         .flex();
     match axis {
         VolumeAxis::Horizontal => frame

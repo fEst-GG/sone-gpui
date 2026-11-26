@@ -287,3 +287,22 @@ fn dragging_the_volume_bar_keeps_it_open(cx: &mut TestAppContext) {
     let volume = read(&fixture, &visual, |player| player.volume());
     assert!(volume > 0.7, "{volume}");
 }
+
+#[gpui_kit::test]
+fn the_volume_bar_is_drawn_above_the_buttons_it_covers(cx: &mut TestAppContext) {
+    let (fixture, mut visual) = open_mini(cx, &[1], (372., 160.));
+    click(&mut visual, "mini-volume");
+    let bar = visual.debug_bounds("mini-volume-bar").unwrap();
+    let shuffle = visual.debug_bounds("mini-shuffle").unwrap();
+    let covered = point(shuffle.center().x, bar.center().y);
+    assert!(bar.contains(&covered), "bar {bar:?} shuffle {shuffle:?}");
+    let was_shuffled = read(&fixture, &visual, |player| player.is_shuffled());
+
+    visual.simulate_click(covered, Modifiers::default());
+    draw(&mut visual);
+
+    assert_eq!(
+        read(&fixture, &visual, |player| player.is_shuffled()),
+        was_shuffled
+    );
+}
