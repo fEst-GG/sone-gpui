@@ -218,6 +218,9 @@ async fn test_connection(
                 Ok(format!("Tidal responded with status {status}"))
             }
         }
-        Err(e) => Err(format!("Connection failed: {e}")),
+        Err(e) => Err(format!(
+            "Connection failed: {}",
+            sone_core::error::format_error_chain(&e)
+        )),
     }
 }

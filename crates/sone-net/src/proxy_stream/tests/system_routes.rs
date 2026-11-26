@@ -29,10 +29,10 @@ fn every_form_the_http_client_accepts_as_a_proxy_is_routed_through_it() {
         ("http://proxy.local", "http://proxy.local:80", None),
         ("http://proxy.local:80/", "http://proxy.local:80", None),
         ("HTTP://Proxy.Local:81", "http://Proxy.Local:81", None),
-        ("  http://proxy.local:81  ", "http://proxy.local:81", None),
         ("https://proxy.local", "https://proxy.local:443", None),
-        ("socks5://proxy.local", "socks5://proxy.local:1080", None),
-        ("SOCKS5H://proxy.local:9", "socks5h://proxy.local:9", None),
+        ("socks5://proxy.local", "socks5://proxy.local:80", None),
+        ("socks5h://proxy.local:9", "socks5h://proxy.local:9", None),
+        ("proxy.local:99999", "http://proxy.local:80", None),
         ("http://[::1]:3128", "http://[::1]:3128", None),
         ("http://[::1]", "http://[::1]:80", None),
         ("http://proxy.local:/x?y#z", "http://proxy.local:80", None),
@@ -54,15 +54,23 @@ fn every_form_the_http_client_accepts_as_a_proxy_is_routed_through_it() {
         (
             "http://a@b:pw@proxy.local:1",
             "http://proxy.local:1",
-            Some(("a@b", "pw")),
+            Some(("a", "")),
         ),
         (
             "http://:pw@proxy.local:1",
             "http://proxy.local:1",
             Some(("", "pw")),
         ),
-        ("http://user@proxy.local:1", "http://proxy.local:1", None),
-        ("http://user:@proxy.local:1", "http://proxy.local:1", None),
+        (
+            "http://user@proxy.local:1",
+            "http://proxy.local:1",
+            Some(("user", "")),
+        ),
+        (
+            "http://user:@proxy.local:1",
+            "http://proxy.local:1",
+            Some(("user", "")),
+        ),
     ];
     for (value, uri, creds) in cases {
         let expected = Some((
@@ -79,9 +87,13 @@ fn a_value_the_http_client_ignores_leaves_the_next_spelling_in_charge() {
     for value in [
         "",
         "   ",
+        "  http://proxy.local:81  ",
         "ftp://proxy.local:21",
-        "http://:8080",
-        "proxy.local:99999",
+        "SOCKS5H://proxy.local:9",
+        "http://pro%78y.local:1",
+        "http://a:b:c",
+        "pro_xy://h:1",
+        "pro xy:80",
     ] {
         assert_eq!(parse_proxy(value), None, "{value:?}");
     }
@@ -90,10 +102,9 @@ fn a_value_the_http_client_ignores_leaves_the_next_spelling_in_charge() {
 #[test]
 fn a_value_that_cannot_be_read_with_certainty_fails_closed() {
     let values = [
-        "http://pro%78y.local:1",
-        "http://a:b:c",
-        "pro_xy://h:1",
-        "pro xy:80",
+        "http://:8080",
+        "socks4://proxy.local:1",
+        "socks4a://proxy.local:1",
     ];
     for value in values {
         let route = route_of(Some(value), None, None, "ws://localhost/");
@@ -143,7 +154,7 @@ fn no_proxy_bypasses_exactly_what_the_http_client_bypasses() {
         ("*", "10.1.2.3", false),
         ("example.com,", "example.com.", false),
         ("a,,b", "example.com.", false),
-        ("Example.COM", "www.example.com", false),
+        ("Example.COM", "www.example.com", true),
     ];
     for (no_proxy, host, bypassed) in cases {
         let url = format!("wss://{host}/");
@@ -210,7 +221,11 @@ async fn a_system_proxy_that_cannot_be_used_stops_the_connection_instead_of_goin
         &crate::proxy::ProxyPlan::Direct,
         &HostCaps::assume_all_present(),
     );
-    for value in ["https://127.0.0.1:1", "http://a:b:c", "pro_xy://h:1"] {
+    for value in [
+        "https://127.0.0.1:1",
+        "socks4://127.0.0.1:1",
+        "http://:8080",
+    ] {
         let env = make_system_env(Some(value), None, None);
 
         let error = http

@@ -7138,8 +7138,8 @@ mod proxy_routing_tests {
         let blocked = plan(
             &ProxySettings {
                 enabled: true,
-                proxy_type: ProxyType::Socks5,
-                host: "no-such-host.invalid".into(),
+                proxy_type: ProxyType::Http,
+                host: "999.999.999.999".into(),
                 port: 3128,
                 username: None,
                 password: None,

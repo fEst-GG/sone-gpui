@@ -139,8 +139,8 @@ fn the_system_proxy_is_picked_by_scheme_and_skipped_for_bypassed_hosts() {
 
 #[tokio::test]
 async fn a_proxy_whose_client_cannot_be_built_blocks_the_socket_too() {
-    let mut settings = make_proxy_settings(ProxyType::Socks5, 1080, false);
-    settings.host = "no-such-host.invalid".into();
+    let mut settings = make_proxy_settings(ProxyType::Http, 1080, false);
+    settings.host = "999.999.999.999".into();
     let http = make_proxied_http(&settings);
     assert!(http.client().is_err());
 

@@ -15,7 +15,7 @@
 //! - This is substring matching over source text, not parsing. It raises the
 //!   cost of a bypass; it does not make one impossible.
 //! - `the_mirrored_reqwest_major_version_is_still_what_we_pin` matches the
-//!   literal `0.11`, so pinning the dependency exactly (`version = "0.11.27"`)
+//!   literal `0.13`, so pinning the dependency exactly (`version = "0.13.5"`)
 //!   fails it spuriously. Red rather than green, so it is safe — just noisy,
 //!   and the fix is to widen the match when someone actually pins that way.
 //! - The `audio.rs` pair (`audio_does_not_decide_proxy_policy_for_itself`,
@@ -413,9 +413,8 @@ fn the_proxy_save_claims_its_generation_beside_the_write_not_inside_the_build() 
     );
 }
 
-/// `proxy::system_proxy_from_env` mirrors the HTTP client 0.11.27, where `ALL_PROXY` overrides
-/// `HTTP_PROXY`/`HTTPS_PROXY`. Leaving 0.11 changes that precedence, so this fails until
-/// the mirror is checked against the new release.
+/// `proxy::system_proxy_from_env` and `env_uri::parse_env_proxy` mirror the HTTP client 0.13.5,
+/// so leaving 0.13 fails here until the mirror is checked against the new release.
 #[test]
 fn the_mirrored_reqwest_major_version_is_still_what_we_pin() {
     let toml = fs::read_to_string("../../Cargo.toml").expect("workspace Cargo.toml");
@@ -424,11 +423,11 @@ fn the_mirrored_reqwest_major_version_is_still_what_we_pin() {
         .find(|l| l.trim_start().starts_with("reqwest"))
         .expect("no reqwest dependency in the workspace Cargo.toml");
     assert!(
-        line.contains("version = \"0.11\"") || line.contains("reqwest = \"0.11\""),
+        line.contains("version = \"0.13\"") || line.contains("reqwest = \"0.13\""),
         "reqwest is pinned as `{}`, but `proxy::system_proxy_from_env` mirrors \
-         0.11.27's `get_from_environment` — including the `ALL_PROXY` \
-         precedence 0.12 reversed. Re-read that function in the new release, \
-         update the mirror and its doc comment, then update this guard.",
+         0.13.5's environment detection — including the `ALL_PROXY` \
+         precedence 0.12 reversed. Re-read it in the new release, update the \
+         mirror and its doc comment, then update this guard.",
         line.trim()
     );
     for manifest in list_workspace_crates()
@@ -442,7 +441,7 @@ fn the_mirrored_reqwest_major_version_is_still_what_we_pin() {
         {
             assert!(
                 line.contains("workspace = true"),
-                "{}: `{}` pins reqwest outside the workspace, past the 0.11 \
+                "{}: `{}` pins reqwest outside the workspace, past the 0.13 \
                  check above; take it from `[workspace.dependencies]`.",
                 manifest.display(),
                 line.trim()
@@ -792,5 +791,24 @@ fn the_privileges_socket_is_opened_through_the_proxied_stream() {
     assert!(
         !request.contains(".send()"),
         "the socket address request is sent past `TidalClient::dispatch`"
+    );
+}
+
+// reqwest 0.13 reads the environment through hyper-util's matcher, which ships on its own
+// version line, so a `cargo update` can change the mirrored rules without touching reqwest.
+#[test]
+fn the_mirrored_hyper_util_version_is_still_what_we_checked() {
+    let lockfile = fs::read_to_string("../../Cargo.lock").expect("workspace Cargo.lock");
+    let versions: Vec<&str> = lockfile
+        .split("[[package]]")
+        .filter(|package| package.contains("\nname = \"hyper-util\"\n"))
+        .filter_map(|package| package.lines().find(|line| line.starts_with("version = ")))
+        .collect();
+    assert_eq!(
+        versions,
+        ["version = \"0.1.21\""],
+        "`proxy::system_proxy_from_env` and `env_uri::parse_env_proxy` mirror \
+         hyper-util 0.1.21's `client/proxy/matcher.rs`. Re-read it in the locked \
+         release, update the mirror, then update this guard."
     );
 }

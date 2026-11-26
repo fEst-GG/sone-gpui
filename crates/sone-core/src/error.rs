@@ -144,9 +144,27 @@ impl From<reqwest::Error> for SoneError {
     fn from(e: reqwest::Error) -> Self {
         let e = e.without_url();
         if e.is_connect() || e.is_builder() {
-            SoneError::Network(e.to_string())
+            SoneError::Network(format_error_chain(&e))
         } else {
-            SoneError::Interrupted(e.to_string())
+            SoneError::Interrupted(format_error_chain(&e))
         }
     }
+}
+
+// reqwest's own `Display` names only the outermost failure, so the cause a
+// user can act on, such as a refused connection, lives in the source chain.
+pub fn format_error_chain(error: &dyn std::error::Error) -> String {
+    let mut message = error.to_string();
+    let mut source = error.source();
+    let mut previous = message.clone();
+    while let Some(cause) = source {
+        let text = cause.to_string();
+        if text != previous {
+            message.push_str(": ");
+            message.push_str(&text);
+        }
+        source = cause.source();
+        previous = text;
+    }
+    message
 }

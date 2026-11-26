@@ -11,7 +11,7 @@ all = { level = "deny", priority = -1 }
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-reqwest = { version = "0.11", features = ["json", "socks"] }
+reqwest = { version = "0.13", default-features = false, features = ["native-tls-no-alpn", "charset", "system-proxy", "json", "socks", "query", "form"] }
 tokio = { version = "1", features = ["full"] }
 log = "0.4"
 base64 = "0.21"

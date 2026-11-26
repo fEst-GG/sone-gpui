@@ -3,6 +3,7 @@ use std::net::IpAddr;
 use sone_core::percent;
 
 use super::Target;
+use crate::env_uri::parse_env_proxy;
 use crate::proxy::{
     scrubbed_env, system_proxy_from_env, Creds, Route, SystemProxyEnv, PROXY_ENV_VARS,
 };
@@ -50,81 +51,40 @@ pub(super) fn resolve_system_env(
 }
 
 pub(crate) fn parse_proxy(value: &str) -> Option<SystemProxy> {
-    let value = value.trim();
-    let (scheme, rest) = match value.split_once("://") {
-        Some((scheme, rest)) if is_scheme(scheme) => (scheme.to_ascii_lowercase(), rest),
-        Some(_) => return Some(SystemProxy::unsupported()),
-        None => ("http".to_string(), value),
-    };
-    let default_port = match scheme.as_str() {
-        "http" => 80,
-        "https" => 443,
-        "socks5" | "socks5h" => 1080,
-        _ => return None,
-    };
-    let authority = rest.split(['/', '?', '#', '\\']).next().unwrap_or_default();
-    let (login, location) = match authority.rsplit_once('@') {
-        Some((login, location)) => (Some(login), location),
-        None => (None, authority),
-    };
-    let (host, port) = split_location(location)?;
-    let Some(host) = host else {
+    let proxy = parse_env_proxy(value)?;
+    let is_dialable = matches!(
+        proxy.scheme.as_str(),
+        "http" | "https" | "socks5" | "socks5h"
+    );
+    if !is_dialable || !is_plain_host(&proxy.host) {
         return Some(SystemProxy::unsupported());
-    };
-    if host.is_empty() {
-        return None;
     }
-    let port = match port {
-        Some("") | None => default_port,
-        Some(port) if port.bytes().all(|b| b.is_ascii_digit()) => port.parse().ok()?,
-        Some(_) => return None,
-    };
-    let creds = login.and_then(|login| {
-        let (user, pass) = login.split_once(':')?;
-        (!pass.is_empty()).then(|| Creds {
+    let creds = proxy.login.as_deref().map(|login| {
+        let (user, pass) = login.split_once(':').unwrap_or((login, ""));
+        Creds {
             user: percent::decode(user),
             pass: percent::decode(pass),
-        })
+        }
     });
     Some(SystemProxy {
-        scheme,
-        host: host.to_string(),
-        port,
+        scheme: proxy.scheme,
+        host: proxy.host,
+        port: proxy.port,
         creds,
     })
 }
 
-fn is_scheme(scheme: &str) -> bool {
-    let mut characters = scheme.chars();
-    characters.next().is_some_and(|c| c.is_ascii_alphabetic())
-        && characters.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
-}
-
-fn split_location(location: &str) -> Option<(Option<&str>, Option<&str>)> {
-    if location.starts_with('[') {
-        let end = location.find(']')?;
-        let host = &location[..=end];
-        return match location[end + 1..].strip_prefix(':') {
-            Some(port) => Some((Some(host), Some(port))),
-            None if location.len() == end + 1 => Some((Some(host), None)),
-            None => None,
-        };
+fn is_plain_host(host: &str) -> bool {
+    if host.starts_with('[') {
+        return true;
     }
-    let is_plain = |host: &str| {
-        !host.contains(|c: char| {
+    !host.is_empty()
+        && !host.contains(|c: char| {
             !c.is_ascii()
                 || c.is_ascii_whitespace()
                 || c.is_ascii_control()
                 || "%:[]<>^|".contains(c)
         })
-    };
-    match location.split_once(':') {
-        Some((host, port)) if is_plain(host) && !port.contains(':') => {
-            Some((Some(host), Some(port)))
-        }
-        None if is_plain(location) => Some((Some(location), None)),
-        _ => Some((None, None)),
-    }
 }
 
 pub(super) fn find_system_route(
@@ -185,6 +145,8 @@ fn contains(network: IpAddr, prefix: u8, address: IpAddr) -> bool {
 }
 
 fn matches_domain(entry: &str, host: &str) -> bool {
+    let entry = entry.to_ascii_lowercase();
+    let entry = entry.as_str();
     if entry.is_empty() {
         return false;
     }

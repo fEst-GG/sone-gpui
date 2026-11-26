@@ -245,7 +245,8 @@ pub enum Route {
 }
 
 /// Why a capability cannot be served. Carries a cause because failures are
-/// discovered in places `plan()` cannot see, such as resolving the proxy host.
+/// discovered in places `plan()` cannot see, such as a host the HTTP client's URL
+/// parser rejects.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BlockReason {
     pub cause: String,
@@ -396,9 +397,9 @@ impl ProxyPlan {
 ///   uppercase one would be attacker-controlled through the `Proxy:` request
 ///   header under CGI — but reads either case of `https_proxy`, `all_proxy`
 ///   and `no_proxy`.
-/// - reqwest prefers the uppercase spelling of `HTTP_PROXY`, `HTTPS_PROXY` and
-///   `ALL_PROXY` and falls back to lowercase, and reads `NO_PROXY` then
-///   `no_proxy`.
+/// - the HTTP client prefers the uppercase spelling of `HTTP_PROXY`, `HTTPS_PROXY`,
+///   `ALL_PROXY` and `NO_PROXY` and reads the lowercase one only when the
+///   uppercase one is unset.
 /// - libproxy (so gio, libsoup and WebKit) reads both cases of the per-scheme
 ///   names and of `no_proxy`, and never reads `all_proxy` at all — that one is
 ///   libcurl's and reqwest's.
@@ -596,22 +597,50 @@ pub fn launch_bypass_was_set() -> bool {
 ///
 /// reqwest builds a *different* proxy object per scheme from the same string,
 /// so the parse cannot be shared between the two and the caller has to be told
-/// which one it is producing. That is also why `ALL_PROXY` costs two parses:
-/// it fills both slots, and 0.11.27 likewise calls `insert_from_env` twice.
+/// which one it is producing. That is also why `ALL_PROXY` can cost two parses:
+/// it may fill both slots.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum EnvScheme {
     Http,
     Https,
 }
 
+/// Resolves captured variables exactly as the HTTP client 0.13.5 would, so restoring
+/// them reproduces the routing the user already had.
+pub(crate) fn system_proxy_from_env<T>(
+    vars: &[(String, String)],
+    parse: impl Fn(EnvScheme, &str) -> Option<T>,
+) -> SystemProxyEnv<T> {
+    // A mirror of hyper-util 0.1.21, `client/proxy/matcher.rs`, `Builder::from_env`
+    // and `Builder::build`, which the HTTP client 0.13.5 reads the environment through.
+    // Every name is chosen on presence: a set uppercase spelling hides the
+    // lowercase one even when its value is empty or unusable. `ALL_PROXY` only
+    // fills a slot whose own value is missing or unusable. hyper-util also
+    // ignores everything under CGI (`REQUEST_METHOD` set), which a desktop app
+    // never runs as. `source_guards.rs` pins both versions.
+    let find_first_present = |names: [&str; 2]| {
+        names.into_iter().find_map(|name| {
+            vars.iter()
+                .find(|(key, _)| key == name)
+                .map(|(_, value)| value.as_str())
+        })
+    };
+    let all = find_first_present(["ALL_PROXY", "all_proxy"]);
+    let resolve = |scheme, names| {
+        find_first_present(names)
+            .and_then(|value| parse(scheme, value))
+            .or_else(|| all.and_then(|value| parse(scheme, value)))
+    };
+    SystemProxyEnv {
+        http: resolve(EnvScheme::Http, ["HTTP_PROXY", "http_proxy"]),
+        https: resolve(EnvScheme::Https, ["HTTPS_PROXY", "https_proxy"]),
+        no_proxy: find_first_present(["NO_PROXY", "no_proxy"]).map(str::to_string),
+    }
+}
+
 /// What the system's own configuration said, resolved from captured variables.
-///
-/// Generic over what a captured value resolves *to* so the resolution and the
-/// construction are a single step: `proxy_http.rs` instantiates it with
-/// `reqwest::Proxy`, so every string that is parsed yields the object that is
-/// then used, and nothing is parsed twice. That matters because parsing a
-/// `socks5h://` value resolves its host — a second parse is a second
-/// `getaddrinfo`. Tests here use `String`.
+/// Generic over what a value resolves to, so parsing it and building the proxy
+/// object that is then used are one step.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct SystemProxyEnv<T> {
     pub(crate) http: Option<T>,
@@ -635,106 +664,6 @@ impl<T> SystemProxyEnv<T> {
     pub(crate) fn is_empty(&self) -> bool {
         self.http.is_none() && self.https.is_none() && self.no_proxy.is_none()
     }
-}
-
-/// Resolve captured variables exactly as **reqwest 0.11.27** would have, so
-/// restoring them reproduces the routing the user already had.
-///
-/// This is a deliberate mirror of one release — `reqwest-0.11.27/src/proxy.rs`,
-/// `get_from_environment` and `NoProxy::from_env` — and not an attempt at a
-/// good rule:
-///
-/// - Per scheme, the uppercase spelling is tried first and the lowercase one
-///   is the fallback, where "tried" means set, non-empty after trimming, and
-///   parseable as a proxy URI. An unparseable `HTTP_PROXY` therefore falls
-///   through to `http_proxy` rather than winning and yielding nothing.
-/// - `ALL_PROXY` (then `all_proxy`) is applied **last and overwrites both
-///   schemes**, because 0.11.27 runs that block after the per-scheme ones and
-///   `insert_proxy` is an unconditional `HashMap::insert`.
-/// - `NO_PROXY` wins over `no_proxy` on *presence*, not on emptiness: 0.11.27
-///   takes `env::var("NO_PROXY").or_else(|_| env::var("no_proxy"))`, so an
-///   exported-but-empty `NO_PROXY` suppresses the lowercase one entirely.
-///
-/// The `ALL_PROXY` rule is the one worth defending, because it is the one a
-/// reviewer will want to "fix": per-scheme-wins is saner and is what reqwest
-/// 0.12+ does. It is still wrong here. With `ALL_PROXY=http://all:1` and
-/// `https_proxy=http://s:2` this user's traffic *was* going to `all:1`; a
-/// better precedence would silently send it somewhere their own configuration
-/// never chose. Restoration must be faithful, not improved. `source_guards.rs`
-/// pins the `reqwest = "0.11"` requirement so a major bump fails the suite
-/// instead of diverging quietly.
-///
-/// One documented non-mirror: 0.11.27 ignores `HTTP_PROXY` when `REQUEST_METHOD`
-/// is set, because under CGI that variable is attacker-controlled. SONE is a
-/// desktop application, never a CGI process, and `REQUEST_METHOD` is not among
-/// the variables `main.rs` captures, so there is nothing to reproduce.
-///
-/// `parse` is injected rather than called directly for two reasons: deciding
-/// whether a captured string is a usable proxy means building a
-/// `reqwest::Proxy`, and those are confined to `proxy_http.rs`; and returning
-/// the parsed object rather than a yes/no keeps this to one parse per value.
-/// Pure otherwise, because the precedence is the whole of the risk and is not
-/// observable from outside the process.
-pub(crate) fn system_proxy_from_env<T>(
-    vars: &[(String, String)],
-    parse: impl Fn(EnvScheme, &str) -> Option<T>,
-) -> SystemProxyEnv<T> {
-    let present = |name: &str| {
-        vars.iter()
-            .find(|(k, _)| k == name)
-            .map(|(_, v)| v.as_str())
-    };
-    // `insert_proxy`: empty or whitespace is rejected before parsing, and an
-    // unparseable value is rejected too — both leave the lowercase fallback to
-    // be tried.
-    let get = |scheme, name: &str| {
-        present(name)
-            .filter(|v| !v.trim().is_empty())
-            .and_then(|v| parse(scheme, v))
-    };
-
-    let mut resolved = SystemProxyEnv {
-        http: get(EnvScheme::Http, "HTTP_PROXY").or_else(|| get(EnvScheme::Http, "http_proxy")),
-        https: get(EnvScheme::Https, "HTTPS_PROXY")
-            .or_else(|| get(EnvScheme::Https, "https_proxy")),
-        // Presence, not usability: `from_env` reads the variable and hands
-        // whatever it finds to `from_string`, which rejects an empty list on
-        // its own.
-        no_proxy: present("NO_PROXY")
-            .or_else(|| present("no_proxy"))
-            .map(str::to_string),
-    };
-
-    // Last, and overwriting. See the note above before changing this.
-    //
-    // Shaped to match 0.11.27 statement for statement, including two things
-    // that look like slips and are not. The `&&` short-circuits, so the https
-    // insert never runs when the http one failed. And a failed `insert_proxy`
-    // leaves the slot alone rather than clearing it, so a value that parses for
-    // one scheme and not the other keeps whatever the per-scheme name put
-    // there — which is why each assignment is guarded instead of unconditional.
-    let upper = get(EnvScheme::Http, "ALL_PROXY");
-    let both_landed = match upper {
-        Some(http) => {
-            let https = get(EnvScheme::Https, "ALL_PROXY");
-            resolved.http = Some(http);
-            let landed = https.is_some();
-            if https.is_some() {
-                resolved.https = https;
-            }
-            landed
-        }
-        None => false,
-    };
-    if !both_landed {
-        if let Some(http) = get(EnvScheme::Http, "all_proxy") {
-            resolved.http = Some(http);
-        }
-        if let Some(https) = get(EnvScheme::Https, "all_proxy") {
-            resolved.https = Some(https);
-        }
-    }
-    resolved
 }
 
 /// What the settings screen shows for the proxy as a whole.
@@ -822,11 +751,11 @@ impl ProxyStatus {
     /// `evaluate`, corrected by what the live client cell actually holds.
     ///
     /// `evaluate` alone is not enough to report a block, because a `PlanError`
-    /// is not the only way to reach one. reqwest resolves a SOCKS5 proxy host
-    /// while building the client, so `socks5://no-such-host:1080` plans
-    /// perfectly and blocks the cell anyway — and that is precisely the state
-    /// a user can save, log out of, and then be unable to reach the settings
-    /// screen to undo. Reporting `Active` for it would leave the banner that
+    /// is not the only way to reach one. An HTTP proxy host such as
+    /// `999.999.999.999` passes `plan`'s character check and fails the HTTP client's
+    /// URL parsing, so it plans perfectly and blocks the cell anyway. That
+    /// is precisely the state a user can save, log out of, and then be
+    /// unable to reach the settings screen to undo. Reporting `Active` for it would leave the banner that
     /// carries the way out unrendered.
     ///
     /// The cell wins whenever it is blocked, including over `Off`: it is what
@@ -1542,13 +1471,8 @@ mod tests {
         assert_eq!(mode, 0o600, "sidecar is {mode:o}, not 0600");
     }
 
-    /// Stands in for reqwest's `into_proxy_scheme`, which is private and lives
-    /// behind a `reqwest::Proxy` this module is not allowed to build. Coarse on
-    /// purpose — these tests are about precedence, not about URI parsing — but
-    /// it agrees with the real one on every value used below: reqwest rejects
-    /// an `ftp://` proxy outright, while a bare word is *accepted* as
-    /// `http://<word>`, which is why no test here uses one. `proxy_http.rs`
-    /// exercises the real predicate end to end.
+    /// Stands in for `env_uri::parse_env_proxy`, which the HTTP client tests
+    /// exercise end to end, and agrees with it on every value used below.
     fn parses(uri: &str) -> bool {
         uri.starts_with("http://") || uri.starts_with("https://")
     }
@@ -1571,7 +1495,7 @@ mod tests {
         assert_eq!(resolve(&[]), SystemProxyEnv::default());
     }
 
-    /// reqwest 0.11.27's own precedence, reproduced: restoring has to give the
+    /// the HTTP client 0.13.5's own precedence, reproduced: restoring has to give the
     /// user back what they had, not a policy of our own invention.
     #[test]
     fn uppercase_wins_over_lowercase_for_every_name() {
@@ -1599,20 +1523,20 @@ mod tests {
         assert_eq!(e.https, None);
     }
 
-    /// An unparseable uppercase value is not a win, it is a miss: 0.11.27's
-    /// `insert_proxy` returns false for anything it cannot turn into a proxy
-    /// scheme, so the lowercase spelling is still tried. Getting this wrong
-    /// leaves the user with no http proxy at all where they had a working one.
+    /// A set uppercase variable hides the lowercase one even when its value is
+    /// unusable or empty: hyper-util takes the first spelling that is set and
+    /// then drops a value it cannot parse instead of trying the next spelling.
+    /// Falling through here would route this user through a proxy their own
+    /// configuration had switched off.
     #[test]
-    fn an_unparseable_uppercase_value_falls_through_to_the_lowercase_one() {
+    fn a_set_uppercase_value_hides_the_lowercase_one_even_when_unusable() {
         let e = resolve(&[
             ("HTTP_PROXY", "ftp://nope:1"),
             ("http_proxy", "http://ok:1"),
-            ("HTTPS_PROXY", "gopher://nope:2"),
+            ("HTTPS_PROXY", ""),
             ("https_proxy", "http://ok:2"),
         ]);
-        assert_eq!(e.http.as_deref(), Some("http://ok:1"));
-        assert_eq!(e.https.as_deref(), Some("http://ok:2"));
+        assert!(e.is_empty(), "{e:?}");
     }
 
     #[test]
@@ -1620,32 +1544,33 @@ mod tests {
         assert!(resolve(&[("HTTP_PROXY", "ftp://nope:1")]).is_empty());
     }
 
-    /// The deliberate mirror of 0.11.27, and the assertion most likely to be
-    /// "corrected" by a future reader: `ALL_PROXY` is applied last and
-    /// **overwrites** the per-scheme names. reqwest 0.12+ reversed this and the
-    /// reversal is saner — but restoring has to reproduce where this user's
-    /// traffic was actually going, which with `all_proxy` set was `all:1`.
+    /// `ALL_PROXY` is only a fallback: a per-scheme value wins over it.
     #[test]
-    fn all_proxy_is_applied_last_and_overwrites_the_per_scheme_names() {
+    fn per_scheme_values_win_over_all_proxy() {
         let e = resolve(&[("ALL_PROXY", "http://all:1")]);
         assert_eq!(e.http.as_deref(), Some("http://all:1"));
         assert_eq!(e.https.as_deref(), Some("http://all:1"));
 
         let e = resolve(&[("all_proxy", "http://all:1"), ("https_proxy", "http://s:2")]);
         assert_eq!(e.http.as_deref(), Some("http://all:1"));
-        assert_eq!(
-            e.https.as_deref(),
-            Some("http://all:1"),
-            "0.11.27 overwrites https_proxy with all_proxy; a per-scheme-wins \
-             rule here would route this user somewhere their own configuration \
-             never chose"
-        );
+        assert_eq!(e.https.as_deref(), Some("http://s:2"));
     }
 
-    /// And uppercase-first applies to the catch-all too, with the lowercase
-    /// spelling tried only when the uppercase one is unusable.
+    // A per-scheme value that cannot be used leaves its slot to `ALL_PROXY`,
+    // because hyper-util falls back whenever the parse yields nothing.
     #[test]
-    fn the_uppercase_catch_all_wins_and_an_unusable_one_falls_through() {
+    fn all_proxy_fills_a_slot_whose_own_value_is_unusable() {
+        let e = resolve(&[
+            ("HTTP_PROXY", "ftp://nope:1"),
+            ("ALL_PROXY", "http://all:1"),
+        ]);
+        assert_eq!(e.http.as_deref(), Some("http://all:1"));
+    }
+
+    /// Presence decides the catch-all too: an unusable `ALL_PROXY` hides
+    /// `all_proxy` rather than falling through to it.
+    #[test]
+    fn the_uppercase_catch_all_wins_on_presence() {
         let e = resolve(&[
             ("ALL_PROXY", "http://upper:1"),
             ("all_proxy", "http://lower:1"),
@@ -1656,7 +1581,7 @@ mod tests {
             ("ALL_PROXY", "ftp://nope:1"),
             ("all_proxy", "http://lower:1"),
         ]);
-        assert_eq!(e.http.as_deref(), Some("http://lower:1"));
+        assert!(e.is_empty(), "{e:?}");
     }
 
     /// An exported-but-empty variable is how a shell profile disables one.
@@ -1666,10 +1591,9 @@ mod tests {
         assert!(resolve(&[("HTTP_PROXY", ""), ("https_proxy", "   ")]).is_empty());
     }
 
-    /// `no_proxy` is chosen on presence, not on content: `NoProxy::from_env`
-    /// reads `NO_PROXY` and only falls back when that variable is *unset*, so
-    /// an exported-but-empty one suppresses the lowercase spelling. The list
-    /// itself is then rejected downstream by `from_string`.
+    /// `no_proxy` is chosen on presence, not on content, so an exported-but-
+    /// empty `NO_PROXY` suppresses the lowercase spelling and the empty list
+    /// then bypasses nothing.
     #[test]
     fn an_exported_but_empty_no_proxy_suppresses_the_lowercase_one() {
         let e = resolve(&[("NO_PROXY", ""), ("no_proxy", "lower.example")]);
@@ -1703,11 +1627,7 @@ mod tests {
     #[test]
     fn each_slot_is_parsed_for_its_own_scheme() {
         let seen = std::cell::RefCell::new(Vec::new());
-        let vars = owned(&[
-            ("HTTP_PROXY", "http://h:1"),
-            ("HTTPS_PROXY", "http://s:2"),
-            ("ALL_PROXY", "http://a:3"),
-        ]);
+        let vars = owned(&[("HTTP_PROXY", "http://h:1"), ("ALL_PROXY", "http://a:3")]);
         let _ = system_proxy_from_env(&vars, |scheme, uri| {
             seen.borrow_mut().push((scheme, uri.to_string()));
             Some(uri.to_string())
@@ -1717,17 +1637,14 @@ mod tests {
             seen.into_inner(),
             vec![
                 (EnvScheme::Http, "http://h:1".to_string()),
-                (EnvScheme::Https, "http://s:2".to_string()),
-                (EnvScheme::Http, "http://a:3".to_string()),
                 (EnvScheme::Https, "http://a:3".to_string()),
             ],
             "each value must be parsed once, for the slot it fills"
         );
     }
 
-    /// No value is parsed twice. A second parse of a `socks5h://` value is a
-    /// second `getaddrinfo`, and this function used to hand back strings that
-    /// the caller then re-parsed to build the proxy objects.
+    /// No value is parsed twice for a slot, and neither a hidden lowercase
+    /// spelling nor an unneeded catch-all is parsed at all.
     #[test]
     fn no_captured_value_is_parsed_more_than_once_per_slot() {
         let calls = std::cell::RefCell::new(Vec::new());
@@ -1735,19 +1652,20 @@ mod tests {
             ("HTTP_PROXY", "http://h:1"),
             ("http_proxy", "http://h:2"),
             ("HTTPS_PROXY", "http://s:1"),
+            ("ALL_PROXY", "http://a:1"),
         ]);
         let _ = system_proxy_from_env(&vars, |scheme, uri| {
             calls.borrow_mut().push((scheme, uri.to_string()));
             Some(uri.to_string())
         });
 
-        let calls = calls.into_inner();
-        let mut unique = calls.clone();
-        unique.dedup();
-        assert_eq!(calls, unique, "a value was parsed twice: {calls:?}");
-        // The lowercase fallback is never even looked at once the uppercase
-        // spelling lands.
-        assert_eq!(calls.len(), 2, "{calls:?}");
+        assert_eq!(
+            calls.into_inner(),
+            vec![
+                (EnvScheme::Http, "http://h:1".to_string()),
+                (EnvScheme::Https, "http://s:1".to_string()),
+            ]
+        );
     }
 
     /// Both spellings, because the consumers disagree about which they read:
@@ -2173,6 +2091,23 @@ mod props {
     }
 
     proptest! {
+        // the HTTP client hands a proxy URL to hyper-util as a string, and hyper-util
+        // drops one it cannot parse without an error, which leaves the client
+        // going direct.
+        #[test]
+        fn a_planned_proxy_either_blocks_or_intercepts_every_request(s in any_settings()) {
+            let caps = HostCaps::assume_all_present();
+            if let Ok(p @ (ProxyPlan::Http { .. } | ProxyPlan::Socks5 { .. })) = plan(&s, &caps) {
+                if let Ok(client) = crate::proxy_http::build_client(&p, &caps) {
+                    let debug = format!("{client:?}");
+                    prop_assert!(
+                        debug.contains("http: Intercept") && debug.contains("https: Intercept"),
+                        "{debug}"
+                    );
+                }
+            }
+        }
+
         #[test]
         fn plan_never_panics_and_routes_are_credential_free(s in any_settings()) {
             let caps = HostCaps::assume_all_present();

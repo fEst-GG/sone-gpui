@@ -5,9 +5,11 @@
 //! direct one. reqwest auto-detects the system proxy, so a client "without a
 //! proxy" would egress.
 
+use crate::env_uri::parse_env_proxy;
 use crate::proxy::{
     BlockReason, Capability, EnvScheme, HostCaps, ProxyPlan, Route, SystemProxyEnv,
 };
+use sone_core::percent;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
@@ -16,7 +18,7 @@ use tokio::sync::watch;
 
 /// Captured system proxies, already built. Parsing a value and constructing
 /// its proxy object are one step, so nothing is parsed twice.
-type CapturedProxies = SystemProxyEnv<reqwest::Proxy>;
+type CapturedProxies = SystemProxyEnv<Result<reqwest::Proxy, BlockReason>>;
 
 pub fn build_client(p: &ProxyPlan, env: &HostCaps) -> Result<reqwest::Client, BlockReason> {
     build_client_with(p, env, captured_system_proxy)
@@ -24,29 +26,29 @@ pub fn build_client(p: &ProxyPlan, env: &HostCaps) -> Result<reqwest::Client, Bl
 
 /// The system's proxy configuration as it stood before startup scrubbed it.
 ///
-/// The parser is supplied here rather than inside `proxy.rs` because building a
-/// `reqwest::Proxy` is confined to this file. `Proxy::http`/`Proxy::https` run
-/// the same `into_proxy_scheme` that reqwest's own environment detection uses,
-/// so a value accepted here would have been accepted by it too.
-///
-/// Never call this speculatively: for a `socks5h://` value `into_proxy_scheme`
-/// resolves the proxy host, so this can block on `getaddrinfo`. It is reached
-/// only from the `Direct` arm of `build_client_with`, where the result is
-/// actually used.
+/// The parser is supplied here because proxy objects are built only in this
+/// file. `parse_env_proxy` reads the value first: `Proxy::http` accepts values
+/// such as `ftp://host` that detection drops, and fills in ports differently.
 fn captured_system_proxy() -> CapturedProxies {
-    crate::proxy::system_proxy_from_env(crate::proxy::scrubbed_env(), |scheme, uri| {
-        let built = match scheme {
-            EnvScheme::Http => reqwest::Proxy::http(uri),
-            EnvScheme::Https => reqwest::Proxy::https(uri),
-        };
-        match built {
-            Ok(obj) => Some(obj),
-            Err(e) => {
-                log::warn!("[proxy] captured system proxy unusable ({uri}): {e}");
-                None
-            }
-        }
-    })
+    crate::proxy::system_proxy_from_env(crate::proxy::scrubbed_env(), parse_captured_proxy)
+}
+
+fn parse_captured_proxy(
+    scheme: EnvScheme,
+    uri: &str,
+) -> Option<Result<reqwest::Proxy, BlockReason>> {
+    let Some(proxy) = parse_env_proxy(uri) else {
+        log::warn!("[proxy] captured system proxy is not a proxy URI reqwest reads");
+        return None;
+    };
+    let built = match scheme {
+        EnvScheme::Http => reqwest::Proxy::http(proxy.to_uri()),
+        EnvScheme::Https => reqwest::Proxy::https(proxy.to_uri()),
+    };
+    Some(built.map_err(|e| {
+        let cause = sone_core::error::format_error_chain(&e);
+        BlockReason::new(format!("captured system proxy unusable: {cause}"))
+    }))
 }
 
 fn derive_route(
@@ -60,23 +62,8 @@ fn derive_route(
     }
 }
 
-/// The system's configuration arrives as a thunk, for two reasons.
-///
-/// It must be *lazy*: producing it parses captured URIs, and parsing a
-/// SOCKS URI with remote DNS resolves its host. `main` builds a client
-/// synchronously before the first window opens. Evaluating it eagerly would
-/// stall startup on a `getaddrinfo` for a value the proxied path discards
-/// unused — and the ordinary configuration, sidecar on and settings on, is
-/// exactly that path. Only the `Direct` arm needs it.
-///
-/// (Settings that cannot be planned never arrive here at all: `from_settings`
-/// blocks the cell before building anything. And `route` cannot currently fail
-/// for `Capability::Api` — its refusals are all audio capabilities — so `Via`
-/// is the one path that would have paid for an eager capture.)
-///
-/// And it is a parameter rather than a global read so the `Direct` behaviour
-/// can be tested at all: the real capture is a process-wide cell that can only
-/// be written once, before any test runs.
+/// The system's configuration arrives as a thunk only the `Direct` arm calls,
+/// so tests can hand it in: the real capture is a process-wide cell written once.
 fn build_client_with(
     p: &ProxyPlan,
     env: &HostCaps,
@@ -96,22 +83,28 @@ fn build_client_with(
         // SONE's proxy off — and without this their traffic would go direct
         // instead of through the proxy their system is configured for. We
         // destroyed the information `Direct` depends on, so we hand it back.
-        Route::NoProxy => builder = restore_system_proxy(builder, system()),
+        Route::NoProxy => builder = restore_system_proxy(builder, system())?,
         Route::Via { uri, creds } => {
             // Credentials never travel in the URI: `Route::Via` keeps them
             // apart and `basic_auth` is the only thing that reunites them.
-            let mut obj = reqwest::Proxy::all(&uri)
-                .map_err(|e| BlockReason::new(format!("proxy unusable ({uri}): {e}")))?;
+            let mut obj = reqwest::Proxy::all(&uri).map_err(|e| {
+                let cause = sone_core::error::format_error_chain(&e);
+                BlockReason::new(format!("proxy unusable ({uri}): {cause}"))
+            })?;
+            // `basic_auth` writes the credentials into the proxy URL, whose
+            // user info keeps a `%` unescaped, and hyper-util percent-decodes
+            // it again, so a literal `%41` would arrive as `A`.
             if let Some(c) = creds {
-                obj = obj.basic_auth(&c.user, &c.pass);
+                obj = obj.basic_auth(&percent::encode(&c.user), &percent::encode(&c.pass));
             }
             builder = builder.proxy(obj);
         }
     }
 
-    builder
-        .build()
-        .map_err(|e| BlockReason::new(format!("could not build HTTP client: {e}")))
+    builder.build().map_err(|e| {
+        let cause = sone_core::error::format_error_chain(&e);
+        BlockReason::new(format!("could not build HTTP client: {cause}"))
+    })
 }
 
 /// Re-attach the system proxy configuration SONE removed from the environment.
@@ -119,16 +112,19 @@ fn build_client_with(
 /// Only reached on the `Direct` route — while SONE is proxying, its own plan is
 /// the whole answer and the captured configuration must stay out of it.
 ///
-/// A captured value that reqwest rejects is logged and skipped rather than
-/// blocking: it would have been ignored by auto-detection too, so refusing to
-/// build a client over it would turn a malformed shell variable into a dead
-/// app.
+/// A captured value detection would ignore is logged and skipped rather than
+/// blocking, so a malformed shell variable does not turn into a dead app. A
+/// value detection would use but the HTTP client cannot build blocks the whole
+/// client, both schemes included. That is an empty host, which detection would
+/// fail every request through, or a host the URL parser rejects such as
+/// `proxy.1`, which detection would dial. Neither can be expressed as a proxy
+/// object, and skipping one would send that scheme direct.
 fn restore_system_proxy(
     mut builder: reqwest::ClientBuilder,
     system: CapturedProxies,
-) -> reqwest::ClientBuilder {
+) -> Result<reqwest::ClientBuilder, BlockReason> {
     if system.is_empty() {
-        return builder;
+        return Ok(builder);
     }
     let bypass = system
         .no_proxy
@@ -136,12 +132,11 @@ fn restore_system_proxy(
         .and_then(reqwest::NoProxy::from_string);
 
     // The objects arrive built: `system_proxy_from_env` parsed each captured
-    // value exactly once, for the scheme it fills. Re-parsing them here would
-    // mean a second `getaddrinfo` for every socks value.
+    // value exactly once, for the scheme it fills.
     for obj in [system.http, system.https].into_iter().flatten() {
-        builder = builder.proxy(obj.no_proxy(bypass.clone()));
+        builder = builder.proxy(obj?.no_proxy(bypass.clone()));
     }
-    builder
+    Ok(builder)
 }
 
 /// Did this request fail before any answer came back?
@@ -268,13 +263,9 @@ impl ProxiedHttp {
         self.read().state.clone()
     }
 
-    /// Swap in the client for a new plan. Blocking: `build_client` may resolve
-    /// the proxy host, so call it off the async runtime (`spawn_blocking`).
-    ///
-    /// `Err` is *this* caller's own build outcome, not the cell's. It stays
-    /// true even when a newer caller's generation wins the store below, so a
-    /// caller is told what its own settings did rather than what someone
-    /// else's did — which is what reading the cell back would report.
+    /// Swaps in the client for a new plan and returns this caller's own build
+    /// outcome, even when a newer caller wins the store. Blocking: building a
+    /// TLS connector takes milliseconds, so call it from `spawn_blocking`.
     pub fn replace(&self, p: &ProxyPlan, env: &HostCaps) -> Result<(), BlockReason> {
         self.replace_at(self.claim(), p, env)
     }
@@ -286,8 +277,8 @@ impl ProxiedHttp {
         p: &ProxyPlan,
         env: &HostCaps,
     ) -> Result<(), BlockReason> {
-        // Deliberately outside every lock: this can block on `getaddrinfo`, and
-        // a reader or a concurrent `block` must never wait on that.
+        // Deliberately outside every lock: building takes milliseconds, and a
+        // reader or a concurrent `block` must never wait on that.
         let built = build_client(p, env);
         let outcome = match &built {
             Ok(_) => Ok(()),
@@ -318,8 +309,8 @@ impl ProxiedHttp {
     ///
     /// `Err` means egress is now blocked, and carries why. Both ways of
     /// failing arrive here: settings that form no plan at all, and a plan
-    /// whose client cannot be built (SOCKS5 resolves the proxy host eagerly,
-    /// so `plan` cannot see that one coming).
+    /// whose client cannot be built (an HTTP proxy host such as
+    /// `999.999.999.999` passes `plan` and fails the HTTP client's URL parsing).
     pub fn apply(&self, s: &crate::ProxySettings, env: &HostCaps) -> Result<(), BlockReason> {
         self.apply_at(self.claim(), s, env)
     }
@@ -472,8 +463,18 @@ mod tests {
         }
     }
 
-    /// `Capability::Api` spells SOCKS5 as `socks5h`, and that is the scheme
-    /// reqwest resolves eagerly. See `unresolvable_proxy_host_*` below.
+    // Plans fine, because every character is allowed in a host, and fails
+    // the HTTP client's URL parsing, because it is no IPv4 address.
+    const INVALID_IPV4_HOST: &str = "999.999.999.999";
+
+    fn has_intercept(debug: &str, slot: &str, uri: &str) -> bool {
+        debug.contains(&format!("{slot}: Intercept {{ uri: {uri}/ }}"))
+    }
+
+    fn intercepts_everything(debug: &str, uri: &str) -> bool {
+        has_intercept(debug, "http", uri) && has_intercept(debug, "https", uri)
+    }
+
     fn enabled_socks(host: &str, port: u16) -> ProxySettings {
         ProxySettings {
             proxy_type: ProxyType::Socks5,
@@ -481,43 +482,30 @@ mod tests {
         }
     }
 
-    /// The real parser, not the stand-in `proxy.rs` tests use: an unparseable
-    /// uppercase value must fall through to the lowercase one, exactly as
-    /// reqwest 0.11.27's own detection would have. Getting this wrong leaves
-    /// the user with no http proxy where they had a working one.
+    /// `Proxy::http` accepts `ftp://nope:1`, which detection drops, so the slot
+    /// falls back to `ALL_PROXY` and the hidden lowercase spelling stays unused.
     #[test]
-    fn the_real_parser_falls_through_from_an_unparseable_uppercase_value() {
-        // `ftp://` is genuinely rejected by `into_proxy_scheme`, which knows
-        // only http, https and socks5. A bare word would NOT do: reqwest
-        // accepts `garbage` as `http://garbage`, so a test written with one
-        // would pass while asserting something untrue about reqwest.
+    fn the_real_parser_drops_what_detection_drops_and_falls_back_to_all_proxy() {
         let vars = [
             ("HTTP_PROXY", "ftp://nope:1"),
             ("http_proxy", "http://ok:1"),
+            ("ALL_PROXY", "http://all:1"),
         ]
         .map(|(k, v)| (k.to_string(), v.to_string()));
 
-        let e = crate::proxy::system_proxy_from_env(&vars, |scheme, uri| match scheme {
-            EnvScheme::Http => reqwest::Proxy::http(uri).ok(),
-            EnvScheme::Https => reqwest::Proxy::https(uri).ok(),
-        });
-        assert!(e.http.is_some(), "the lowercase spelling must be used");
+        let e = crate::proxy::system_proxy_from_env(&vars, parse_captured_proxy);
 
         let caps = HostCaps::assume_all_present();
         let d = format!(
             "{:?}",
             build_client_with(&ProxyPlan::Direct, &caps, || e).unwrap()
         );
-        assert!(d.contains("Http(http://ok:1)"), "{d}");
+        assert!(intercepts_everything(&d, "http://all:1"), "{d}");
+        assert!(!d.contains("nope") && !d.contains("ok:1"), "{d}");
     }
 
-    /// Producing the captured environment parses URIs, and parsing a
-    /// `socks5h://` one resolves its host — so it must not happen on a path
-    /// that discards the result. `main` builds a client synchronously before
-    /// the first window opens. An eager call there would
-    /// become a `getaddrinfo` stall at startup in the ordinary configuration:
-    /// sidecar on, settings on, so the route is `Via` and the captured values
-    /// are never looked at.
+    /// While SONE proxies, its plan is the whole answer, so the captured
+    /// environment is not even produced.
     ///
     /// Observable because the thunk is the seam: a real call flips the flag.
     #[test]
@@ -534,8 +522,7 @@ mod tests {
         assert!(
             !asked.get(),
             "the captured environment was produced for a proxied plan, where it \
-             is thrown away — that is a `getaddrinfo` on the startup thread for \
-             nothing"
+             is thrown away"
         );
     }
 
@@ -559,8 +546,8 @@ mod tests {
 
     fn corporate() -> CapturedProxies {
         CapturedProxies {
-            http: Some(proxy_for("http://corp:8080")),
-            https: Some(reqwest::Proxy::https("http://corp:8443").unwrap()),
+            http: Some(Ok(proxy_for("http://corp:8080"))),
+            https: Some(Ok(reqwest::Proxy::https("http://corp:8443").unwrap())),
             no_proxy: Some("intranet.example".into()),
         }
     }
@@ -577,8 +564,8 @@ mod tests {
         let caps = HostCaps::assume_all_present();
         let c = build_client_with(&ProxyPlan::Direct, &caps, corporate).unwrap();
         let d = format!("{c:?}");
-        assert!(d.contains("Http(http://corp:8080)"), "{d}");
-        assert!(d.contains("Https(http://corp:8443)"), "{d}");
+        assert!(has_intercept(&d, "http", "http://corp:8080"), "{d}");
+        assert!(has_intercept(&d, "https", "http://corp:8443"), "{d}");
         // The bypass list travels with them, or every intranet host that was
         // meant to go direct starts going through the proxy instead.
         assert!(d.contains("intranet.example"), "{d}");
@@ -591,12 +578,11 @@ mod tests {
     fn an_unscrubbed_direct_client_carries_no_proxy_of_our_own() {
         let caps = HostCaps::assume_all_present();
         let c = build_client_with(&ProxyPlan::Direct, &caps, CapturedProxies::default).unwrap();
-        // reqwest's own `System(...)` entry, still doing its own detection —
-        // and nothing we put there.
+        // the HTTP client's own system matcher, still doing its own detection. Debug
+        // prints it as a plain `Matcher` like ours, so the count is what tells
+        // that nothing was added beside it.
         let d = format!("{c:?}");
-        assert!(d.contains("Proxy(System("), "{d}");
-        assert!(!d.contains("Proxy(Http("), "{d}");
-        assert!(!d.contains("Proxy(Https("), "{d}");
+        assert_eq!(d.matches("Matcher").count(), 1, "{d}");
     }
 
     /// While SONE proxies, its own plan is the whole answer. Letting the
@@ -607,44 +593,11 @@ mod tests {
         let caps = HostCaps::assume_all_present();
         let p = plan(&enabled("127.0.0.1", 3128), &caps).unwrap();
         let d = format!("{:?}", build_client_with(&p, &caps, corporate).unwrap());
-        assert!(d.contains("All(http://127.0.0.1:3128)"), "{d}");
+        assert!(intercepts_everything(&d, "http://127.0.0.1:3128"), "{d}");
         assert!(
             !d.contains("corp"),
             "SONE's plan must be the only proxy: {d}"
         );
-    }
-
-    #[test]
-    fn the_socket_reads_a_proxy_value_exactly_when_the_http_client_does() {
-        let values = [
-            "proxy.local:8080",
-            "127.0.0.1:3128",
-            "proxy.local",
-            "http://proxy.local",
-            "HTTP://Proxy.Local:81",
-            "  http://proxy.local:81  ",
-            "https://proxy.local",
-            "socks5://127.0.0.1",
-            "SOCKS5H://127.0.0.1:9",
-            "http://[::1]:3128",
-            "http://us%40er:p%3Aw@proxy.local:1",
-            "user:secret@proxy.local:8080",
-            "http://a@b:pw@proxy.local:1",
-            "http://:pw@proxy.local:1",
-            "http://user@proxy.local:1",
-            "http://proxy.local:/x?y#z",
-            "ftp://proxy.local:21",
-            "http://:8080",
-            "proxy.local:99999",
-            "proxy.local:+80",
-            "http://[::1",
-            "",
-            "   ",
-        ];
-        for value in values {
-            let socket = crate::proxy_stream::system::parse_proxy(value).is_some();
-            assert_eq!(socket, reqwest::Proxy::http(value).is_ok(), "{value:?}");
-        }
     }
 
     /// A malformed shell variable must not take the app down. Auto-detection
@@ -658,14 +611,11 @@ mod tests {
             ("https_proxy", "http://corp:8443"),
         ]
         .map(|(k, v)| (k.to_string(), v.to_string()));
-        let sys = crate::proxy::system_proxy_from_env(&vars, |scheme, uri| match scheme {
-            EnvScheme::Http => reqwest::Proxy::http(uri).ok(),
-            EnvScheme::Https => reqwest::Proxy::https(uri).ok(),
-        });
+        let sys = crate::proxy::system_proxy_from_env(&vars, parse_captured_proxy);
         let c = build_client_with(&ProxyPlan::Direct, &caps, || sys)
             .expect("a malformed captured value must not block egress");
         let d = format!("{c:?}");
-        assert!(d.contains("Https(http://corp:8443)"), "{d}");
+        assert!(has_intercept(&d, "https", "http://corp:8443"), "{d}");
         assert!(!d.contains("nope"), "{d}");
     }
 
@@ -705,38 +655,72 @@ mod tests {
         assert!(build_client(&p, &caps).is_ok());
     }
 
+    /// The one failure `plan` cannot see, and it must surface as a block
+    /// reason, never a proxy-less client.
     #[test]
-    fn unresolvable_proxy_host_blocks_with_a_cause_instead_of_a_direct_client() {
-        // reqwest resolves a socks5/socks5h proxy host when the client is
-        // built, so this failure is invisible to plan() and must surface as a
-        // BlockReason, never a proxy-less client. `.invalid` is reserved by
-        // RFC 6761 and can never resolve, so the outcome does not depend on
-        // which resolver (or none) the machine has.
+    fn a_plannable_host_that_is_no_url_blocks_with_a_cause_instead_of_a_direct_client() {
         let caps = HostCaps::assume_all_present();
-        let p = plan(&enabled_socks("no-such-host.invalid", 3128), &caps).unwrap();
+        let p = plan(&enabled(INVALID_IPV4_HOST, 3128), &caps).unwrap();
         let err = ProxiedHttp::from_plan(&p, &caps).client().unwrap_err();
-        assert!(!err.cause.is_empty());
-        assert!(err.cause.contains("socks5h://no-such-host.invalid:3128"));
-        // Name the failure, not just its existence: without reqwest's `socks`
-        // feature `Proxy::all` still errors here, with "unknown proxy scheme",
-        // and this test would stay green while real SOCKS5 support was gone.
+        assert!(err.cause.contains(INVALID_IPV4_HOST), "{}", err.cause);
         assert!(
-            err.cause.contains("failed to lookup address"),
-            "expected an eager resolution failure, got: {}",
+            err.cause
+                .ends_with("): builder error: invalid IPv4 address"),
+            "{}",
             err.cause
         );
     }
 
+    /// the HTTP client looks a proxy host up only when a request goes out, so an
+    /// unresolvable one still builds. That is fail-closed: the client
+    /// intercepts every request, so it fails at the proxy rather than reaching
+    /// the network directly. `.invalid` is reserved by RFC 6761 and can never
+    /// resolve.
     #[test]
-    fn an_unresolvable_http_proxy_still_yields_a_fully_proxied_client() {
-        // Asymmetry worth pinning: reqwest defers the name lookup for an
-        // `http://` proxy, so the build succeeds. That is still fail-closed —
-        // the client intercepts every request, so it fails at the proxy rather
-        // than reaching the network directly.
+    fn an_unresolvable_proxy_still_yields_a_fully_proxied_client() {
         let caps = HostCaps::assume_all_present();
-        let p = plan(&enabled("no-such-host.invalid", 3128), &caps).unwrap();
-        let c = ProxiedHttp::from_plan(&p, &caps).client().unwrap();
-        assert!(format!("{c:?}").contains("All(http://no-such-host.invalid:3128)"));
+        for (settings, uri) in [
+            (
+                enabled("no-such-host.invalid", 3128),
+                "http://no-such-host.invalid:3128",
+            ),
+            (
+                enabled_socks("no-such-host.invalid", 3128),
+                "socks5h://no-such-host.invalid:3128",
+            ),
+        ] {
+            let p = plan(&settings, &caps).unwrap();
+            let c = ProxiedHttp::from_plan(&p, &caps).client().unwrap();
+            assert!(intercepts_everything(&format!("{c:?}"), uri), "{c:?}");
+        }
+    }
+
+    // The SOCKS route really speaks SOCKS5 to the proxy. Without the HTTP client's
+    // `socks` feature the same client still builds, so only the bytes on the
+    // wire tell that the support is there.
+    #[tokio::test]
+    async fn a_socks_route_greets_the_proxy_in_socks5() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let caps = HostCaps::assume_all_present();
+        let p = plan(&enabled_socks("127.0.0.1", port), &caps).unwrap();
+        let client = ProxiedHttp::from_plan(&p, &caps).client().unwrap();
+        let request = tokio::spawn(async move {
+            let _ = client.get("http://origin.invalid/").send().await;
+        });
+
+        let (mut stream, _) = tokio::time::timeout(Duration::from_secs(5), listener.accept())
+            .await
+            .expect("the client never dialed the proxy")
+            .unwrap();
+        let mut version = [0u8; 1];
+        tokio::io::AsyncReadExt::read_exact(&mut stream, &mut version)
+            .await
+            .unwrap();
+        drop(stream);
+        request.await.unwrap();
+
+        assert_eq!(version, [5]);
     }
 
     /// A client that is guaranteed unproxied, whatever the developer's shell
@@ -932,10 +916,10 @@ mod tests {
         let caps = HostCaps::assume_all_present();
         let h = ProxiedHttp::from_plan(&ProxyPlan::Direct, &caps);
         let clone = h.clone();
-        let p = plan(&enabled_socks("no-such-host.invalid", 3128), &caps).unwrap();
+        let p = plan(&enabled(INVALID_IPV4_HOST, 3128), &caps).unwrap();
         assert!(
             h.replace(&p, &caps).is_err(),
-            "an unresolvable proxy must report its own build failure"
+            "an unbuildable proxy must report its own build failure"
         );
         // The clone observes the new state: there is one cell, not two clients.
         assert!(clone.client().is_err());
@@ -969,11 +953,14 @@ mod tests {
         // Reading through the poison: an unrelated panic must not block egress,
         // and must not hand back a client that lost its proxy.
         let c = h.client().expect("a poisoned cell must not block egress");
-        assert!(format!("{c:?}").contains("All(http://127.0.0.1:3128)"));
+        assert!(intercepts_everything(
+            &format!("{c:?}"),
+            "http://127.0.0.1:3128"
+        ));
 
         // Writing through the poison: `replace` still lands, and a clone sees it.
         let observer = h.clone();
-        let blocked = plan(&enabled_socks("no-such-host.invalid", 3128), &caps).unwrap();
+        let blocked = plan(&enabled(INVALID_IPV4_HOST, 3128), &caps).unwrap();
         assert!(h.replace(&blocked, &caps).is_err());
         assert!(
             observer.client().is_err(),
@@ -1006,7 +993,7 @@ mod tests {
     /// The falsifying test for the generation guard. Note the direction: the
     /// SLOW build is the one that yields a real client (~17ms to stand up a
     /// connector), and the FAST one is the blocked plan (~0.3ms, because
-    /// `Proxy::all` rejects `socks5h://…invalid` before any connector is built).
+    /// `Proxy::all` rejects the `999.999.999.999` URL before any connector is built).
     /// So the stale winner under a broken implementation is a *usable* client
     /// built from settings the user already replaced.
     #[test]
@@ -1016,7 +1003,7 @@ mod tests {
         for _ in 0..16 {
             let h = ProxiedHttp::from_plan(&ProxyPlan::Direct, &caps);
             let older = plan(&enabled("127.0.0.1", 3128), &caps).unwrap();
-            let newer = plan(&enabled_socks("no-such-host.invalid", 3128), &caps).unwrap();
+            let newer = plan(&enabled(INVALID_IPV4_HOST, 3128), &caps).unwrap();
 
             let before = h.next.load(Ordering::SeqCst);
             let slow = h.clone();
@@ -1035,7 +1022,7 @@ mod tests {
 
             let err = h.client().unwrap_err();
             assert!(
-                err.cause.contains("no-such-host.invalid"),
+                err.cause.contains(INVALID_IPV4_HOST),
                 "the newest settings must win even though their predecessor's \
                  build finished last; cell holds a client from the old ones"
             );
@@ -1071,7 +1058,7 @@ mod tests {
             .client()
             .expect("a usable plan must still yield a usable client");
         assert!(
-            format!("{c:?}").contains("All(http://127.0.0.1:3128)"),
+            intercepts_everything(&format!("{c:?}"), "http://127.0.0.1:3128"),
             "a late `Direct` build must not strip the proxy the user re-enabled: {c:?}"
         );
 
@@ -1091,7 +1078,7 @@ mod tests {
         );
         let c = h.client().unwrap();
         assert!(
-            !format!("{c:?}").contains("All(http://127.0.0.1:3128)"),
+            !intercepts_everything(&format!("{c:?}"), "http://127.0.0.1:3128"),
             "a late proxied build must not outlive the settings that asked for it"
         );
     }
@@ -1121,7 +1108,7 @@ mod tests {
 
         let c = h.client().expect("a usable plan yields a client");
         assert!(
-            format!("{c:?}").contains("All(http://127.0.0.1:3128)"),
+            intercepts_everything(&format!("{c:?}"), "http://127.0.0.1:3128"),
             "apply_at took a fresh generation instead of the one it was given,              so the older save won the cell: {c:?}"
         );
     }
@@ -1129,7 +1116,7 @@ mod tests {
     /// A smoke test, and labelled as one so it is not mistaken for the proof.
     ///
     /// The property — `block` runs inline on the async runtime and must never
-    /// wait on another writer's `getaddrinfo` — is carried by the structure:
+    /// wait on another writer's build — is carried by the structure:
     /// `replace` builds outside every lock, so there is nothing for `block` to
     /// queue behind. The structure is what to check in review.
     ///
@@ -1139,7 +1126,7 @@ mod tests {
     /// needs a build that blocks for a controllable duration, which means
     /// injecting the builder; that is worth doing the day the structure
     /// changes, and until then this catches only a gross regression — a lock
-    /// held across a real DNS timeout.
+    /// held across something far slower than a build.
     #[test]
     fn block_does_not_visibly_queue_behind_a_slow_replace_smoke() {
         let caps = HostCaps::assume_all_present();
@@ -1226,28 +1213,27 @@ mod tests {
         let c = observer
             .client()
             .expect("a valid save must unblock the cell");
-        assert!(format!("{c:?}").contains("All(http://127.0.0.1:3128)"));
+        assert!(intercepts_everything(
+            &format!("{c:?}"),
+            "http://127.0.0.1:3128"
+        ));
     }
 
     #[test]
     fn apply_reports_the_failures_plan_cannot_see() {
-        // A SOCKS5 host resolves when the client is built, so `plan` says yes
-        // and the build says no. `apply` must still hand that back: the save
-        // path has nothing else to report to the user, and reading the cell
-        // instead would report whatever a concurrent caller left there.
+        // `plan` says yes and the build says no. `apply` must still hand that
+        // back: the save path has nothing else to report to the user, and
+        // reading the cell instead would report whatever a concurrent caller
+        // left there.
         let caps = HostCaps::assume_all_present();
         let h = ProxiedHttp::from_plan(&ProxyPlan::Direct, &caps);
-        let s = enabled_socks("no-such-host.invalid", 3128);
+        let s = enabled(INVALID_IPV4_HOST, 3128);
         assert!(plan(&s, &caps).is_ok(), "this must fail at build, not plan");
 
         let err = h
             .apply(&s, &caps)
             .expect_err("an unbuildable plan must not report success");
-        assert!(
-            err.cause.contains("no-such-host.invalid"),
-            "got: {}",
-            err.cause
-        );
+        assert!(err.cause.contains(INVALID_IPV4_HOST), "got: {}", err.cause);
         assert!(
             h.client().is_err(),
             "and the cell must be blocked, not direct"
@@ -1273,5 +1259,154 @@ mod tests {
         assert_eq!(h.route(), proxied.route(Capability::Api, &caps));
         h.replace(&proxied, &caps).unwrap();
         assert!(!changes.has_changed().unwrap());
+    }
+
+    async fn read_proxied_request_head(
+        client: reqwest::Client,
+        listener: tokio::net::TcpListener,
+    ) -> String {
+        use tokio::io::AsyncReadExt;
+
+        let request = tokio::spawn(async move {
+            let _ = client.get("http://origin.invalid/").send().await;
+        });
+        let head_future = async {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut head = Vec::new();
+            while !head.ends_with(b"\r\n\r\n") {
+                let mut byte = [0u8; 1];
+                if stream.read(&mut byte).await.unwrap() == 0 {
+                    break;
+                }
+                head.push(byte[0]);
+            }
+            head
+        };
+        let head = tokio::time::timeout(Duration::from_secs(5), head_future)
+            .await
+            .expect("the client never sent a request to the proxy");
+        request.await.unwrap();
+        String::from_utf8(head).unwrap()
+    }
+
+    fn format_basic_header(login: &str) -> String {
+        use base64::Engine;
+        let encoded = base64::engine::general_purpose::STANDARD.encode(login);
+        format!("proxy-authorization: Basic {encoded}\r\n")
+    }
+
+    #[tokio::test]
+    async fn proxy_credentials_reach_the_proxy_byte_for_byte() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let caps = HostCaps::assume_all_present();
+        let mut settings = enabled("127.0.0.1", port);
+        settings.username = Some("b%40b".into());
+        settings.password = Some("p%41ss:wörd@".into());
+        let client = ProxiedHttp::from_settings(&settings, &caps)
+            .client()
+            .unwrap();
+
+        let head = read_proxied_request_head(client, listener).await;
+
+        assert!(
+            head.contains(&format_basic_header("b%40b:p%41ss:wörd@")),
+            "{head}"
+        );
+    }
+
+    #[tokio::test]
+    async fn restored_system_proxy_credentials_are_decoded_once() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let value = format!("http://us%40er:p%3Aw@127.0.0.1:{port}");
+        let vars = [("HTTP_PROXY".to_string(), value)];
+        let capture = crate::proxy::system_proxy_from_env(&vars, parse_captured_proxy);
+        let caps = HostCaps::assume_all_present();
+        let client = build_client_with(&ProxyPlan::Direct, &caps, || capture).unwrap();
+
+        let head = read_proxied_request_head(client, listener).await;
+
+        assert!(head.contains(&format_basic_header("us@er:p:w")), "{head}");
+    }
+
+    // The restored value travels through the HTTP client's `Url` and is parsed again
+    // by hyper-util, and a value that does not survive that loses its
+    // intercept without an error.
+    #[test]
+    fn a_restored_system_proxy_is_dialed_where_detection_dials() {
+        use hyper_util::client::proxy::matcher::Matcher;
+
+        fn find_dial_target(uri: &http::Uri) -> (String, String, u16) {
+            let scheme = uri.scheme_str().unwrap().to_string();
+            let default_port = if scheme == "https" { 443 } else { 80 };
+            let host = uri.host().unwrap().to_ascii_lowercase();
+            (scheme, host, uri.port_u16().unwrap_or(default_port))
+        }
+
+        let caps = HostCaps::assume_all_present();
+        let origin: http::Uri = "http://origin.example/".parse().unwrap();
+        for value in [
+            "proxy.local:8080",
+            "127.0.0.1:3128",
+            "proxy.local",
+            "HTTP://Proxy.Local:81",
+            "https://proxy.local",
+            "socks5://127.0.0.1",
+            "socks4a://proxy.local:1",
+            "http://[::1]:3128",
+            "http://us%40er:p%3Aw@proxy.local:1",
+            "user:secret@proxy.local:8080",
+            "http://a@b:pw@proxy.local:1",
+            "http://proxy.local:/x?y#z",
+            "proxy.local:99999",
+            "proxy.local:+80",
+        ] {
+            let intercept = Matcher::builder()
+                .http(value.to_string())
+                .build()
+                .intercept(&origin)
+                .expect("detection uses every value here");
+            let vars = [("HTTP_PROXY".to_string(), value.to_string())];
+            let capture = crate::proxy::system_proxy_from_env(&vars, parse_captured_proxy);
+            let client = build_client_with(&ProxyPlan::Direct, &caps, || capture).unwrap();
+            let debug = format!("{client:?}");
+            let restored_uri = debug
+                .split_once("http: Intercept { uri: ")
+                .and_then(|(_, rest)| rest.split_once(' '))
+                .map(|(uri, _)| uri.parse::<http::Uri>().unwrap());
+
+            assert_eq!(
+                restored_uri.as_ref().map(find_dial_target),
+                Some(find_dial_target(intercept.uri())),
+                "{value:?}: {debug}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_system_proxy_detection_uses_but_reqwest_cannot_build_blocks() {
+        let vars = [("HTTP_PROXY".to_string(), "http://:8080".to_string())];
+        let capture = crate::proxy::system_proxy_from_env(&vars, parse_captured_proxy);
+        let caps = HostCaps::assume_all_present();
+
+        let client = build_client_with(&ProxyPlan::Direct, &caps, || capture);
+
+        assert!(client.is_err(), "{client:?}");
+    }
+
+    #[tokio::test]
+    async fn a_refused_connection_keeps_its_cause_in_the_error_message() {
+        let (_, client) = direct_cell();
+        let addr = nothing_is_listening_here();
+
+        let error = client
+            .get(format!("http://{addr}/"))
+            .send()
+            .await
+            .unwrap_err();
+
+        let message = sone_core::SoneError::from(error).to_string();
+        assert!(message.contains("Connection refused"), "{message}");
     }
 }
