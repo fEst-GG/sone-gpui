@@ -1,7 +1,7 @@
 use gpui_kit::*;
 
 use super::page::render_page_root;
-use crate::appearance::{cover_glow, render_tracked_text, DerivedTheme, TypeRole};
+use crate::appearance::{cover_glow, DerivedTheme, TypeRole};
 use crate::navigation::{AppView, ViewSelected};
 
 pub fn render_load_failure<V: EventEmitter<ViewSelected> + 'static>(
@@ -79,43 +79,4 @@ pub fn render_cover_box(content: AnyElement, theme: &DerivedTheme) -> Div {
         .bg(theme.bg_surface_hover)
         .shadow(cover_glow())
         .child(content)
-}
-
-pub fn render_detail_title(kicker: &str, title: String, theme: &DerivedTheme) -> Div {
-    div()
-        .flex()
-        .flex_col()
-        .gap_2()
-        .pb_1()
-        .min_w_0()
-        .child(
-            div()
-                .text_size(px(12.))
-                .font_weight(TypeRole::LabelMedium.emphasized_weight())
-                .text_color(theme.text_secondary)
-                .child(render_tracked_text(&kicker.to_uppercase(), 12., 0.1)),
-        )
-        .child(
-            div()
-                .text_size(px(42.))
-                .line_height(px(52.5))
-                .font_weight(TypeRole::DisplayMedium.emphasized_weight())
-                .text_color(theme.text_primary)
-                .text_ellipsis()
-                .line_clamp(2)
-                .child(title),
-        )
-}
-
-pub fn render_detail_row(cover: Div, text: Div) -> Div {
-    div()
-        .px_8()
-        .pb_8()
-        .pt_8()
-        .flex()
-        .items_end()
-        .gap(px(28.))
-        .relative()
-        .child(cover)
-        .child(text)
 }

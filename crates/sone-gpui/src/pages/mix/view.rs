@@ -9,9 +9,8 @@ use crate::menu::MenuTarget;
 use crate::navigation::{AppView, ViewSelected};
 use crate::pages::banner::{render_cover_banner, to_low_resolution_url, BannerVariant};
 use crate::pages::controls::{render_action_buttons, render_source_buttons, ActionButton};
-use crate::pages::detail::{
-    render_cover_box, render_detail_row, render_detail_title, render_go_back, render_load_failure,
-};
+use crate::pages::detail::{render_cover_box, render_go_back, render_load_failure};
+use crate::pages::detail_header::DetailHeader;
 use crate::pages::links::render_artist_links;
 use crate::pages::loading::LoadState;
 use crate::pages::not_found::render_not_found_content;
@@ -70,7 +69,13 @@ impl MixView {
         }
     }
 
-    fn render_header(&self, data: &MixData, theme: &DerivedTheme, cx: &mut Context<Self>) -> Div {
+    fn render_header(
+        &self,
+        data: &MixData,
+        theme: &DerivedTheme,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let is_radio = self.is_track_radio();
         let seed = self.seed_artist(&data.tracks).filter(|_| is_radio);
         let total: u32 = data.tracks.iter().map(|track| track.duration).sum();
@@ -92,91 +97,90 @@ impl MixView {
             .and_then(|artist| artist.picture.as_deref())
             .or(self.info.artist_picture.as_deref())
             .and_then(|id| to_tidal_artist_image_url(id, 160));
-        render_page_container().relative().child(render_detail_row(
-            render_cover_box(self.render_cover(theme), theme),
-            render_detail_title(
-                if is_radio { "Track Radio" } else { "Mix" },
-                self.title(),
-                theme,
-            )
-            .map(|this| match (seed, subtitle) {
-                (Some(seed), _) => this.child(
-                    div()
-                        .mt_2()
-                        .flex()
-                        .items_center()
-                        .gap_2()
-                        .min_w_0()
-                        .text_size(px(14.))
-                        .when_some(seed_picture, |this, picture| {
-                            this.child(
-                                div()
-                                    .size(px(24.))
-                                    .flex_shrink_0()
-                                    .rounded_full()
-                                    .overflow_hidden()
-                                    .bg(theme.bg_surface_hover)
-                                    .child(
-                                        TidalImage::new(Some(picture), ImageKind::Artist).circle(),
-                                    ),
-                            )
-                        })
-                        .child(
-                            render_artist_links("mix-seed", &[seed], "", theme, cx)
-                                .font_weight(TypeRole::TitleSmall.emphasized_weight())
-                                .text_color(theme.text_primary),
-                        ),
-                ),
-                (None, Some(subtitle)) => this.child(
-                    div()
-                        .mt_2()
-                        .max_w(px(800.))
-                        .text_size(px(14.))
-                        .line_height(px(20.))
-                        .text_color(theme.text_muted)
-                        .text_ellipsis()
-                        .line_clamp(2)
-                        .child(subtitle),
-                ),
-                (None, None) => this,
-            })
-            .child(
+        let buttons = render_source_buttons(
+            "mix",
+            (self.source_kind(), &self.mix_id),
+            &self.player,
+            theme,
+            cx,
+            |this: &mut Self, cx| this.play(None, false, cx),
+            |this: &mut Self, cx| this.play(None, true, cx),
+        );
+        let actions = render_action_buttons(
+            vec![
+                ActionButton::add_to_library(self.heart_target(), cx),
+                ActionButton::share(format!("https://tidal.com/mix/{}", self.mix_id)),
+                ActionButton::more(MenuTarget::Media(self.resolve_media_target())),
+            ],
+            theme,
+        );
+        let mut details = Vec::new();
+        match (seed, subtitle) {
+            (Some(seed), _) => details.push(
                 div()
                     .mt_2()
-                    .text_size(px(12.))
-                    .text_color(theme.text_muted)
-                    .child(count),
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .min_w_0()
+                    .text_size(px(14.))
+                    .when_some(seed_picture, |this, picture| {
+                        this.child(
+                            div()
+                                .size(px(24.))
+                                .flex_shrink_0()
+                                .rounded_full()
+                                .overflow_hidden()
+                                .bg(theme.bg_surface_hover)
+                                .child(TidalImage::new(Some(picture), ImageKind::Artist).circle()),
+                        )
+                    })
+                    .child(
+                        render_artist_links("mix-seed", &[seed], "", theme, cx)
+                            .font_weight(TypeRole::TitleSmall.emphasized_weight())
+                            .text_color(theme.text_primary),
+                    )
+                    .into_any_element(),
             ),
-        ))
-    }
-
-    fn render_controls(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> Div {
-        let share = format!("https://tidal.com/mix/{}", self.mix_id);
-        render_page_container().child(
+            (None, Some(subtitle)) => details.push(
+                div()
+                    .mt_2()
+                    .max_w(px(800.))
+                    .text_size(px(14.))
+                    .line_height(px(20.))
+                    .text_color(theme.text_muted)
+                    .text_ellipsis()
+                    .line_clamp(2)
+                    .child(subtitle)
+                    .into_any_element(),
+            ),
+            (None, None) => {}
+        }
+        details.push(
             div()
-                .px_8()
-                .py_5()
-                .flex()
-                .items_center()
-                .justify_between()
-                .child(render_source_buttons(
-                    "mix",
-                    (self.source_kind(), &self.mix_id),
-                    &self.player,
-                    theme,
-                    cx,
-                    |this: &mut Self, cx| this.play(None, false, cx),
-                    |this: &mut Self, cx| this.play(None, true, cx),
-                ))
-                .child(render_action_buttons(
-                    vec![
-                        ActionButton::add_to_library(self.heart_target(), cx),
-                        ActionButton::share(share),
-                        ActionButton::more(MenuTarget::Media(self.resolve_media_target())),
-                    ],
-                    theme,
-                )),
+                .mt_2()
+                .text_size(px(12.))
+                .text_color(theme.text_muted)
+                .child(count)
+                .into_any_element(),
+        );
+        DetailHeader::new(
+            render_cover_box(self.render_cover(theme), theme).into_any_element(),
+            if is_radio { "Track Radio" } else { "Mix" },
+            self.title(),
+            buttons.into_any_element(),
+            theme,
         )
+        .banner(render_cover_banner(
+            self.image().map(|url| to_low_resolution_url(&url).into()),
+            BannerVariant::Blur,
+            theme,
+            window,
+            cx,
+        ))
+        .actions(actions)
+        .details(details)
+        .into_any_element()
     }
 
     fn render_tracks(&self, data: &MixData, theme: &DerivedTheme, cx: &mut Context<Self>) -> Div {
@@ -274,19 +278,7 @@ impl Render for MixView {
                 render_load_failure(icon, title, &message, &theme, cx).into_any_element()
             }
             LoadState::Ready(data) => render_page_root(&theme)
-                .child(
-                    div()
-                        .relative()
-                        .child(render_cover_banner(
-                            self.image().map(|url| to_low_resolution_url(&url).into()),
-                            BannerVariant::Blur,
-                            &theme,
-                            window,
-                            cx,
-                        ))
-                        .child(self.render_header(data, &theme, cx))
-                        .child(self.render_controls(&theme, cx)),
-                )
+                .child(self.render_header(data, &theme, window, cx))
                 .child(self.render_tracks(data, &theme, cx))
                 .into_any_element(),
         }

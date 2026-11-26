@@ -7,6 +7,7 @@ mod card_row;
 pub mod cards;
 pub mod controls;
 pub mod detail;
+pub mod detail_header;
 mod explore;
 mod feed;
 mod grid_section;

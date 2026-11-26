@@ -14,7 +14,8 @@ use crate::navigation::{AppView, ViewSelected};
 use crate::offline::DownloadToggle;
 use crate::pages::banner::{render_cover_banner, BannerVariant};
 use crate::pages::controls::{render_action_buttons, render_source_buttons, ActionButton};
-use crate::pages::detail::{render_cover_box, render_detail_title, render_load_failure};
+use crate::pages::detail::{render_cover_box, render_load_failure};
+use crate::pages::detail_header::DetailHeader;
 use crate::pages::json::JsonExt;
 use crate::pages::links::{parse_artist_refs, render_artist_links};
 use crate::pages::loading::LoadState;
@@ -50,9 +51,14 @@ fn render_quality_pill(
 }
 
 impl AlbumView {
-    fn render_header(&self, data: &AlbumData, theme: &DerivedTheme, cx: &mut Context<Self>) -> Div {
+    fn render_header(
+        &self,
+        data: &AlbumData,
+        theme: &DerivedTheme,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let album = &data.album;
-        let title = self.title();
         let cover = album.text("cover").filter(|cover| !cover.is_empty());
         let artists = parse_artist_refs(album);
         let artist_picture = album
@@ -86,140 +92,121 @@ impl AlbumView {
             .unwrap_or_default();
         let badge = resolve_quality_tier(&tags, album.text("audioQuality"));
         let is_ai = album.flag("ai") == Some(true);
-        render_page_container().relative().child(
-            div()
-                .px_8()
-                .pb_8()
-                .pt_8()
-                .flex()
-                .items_end()
-                .gap(px(28.))
-                .relative()
-                .child(render_cover_box(
-                    TidalImage::new(
-                        cover.and_then(|id| to_tidal_image_url(id, 640)),
-                        ImageKind::Album,
-                    )
-                    .rounded(px(8.))
-                    .into_any_element(),
-                    theme,
-                ))
-                .child(
-                    render_detail_title("Album", title, theme)
-                        .child(
-                            div()
-                                .mt_2()
-                                .flex()
-                                .items_center()
-                                .gap_2()
-                                .min_w_0()
-                                .text_size(px(14.))
-                                .when_some(artist_picture, |this, picture| {
-                                    this.child(
-                                        div()
-                                            .size(px(24.))
-                                            .flex_shrink_0()
-                                            .rounded_full()
-                                            .overflow_hidden()
-                                            .bg(theme.bg_surface_hover)
-                                            .child(
-                                                TidalImage::new(Some(picture), ImageKind::Artist)
-                                                    .circle(),
-                                            ),
-                                    )
-                                })
-                                .child(
-                                    render_artist_links(
-                                        "album-artist",
-                                        &artists,
-                                        "Unknown Artist",
-                                        theme,
-                                        cx,
-                                    )
-                                    .font_weight(TypeRole::TitleSmall.emphasized_weight())
-                                    .text_color(theme.text_primary),
-                                ),
-                        )
-                        .when(track_count.is_some() || duration > 0, |this| {
-                            let mut text = String::new();
-                            if let Some(count) = track_count {
-                                text.push_str(&format_track_count(count as usize));
-                            }
-                            if duration > 0 {
-                                text.push_str(&format!(" ({})", format_total_duration(duration)));
-                            }
-                            this.child(
-                                div()
-                                    .text_size(px(12.))
-                                    .line_height(px(18.))
-                                    .text_color(theme.text_muted)
-                                    .child(render_tracked_text(&text, 12., 0.025)),
-                            )
-                        })
-                        .when(year.is_some() || badge.is_some() || is_ai, |this| {
-                            this.child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap_2()
-                                    .text_size(px(12.))
-                                    .text_color(theme.text_muted)
-                                    .children(year)
-                                    .when(is_ai, |this| {
-                                        this.child(crate::library::track_list::render_ai_badge(
-                                            theme,
-                                        ))
-                                    })
-                                    .when_some(badge, |this, tier| {
-                                        this.child(render_quality_pill(tier.label(), tier, theme))
-                                    }),
-                            )
-                        }),
-                ),
-        )
-    }
-
-    fn render_controls(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> Div {
-        let source_id = self.album_id.to_string();
         let album_id = self.album_id;
-        render_page_container().child(
-            div()
-                .px_8()
-                .py_5()
-                .flex()
-                .items_center()
-                .justify_between()
-                .child(render_source_buttons(
-                    "album",
-                    ("album", &source_id),
-                    &self.player,
-                    theme,
-                    cx,
-                    |this: &mut Self, cx| this.play(None, false, cx),
-                    |this: &mut Self, cx| this.play(None, true, cx),
-                ))
-                .child(
-                    div()
-                        .flex()
-                        .items_end()
-                        .gap_6()
-                        .child(render_action_buttons(
-                            vec![ActionButton::add_to_library(self.heart_target(), cx)],
-                            theme,
-                        ))
-                        .child(self.render_download())
-                        .child(render_action_buttons(
-                            vec![
-                                ActionButton::share(format!("https://tidal.com/album/{album_id}")),
-                                ActionButton::more(MenuTarget::Media(MediaTarget::Album {
-                                    album_id,
-                                    title: self.title(),
-                                })),
-                            ],
-                            theme,
-                        )),
-                ),
+        let source_id = album_id.to_string();
+        let buttons = render_source_buttons(
+            "album",
+            ("album", &source_id),
+            &self.player,
+            theme,
+            cx,
+            |this: &mut Self, cx| this.play(None, false, cx),
+            |this: &mut Self, cx| this.play(None, true, cx),
+        );
+        let actions = div()
+            .flex()
+            .items_end()
+            .gap_6()
+            .child(render_action_buttons(
+                vec![ActionButton::add_to_library(self.heart_target(), cx)],
+                theme,
+            ))
+            .child(self.render_download())
+            .child(render_action_buttons(
+                vec![
+                    ActionButton::share(format!("https://tidal.com/album/{album_id}")),
+                    ActionButton::more(MenuTarget::Media(MediaTarget::Album {
+                        album_id,
+                        title: self.title(),
+                    })),
+                ],
+                theme,
+            ));
+        let banner = data
+            .album
+            .text("cover")
+            .and_then(|id| to_tidal_image_url(id, 1280));
+        let art = TidalImage::new(
+            cover.and_then(|id| to_tidal_image_url(id, 640)),
+            ImageKind::Album,
         )
+        .rounded(px(8.));
+        let mut details = vec![div()
+            .mt_2()
+            .flex()
+            .items_center()
+            .gap_2()
+            .min_w_0()
+            .text_size(px(14.))
+            .when_some(artist_picture, |this, picture| {
+                this.child(
+                    div()
+                        .size(px(24.))
+                        .flex_shrink_0()
+                        .rounded_full()
+                        .overflow_hidden()
+                        .bg(theme.bg_surface_hover)
+                        .child(TidalImage::new(Some(picture), ImageKind::Artist).circle()),
+                )
+            })
+            .child(
+                render_artist_links("album-artist", &artists, "Unknown Artist", theme, cx)
+                    .font_weight(TypeRole::TitleSmall.emphasized_weight())
+                    .text_color(theme.text_primary),
+            )
+            .into_any_element()];
+        if track_count.is_some() || duration > 0 {
+            let mut text = String::new();
+            if let Some(count) = track_count {
+                text.push_str(&format_track_count(count as usize));
+            }
+            if duration > 0 {
+                text.push_str(&format!(" ({})", format_total_duration(duration)));
+            }
+            details.push(
+                div()
+                    .text_size(px(12.))
+                    .line_height(px(18.))
+                    .text_color(theme.text_muted)
+                    .child(render_tracked_text(&text, 12., 0.025))
+                    .into_any_element(),
+            );
+        }
+        if year.is_some() || badge.is_some() || is_ai {
+            details.push(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .text_size(px(12.))
+                    .text_color(theme.text_muted)
+                    .children(year)
+                    .when(is_ai, |this| {
+                        this.child(crate::library::track_list::render_ai_badge(theme))
+                    })
+                    .when_some(badge, |this, tier| {
+                        this.child(render_quality_pill(tier.label(), tier, theme))
+                    })
+                    .into_any_element(),
+            );
+        }
+        DetailHeader::new(
+            render_cover_box(art.into_any_element(), theme).into_any_element(),
+            "Album",
+            self.title(),
+            buttons.into_any_element(),
+            theme,
+        )
+        .banner(render_cover_banner(
+            banner,
+            BannerVariant::Dark,
+            theme,
+            window,
+            cx,
+        ))
+        .actions(actions)
+        .details(details)
+        .into_any_element()
     }
 
     fn render_download(&self) -> DownloadToggle {
@@ -350,32 +337,14 @@ impl Render for AlbumView {
                 )
                 .into_any_element()
             }
-            LoadState::Ready(data) => {
-                let cover = data
-                    .album
-                    .text("cover")
-                    .and_then(|id| to_tidal_image_url(id, 1280));
-                render_page_root(&theme)
-                    .child(
-                        div()
-                            .relative()
-                            .child(render_cover_banner(
-                                cover,
-                                BannerVariant::Dark,
-                                &theme,
-                                window,
-                                cx,
-                            ))
-                            .child(self.render_header(data, &theme, cx))
-                            .child(self.render_controls(&theme, cx)),
-                    )
-                    .child(self.render_tracks(data, &theme, cx))
-                    .when(!data.tracks.is_empty(), |this| {
-                        this.child(self.render_footer(data, &theme))
-                    })
-                    .child(render_page_container().children(data.sections.iter().cloned()))
-                    .into_any_element()
-            }
+            LoadState::Ready(data) => render_page_root(&theme)
+                .child(self.render_header(data, &theme, window, cx))
+                .child(self.render_tracks(data, &theme, cx))
+                .when(!data.tracks.is_empty(), |this| {
+                    this.child(self.render_footer(data, &theme))
+                })
+                .child(render_page_container().children(data.sections.iter().cloned()))
+                .into_any_element(),
         }
     }
 }
