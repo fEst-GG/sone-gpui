@@ -11,6 +11,7 @@ use crate::appearance::{render_loved_icon, DerivedTheme, TypeRole};
 use crate::artwork::{ImageKind, TidalImage};
 use crate::collection::Library;
 use crate::menu::{MenuHost, PlaylistDraft};
+use crate::navigation::sidebar::SidebarMode;
 use crate::navigation::LibraryFilter;
 use crate::offline::Downloads;
 
@@ -159,9 +160,11 @@ impl LibraryPanel {
     }
 
     fn measure_cells(&self, window_width: f32) -> (f32, usize) {
-        let min_size = match self.view {
-            ListView::CompactGrid => 52.,
-            _ => 100.,
+        let min_size = match (self.view, self.mode == SidebarMode::Fullscreen) {
+            (ListView::CompactGrid, false) => 52.,
+            (ListView::CompactGrid, true) => 96.,
+            (_, false) => 100.,
+            (_, true) => 180.,
         };
         let measured = self.list_width.get().unwrap_or(268.);
         let width = measured.min(window_width) - 12.;
