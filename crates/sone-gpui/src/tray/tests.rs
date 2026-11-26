@@ -194,6 +194,8 @@ fn zbus_works_without_a_tokio_runtime() {
     let zbus: Vec<&str> = packages
         .filter(|package| package.contains("\nname = \"zbus\"\n"))
         .collect();
-    assert_eq!(zbus.len(), 1);
-    assert!(!zbus[0].contains("\"tokio\""), "{}", zbus[0]);
+    assert!(!zbus.is_empty());
+    for package in zbus {
+        assert!(!package.contains("\"tokio\""), "{package}");
+    }
 }
