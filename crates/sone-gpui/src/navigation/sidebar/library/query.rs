@@ -64,8 +64,11 @@ impl LibraryQuery {
             Owner::Others => !entry.is_own,
         });
         let is_downloaded_matching = !self.is_downloaded_only || entry.is_downloaded;
-        let is_text_matching =
-            self.text.is_empty() || entry.title.to_lowercase().contains(&self.text);
+        let is_text_matching = self.text.is_empty()
+            || entry
+                .title
+                .to_lowercase()
+                .contains(&self.text.to_lowercase());
         is_kind_matching && is_owner_matching && is_downloaded_matching && is_text_matching
     }
 }
@@ -144,7 +147,7 @@ mod tests {
             playlist("Rock", true, false),
         ];
         let mut query = LibraryQuery {
-            text: "ДЖАЗ".to_lowercase(),
+            text: "ДЖАЗ".into(),
             ..LibraryQuery::default()
         };
         assert_eq!(titles(&query, &entries), ["Вечерний джаз"]);
@@ -152,7 +155,7 @@ mod tests {
         query.toggle_downloaded();
         query.clear_chips();
 
-        assert_eq!(query.text, "джаз");
+        assert_eq!(query.text, "ДЖАЗ");
         assert!(!query.has_chips());
     }
 }

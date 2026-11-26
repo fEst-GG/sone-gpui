@@ -320,3 +320,18 @@ fn any_navigation_brings_the_page_back_from_the_full_screen_library(cx: &mut Tes
     let mode = layout.read_with(cx, |layout, cx| layout.sidebar.read(cx).mode());
     assert_eq!(mode, SidebarMode::Default);
 }
+
+#[gpui_kit::test]
+fn alt_combinations_are_ignored_while_typing(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let (layout, cx) = open_layout(cx);
+    visit(&layout, cx, &[first_view(), make_second_view()]);
+    cx.simulate_keystrokes("ctrl-k");
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+
+    cx.simulate_keystrokes("alt-left alt-shift-l alt-shift-right");
+
+    assert_eq!(current_view(&layout, cx), make_second_view());
+    let mode = layout.read_with(cx, |layout, cx| layout.sidebar.read(cx).mode());
+    assert_eq!(mode, SidebarMode::Default);
+}

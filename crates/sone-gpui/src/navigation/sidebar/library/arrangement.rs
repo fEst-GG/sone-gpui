@@ -3,7 +3,7 @@ use std::cmp::Reverse;
 use serde_json::{json, Value};
 
 use super::entry::{EntryTarget, LibraryEntry};
-use crate::collection::{Library, RecentKind};
+use crate::collection::Library;
 
 pub(super) const SORT_PREFERENCE: &str = "sidebar-sort";
 pub(super) const VIEW_PREFERENCE: &str = "sidebar-view";
@@ -95,16 +95,9 @@ impl ListSort {
 
     pub fn sort(self, entries: &mut [LibraryEntry], library: &Library, use_pins: bool) {
         let rank = |entry: &LibraryEntry| {
-            let (kind, id) = match &entry.target {
-                EntryTarget::Playlist(playlist) => (RecentKind::Playlists, playlist.uuid.as_str()),
-                EntryTarget::Folder(folder) => (RecentKind::Folders, folder.id.as_str()),
-                _ => return usize::MAX,
-            };
-            let recents = library.recent_ids(kind);
-            recents
-                .iter()
-                .position(|recent| recent == id)
-                .unwrap_or(usize::MAX)
+            let opened = library.opened_keys();
+            let position = opened.iter().position(|key| *key == entry.key);
+            position.unwrap_or(usize::MAX)
         };
         entries.sort_by_cached_key(|entry| match self.order {
             ListOrder::Recents => (rank(entry), String::new(), Reverse(entry.added_at.clone())),

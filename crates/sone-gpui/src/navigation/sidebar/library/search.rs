@@ -17,7 +17,7 @@ impl LibraryPanel {
                 self._search_subscription =
                     Some(cx.subscribe(&input, |this, input, event, cx| match event {
                         InputEvent::Change => {
-                            this.query.text = input.read(cx).value().trim().to_lowercase();
+                            this.query.text = input.read(cx).value().trim().to_string();
                             cx.notify();
                         }
                         InputEvent::Blur if this.query.text.is_empty() => {
@@ -69,7 +69,12 @@ impl LibraryPanel {
                 .text_color(theme.text_muted)
                 .hover(move |style| style.text_color(hover_text).bg(hover_bg))
                 .tooltip(|window, cx| new_tooltip("Search in Your Library").build(window, cx))
-                .child(svg().path("icons/search.svg").size(px(16.)))
+                .child(
+                    svg()
+                        .path("icons/search.svg")
+                        .size(px(16.))
+                        .text_color(theme.text_muted),
+                )
                 .on_click(cx.listener(|this, _, window, cx| this.open_search(window, cx)))
                 .into_any_element();
         };
@@ -132,7 +137,12 @@ impl LibraryPanel {
                         .text_color(theme.text_muted)
                         .hover(move |style| style.text_color(hover_text).bg(hover_bg))
                         .tooltip(|window, cx| new_tooltip("Clear search").build(window, cx))
-                        .child(svg().path("icons/x.svg").size(px(14.)))
+                        .child(
+                            svg()
+                                .path("icons/x.svg")
+                                .size(px(14.))
+                                .text_color(theme.text_muted),
+                        )
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.clear_search(window, cx);
                             if let Some(input) = &this.search_input {

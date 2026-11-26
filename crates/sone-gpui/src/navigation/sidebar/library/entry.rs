@@ -30,6 +30,17 @@ pub(super) struct LibraryEntry {
     pub is_pinned: bool,
 }
 
+pub(super) fn view_key(view: &AppView) -> Option<String> {
+    match view {
+        AppView::Playlist { playlist, .. } => Some(format!("playlist-{}", playlist.uuid)),
+        AppView::PlaylistFolder(folder) => Some(format!("folder-{}", folder.id)),
+        AppView::Album { album_id, .. } => Some(format!("album-{album_id}")),
+        AppView::Artist { artist_id, .. } => Some(format!("artist-{artist_id}")),
+        AppView::Mix { mix_id, .. } => Some(format!("mix-{mix_id}")),
+        _ => None,
+    }
+}
+
 impl LibraryEntry {
     pub fn added_date(&self) -> &str {
         self.added_at.get(..10).unwrap_or_default()

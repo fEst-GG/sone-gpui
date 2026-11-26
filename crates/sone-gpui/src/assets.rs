@@ -117,3 +117,61 @@ impl AssetSource for AppAssets {
         Ok(names)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+    use std::fs;
+    use std::path::Path;
+
+    use gpui_kit::AssetSource;
+
+    use super::AppAssets;
+
+    fn collect_icon_paths(directory: &Path, paths: &mut BTreeSet<String>) {
+        for entry in fs::read_dir(directory).unwrap().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                collect_icon_paths(&path, paths);
+                continue;
+            }
+            if path.extension().is_none_or(|extension| extension != "rs") {
+                continue;
+            }
+            let source = fs::read_to_string(&path).unwrap();
+            for (start, _) in source.match_indices("\"icons/") {
+                let rest = &source[start + 1..];
+                let Some(end) = rest.find('"') else { continue };
+                let name = &rest[..end];
+                if name.ends_with(".svg") && !name.contains('{') {
+                    paths.insert(name.to_string());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn every_icon_the_source_names_exists_in_the_asset_set() {
+        let mut paths = BTreeSet::new();
+        collect_icon_paths(
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+            &mut paths,
+        );
+
+        let missing: Vec<&String> = paths
+            .iter()
+            .filter(|path| !matches!(AppAssets.load(path), Ok(Some(_))))
+            .collect();
+
+        assert!(matches!(
+            AppAssets.load(&format!("icons/{}.svg", "nope-nothing")),
+            Ok(None) | Err(_)
+        ));
+        assert!(missing.is_empty(), "missing icons: {missing:?}");
+        assert!(
+            paths.len() > 30,
+            "the scan found only {} icons",
+            paths.len()
+        );
+    }
+}

@@ -77,7 +77,12 @@ impl LibraryPanel {
             .cursor_pointer()
             .hover(move |style| style.bg(hover_bg))
             .tooltip(|window, cx| new_tooltip("Clear filters").build(window, cx))
-            .child(svg().path("icons/x.svg").size(px(14.)))
+            .child(
+                svg()
+                    .path("icons/x.svg")
+                    .size(px(14.))
+                    .text_color(theme.text_secondary),
+            )
             .on_click(
                 cx.listener(|this, _, _, cx| this.change_query(LibraryQuery::clear_chips, cx)),
             );

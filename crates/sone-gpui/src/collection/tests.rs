@@ -224,7 +224,8 @@ fn signing_out_empties_the_hearts_and_the_recents(cx: &mut TestAppContext) {
     let collection = cx.update(|_, cx| AppState::global(cx).collection.clone());
     cx.update(|_, cx| {
         Library::global(cx).update(cx, |library, cx| {
-            library.push_recent(RecentKind::Playlists, "a", cx)
+            library.push_recent(RecentKind::Playlists, "a", cx);
+            library.push_opened("album-1", cx);
         })
     });
     cx.update(|_, cx| Library::request_sync(sone_sync::SyncTrigger::Manual, cx));
@@ -240,6 +241,7 @@ fn signing_out_empties_the_hearts_and_the_recents(cx: &mut TestAppContext) {
     cx.update(|_, cx| {
         let library = Library::global(cx).read(cx);
         assert!(library.recent_ids(RecentKind::Playlists).is_empty());
+        assert!(library.opened_keys().is_empty());
         assert!(!library.is_favorite(FavoriteKind::Track, "7"));
     });
 }

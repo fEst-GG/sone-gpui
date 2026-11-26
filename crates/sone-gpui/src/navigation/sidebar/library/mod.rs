@@ -96,6 +96,9 @@ impl LibraryPanel {
     }
 
     pub fn set_current_view(&mut self, view: AppView, cx: &mut Context<Self>) {
+        if let Some(key) = entry::view_key(&view) {
+            Library::global(cx).update(cx, |library, cx| library.push_opened(&key, cx));
+        }
         self.current_view = view;
         cx.notify();
     }

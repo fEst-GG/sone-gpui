@@ -269,7 +269,7 @@ impl LibraryPanel {
         }
     }
 
-    fn describe_no_results(&self) -> SharedString {
+    pub(super) fn describe_no_results(&self) -> SharedString {
         let query = &self.query;
         if !query.text.is_empty() {
             return format!("No results for \"{}\"", query.text).into();

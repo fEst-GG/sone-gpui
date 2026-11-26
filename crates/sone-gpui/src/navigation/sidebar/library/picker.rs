@@ -174,7 +174,12 @@ impl LibraryPanel {
                     .hover(move |style| style.text_color(hover_text).bg(hover_bg))
                     .tooltip(move |window, cx| new_tooltip(tooltip.clone()).build(window, cx))
                     .child(self.sort.order.label())
-                    .child(svg().path(self.view.icon()).size(px(14.)))
+                    .child(
+                        svg()
+                            .path(self.view.icon())
+                            .size(px(14.))
+                            .text_color(theme.text_muted),
+                    )
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.is_picker_open = !this.is_picker_open;
                         cx.notify();

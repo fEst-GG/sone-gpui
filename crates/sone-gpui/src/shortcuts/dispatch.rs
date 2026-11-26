@@ -34,7 +34,7 @@ pub fn resolve(
         return None;
     }
     let is_modified = combo.has_mod || combo.has_alt;
-    if !is_modified && is_typing(window) {
+    if !combo.has_mod && is_typing(window) {
         return None;
     }
     let is_activation_key = combo.code == "Space" && !is_modified;

@@ -27,7 +27,12 @@ fn render_icon_button(
         .text_color(theme.text_secondary)
         .hover(move |style| style.text_color(hover_text).bg(hover_bg))
         .tooltip(move |window, cx| new_tooltip(tooltip).build(window, cx))
-        .child(svg().path(icon).size(px(20.)))
+        .child(
+            svg()
+                .path(icon)
+                .size(px(20.))
+                .text_color(theme.text_secondary),
+        )
 }
 
 impl LibraryPanel {
@@ -39,7 +44,23 @@ impl LibraryPanel {
             true => ("icons/library.svg", "Open Your Library"),
             false => ("icons/panel-left-close.svg", "Collapse Your Library"),
         };
+        let is_filtered = is_collapsed && (self.query.has_chips() || !self.query.text.is_empty());
         let collapse = render_icon_button("library-collapse", icon, tooltip, theme)
+            .relative()
+            .when(is_filtered, |this| {
+                this.child(
+                    div()
+                        .debug_selector(|| "library-filter-dot".into())
+                        .absolute()
+                        .top(px(4.))
+                        .right(px(4.))
+                        .size(px(10.))
+                        .rounded_full()
+                        .border_2()
+                        .border_color(theme.bg_sidebar)
+                        .bg(theme.accent),
+                )
+            })
             .on_click(cx.listener(|_, _, _, cx| cx.emit(SizeRequest::Collapse)));
         let folder = self.current_folder().cloned();
         let header = div()
