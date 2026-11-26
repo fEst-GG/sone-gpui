@@ -96,7 +96,7 @@ impl Render for ExploreSubView {
                 render_grid_skeleton(1000., SUB_PAGE_SKELETON_COUNT, &theme).into_any_element()
             }
             LoadState::Failed(error) => render_load_error(
-                "Failed to load content",
+                "Couldn't load this page",
                 &error.message,
                 "retry",
                 None,

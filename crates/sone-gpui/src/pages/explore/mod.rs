@@ -198,7 +198,7 @@ impl Render for ExploreView {
         let body = match &self.state {
             LoadState::Loading => render_skeleton(&theme).into_any_element(),
             LoadState::Failed(error) => render_load_error(
-                "Failed to load content",
+                "Couldn't load Explore",
                 &error.message,
                 "retry",
                 None,

@@ -280,7 +280,7 @@ impl Render for LibraryAllView {
         let body = match &self.state {
             LoadState::Loading => return skeleton::render_skeleton(&theme).into_any_element(),
             LoadState::Failed(error) => render_load_error(
-                "Failed to load content",
+                "Couldn't load your library",
                 &error.message,
                 "retry",
                 None,

@@ -233,7 +233,7 @@ impl Render for FeedView {
         let is_failed = matches!(self.state, LoadState::Failed(_));
         let body = match &self.state {
             LoadState::Failed(error) => render_load_error(
-                "Failed to load content",
+                "Couldn't load Feed",
                 &error.message,
                 "retry",
                 None,

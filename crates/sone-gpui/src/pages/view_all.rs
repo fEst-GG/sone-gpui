@@ -179,7 +179,7 @@ impl Render for ViewAllView {
                 render_grid_skeleton(width, SKELETON_COUNT, &theme).into_any_element()
             }
             LoadState::Failed(error) => render_load_error(
-                "Failed to load content",
+                "Couldn't load this page",
                 &error.message,
                 "retry",
                 None,
