@@ -8,6 +8,7 @@ use gpui_kit::{
 use super::tests::{current_view, first_view, make_second_view, open_layout, visit};
 use super::Layout;
 use crate::menu::{MenuHost, PlaylistDraft};
+use crate::navigation::SidebarMode;
 use crate::settings_sheet::{SettingsHost, TabId};
 use crate::shortcuts::{self, ActionId, KeyCombo, Shortcuts};
 use crate::shortcuts_modal::ShortcutsModal;
@@ -275,4 +276,47 @@ fn escape_closes_the_modal_before_the_settings_sheet(cx: &mut TestAppContext) {
 
     cx.update(shortcuts::dismiss_topmost);
     assert!(!cx.update(|_, cx| SettingsHost::global(cx).read(cx).is_open()));
+}
+
+#[gpui_kit::test]
+fn the_library_shortcuts_collapse_widen_and_fill_the_page(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let (layout, cx) = open_layout(cx);
+    let mode = |layout: &Entity<Layout>, cx: &VisualTestContext| {
+        layout.read_with(cx, |layout, cx| layout.sidebar.read(cx).mode())
+    };
+    assert_eq!(mode(&layout, cx), SidebarMode::Default);
+
+    cx.simulate_keystrokes("alt-shift-l");
+    assert_eq!(mode(&layout, cx), SidebarMode::Collapsed);
+    cx.simulate_keystrokes("alt-shift-right");
+    assert_eq!(mode(&layout, cx), SidebarMode::Default);
+    cx.simulate_keystrokes("alt-shift-right");
+    assert_eq!(mode(&layout, cx), SidebarMode::Expanded);
+
+    cx.simulate_keystrokes("alt-shift-f");
+    assert_eq!(mode(&layout, cx), SidebarMode::Fullscreen);
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    let chip = cx
+        .debug_bounds("library-chip-playlists")
+        .expect("library in the page area");
+    assert!(chip.origin.x > px(60.));
+
+    cx.simulate_keystrokes("alt-shift-left");
+    assert_eq!(mode(&layout, cx), SidebarMode::Expanded);
+    cx.simulate_keystrokes("alt-shift-left");
+    assert_eq!(mode(&layout, cx), SidebarMode::Default);
+}
+
+#[gpui_kit::test]
+fn any_navigation_brings_the_page_back_from_the_full_screen_library(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let (layout, cx) = open_layout(cx);
+    visit(&layout, cx, &[first_view(), make_second_view()]);
+    cx.simulate_keystrokes("alt-shift-f");
+
+    cx.simulate_keystrokes("alt-left");
+
+    let mode = layout.read_with(cx, |layout, cx| layout.sidebar.read(cx).mode());
+    assert_eq!(mode, SidebarMode::Default);
 }

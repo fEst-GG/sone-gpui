@@ -208,7 +208,11 @@ impl Render for Layout {
             Box::new(cx.listener(|this, _, _, cx| this.go_forward(cx))),
             &theme,
         );
-        let page_area = render_cached(self.page_area.clone(), window);
+        let sidebar = self.sidebar.read(cx);
+        let page_area = match sidebar.is_fullscreen() {
+            true => render_cached(sidebar.panel().clone(), window),
+            false => render_cached(self.page_area.clone(), window),
+        };
         let content = div()
             .size_full()
             .flex()
@@ -247,6 +251,16 @@ impl Render for Layout {
                 }
                 ActionId::NavigateBack => this.go_back(cx),
                 ActionId::NavigateForward => this.go_forward(cx),
+                ActionId::ToggleLibrary => this
+                    .sidebar
+                    .update(cx, |sidebar, cx| sidebar.toggle_collapsed(cx)),
+                ActionId::WidenLibrary => this.sidebar.update(cx, |sidebar, cx| sidebar.widen(cx)),
+                ActionId::NarrowLibrary => {
+                    this.sidebar.update(cx, |sidebar, cx| sidebar.narrow(cx))
+                }
+                ActionId::ToggleLibraryFullscreen => this
+                    .sidebar
+                    .update(cx, |sidebar, cx| sidebar.toggle_fullscreen(cx)),
                 _ => shortcuts::run(action, &this.player, window, cx),
             }
         }))

@@ -117,7 +117,7 @@ fn playlists_changed_elsewhere_appear_and_disappear(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("sidebar-playlist-p1").is_none());
 }
 
-fn measure_sidebar_width(cx: &mut VisualTestContext) -> f32 {
+pub(super) fn measure_sidebar_width(cx: &mut VisualTestContext) -> f32 {
     cx.update(|window, cx| window.draw(cx).clear(cx));
     cx.debug_bounds("sidebar")
         .map(|bounds| f32::from(bounds.size.width))
@@ -129,7 +129,7 @@ fn the_library_button_collapses_the_sidebar_over_300_ms_and_remembers_it(cx: &mu
     let (sidebar, cx) = open_sidebar(cx, |_| {});
     assert_eq!(measure_sidebar_width(cx), 280.);
 
-    let toggle = cx.debug_bounds("library-toggle").expect("library toggle");
+    let toggle = cx.debug_bounds("library-collapse").expect("library toggle");
     cx.simulate_click(toggle.center(), Modifiers::default());
     cx.executor().advance_clock(Duration::from_millis(150));
     let halfway = measure_sidebar_width(cx);
@@ -152,7 +152,7 @@ fn the_library_button_collapses_the_sidebar_over_300_ms_and_remembers_it(cx: &mu
 #[gpui_kit::test]
 fn a_second_toggle_turns_the_sidebar_around_where_it_is(cx: &mut TestAppContext) {
     let (_, cx) = open_sidebar(cx, |_| {});
-    let toggle = cx.debug_bounds("library-toggle").unwrap().center();
+    let toggle = cx.debug_bounds("library-collapse").unwrap().center();
     cx.simulate_click(toggle, Modifiers::default());
     cx.executor().advance_clock(Duration::from_millis(150));
     let halfway = measure_sidebar_width(cx);
@@ -167,7 +167,7 @@ fn a_second_toggle_turns_the_sidebar_around_where_it_is(cx: &mut TestAppContext)
 fn the_sidebar_collapses_at_once_with_reduced_motion(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_reduce_motion(true));
     let (_, cx) = open_sidebar(cx, |_| {});
-    let toggle = cx.debug_bounds("library-toggle").unwrap().center();
+    let toggle = cx.debug_bounds("library-collapse").unwrap().center();
 
     cx.simulate_click(toggle, Modifiers::default());
 

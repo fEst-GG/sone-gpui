@@ -1,6 +1,7 @@
 mod arrangement;
 mod collect;
 mod entry;
+mod header;
 mod list;
 mod picker;
 mod query;
@@ -16,6 +17,7 @@ mod view_tests;
 use gpui_kit::component::input::InputState;
 use gpui_kit::*;
 
+use super::SidebarMode;
 use crate::collection::Library;
 use crate::navigation::{AppView, ViewSelected};
 use crate::offline::Downloads;
@@ -25,12 +27,16 @@ use arrangement::ListSort;
 use query::LibraryQuery;
 use view_mode::ListView;
 
-pub struct CollapseRequested;
+pub enum SizeRequest {
+    Collapse,
+    Enlarge,
+    Fullscreen,
+}
 
 pub struct LibraryPanel {
     current_view: AppView,
     user_id: Option<u64>,
-    is_collapsed: bool,
+    mode: SidebarMode,
     query: LibraryQuery,
     sort: ListSort,
     view: ListView,
@@ -48,20 +54,20 @@ pub struct LibraryPanel {
 }
 
 impl EventEmitter<ViewSelected> for LibraryPanel {}
-impl EventEmitter<CollapseRequested> for LibraryPanel {}
+impl EventEmitter<SizeRequest> for LibraryPanel {}
 
 impl LibraryPanel {
     pub fn new(
         current_view: AppView,
         user_id: Option<u64>,
-        is_collapsed: bool,
+        mode: SidebarMode,
         cx: &mut Context<Self>,
     ) -> Self {
         let scroll_handle = ScrollHandle::new();
         let mut panel = Self {
             current_view,
             user_id,
-            is_collapsed,
+            mode,
             query: LibraryQuery::default(),
             sort: ListSort::default(),
             view: ListView::default(),
@@ -91,9 +97,13 @@ impl LibraryPanel {
         cx.notify();
     }
 
-    pub fn set_collapsed(&mut self, is_collapsed: bool, cx: &mut Context<Self>) {
-        self.is_collapsed = is_collapsed;
+    pub fn set_mode(&mut self, mode: SidebarMode, cx: &mut Context<Self>) {
+        self.mode = mode;
         cx.notify();
+    }
+
+    fn is_collapsed(&self) -> bool {
+        self.mode == SidebarMode::Collapsed
     }
 
     fn change_query(&mut self, change: impl FnOnce(&mut LibraryQuery), cx: &mut Context<Self>) {

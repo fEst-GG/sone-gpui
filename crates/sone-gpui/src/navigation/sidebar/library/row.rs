@@ -49,7 +49,7 @@ impl LibraryPanel {
             .py_2()
             .rounded_md()
             .cursor_pointer()
-            .when(self.is_collapsed, |this| this.justify_center())
+            .when(self.is_collapsed(), |this| this.justify_center())
             .tooltip(move |window, cx| new_tooltip(tooltip_text.clone()).build(window, cx))
             .map(|this| {
                 if is_active {
@@ -66,7 +66,7 @@ impl LibraryPanel {
                     .overflow_hidden()
                     .child(thumbnail),
             )
-            .when(!self.is_collapsed, |this| {
+            .when(!self.is_collapsed(), |this| {
                 this.child(
                     div()
                         .flex_1()

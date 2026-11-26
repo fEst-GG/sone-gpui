@@ -16,6 +16,8 @@ pub use library_items::{
     format_folder_subtitle, format_playlist_count, is_own_playlist, resolve_creator_name,
     PlaylistFolder, PlaylistSummary,
 };
+#[cfg(test)]
+pub use sidebar::SidebarMode;
 pub use sidebar::{render_sidebar, Sidebar};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -23,6 +23,10 @@ pub enum ActionId {
     QuitApp,
     NavigateBack,
     NavigateForward,
+    ToggleLibrary,
+    WidenLibrary,
+    NarrowLibrary,
+    ToggleLibraryFullscreen,
 }
 
 pub struct ActionMeta {
@@ -63,7 +67,7 @@ const fn make_fixed_action(
     }
 }
 
-pub static REGISTRY: [ActionMeta; 21] = [
+pub static REGISTRY: [ActionMeta; 25] = [
     make_action(
         ActionId::PlayPause,
         "playPause",
@@ -190,6 +194,30 @@ pub static REGISTRY: [ActionMeta; 21] = [
         KeyCombo::with("ArrowRight", false, false, true),
         true,
     ),
+    make_action(
+        ActionId::ToggleLibrary,
+        "toggleLibrary",
+        KeyCombo::with("KeyL", false, true, true),
+        false,
+    ),
+    make_action(
+        ActionId::WidenLibrary,
+        "widenLibrary",
+        KeyCombo::with("ArrowRight", false, true, true),
+        true,
+    ),
+    make_action(
+        ActionId::NarrowLibrary,
+        "narrowLibrary",
+        KeyCombo::with("ArrowLeft", false, true, true),
+        true,
+    ),
+    make_action(
+        ActionId::ToggleLibraryFullscreen,
+        "toggleLibraryFullscreen",
+        KeyCombo::with("KeyF", false, true, true),
+        false,
+    ),
 ];
 
 pub static ESCAPE: KeyCombo = KeyCombo::plain("Escape");
@@ -231,6 +259,10 @@ impl ActionId {
             ActionId::ToggleShortcuts => "Show keyboard shortcuts",
             ActionId::CloseWindow => "Close window",
             ActionId::QuitApp => "Quit SONE",
+            ActionId::ToggleLibrary => "Collapse / open Your Library",
+            ActionId::WidenLibrary => "Widen Your Library",
+            ActionId::NarrowLibrary => "Narrow Your Library",
+            ActionId::ToggleLibraryFullscreen => "Your Library full screen",
             ActionId::NavigateBack | ActionId::NavigateForward => return None,
         };
         Some(label)

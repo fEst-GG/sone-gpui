@@ -30,6 +30,10 @@ pub(super) struct LibraryEntry {
 }
 
 impl LibraryEntry {
+    pub fn added_date(&self) -> &str {
+        self.added_at.get(..10).unwrap_or_default()
+    }
+
     pub fn view(&self, user_id: Option<u64>) -> AppView {
         match &self.target {
             EntryTarget::Loved => AppView::Favorites,

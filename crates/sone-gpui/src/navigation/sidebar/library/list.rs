@@ -14,7 +14,43 @@ use crate::menu::{MenuHost, PlaylistDraft};
 use crate::navigation::LibraryFilter;
 use crate::offline::Downloads;
 
+const DATE_WIDTH: f32 = 90.;
+const CREATOR_WIDTH: f32 = 130.;
+
+fn render_column(text: String, width: f32, theme: &DerivedTheme) -> Div {
+    div()
+        .w(px(width))
+        .flex_shrink_0()
+        .text_size(px(12.))
+        .line_height(px(16.))
+        .font_weight(TypeRole::BodySmall.weight())
+        .text_color(theme.text_faint)
+        .truncate()
+        .child(text)
+}
+
 impl LibraryPanel {
+    fn render_column_headers(&self, theme: &DerivedTheme) -> Div {
+        div()
+            .debug_selector(|| "library-column-headers".into())
+            .w_full()
+            .flex()
+            .items_center()
+            .gap(px(10.))
+            .px(px(6.))
+            .pb_1()
+            .child(
+                div()
+                    .flex_1()
+                    .pl(px(50.))
+                    .text_size(px(11.))
+                    .text_color(theme.text_faint)
+                    .child("Title"),
+            )
+            .child(render_column("Date added".into(), DATE_WIDTH, theme))
+            .child(render_column("Creator".into(), CREATOR_WIDTH, theme))
+    }
+
     fn render_thumbnail(&self, entry: &LibraryEntry, theme: &DerivedTheme) -> AnyElement {
         let is_artist = entry.image_kind == ImageKind::Artist;
         let frame = div()
@@ -71,9 +107,19 @@ impl LibraryPanel {
         let thumbnail = self.render_thumbnail(entry, theme);
         let is_active = entry.is_active(&self.current_view);
         let labels = || RowLabels::new(entry.title.clone(), entry.subtitle.clone());
-        let row = match (self.is_collapsed, self.view) {
+        let row = match (self.is_collapsed(), self.view) {
             (true, _) | (false, ListView::List) => {
-                self.render_row(id, thumbnail, labels(), is_active, theme)
+                let row = self.render_row(id, thumbnail, labels(), is_active, theme);
+                match self.mode.has_columns() && !self.is_collapsed() {
+                    true => row
+                        .child(render_column(
+                            entry.added_date().to_string(),
+                            DATE_WIDTH,
+                            theme,
+                        ))
+                        .child(render_column(entry.creator.clone(), CREATOR_WIDTH, theme)),
+                    false => row,
+                }
             }
             (false, ListView::CompactList) => {
                 self.render_compact_row(id, thumbnail, entry.title.clone().into(), is_active, theme)
@@ -173,13 +219,16 @@ impl LibraryPanel {
             .iter()
             .map(|entry| self.render_entry(entry, cell_size, theme, cx))
             .collect();
-        let is_grid = self.view.is_grid() && !self.is_collapsed;
+        let is_grid = self.view.is_grid() && !self.is_collapsed();
+        let has_headers =
+            self.mode.has_columns() && self.view == ListView::List && !self.is_collapsed();
         let list = match is_grid {
             true => render_list().flex_row().flex_wrap().gap(px(0.)),
             false => render_list(),
         }
+        .children(has_headers.then(|| self.render_column_headers(theme)))
         .children(rows);
-        if self.is_collapsed {
+        if self.is_collapsed() {
             return list;
         }
         let query = &self.query;

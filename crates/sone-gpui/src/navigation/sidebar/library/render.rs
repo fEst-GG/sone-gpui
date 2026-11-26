@@ -2,7 +2,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::query::{LibraryQuery, Owner};
-use super::{CollapseRequested, LibraryPanel};
+use super::LibraryPanel;
 use crate::appearance::{new_tooltip, render_scrollbar, DerivedTheme, TypeRole};
 use crate::menu::{MenuAnchor, MenuHost, MenuTarget};
 use crate::navigation::{AppView, LibraryFilter, ViewSelected};
@@ -130,69 +130,6 @@ impl LibraryPanel {
             .child(self.render_search(theme, cx))
             .child(self.render_picker(theme, cx))
     }
-
-    fn render_header(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> Div {
-        let hover_text = theme.text_primary;
-        let kind = self.query.kind;
-        div()
-            .px_2()
-            .py(px(6.))
-            .flex()
-            .items_center()
-            .map(|this| match self.is_collapsed {
-                true => this.justify_center(),
-                false => this.justify_between(),
-            })
-            .child(
-                div()
-                    .id("library-toggle")
-                    .debug_selector(|| "library-toggle".into())
-                    .flex()
-                    .items_center()
-                    .gap_3()
-                    .px(px(10.))
-                    .py_2()
-                    .cursor_pointer()
-                    .text_color(theme.text_secondary)
-                    .hover(move |style| style.text_color(hover_text))
-                    .when(self.is_collapsed, |this| {
-                        this.justify_center().w_full().px_0()
-                    })
-                    .child(
-                        svg()
-                            .path("icons/library.svg")
-                            .size(px(20.))
-                            .text_color(theme.text_secondary),
-                    )
-                    .when(!self.is_collapsed, |this| {
-                        this.child(
-                            div()
-                                .text_size(px(14.))
-                                .line_height(px(20.))
-                                .font_weight(TypeRole::TitleSmall.emphasized_weight())
-                                .child("Your Library"),
-                        )
-                    })
-                    .on_click(cx.listener(|_, _, _, cx| cx.emit(CollapseRequested))),
-            )
-            .when(!self.is_collapsed, |this| {
-                this.children(kind.map(|kind| {
-                    div()
-                        .id("library-show-all")
-                        .px(px(10.))
-                        .text_size(px(12.))
-                        .line_height(px(16.))
-                        .font_weight(TypeRole::LabelMedium.weight())
-                        .text_color(theme.text_muted)
-                        .hover(move |style| style.text_color(hover_text))
-                        .cursor_pointer()
-                        .child("Show all")
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.select(AppView::LibraryViewAll(kind), cx)
-                        }))
-                }))
-            })
-    }
 }
 
 impl Render for LibraryPanel {
@@ -206,7 +143,7 @@ impl Render for LibraryPanel {
             .flex_col()
             .min_h_0()
             .child(self.render_header(&theme, cx))
-            .when(!self.is_collapsed, |this| {
+            .when(!self.is_collapsed(), |this| {
                 this.child(self.render_chips(&theme, cx))
                     .child(self.render_tools(&theme, cx))
             })

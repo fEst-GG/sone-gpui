@@ -34,7 +34,7 @@ impl Sidebar {
             .py(px(10.))
             .rounded_md()
             .cursor_pointer()
-            .when(self.is_collapsed, |this| this.justify_center().px_0())
+            .when(self.is_rail(), |this| this.justify_center().px_0())
             .map(|this| {
                 if is_active {
                     this.text_color(theme.text_primary).bg(theme.hl_med)
@@ -66,7 +66,7 @@ impl Sidebar {
                         )
                     }),
             )
-            .when(!self.is_collapsed, |this| {
+            .when(!self.is_rail(), |this| {
                 this.child(
                     div()
                         .text_size(px(14.))
@@ -79,13 +79,52 @@ impl Sidebar {
     }
 }
 
+struct EdgeDrag;
+
+struct EmptyDragView;
+
+impl Render for EmptyDragView {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+    }
+}
+
+fn render_resize_cursor() -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        |_, _, window, _| window.set_window_cursor_style(CursorStyle::ResizeLeftRight),
+    )
+    .absolute()
+    .size_0()
+}
+
+impl Sidebar {
+    fn render_edge(&self, theme: &DerivedTheme) -> impl IntoElement {
+        let hover_bg = theme.accent.alpha(0.4);
+        div()
+            .id("sidebar-edge")
+            .debug_selector(|| "sidebar-edge".into())
+            .absolute()
+            .top_0()
+            .right_0()
+            .h_full()
+            .w(px(6.))
+            .cursor_col_resize()
+            .hover(move |style| style.bg(hover_bg))
+            .on_drag(EdgeDrag, |_, _, _, cx| cx.new(|_| EmptyDragView))
+    }
+}
+
 impl Render for Sidebar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         #[cfg(test)]
         crate::redraw::record_render(cx);
         let theme = *DerivedTheme::global(cx);
+        self.is_resizing = self.is_resizing && cx.has_active_drag();
+        let is_resizing = self.is_resizing;
         div()
             .id("sidebar")
+            .relative()
             .debug_selector(|| "sidebar".into())
             .size_full()
             .flex()
@@ -125,12 +164,16 @@ impl Render for Sidebar {
                         cx,
                     )),
             )
-            .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .child(render_cached(self.panel.clone(), window).size_full()),
-            )
-            .children(render_sidebar_status(self.is_collapsed, &theme, cx))
+            .child(div().flex_1().min_h_0().when(!self.is_fullscreen, |this| {
+                this.child(render_cached(self.panel.clone(), window).size_full())
+            }))
+            .children(render_sidebar_status(self.is_rail(), &theme, cx))
+            .on_drag_move(cx.listener(|this, event: &DragMoveEvent<EdgeDrag>, _, cx| {
+                this.drag_to(f32::from(event.event.position.x - event.bounds.left()), cx);
+            }))
+            .when(!self.is_fullscreen, |this| {
+                this.child(self.render_edge(&theme))
+            })
+            .when(is_resizing, |this| this.child(render_resize_cursor()))
     }
 }

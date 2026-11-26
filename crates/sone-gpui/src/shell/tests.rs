@@ -170,7 +170,10 @@ fn going_back_restores_the_scroll_position_of_the_page(cx: &mut TestAppContext) 
 
     visit(&layout, cx, &[make_second_view()]);
     draw_frames(cx);
-    assert_eq!(layout.read_with(cx, |layout, cx| layout.scroll_offset(cx)), 0.);
+    assert_eq!(
+        layout.read_with(cx, |layout, cx| layout.scroll_offset(cx)),
+        0.
+    );
     click(cx, "header-back");
     draw_frames(cx);
 

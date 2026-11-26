@@ -208,14 +208,14 @@ const LIBRARY_ACTIONS: [(&str, Action); 10] = [
         cx.update(|_, cx| cx.refresh_windows());
     }),
     ("collapsed sidebar", |_, cx| {
-        click("library-toggle", cx);
+        click("library-collapse", cx);
     }),
     ("resize", |_, cx| {
         cx.simulate_resize(size(px(1200.), px(1000.)))
     }),
 ];
 
-const SHELL_ACTIONS: [(&str, Action); 28] = [
+const SHELL_ACTIONS: [(&str, Action); 32] = [
     ("sort menu", |_, cx| click("library-sort", cx)),
     ("sort option", |_, cx| click("sort-option-Alphabetical", cx)),
     ("grid view", |_, cx| click("view-option-Grid", cx)),
@@ -223,6 +223,12 @@ const SHELL_ACTIONS: [(&str, Action); 28] = [
         click("library-sort", cx);
         click("view-option-List", cx);
     }),
+    ("enlarged library", |_, cx| click("library-enlarge", cx)),
+    ("full screen library", |_, cx| {
+        click("library-fullscreen", cx)
+    }),
+    ("left full screen", |_, cx| click("library-fullscreen", cx)),
+    ("reduced library", |_, cx| click("library-enlarge", cx)),
     ("chip", |_, cx| click("library-chip-albums", cx)),
     ("cleared chip", |_, cx| click("library-chip-clear", cx)),
     ("downloaded chip", |_, cx| {

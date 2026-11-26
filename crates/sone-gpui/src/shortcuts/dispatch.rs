@@ -86,6 +86,10 @@ pub fn run(action: ActionId, player: &Entity<Player>, window: &mut Window, cx: &
         | ActionId::ZoomIn
         | ActionId::ZoomOut
         | ActionId::ZoomReset
-        | ActionId::ToggleShortcuts => {}
+        | ActionId::ToggleShortcuts
+        | ActionId::ToggleLibrary
+        | ActionId::WidenLibrary
+        | ActionId::NarrowLibrary
+        | ActionId::ToggleLibraryFullscreen => {}
     }
 }
