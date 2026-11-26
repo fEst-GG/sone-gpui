@@ -49,12 +49,17 @@ impl AlbumView {
         .with_animation(
             "track-highlight",
             Animation::new(HIGHLIGHT_DURATION),
-            move |row, progress| {
-                let fade = (progress - HIGHLIGHT_HOLD_RATIO) / (1. - HIGHLIGHT_HOLD_RATIO);
-                row.bg(color.alpha(1. - fade.clamp(0., 1.)))
-            },
+            move |row, progress| row.bg(fade_highlight(color, progress)),
         )
         .into_any_element()
+    }
+}
+
+pub(super) fn fade_highlight(base: Rgba, progress: f32) -> Rgba {
+    let fade = (progress - HIGHLIGHT_HOLD_RATIO) / (1. - HIGHLIGHT_HOLD_RATIO);
+    Rgba {
+        a: base.a * (1. - fade.clamp(0., 1.)),
+        ..base
     }
 }
 

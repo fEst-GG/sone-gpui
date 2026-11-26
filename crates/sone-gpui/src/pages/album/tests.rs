@@ -294,3 +294,20 @@ fn an_album_opened_without_a_focused_track_is_not_highlighted(cx: &mut TestAppCo
     );
     assert_eq!(handle.offset().y, px(0.));
 }
+
+#[test]
+fn the_highlight_starts_as_the_translucent_theme_color_and_fades_out() {
+    use super::focus::fade_highlight;
+    let base = gpui_kit::Rgba {
+        r: 0.2,
+        g: 0.4,
+        b: 0.6,
+        a: 0.3,
+    };
+
+    assert_eq!(fade_highlight(base, 0.), base);
+    assert_eq!(fade_highlight(base, 0.5), base);
+    let faded_color = fade_highlight(base, 0.8);
+    assert!(faded_color.a > 0. && faded_color.a < base.a);
+    assert_eq!(fade_highlight(base, 1.).a, 0.);
+}
