@@ -6,6 +6,7 @@ use super::layout_class::{open_playing_layout, resize};
 use super::{click, current_view, visit, Layout};
 use crate::backend::AppState;
 use crate::collection::test_support::wait_until;
+use crate::collection::Library;
 use crate::navigation::{AppView, FeedUnseen};
 use crate::now_playing::Drawer;
 
@@ -210,27 +211,56 @@ fn the_search_field_takes_focus_only_from_a_click_on_its_tab(cx: &mut TestAppCon
     assert!(field.top() > back_button.bottom());
 }
 
-#[gpui_kit::test]
-fn active_downloads_show_the_offline_strip_above_the_mini_bar(cx: &mut TestAppContext) {
-    let (_layout, cx) = open_mobile_layout(cx);
-    assert!(!is_shown(cx, "offline-status"));
+fn sync_library_state(cx: &mut VisualTestContext) {
+    cx.update(|_, cx| {
+        let collection = AppState::global(cx).collection.clone();
+        let sync = collection.sync(SyncMode::Delta, SyncScope::All);
+        AppState::global(cx).block_on(sync).ok();
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+}
 
+#[gpui_kit::test]
+fn an_idle_download_queue_shows_no_strip_in_the_mobile_shell(cx: &mut TestAppContext) {
+    let (_layout, cx) = open_mobile_layout(cx);
     cx.update(|_, cx| {
         let collection = AppState::global(cx).collection.clone();
         collection
             .enable_offline(&OfflineCollection::LovedTracks)
             .unwrap();
-        let sync = collection.sync(SyncMode::Delta, SyncScope::All);
-        AppState::global(cx).block_on(sync).ok();
+    });
+    sync_library_state(cx);
+    cx.update(|_, cx| Library::global(cx).update(cx, |library, cx| library.mark_synced(cx)));
+    cx.run_until_parked();
+
+    assert!(!is_shown(cx, "offline-status"));
+}
+
+#[gpui_kit::test]
+fn being_offline_shows_one_compact_line_above_the_mini_bar(cx: &mut TestAppContext) {
+    const MAX_STRIP_HEIGHT: f32 = 32.;
+    let (_layout, cx) = open_mobile_layout(cx);
+    cx.update(|_, cx| {
+        let collection = AppState::global(cx).collection.clone();
+        collection
+            .enable_offline(&OfflineCollection::LovedTracks)
+            .unwrap();
+        AppState::global(cx).http.block("no route");
     });
     wait_until(cx, |cx| {
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        sync_library_state(cx);
         is_shown(cx, "offline-status")
     });
 
     let strip = cx.debug_bounds("offline-status").unwrap();
     let mini_bar = cx.debug_bounds("mini-bar").unwrap();
+    assert!(
+        strip.size.height <= gpui_kit::px(MAX_STRIP_HEIGHT),
+        "{strip:?}"
+    );
     assert_eq!(strip.bottom(), mini_bar.top());
+    assert!(!is_shown(cx, "remove-downloads"));
 }
 
 #[gpui_kit::test]

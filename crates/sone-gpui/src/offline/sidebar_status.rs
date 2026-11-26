@@ -11,10 +11,10 @@ use crate::collection::Library;
 use crate::format::format_bytes;
 use crate::menu::{DeletionTarget, MenuHost};
 
-struct QueueStatus {
-    icon: &'static str,
-    text: String,
-    progress: Option<f32>,
+pub(super) struct QueueStatus {
+    pub(super) icon: &'static str,
+    pub(super) text: String,
+    pub(super) progress: Option<f32>,
 }
 
 pub fn render_sidebar_status(
@@ -50,7 +50,7 @@ pub fn render_sidebar_status(
     )
 }
 
-fn describe_queue(downloads: &Downloads) -> QueueStatus {
+pub(super) fn describe_queue(downloads: &Downloads) -> QueueStatus {
     let ready_count = downloads.count(OfflineState::Ready);
     let downloading_count = downloads.count(OfflineState::Downloading);
     let failed_count = downloads.count(OfflineState::Failed);

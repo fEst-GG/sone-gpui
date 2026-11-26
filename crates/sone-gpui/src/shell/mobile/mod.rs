@@ -10,7 +10,7 @@ use crate::collection::Library;
 use crate::header::SearchBar;
 use crate::icon_button::{IconButton, IconTone};
 use crate::navigation::{AppView, FeedUnseen};
-use crate::offline::{render_sidebar_status, Downloads};
+use crate::offline::{render_mobile_status, Downloads};
 use crate::playback::Player;
 use crate::redraw::render_cached;
 use crate::window_layout::AdaptiveLayout;
@@ -113,7 +113,7 @@ impl Layout {
                     this.child(div().flex_shrink_0().px_6().pb_2().child(search_bar))
                 })
                 .child(page.flex_1().min_h_0())
-                .children(render_sidebar_status(false, theme, cx))
+                .children(render_mobile_status(theme, cx))
                 .when(has_track, |this| {
                     this.child(
                         render_cached(self.mobile.mini_bar.clone(), window)
