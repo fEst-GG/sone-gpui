@@ -14,8 +14,8 @@ serde_json = "1"
 reqwest = { version = "0.13", default-features = false, features = ["native-tls-no-alpn", "charset", "system-proxy", "json", "socks", "query", "form"] }
 tokio = { version = "1", features = ["full"] }
 log = "0.4"
-base64 = "0.21"
-md5 = "0.7"
+base64 = "0.23"
+md5 = "0.8"
 image = "0.25"
 gstreamer = "0.25"
 libc = "0.2"

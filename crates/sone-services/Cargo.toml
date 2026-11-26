@@ -16,18 +16,18 @@ base64 = { workspace = true }
 md5 = { workspace = true }
 log = { workspace = true }
 async-trait = "0.1"
-tokio-tungstenite = { version = "0.28", default-features = false, features = ["handshake"] }
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 futures-util = "0.3"
 discord-rich-presence = "1.1"
 uuid = { version = "1", features = ["v4"] }
 libc = { workspace = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-zbus = "5"
+zbus = "6"
 ksni = { version = "0.3", default-features = false, features = ["async-io"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
-mpris-server = "0.9"
-x11rb = { version = "0.13.2", features = ["screensaver", "dpms"] }
+mpris-server = "0.11"
+x11rb = { version = "0.14", features = ["screensaver", "dpms"] }
 wayland-client = { version = "0.31", features = ["dlopen"] }
 wayland-backend = { version = "0.3", features = ["client_system", "dlopen"] }
 wayland-protocols = { version = "0.32", features = ["client", "unstable"] }

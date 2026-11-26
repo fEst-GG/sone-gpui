@@ -17,11 +17,11 @@ tidal-client = { path = "../tidal-client" }
 gpui-kit = "0.11"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-base64 = "0.21"
+base64 = "0.23"
 tokio = { version = "1", features = ["full"] }
 log = "0.4"
-dirs = "5"
-flexi_logger = "0.31"
+dirs = "7"
+flexi_logger = "0.32"
 
 [dev-dependencies]
 gpui-kit = { version = "0.11", features = ["test-support"] }

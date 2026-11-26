@@ -13,10 +13,16 @@ use crate::settings::AppSettings;
 use crate::settings_sheet::{SettingsHost, TabId};
 use crate::shell::Layout;
 use crate::signal_path::SignalPathPanel;
+use fake_tidal::FakeTidal;
 
 fn open_signed_in_root(
     cx: &mut TestAppContext,
-) -> (Entity<RootView>, Entity<Layout>, &mut VisualTestContext) {
+) -> (
+    Entity<RootView>,
+    Entity<Layout>,
+    FakeTidal,
+    &mut VisualTestContext,
+) {
     let server = connect_library(cx, |_| {});
     serve_next_stream(&server);
     let (root, _sink, _reports, cx) = open_root(cx);
@@ -25,7 +31,7 @@ fn open_signed_in_root(
         Screen::Library(layout) => layout.clone(),
         Screen::Login(_) => panic!("the signed-in session starts in the library"),
     });
-    (root, layout, cx)
+    (root, layout, server, cx)
 }
 
 fn make_source() -> PlaybackSource {
@@ -50,7 +56,7 @@ fn is_sheet_shown(cx: &mut VisualTestContext) -> bool {
 
 #[gpui_kit::test]
 fn the_settings_entry_opens_the_sheet_and_escape_closes_it(cx: &mut TestAppContext) {
-    let (_root, layout, cx) = open_signed_in_root(cx);
+    let (_root, layout, _server, cx) = open_signed_in_root(cx);
     assert!(!is_sheet_shown(cx));
 
     open_settings(&layout, cx);
@@ -63,7 +69,7 @@ fn the_settings_entry_opens_the_sheet_and_escape_closes_it(cx: &mut TestAppConte
 
 #[gpui_kit::test]
 fn the_about_entry_opens_the_about_modal(cx: &mut TestAppContext) {
-    let (_root, layout, cx) = open_signed_in_root(cx);
+    let (_root, layout, _server, cx) = open_signed_in_root(cx);
 
     layout.update(cx, |layout, cx| {
         layout.open_entry_view(MenuEntry::About, cx)
@@ -76,7 +82,7 @@ fn the_about_entry_opens_the_about_modal(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn the_proxy_bar_opens_the_network_tab_of_the_sheet(cx: &mut TestAppContext) {
-    let (_root, _layout, cx) = open_signed_in_root(cx);
+    let (_root, _layout, _server, cx) = open_signed_in_root(cx);
     let unusable = sone_net::ProxySettings {
         enabled: true,
         host: "proxy.example".into(),
@@ -102,7 +108,7 @@ fn the_proxy_bar_opens_the_network_tab_of_the_sheet(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn a_link_received_while_signed_in_opens_its_page(cx: &mut TestAppContext) {
-    let (_root, layout, cx) = open_signed_in_root(cx);
+    let (_root, layout, _server, cx) = open_signed_in_root(cx);
 
     cx.update(|_, cx| {
         DeepLinks::global(cx).update(cx, |deep_links, cx| {
@@ -121,7 +127,7 @@ fn a_link_received_while_signed_in_opens_its_page(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn escape_closes_the_sheet_before_the_drawer_and_fullscreen(cx: &mut TestAppContext) {
-    let (_root, layout, cx) = open_signed_in_root(cx);
+    let (_root, layout, _server, cx) = open_signed_in_root(cx);
     cx.update(|_, cx| Drawer::global(cx).update(cx, |drawer, cx| drawer.set_open(true, cx)));
     cx.update(|window, _| window.toggle_fullscreen());
     open_settings(&layout, cx);
@@ -141,7 +147,7 @@ fn escape_closes_the_sheet_before_the_drawer_and_fullscreen(cx: &mut TestAppCont
 fn the_sheet_sits_above_the_drawer_the_maximized_player_and_the_signal_path(
     cx: &mut TestAppContext,
 ) {
-    let (root, layout, cx) = open_signed_in_root(cx);
+    let (root, layout, _server, cx) = open_signed_in_root(cx);
     let player = root.read_with(cx, |root, _| root.player.clone());
     player.update(cx, |player, cx| {
         player.play_queue(make_tracks(&[1]), 0, make_source(), cx)
@@ -166,7 +172,7 @@ fn the_sheet_sits_above_the_drawer_the_maximized_player_and_the_signal_path(
 
 #[gpui_kit::test]
 fn escape_with_the_focus_behind_the_sheet_still_closes_only_the_sheet(cx: &mut TestAppContext) {
-    let (_root, layout, cx) = open_signed_in_root(cx);
+    let (_root, layout, _server, cx) = open_signed_in_root(cx);
     cx.update(|_, cx| Drawer::global(cx).update(cx, |drawer, cx| drawer.set_open(true, cx)));
     open_settings(&layout, cx);
     let layout_focus = layout.read_with(cx, |layout, _| layout.focus_handle.clone());
@@ -181,7 +187,7 @@ fn escape_with_the_focus_behind_the_sheet_still_closes_only_the_sheet(cx: &mut T
 
 #[gpui_kit::test]
 fn shortcuts_do_nothing_while_the_sheet_is_open(cx: &mut TestAppContext) {
-    let (_root, layout, cx) = open_signed_in_root(cx);
+    let (_root, layout, _server, cx) = open_signed_in_root(cx);
     open_settings(&layout, cx);
     let layout_focus = layout.read_with(cx, |layout, _| layout.focus_handle.clone());
     cx.update(|window, cx| window.focus(&layout_focus, cx));

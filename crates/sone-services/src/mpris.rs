@@ -70,19 +70,22 @@ fn resolve_bus_names() -> (&'static str, &'static str) {
 
 pub fn forward_open_uri(uri: &str) -> bool {
     let (bus_name, _) = resolve_bus_names();
-    let Ok(connection) = zbus::blocking::Connection::session() else {
-        return false;
-    };
     let destination = format!("org.mpris.MediaPlayer2.{bus_name}");
-    connection
-        .call_method(
-            Some(destination.as_str()),
-            "/org/mpris/MediaPlayer2",
-            Some("org.mpris.MediaPlayer2.Player"),
-            "OpenUri",
-            &(uri,),
-        )
-        .is_ok()
+    zbus::block_on(async {
+        let Ok(connection) = zbus::Connection::session().await else {
+            return false;
+        };
+        connection
+            .call_method(
+                Some(destination.as_str()),
+                "/org/mpris/MediaPlayer2",
+                Some("org.mpris.MediaPlayer2.Player"),
+                "OpenUri",
+                &(uri,),
+            )
+            .await
+            .is_ok()
+    })
 }
 
 pub struct MprisHandle {

@@ -1,5 +1,5 @@
-use aes_gcm::aead::{Aead, OsRng, Payload};
-use aes_gcm::{AeadCore, Aes256Gcm, KeyInit};
+use aes_gcm::aead::{Aead, Generate, Nonce, Payload};
+use aes_gcm::{Aes256Gcm, KeyInit};
 use std::fs;
 use std::path::Path;
 use zeroize::Zeroize;
@@ -26,8 +26,8 @@ impl Crypto {
     /// 2. File fallback at `config_dir/sone.key` (created with 0600 perms)
     pub fn new(config_dir: &Path) -> Result<Self, SoneError> {
         let mut raw_key = load_or_generate_key(config_dir)?;
-        let key = aes_gcm::Key::<Aes256Gcm>::from_slice(&raw_key);
-        let cipher = Aes256Gcm::new(key);
+        let cipher =
+            Aes256Gcm::new_from_slice(&raw_key).map_err(|e| SoneError::Crypto(e.to_string()))?;
         raw_key.zeroize();
         Ok(Self { cipher })
     }
@@ -35,13 +35,13 @@ impl Crypto {
     #[cfg(any(test, feature = "test-support"))]
     pub fn for_tests() -> Self {
         Self {
-            cipher: Aes256Gcm::new(&Aes256Gcm::generate_key(OsRng)),
+            cipher: Aes256Gcm::new(&aes_gcm::Key::<Aes256Gcm>::generate()),
         }
     }
 
     /// Encrypt plaintext. Returns `[magic][version][nonce][ciphertext+tag]`.
     pub fn encrypt(&self, plaintext: &[u8]) -> Result<Vec<u8>, SoneError> {
-        let nonce = Aes256Gcm::generate_nonce(&mut OsRng);
+        let nonce = Nonce::<Aes256Gcm>::generate();
         let ciphertext = self
             .cipher
             .encrypt(&nonce, plaintext)
@@ -67,18 +67,19 @@ impl Crypto {
         }
 
         let _version = data[4];
-        let nonce = aes_gcm::Nonce::from_slice(&data[5..17]);
+        let nonce = Nonce::<Aes256Gcm>::try_from(&data[5..17])
+            .map_err(|_| SoneError::Crypto("encrypted data too short".into()))?;
         let ciphertext = &data[HEADER_LEN..];
 
         self.cipher
-            .decrypt(nonce, ciphertext)
+            .decrypt(&nonce, ciphertext)
             .map_err(|e| SoneError::Crypto(e.to_string()))
     }
 }
 
 impl Crypto {
     pub fn seal(&self, plaintext: &[u8], associated_data: &[u8]) -> Result<Vec<u8>, SoneError> {
-        let nonce = Aes256Gcm::generate_nonce(&mut OsRng);
+        let nonce = Nonce::<Aes256Gcm>::generate();
         let payload = Payload {
             msg: plaintext,
             aad: associated_data,
@@ -98,20 +99,20 @@ impl Crypto {
             return Err(SoneError::Crypto("sealed data too short".into()));
         }
         let (nonce, ciphertext) = sealed.split_at(NONCE_LEN);
+        let nonce = Nonce::<Aes256Gcm>::try_from(nonce)
+            .map_err(|_| SoneError::Crypto("sealed data too short".into()))?;
         let payload = Payload {
             msg: ciphertext,
             aad: associated_data,
         };
         self.cipher
-            .decrypt(aes_gcm::Nonce::from_slice(nonce), payload)
+            .decrypt(&nonce, payload)
             .map_err(|e| SoneError::Crypto(e.to_string()))
     }
 }
 
 pub fn generate_bytes<const LEN: usize>() -> [u8; LEN] {
-    let mut bytes = [0u8; LEN];
-    OsRng.fill_bytes(&mut bytes);
-    bytes
+    <[u8; LEN]>::generate()
 }
 
 /// Check whether the data starts with the SONE magic header.
@@ -142,8 +143,7 @@ fn load_or_generate_key(config_dir: &Path) -> Result<[u8; 32], SoneError> {
 
     // 3. Generate new key
     log::info!("Generating new encryption master key");
-    let mut key = [0u8; 32];
-    aes_gcm::aead::OsRng.fill_bytes(&mut key);
+    let key = generate_bytes::<32>();
 
     // Always write file backup — keyring may be unreachable on next launch
     // (e.g. AppImage with different D-Bus session)
@@ -159,13 +159,46 @@ fn load_or_generate_key(config_dir: &Path) -> Result<[u8; 32], SoneError> {
 
 fn load_key_from_keyring() -> Result<[u8; 32], String> {
     let entry = keyring::Entry::new("sone", "master-key").map_err(|e| e.to_string())?;
-    let secret = entry.get_secret().map_err(|e| e.to_string())?;
+    let secret = match entry.get_secret() {
+        // The lookup matches on the service and user alone, while the item keyring 3 wrote also
+        // carries `target = default`, so a second item under those names makes it ambiguous.
+        Err(keyring::Error::Ambiguous(entries)) => {
+            let targets = entries
+                .iter()
+                .map(|entry| {
+                    entry
+                        .get_attributes()
+                        .map(|attributes| attributes.get("target").cloned())
+                })
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|e| e.to_string())?;
+            let Some(index) = find_default_target(&targets) else {
+                return Err(format!(
+                    "{} keyring items match the master key",
+                    entries.len()
+                ));
+            };
+            entries[index].get_secret().map_err(|e| e.to_string())?
+        }
+        secret => secret.map_err(|e| e.to_string())?,
+    };
     if secret.len() != 32 {
         return Err(format!("keyring key wrong length: {}", secret.len()));
     }
     let mut key = [0u8; 32];
     key.copy_from_slice(&secret);
     Ok(key)
+}
+
+fn find_default_target(targets: &[Option<String>]) -> Option<usize> {
+    let mut defaults = targets
+        .iter()
+        .enumerate()
+        .filter(|(_, target)| target.as_deref() == Some("default"));
+    match (defaults.next(), defaults.next()) {
+        (Some((index, _)), None) => Some(index),
+        _ => None,
+    }
 }
 
 fn store_key_in_keyring(key: &[u8; 32]) -> Result<(), String> {
@@ -201,12 +234,9 @@ fn store_key_in_file(path: &Path, key: &[u8; 32]) -> Result<(), SoneError> {
     Ok(())
 }
 
-// Use rand's fill_bytes via the aead OsRng re-export
-use aes_gcm::aead::rand_core::RngCore;
-
 #[cfg(test)]
 mod tests {
-    use super::{Aes256Gcm, Crypto, KeyInit, SEAL_OVERHEAD};
+    use super::{find_default_target, Aes256Gcm, Crypto, KeyInit, SEAL_OVERHEAD};
 
     const ENCRYPTED_SETTINGS: &str = "534f4e4501c622111897cd4b39f8b17e8c60a73c5d4ec563f92fc495a0283b5668c83ad20e22263e031c5cdec66028";
     const SEALED_TRACK: &str = "af4feb3bc7fc21236d7edfd0443f37baee2fa368d8145b3ed393752ab5d7f4e852";
@@ -216,6 +246,20 @@ mod tests {
             .step_by(2)
             .map(|index| u8::from_str_radix(&hex[index..index + 2], 16).unwrap())
             .collect()
+    }
+
+    #[test]
+    fn only_a_single_default_target_settles_an_ambiguous_lookup() {
+        let make_target = |value: &str| Some(value.to_string());
+        let cases = [
+            (vec![None, make_target("default")], Some(1)),
+            (vec![make_target("default"), make_target("other")], Some(0)),
+            (vec![make_target("default"), make_target("default")], None),
+            (vec![None, make_target("other")], None),
+        ];
+        for (targets, expected) in cases {
+            assert_eq!(find_default_target(&targets), expected, "{targets:?}");
+        }
     }
 
     #[test]

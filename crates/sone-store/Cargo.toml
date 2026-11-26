@@ -7,7 +7,7 @@ publish = false
 
 [dependencies]
 tidal-client = { path = "../tidal-client" }
-rusqlite = { version = "0.37", features = ["bundled"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
 serde_json = { workspace = true }
 thiserror = "2"
 

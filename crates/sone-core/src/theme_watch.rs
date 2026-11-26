@@ -62,7 +62,7 @@ fn event_touches(paths: &[PathBuf], target: &Path) -> bool {
     paths.iter().any(|p| p == target)
 }
 
-/// notify 8 also reports opens, so without this the watcher's own read re-triggers it forever.
+/// Keeps access events out, so the watcher's own read of the file never re-triggers it.
 fn is_content_change(kind: &notify::EventKind) -> bool {
     use notify::EventKind;
     matches!(

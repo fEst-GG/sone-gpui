@@ -187,15 +187,24 @@ fn a_tray_that_fails_with_no_window_open_brings_the_window_back(cx: &mut TestApp
     assert_eq!(fixture.app.restores.get(), 1);
 }
 
+// The lockfile lists tokio under zbus 6 for a weak feature that nothing
+// enables, so only the resolved graph tells whether zbus is built on tokio.
 #[test]
 fn zbus_works_without_a_tokio_runtime() {
-    let lockfile = include_str!("../../../../Cargo.lock");
-    let packages = lockfile.split("[[package]]");
-    let zbus: Vec<&str> = packages
-        .filter(|package| package.contains("\nname = \"zbus\"\n"))
-        .collect();
-    assert!(!zbus.is_empty());
-    for package in zbus {
-        assert!(!package.contains("\"tokio\""), "{package}");
-    }
+    let output = std::process::Command::new(env!("CARGO"))
+        .args(["tree", "--locked", "--offline", "--edges", "normal"])
+        .args(["--invert", "tokio", "--prefix", "none"])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let dependents = String::from_utf8(output.stdout).unwrap();
+    assert!(dependents.lines().any(|line| line.starts_with("tokio v")));
+    assert!(
+        !dependents.lines().any(|line| line.starts_with("zbus v")),
+        "{dependents}"
+    );
 }

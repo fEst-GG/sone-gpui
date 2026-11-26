@@ -35,13 +35,7 @@ trait GnomeSessionManager {
     default_path = "/org/freedesktop/login1"
 )]
 trait Login1Manager {
-    fn inhibit(
-        &self,
-        what: &str,
-        who: &str,
-        why: &str,
-        mode: &str,
-    ) -> zbus::Result<zbus::zvariant::OwnedFd>;
+    fn inhibit(&self, what: &str, who: &str, why: &str, mode: &str) -> zbus::Result<zbus::OwnedFd>;
 }
 
 #[zbus::proxy(
@@ -54,8 +48,8 @@ trait PortalInhibit {
         &self,
         window: &str,
         flags: u32,
-        options: std::collections::HashMap<&str, zbus::zvariant::Value<'_>>,
-    ) -> zbus::Result<zbus::zvariant::OwnedObjectPath>;
+        options: std::collections::HashMap<&str, zbus::Variant<'_>>,
+    ) -> zbus::Result<zbus::OwnedObjectPath>;
 }
 
 #[zbus::proxy(
@@ -78,14 +72,14 @@ const IDLE_FLAG: u32 = 8;
 /// connection drops.
 struct PortalHold {
     conn: zbus::Connection,
-    handle: zbus::zvariant::OwnedObjectPath,
+    handle: zbus::OwnedObjectPath,
 }
 
 async fn portal_inhibit(flags: u32, reason: &str) -> Option<PortalHold> {
     let conn = zbus::Connection::session().await.ok()?;
     let proxy = PortalInhibitProxy::new(&conn).await.ok()?;
     let mut options = std::collections::HashMap::new();
-    options.insert("reason", zbus::zvariant::Value::from(reason));
+    options.insert("reason", zbus::Variant::from(reason));
     match proxy.inhibit("", flags, options).await {
         Ok(handle) => Some(PortalHold { conn, handle }),
         Err(e) => {
@@ -96,10 +90,9 @@ async fn portal_inhibit(flags: u32, reason: &str) -> Option<PortalHold> {
 }
 
 async fn portal_release(hold: PortalHold) {
-    if let Ok(builder) = PortalRequestProxy::builder(&hold.conn).path(hold.handle) {
-        if let Ok(req) = builder.build().await {
-            let _ = req.close().await;
-        }
+    let builder = PortalRequestProxy::builder(&hold.conn).path(hold.handle);
+    if let Ok(req) = builder.build().await {
+        let _ = req.close().await;
     }
 }
 
