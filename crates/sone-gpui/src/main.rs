@@ -32,6 +32,7 @@ mod proxy_notice;
 mod redraw;
 mod reports;
 mod runtime;
+mod section_header;
 mod settings;
 mod settings_sheet;
 mod share;

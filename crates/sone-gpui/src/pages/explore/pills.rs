@@ -1,7 +1,7 @@
 use super::{pick_icon, ExploreView};
 use crate::appearance::{render_tracked_text, DerivedTheme, TypeRole};
 use crate::navigation::{AppView, ViewSelected};
-use gpui_kit::prelude::FluentBuilder;
+use crate::section_header::{ScrollArrows, SectionHeader, ViewAll, ViewAllStyle};
 use gpui_kit::*;
 
 impl ExploreView {
@@ -15,94 +15,44 @@ impl ExploreView {
         let is_left_enabled = section.scroll.can_scroll_left();
         let is_right_enabled = section.scroll.can_scroll_right();
         let hover = theme.bg_inset_hover;
-        let arrow = |id: &'static str,
-                     icon: &'static str,
-                     is_enabled: bool,
-                     direction: f32,
-                     cx: &mut Context<Self>| {
-            div()
-                .id(ElementId::NamedInteger(id.into(), index as u64))
-                .size(px(32.))
-                .rounded_full()
-                .flex()
-                .items_center()
-                .justify_center()
-                .when(is_enabled, |this| {
-                    this.cursor_pointer()
-                        .bg(theme.bg_inset)
-                        .hover(move |style| style.bg(hover))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.pills[index].scroll.scroll_by(direction, 0.8, 0., cx)
-                        }))
-                })
-                .when(!is_enabled, |this| this.opacity(0.))
-                .child(
-                    svg()
-                        .path(icon)
-                        .size(px(18.))
-                        .text_color(theme.text_primary),
-                )
-        };
         let links = section.links.clone();
-        let api_path = section.api_path.clone();
         let title = section.title.clone();
-        let hover_text = theme.text_primary;
-        div()
-            .child(
+        let mut header = SectionHeader::new("")
+            .title_element(
                 div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .mb_4()
-                    .child(
-                        div()
-                            .font_weight(TypeRole::TitleLarge.emphasized_weight())
-                            .text_color(theme.text_primary)
-                            .child(render_tracked_text(&title, 20., -0.025)),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .when_some(api_path, |this, api_path| {
-                                this.child(
-                                    div()
-                                        .id(ElementId::NamedInteger(
-                                            "explore-view-all".into(),
-                                            index as u64,
-                                        ))
-                                        .mr_2()
-                                        .text_size(px(14.))
-                                        .font_weight(TypeRole::LabelLarge.emphasized_weight())
-                                        .text_color(theme.text_muted)
-                                        .cursor_pointer()
-                                        .hover(move |style| style.text_color(hover_text))
-                                        .child("View all")
-                                        .on_click(cx.listener(move |_, _, _, cx| {
-                                            cx.emit(ViewSelected(AppView::ExplorePage {
-                                                api_path: api_path.clone(),
-                                                title: title.clone(),
-                                            }))
-                                        })),
-                                )
-                            })
-                            .child(arrow(
-                                "explore-left",
-                                "icons/chevron-left.svg",
-                                is_left_enabled,
-                                -1.,
-                                cx,
-                            ))
-                            .child(arrow(
-                                "explore-right",
-                                "icons/chevron-right.svg",
-                                is_right_enabled,
-                                1.,
-                                cx,
-                            )),
-                    ),
+                    .font_weight(TypeRole::TitleLarge.emphasized_weight())
+                    .text_color(theme.text_primary)
+                    .child(render_tracked_text(&title, 20., -0.025)),
             )
+            .arrows(
+                ScrollArrows::new(
+                    "explore",
+                    is_left_enabled,
+                    is_right_enabled,
+                    cx.listener(move |this, direction: &f32, _, cx| {
+                        this.pills[index].scroll.scroll_by(*direction, 0.8, 0., cx)
+                    }),
+                )
+                .with_index(index as u64)
+                .hidden_when_disabled(),
+            );
+        if let Some(api_path) = section.api_path.clone() {
+            header = header.view_all(
+                ViewAll::new(
+                    ElementId::NamedInteger("explore-view-all".into(), index as u64),
+                    ViewAllStyle::Plain,
+                    cx.listener(move |_, _, _, cx| {
+                        cx.emit(ViewSelected(AppView::ExplorePage {
+                            api_path: api_path.clone(),
+                            title: title.clone(),
+                        }))
+                    }),
+                )
+                .before_arrows(),
+            );
+        }
+        div()
+            .child(header)
             .child(
                 div()
                     .id(ElementId::NamedInteger(

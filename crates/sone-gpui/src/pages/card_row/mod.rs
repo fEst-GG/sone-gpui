@@ -175,8 +175,6 @@ impl Render for CardRow {
             return div().into_any_element();
         }
         let container_width = self.width.get().unwrap_or(1000.);
-        let can_left = self.scroll.can_scroll_left();
-        let can_right = self.scroll.can_scroll_right();
         let cards = self.render_cards(container_width, cx);
         let probe = self.width.probe();
         div()
@@ -187,39 +185,7 @@ impl Render for CardRow {
                     this.mb_8()
                 }
             })
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .gap_4()
-                    .mb_4()
-                    .child(self.render_title(&theme, cx))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .flex_shrink_0()
-                            .gap_2()
-                            .child(self.render_arrow(
-                                "row-left",
-                                "icons/chevron-left.svg",
-                                can_left,
-                                -1.,
-                                &theme,
-                                cx,
-                            ))
-                            .child(self.render_arrow(
-                                "row-right",
-                                "icons/chevron-right.svg",
-                                can_right,
-                                1.,
-                                &theme,
-                                cx,
-                            ))
-                            .children(self.render_view_all(&theme, cx)),
-                    ),
-            )
+            .child(self.render_header(&theme, cx))
             .child(
                 div().relative().w_full().child(probe).child(
                     div()

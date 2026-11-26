@@ -1,7 +1,7 @@
 use gpui_kit::*;
 
 use super::{SearchResults, SearchView, PREVIEW_TRACKS, TAB_ORDER};
-use crate::appearance::{render_tracked_line, DerivedTheme, TypeRole};
+use crate::appearance::{DerivedTheme, TypeRole};
 use crate::library::track_rows::{
     render_track_header, render_track_row, RowContent, RowPlayback, TrackColumns,
 };
@@ -10,6 +10,7 @@ use crate::pages::detail::render_go_back;
 use crate::pages::loading::LoadState;
 use crate::pages::page::{render_page_container, render_page_root};
 use crate::pages::skeleton::render_search_skeleton;
+use crate::section_header::{HeaderSize, SectionHeader, ViewAll, ViewAllStyle};
 
 fn render_empty_state(title: &str, hint: &str, theme: &DerivedTheme) -> Div {
     div()
@@ -75,33 +76,15 @@ impl SearchView {
         &self,
         title: &'static str,
         tab: SearchTab,
-        theme: &DerivedTheme,
         cx: &mut Context<Self>,
-    ) -> Div {
-        let hover_text = theme.text_primary;
-        div()
-            .flex()
-            .items_center()
-            .justify_between()
-            .mb_3()
-            .child(
-                div()
-                    .text_size(px(16.))
-                    .font_weight(TypeRole::TitleMedium.emphasized_weight())
-                    .text_color(theme.text_primary)
-                    .child(title),
-            )
-            .child(
-                div()
-                    .id(SharedString::from(format!("search-view-all-{title}")))
-                    .text_size(px(13.))
-                    .font_weight(TypeRole::LabelLarge.emphasized_weight())
-                    .text_color(theme.text_muted)
-                    .cursor_pointer()
-                    .hover(move |style| style.text_color(hover_text))
-                    .child(render_tracked_line("VIEW ALL", 13., 0.05))
-                    .on_click(cx.listener(move |this, _, _, cx| this.set_tab(tab, cx))),
-            )
+    ) -> SectionHeader {
+        SectionHeader::new(title)
+            .size(HeaderSize::Small)
+            .view_all(ViewAll::new(
+                SharedString::from(format!("search-view-all-{title}")),
+                ViewAllStyle::Uppercase,
+                cx.listener(move |this, _, _, cx| this.set_tab(tab, cx)),
+            ))
     }
 
     fn render_tracks(
@@ -152,7 +135,7 @@ impl SearchView {
         if !results.tracks.is_empty() {
             sections = sections.child(
                 div()
-                    .child(self.render_section_header("Tracks", SearchTab::Tracks, theme, cx))
+                    .child(self.render_section_header("Tracks", SearchTab::Tracks, cx))
                     .child(self.render_tracks(results, PREVIEW_TRACKS, theme, cx)),
             );
         }
@@ -186,7 +169,7 @@ impl SearchView {
             if count > 0 {
                 sections = sections.child(
                     div()
-                        .child(self.render_section_header(title, tab, theme, cx))
+                        .child(self.render_section_header(title, tab, cx))
                         .child(grid.clone()),
                 );
             }

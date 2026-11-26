@@ -17,6 +17,7 @@ use crate::pages::loading::LoadState;
 use crate::pages::not_found::render_not_found_content;
 use crate::pages::page::{render_page_container, render_page_root, render_titled_empty};
 use crate::pages::skeleton::render_artist_skeleton;
+use crate::section_header::{SectionHeader, ViewAll, ViewAllStyle};
 
 const TRACK_PREVIEW_COUNT: usize = 10;
 
@@ -282,46 +283,20 @@ impl ArtistView {
                 move |this: &mut Self, _, _, cx| this.play_section_track(section, track_id, cx),
             ));
         }
-        let hover_text = theme.text_primary;
-        div()
-            .px_8()
-            .pb_6()
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .mb_4()
-                    .child(
-                        div()
-                            .text_size(px(22.))
-                            .line_height(px(28.))
-                            .font_weight(TypeRole::TitleLarge.emphasized_weight())
-                            .text_color(theme.text_primary)
-                            .child(title.to_string()),
-                    )
-                    .when(has_view_all, |this| {
-                        this.child(
-                            div()
-                                .id(("artist-tracks-view-all", section))
-                                .px_3()
-                                .py(px(6.))
-                                .text_size(px(13.))
-                                .font_weight(TypeRole::LabelLarge.emphasized_weight())
-                                .text_color(theme.text_muted)
-                                .cursor_pointer()
-                                .hover(move |style| style.text_color(hover_text))
-                                .child("View all")
-                                .on_click(cx.listener(move |_, _, _, cx| {
-                                    cx.emit(ViewSelected(AppView::ArtistTracks {
-                                        artist_id,
-                                        artist_name: name.clone(),
-                                    }))
-                                })),
-                        )
-                    }),
-            )
-            .child(list)
+        let mut header = SectionHeader::new(title.to_string()).title_line_height(px(28.));
+        if has_view_all {
+            header = header.view_all(ViewAll::new(
+                ("artist-tracks-view-all", section),
+                ViewAllStyle::Padded,
+                cx.listener(move |_, _, _, cx| {
+                    cx.emit(ViewSelected(AppView::ArtistTracks {
+                        artist_id,
+                        artist_name: name.clone(),
+                    }))
+                }),
+            ));
+        }
+        div().px_8().pb_6().child(header).child(list)
     }
 }
 

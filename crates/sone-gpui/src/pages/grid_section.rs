@@ -10,12 +10,13 @@ use super::json::JsonExt;
 use super::links::{parse_artist_refs, render_artist_links};
 use super::measure::MeasuredWidth;
 use super::play::{self, parse_tracks, play_media};
-use crate::appearance::{render_loved_icon, render_tracked_line, DerivedTheme, TypeRole};
+use crate::appearance::{render_loved_icon, DerivedTheme};
 use crate::artwork::{ImageKind, TidalImage};
 use crate::library::track_list::{render_ai_badge, render_explicit_badge};
 use crate::media_row::{MediaRow, RowStyle};
 use crate::navigation::{AppView, ViewSelected};
 use crate::playback::{ContentPrefs, PlaybackSource, Player};
+use crate::section_header::{SectionHeader, ViewAll, ViewAllStyle};
 
 const MIN_COLUMN_WIDTH: f32 = 288.;
 const COLUMN_GAP: f32 = 24.;
@@ -214,8 +215,14 @@ impl Render for GridSection {
             .take(columns * GRID_ROWS)
             .cloned()
             .collect::<Vec<_>>();
-        let view_all = self.spec.view_all.clone();
-        let hover_text = theme.text_primary;
+        let mut header = SectionHeader::new(self.spec.title.clone()).title_line_height(px(33.));
+        if let Some(view) = self.spec.view_all.clone() {
+            header = header.view_all(ViewAll::new(
+                "grid-view-all",
+                ViewAllStyle::Uppercase,
+                cx.listener(move |_, _, _, cx| cx.emit(ViewSelected(view.clone()))),
+            ));
+        }
         let mut grid = Vec::new();
         for column in 0..columns {
             let rows: Vec<AnyElement> = visible
@@ -236,45 +243,13 @@ impl Render for GridSection {
                     .into_any_element(),
             );
         }
-        div()
-            .mb_8()
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .mb_4()
-                    .child(
-                        div()
-                            .text_size(px(22.))
-                            .line_height(px(33.))
-                            .font_weight(TypeRole::TitleLarge.emphasized_weight())
-                            .text_color(theme.text_primary)
-                            .child(self.spec.title.clone()),
-                    )
-                    .when_some(view_all, |this, view| {
-                        this.child(
-                            div()
-                                .id("grid-view-all")
-                                .text_size(px(13.))
-                                .font_weight(TypeRole::LabelLarge.emphasized_weight())
-                                .text_color(theme.text_muted)
-                                .cursor_pointer()
-                                .hover(move |style| style.text_color(hover_text))
-                                .child(render_tracked_line("VIEW ALL", 13., 0.05))
-                                .on_click(cx.listener(move |_, _, _, cx| {
-                                    cx.emit(ViewSelected(view.clone()))
-                                })),
-                        )
-                    }),
-            )
-            .child(
-                div()
-                    .relative()
-                    .w_full()
-                    .child(self.width.probe())
-                    .child(div().flex().gap(px(COLUMN_GAP)).children(grid)),
-            )
+        div().mb_8().child(header).child(
+            div()
+                .relative()
+                .w_full()
+                .child(self.width.probe())
+                .child(div().flex().gap(px(COLUMN_GAP)).children(grid)),
+        )
     }
 }
 

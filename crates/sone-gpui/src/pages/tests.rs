@@ -254,3 +254,44 @@ fn hovering_a_card_zooms_its_art_by_five_percent(cx: &mut TestAppContext) {
     assert!((f32::from(zoomed.size.width) / f32::from(resting.size.width) - 1.05).abs() < 0.001);
     assert!((f32::from(zoomed.center().x) - f32::from(resting.center().x)).abs() < 0.5);
 }
+
+struct HeaderHarness {
+    scrolls: Vec<f32>,
+    can_scroll_right: bool,
+}
+
+impl gpui_kit::Render for HeaderHarness {
+    fn render(
+        &mut self,
+        _: &mut gpui_kit::Window,
+        cx: &mut gpui_kit::Context<Self>,
+    ) -> impl gpui_kit::IntoElement {
+        crate::section_header::SectionHeader::new("Section").arrows(
+            crate::section_header::ScrollArrows::new(
+                "harness",
+                false,
+                self.can_scroll_right,
+                cx.listener(|this, direction: &f32, _, _| this.scrolls.push(*direction)),
+            )
+            .hidden_when_disabled(),
+        )
+    }
+}
+
+#[gpui_kit::test]
+fn only_an_enabled_scroll_arrow_reports_a_click(cx: &mut TestAppContext) {
+    open_player(cx);
+    let harness = cx.new(|_| HeaderHarness {
+        scrolls: Vec::new(),
+        can_scroll_right: true,
+    });
+    let cx = open_page(cx, harness.clone().into());
+
+    click(cx, "harness-left");
+    click(cx, "harness-right");
+
+    assert_eq!(
+        harness.read_with(cx, |harness, _| harness.scrolls.clone()),
+        [1.]
+    );
+}
