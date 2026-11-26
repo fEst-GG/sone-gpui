@@ -22,11 +22,19 @@ impl DrawerView {
             .pt_5()
             .pb_2()
             .child(
-                div().flex().flex_wrap().items_center().gap_1().children(
-                    DrawerTab::ALL
-                        .into_iter()
-                        .map(|tab| render_tab(tab, tab == active_tab, cx)),
-                ),
+                div()
+                    .id("drawer-tabs")
+                    .flex()
+                    .flex_1()
+                    .min_w_0()
+                    .items_center()
+                    .gap_1()
+                    .overflow_x_scroll()
+                    .children(
+                        DrawerTab::ALL
+                            .into_iter()
+                            .map(|tab| render_tab(tab, tab == active_tab, cx)),
+                    ),
             )
             .child(
                 div()

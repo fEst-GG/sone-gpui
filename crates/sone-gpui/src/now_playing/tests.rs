@@ -228,7 +228,7 @@ fn the_panel_slides_in_and_is_removed_after_it_slid_out(cx: &mut TestAppContext)
 }
 
 #[gpui_kit::test]
-fn the_cover_fills_the_column_and_the_tabs_wrap_when_narrow(cx: &mut TestAppContext) {
+fn the_cover_fills_the_column_and_the_tabs_stay_on_one_line_when_narrow(cx: &mut TestAppContext) {
     let (_fixture, cx) = open_layout(cx, &[1]);
     open_drawer(cx);
     let cover = cx.debug_bounds("drawer-cover").unwrap();
@@ -239,7 +239,7 @@ fn the_cover_fills_the_column_and_the_tabs_wrap_when_narrow(cx: &mut TestAppCont
     draw(cx);
     let queue = cx.debug_bounds("drawer-tab-Play queue").unwrap();
     let credits = cx.debug_bounds("drawer-tab-Credits").unwrap();
-    assert!(credits.origin.y > queue.origin.y);
+    assert_eq!(credits.origin.y, queue.origin.y);
     assert!(cx.debug_bounds("drawer-close").is_some());
 }
 
