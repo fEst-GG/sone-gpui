@@ -51,6 +51,10 @@ impl MiniVolume {
         self.is_open
     }
 
+    pub fn is_dragging(&self) -> bool {
+        self.is_dragging
+    }
+
     pub fn toggle(&mut self, axis: VolumeAxis, cx: &mut Context<Self>) {
         self.axis = axis;
         self.is_open = !self.is_open;

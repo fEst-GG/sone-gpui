@@ -9,6 +9,7 @@ use super::volume::{render_bar, render_popup_frame, VolumeAxis};
 use crate::appearance::DerivedTheme;
 use crate::collection::HeartTarget;
 use crate::icon_button::{IconButton, IconTone};
+use crate::pages::measure::MeasuredBounds;
 use crate::playback::Repeat;
 
 const BIT_PERFECT_TOOLTIP: &str = "Volume disabled in bit-perfect mode";
@@ -237,12 +238,19 @@ impl MiniView {
                     this.volume.update(cx, |volume, cx| volume.toggle(axis, cx));
                 }
             }));
+        let button_bounds = MeasuredBounds::default();
+        let probe = button_bounds.probe();
         let popup = is_open.then(|| {
             let volume = self.volume.clone();
             render_popup_frame(axis, style.width, style.height)
                 .id("mini-volume-popup")
                 .on_hover(cx.listener(|this, is_hovered: &bool, _, cx| {
-                    if !is_hovered {
+                    if !is_hovered && !this.volume.read(cx).is_dragging() {
+                        this.volume.update(cx, |volume, cx| volume.close(cx));
+                    }
+                }))
+                .on_mouse_down_out(cx.listener(move |this, event: &MouseDownEvent, _, cx| {
+                    if !button_bounds.contains(&event.position) {
                         this.volume.update(cx, |volume, cx| volume.close(cx));
                     }
                 }))
@@ -251,6 +259,7 @@ impl MiniView {
         div()
             .relative()
             .flex_shrink_0()
+            .child(probe)
             .child(button)
             .children(popup)
     }

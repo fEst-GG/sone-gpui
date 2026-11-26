@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
-use gpui_kit::{point, px, size, Modifiers, TestAppContext, VisualTestContext};
+use gpui_kit::{point, px, size, Modifiers, MouseButton, TestAppContext, VisualTestContext};
 
 use super::{
     current_id, open_fixture, read_window_title, toggle, visual_of, window_count, Fixture,
@@ -110,6 +110,9 @@ fn the_volume_button_opens_a_bar_that_sets_the_volume_and_a_second_click_closes_
     draw(&mut visual);
     let volume = read(&fixture, &visual, |player| player.volume());
     assert!((volume - 0.25).abs() < 0.05, "{volume}");
+    visual.run_until_parked();
+    draw(&mut visual);
+    assert!(visual.debug_bounds("mini-volume-bar").is_some());
 }
 
 #[gpui_kit::test]
@@ -260,4 +263,27 @@ fn a_playback_error_shows_for_four_seconds(cx: &mut TestAppContext) {
     visual.run_until_parked();
     draw(&mut visual);
     assert!(visual.debug_bounds("mini-error").is_none());
+}
+
+#[gpui_kit::test]
+fn dragging_the_volume_bar_keeps_it_open(cx: &mut TestAppContext) {
+    let (fixture, mut visual) = open_mini(cx, &[1], (372., 204.));
+    click(&mut visual, "mini-volume");
+    let bar = visual.debug_bounds("mini-volume-bar").unwrap();
+    let start = point(bar.center().x, bar.origin.y + bar.size.height * 0.5);
+    let end = point(bar.center().x, bar.origin.y + bar.size.height * 0.2);
+
+    visual.simulate_mouse_down(start, MouseButton::Left, Modifiers::default());
+    draw(&mut visual);
+    visual.simulate_mouse_move(end, MouseButton::Left, Modifiers::default());
+    draw(&mut visual);
+    visual.simulate_mouse_move(end, MouseButton::Left, Modifiers::default());
+    draw(&mut visual);
+    visual.simulate_mouse_up(end, MouseButton::Left, Modifiers::default());
+    visual.run_until_parked();
+    draw(&mut visual);
+
+    assert!(visual.debug_bounds("mini-volume-bar").is_some());
+    let volume = read(&fixture, &visual, |player| player.volume());
+    assert!(volume > 0.7, "{volume}");
 }
