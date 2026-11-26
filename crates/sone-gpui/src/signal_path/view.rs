@@ -1,12 +1,12 @@
 use std::time::{Duration, Instant};
 
-use crate::appearance::new_tooltip;
 use gpui_kit::*;
 
 use super::diagram::render_diagram;
 use super::flow::{signal_summary, Verdict};
 use super::model::SignalPathPanel;
 use crate::appearance::{ease_emphasized, DerivedTheme};
+use crate::modal::{CloseButton, Modal};
 use crate::now_playing::Transition;
 use crate::playback::Player;
 
@@ -85,62 +85,25 @@ impl Render for SignalPathView {
                 .render_compact(path.as_ref(), stream_info.as_ref(), &summary, &theme, cx)
                 .into_any_element(),
         };
-        div()
-            .id("signal-path")
-            .debug_selector(|| "signal-path".to_string())
-            .absolute()
-            .inset_0()
-            .flex()
-            .items_center()
-            .justify_center()
+        let panel = self.panel.clone();
+        let close =
+            move |_: &mut Window, cx: &mut App| panel.update(cx, |panel, cx| panel.close(cx));
+        let width = px(self.width.value(now));
+        Modal::new("signal-path", close.clone())
+            .panel(move |panel| {
+                panel
+                    .debug_selector(|| "signal-path-panel".to_string())
+                    .relative()
+                    .w(width)
+            })
             .child(
                 div()
                     .absolute()
-                    .inset_0()
-                    .bg(rgba(0x00000099))
-                    .occlude()
-                    .on_any_mouse_down(cx.listener(|this, _, _, cx| {
-                        this.panel.update(cx, |panel, cx| panel.close(cx));
-                    })),
+                    .top(px(12.))
+                    .right(px(12.))
+                    .child(CloseButton::new("signal-path-close", close).tooltip("Close")),
             )
-            .child(
-                div()
-                    .id("signal-path-panel")
-                    .debug_selector(|| "signal-path-panel".to_string())
-                    .occlude()
-                    .relative()
-                    .w(px(self.width.value(now)))
-                    .overflow_hidden()
-                    .rounded_xl()
-                    .bg(theme.bg_elevated)
-                    .shadow_2xl()
-                    .child(
-                        div()
-                            .id("signal-path-close")
-                            .debug_selector(|| "signal-path-close".to_string())
-                            .absolute()
-                            .top(px(12.))
-                            .right(px(12.))
-                            .size_8()
-                            .rounded_full()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .cursor_pointer()
-                            .hover(move |style| style.bg(theme.bg_inset))
-                            .tooltip(|window, cx| new_tooltip("Close").build(window, cx))
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.panel.update(cx, |panel, cx| panel.close(cx));
-                            }))
-                            .child(
-                                svg()
-                                    .path("icons/x.svg")
-                                    .size(px(18.))
-                                    .text_color(theme.text_muted),
-                            ),
-                    )
-                    .child(body),
-            )
+            .child(body)
             .into_any_element()
     }
 }

@@ -3,7 +3,8 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::frame::{
-    render_backdrop, render_error, render_field, render_footer, render_save, render_title,
+    render_dialog, render_error, render_field, render_footer, render_save, render_title,
+    DIALOG_WIDTH,
 };
 use super::DialogEvent;
 use crate::appearance::DerivedTheme;
@@ -144,10 +145,8 @@ impl Render for FolderDialog {
         };
         let is_focused = self.name.read(cx).focus_handle(cx).is_focused(window);
         let is_enabled = self.can_save(cx);
-        let panel = div()
-            .id("folder-dialog")
-            .debug_selector(|| "folder-dialog".into())
-            .child(render_title(title, &theme, cx))
+        render_dialog("folder-dialog", DIALOG_WIDTH, cx)
+            .child(render_title(title, cx))
             .child(
                 div()
                     .px_6()
@@ -174,7 +173,6 @@ impl Render for FolderDialog {
                 render_save(is_enabled, self.is_saving, &theme).when(is_enabled, |this| {
                     this.on_click(cx.listener(|this, _, _, cx| this.save(cx)))
                 }),
-            ));
-        render_backdrop(panel, &theme, cx)
+            ))
     }
 }

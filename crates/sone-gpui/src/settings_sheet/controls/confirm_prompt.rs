@@ -1,13 +1,8 @@
-use std::time::Duration;
-
 use gpui_kit::*;
 
 use super::{ActionButton, ButtonKind, Handler};
-use crate::appearance::{ease_out, DerivedTheme, TypeRole};
-
-const FADE_DURATION: Duration = Duration::from_millis(200);
-const PANEL_DURATION: Duration = Duration::from_millis(220);
-const PANEL_OFFSET: f32 = 10.;
+use crate::appearance::{DerivedTheme, TypeRole};
+use crate::modal::Modal;
 
 #[derive(IntoElement)]
 pub struct ConfirmPrompt {
@@ -44,19 +39,15 @@ impl RenderOnce for ConfirmPrompt {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
         let id = self.id;
-        let (on_backdrop, on_escape) = (self.on_cancel.clone(), self.on_cancel.clone());
-        let panel = div()
-            .id("confirm-prompt-panel")
-            .debug_selector(move || format!("{id}-panel"))
-            .w(relative(0.9))
-            .max_w(px(400.))
-            .p_6()
-            .rounded_xl()
-            .border_1()
-            .border_color(theme.border_subtle)
-            .bg(theme.bg_elevated)
-            .shadow_2xl()
-            .on_click(|_, _, cx| cx.stop_propagation())
+        let on_cancel = self.on_cancel.clone();
+        Modal::new(id, move |window, cx| on_cancel(window, cx))
+            .panel(move |panel| {
+                panel
+                    .debug_selector(move || format!("{id}-panel"))
+                    .w(relative(0.9))
+                    .max_w(px(400.))
+                    .p_6()
+            })
             .child(
                 div()
                     .mb_2()
@@ -95,38 +86,6 @@ impl RenderOnce for ConfirmPrompt {
                         ButtonKind::Accent,
                         self.on_confirm,
                     )),
-            )
-            .with_animation(
-                "confirm-prompt-panel",
-                Animation::new(PANEL_DURATION).with_easing(ease_out),
-                |this, progress| {
-                    this.opacity(progress)
-                        .relative()
-                        .top(px(PANEL_OFFSET * (1. - progress)))
-                },
-            );
-        div()
-            .id(id)
-            .debug_selector(move || id.to_string())
-            .absolute()
-            .inset_0()
-            .flex()
-            .items_center()
-            .justify_center()
-            .bg(black().opacity(0.6))
-            .occlude()
-            .on_click(move |_, window, cx| on_backdrop(window, cx))
-            .on_key_down(move |event, window, cx| {
-                if event.keystroke.key == "escape" {
-                    cx.stop_propagation();
-                    on_escape(window, cx);
-                }
-            })
-            .child(panel)
-            .with_animation(
-                "confirm-prompt-fade",
-                Animation::new(FADE_DURATION).with_easing(ease_out),
-                |this, progress| this.opacity(progress),
             )
     }
 }

@@ -3,13 +3,15 @@ use gpui_kit::*;
 use sone_core::ErrorKind;
 use sone_store::OfflineCollection;
 
-use super::frame::render_dimmed_backdrop;
+use super::frame::render_dialog;
 use super::DialogEvent;
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::collection::{show_failure, Library};
 use crate::menu::target::truncate_label;
 use crate::offline::Downloads;
 use crate::toast::{ToastKind, Toaster};
+
+const CONFIRM_WIDTH: f32 = 400.;
 
 pub enum DeletionTarget {
     Playlist {
@@ -163,18 +165,9 @@ impl Render for ConfirmDialog {
                 .text_size(px(14.))
                 .font_weight(TypeRole::LabelLarge.weight())
         };
-        let panel = div()
-            .id("confirm-dialog")
-            .debug_selector(|| "confirm-dialog".into())
-            .track_focus(&self.focus_handle)
-            .max_w(px(400.))
-            .w_full()
-            .mx_4()
-            .p_6()
-            .bg(theme.bg_elevated)
-            .rounded_xl()
-            .shadow_2xl()
-            .on_click(|_, _, cx| cx.stop_propagation())
+        let focus_handle = self.focus_handle.clone();
+        render_dialog("confirm-dialog", CONFIRM_WIDTH, cx)
+            .panel(move |panel| panel.track_focus(&focus_handle).p_6())
             .child(
                 div()
                     .mb_2()
@@ -214,7 +207,6 @@ impl Render for ConfirmDialog {
                                 this.on_click(cx.listener(|this, _, _, cx| this.delete(cx)))
                             }),
                     ),
-            );
-        render_dimmed_backdrop(panel, 0.6, cx)
+            )
     }
 }

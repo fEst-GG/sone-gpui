@@ -12,11 +12,10 @@ mod tests;
 mod themes;
 mod utilities;
 
-use std::time::Duration;
-
 use gpui_kit::*;
 
-use crate::appearance::{ease_out, has_overflow, render_scrollbar, DerivedTheme, SCROLLBAR_WIDTH};
+use crate::appearance::{has_overflow, render_scrollbar, DerivedTheme, SCROLLBAR_WIDTH};
+use crate::modal::Modal;
 use crate::playback::Player;
 use crate::smooth_scroll::SmoothScroll;
 use controls::render_section_header;
@@ -38,9 +37,6 @@ const PANEL_MAX_HEIGHT: f32 = 740.;
 const PANEL_HEIGHT_FRACTION: f32 = 0.94;
 const NAV_WIDTH: f32 = 204.;
 const CONTENT_MAX_WIDTH: f32 = 600.;
-const FADE_DURATION: Duration = Duration::from_millis(200);
-const PANEL_DURATION: Duration = Duration::from_millis(220);
-const PANEL_OFFSET: f32 = 10.;
 
 pub struct SheetClosed;
 
@@ -218,72 +214,31 @@ impl Render for SettingsSheet {
             | TabView::Utilities(_)
             | TabView::TitleOnly => None,
         };
-        let panel = div()
-            .id("settings-panel")
-            .debug_selector(|| "settings-panel".into())
-            .track_focus(&self.focus_handle)
-            .w_full()
-            .max_w(px(PANEL_MAX_WIDTH))
-            .h(relative(PANEL_HEIGHT_FRACTION))
-            .max_h(px(PANEL_MAX_HEIGHT))
-            .flex()
-            .flex_col()
-            .overflow_hidden()
-            .rounded(px(18.))
-            .border_1()
-            .border_color(theme.border_subtle)
-            .bg(theme.bg_elevated)
-            .shadow_2xl()
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
-            .child(render_header(&theme, cx))
-            .child(
-                div()
-                    .flex()
-                    .flex_1()
-                    .min_h_0()
-                    .child(self.render_nav(&theme, cx))
-                    .child(self.render_content(&theme)),
-            )
-            .with_animation(
-                "settings-panel-in",
-                Animation::new(PANEL_DURATION).with_easing(ease_out),
-                |this, progress| {
-                    this.opacity(progress)
-                        .relative()
-                        .top(px(PANEL_OFFSET * (1. - progress)))
-                },
-            );
-        div()
-            .id("settings-sheet")
-            .debug_selector(|| "settings-sheet".into())
-            .absolute()
-            .inset_0()
-            .flex()
-            .items_center()
-            .justify_center()
-            .bg(black().opacity(0.55))
-            .occlude()
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|this, _, _, cx| this.close(cx)),
-            )
-            .on_mouse_down(
-                MouseButton::Right,
-                cx.listener(|this, _, _, cx| this.close(cx)),
-            )
-            .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
-                if event.keystroke.key == "escape" {
-                    cx.stop_propagation();
-                    this.close(cx);
-                }
-            }))
-            .child(panel)
-            .children(prompt)
-            .with_animation(
-                "settings-sheet-in",
-                Animation::new(FADE_DURATION).with_easing(ease_out),
-                |this, progress| this.opacity(progress),
-            )
+        let sheet = cx.entity();
+        let focus_handle = self.focus_handle.clone();
+        let header = render_header(&theme, cx);
+        Modal::new("settings-sheet", move |_, cx| {
+            sheet.update(cx, |this, cx| this.close(cx))
+        })
+        .panel(move |panel| {
+            panel
+                .debug_selector(|| "settings-panel".into())
+                .track_focus(&focus_handle)
+                .w_full()
+                .max_w(px(PANEL_MAX_WIDTH))
+                .h(relative(PANEL_HEIGHT_FRACTION))
+                .max_h(px(PANEL_MAX_HEIGHT))
+                .rounded(px(18.))
+        })
+        .child(header)
+        .child(
+            div()
+                .flex()
+                .flex_1()
+                .min_h_0()
+                .child(self.render_nav(&theme, cx))
+                .child(self.render_content(&theme)),
+        )
+        .overlay(prompt)
     }
 }

@@ -5,7 +5,8 @@ use gpui_kit::*;
 use super::{PlaylistDialog, PlaylistDraft, MAX_DESCRIPTION_LENGTH};
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::menu::dialogs::frame::{
-    render_backdrop, render_error, render_field, render_footer, render_save, render_title,
+    render_dialog, render_error, render_field, render_footer, render_save, render_title,
+    DIALOG_WIDTH,
 };
 
 impl PlaylistDialog {
@@ -77,10 +78,8 @@ impl Render for PlaylistDialog {
             .is_focused(window);
         let is_enabled = !self.title_text(cx).is_empty() && !self.is_saving;
         let length = self.description_text.chars().count();
-        let panel = div()
-            .id("playlist-dialog")
-            .debug_selector(|| "playlist-dialog".into())
-            .child(render_title(title, &theme, cx))
+        render_dialog("playlist-dialog", DIALOG_WIDTH, cx)
+            .child(render_title(title, cx))
             .child(
                 div()
                     .px_6()
@@ -132,7 +131,6 @@ impl Render for PlaylistDialog {
                 render_save(is_enabled, self.is_saving, &theme).when(is_enabled, |this| {
                     this.on_click(cx.listener(|this, _, _, cx| this.save(cx)))
                 }),
-            ));
-        render_backdrop(panel, &theme, cx)
+            ))
     }
 }

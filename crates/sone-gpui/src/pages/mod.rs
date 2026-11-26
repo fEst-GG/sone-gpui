@@ -25,7 +25,6 @@ mod media_card;
 pub mod menu_target;
 mod mix;
 pub mod not_found;
-pub mod overlay;
 pub mod page;
 pub mod play;
 mod profile;

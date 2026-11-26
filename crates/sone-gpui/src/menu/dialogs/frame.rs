@@ -1,109 +1,39 @@
-use std::time::Duration;
-
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::DialogEvent;
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::menu::item::render_spinner;
+use crate::modal::{CloseButton, Modal, ModalHeader};
 
-const DIALOG_WIDTH: f32 = 520.;
-const FADE_DURATION: Duration = Duration::from_millis(150);
-const SLIDE_DURATION: Duration = Duration::from_millis(200);
-const SLIDE_OFFSET: f32 = 24.;
+pub const DIALOG_WIDTH: f32 = 520.;
 
-pub fn render_backdrop<T: EventEmitter<DialogEvent>>(
-    panel: Stateful<Div>,
-    theme: &DerivedTheme,
+pub fn render_dialog<T: EventEmitter<DialogEvent>>(
+    selector: &'static str,
+    width: f32,
     cx: &mut Context<T>,
-) -> impl IntoElement {
-    let panel = panel
-        .w_full()
-        .max_w(px(DIALOG_WIDTH))
-        .mx_4()
-        .bg(theme.bg_surface)
-        .rounded_xl()
-        .shadow_2xl()
-        .overflow_hidden()
-        .on_click(|_, _, cx| cx.stop_propagation())
-        .with_animation(
-            "dialog-panel",
-            Animation::new(SLIDE_DURATION).with_easing(ease_out_quint()),
-            |this, delta| {
-                this.opacity(delta)
-                    .relative()
-                    .top(px(SLIDE_OFFSET * (1. - delta)))
-            },
-        );
-    render_dimmed_backdrop(panel, 0.7, cx)
-}
-
-pub fn render_dimmed_backdrop<T: EventEmitter<DialogEvent>>(
-    panel: impl IntoElement,
-    opacity: f32,
-    cx: &mut Context<T>,
-) -> impl IntoElement {
-    div()
-        .id("dialog-backdrop")
-        .debug_selector(|| "dialog-backdrop".into())
-        .absolute()
-        .inset_0()
-        .flex()
-        .items_center()
-        .justify_center()
-        .bg(black().opacity(opacity))
-        .occlude()
-        .on_click(cx.listener(|_, _, _, cx| cx.emit(DialogEvent::Dismissed)))
-        .on_key_down(cx.listener(|_, event: &KeyDownEvent, _, cx| {
-            if event.keystroke.key == "escape" {
-                cx.stop_propagation();
-                cx.emit(DialogEvent::Dismissed);
-            }
-        }))
-        .child(panel)
-        .with_animation(
-            "dialog-backdrop",
-            Animation::new(FADE_DURATION),
-            |this, delta| this.opacity(delta),
-        )
+) -> Modal {
+    Modal::new("dialog-backdrop", dismiss(cx)).panel(move |panel| {
+        panel
+            .debug_selector(move || selector.into())
+            .w_full()
+            .max_w(px(width))
+            .mx_4()
+    })
 }
 
 pub fn render_title<T: EventEmitter<DialogEvent>>(
     title: &'static str,
-    theme: &DerivedTheme,
     cx: &mut Context<T>,
-) -> Div {
-    let hover_text = theme.text_primary;
-    div()
-        .flex()
-        .items_center()
-        .justify_between()
-        .px_6()
-        .pt_6()
-        .pb_4()
-        .child(
-            div()
-                .text_size(px(18.))
-                .font_weight(TypeRole::TitleLarge.emphasized_weight())
-                .text_color(theme.text_primary)
-                .child(title),
-        )
-        .child(
-            div()
-                .id("dialog-close")
-                .group("dialog-close")
-                .p_1()
-                .rounded_full()
-                .cursor_pointer()
-                .child(
-                    svg()
-                        .path("icons/x.svg")
-                        .size(px(20.))
-                        .text_color(theme.text_muted)
-                        .group_hover("dialog-close", move |style| style.text_color(hover_text)),
-                )
-                .on_click(cx.listener(|_, _, _, cx| cx.emit(DialogEvent::Dismissed))),
-        )
+) -> ModalHeader {
+    ModalHeader::new(title, CloseButton::new("dialog-close", dismiss(cx)))
+}
+
+fn dismiss<T: EventEmitter<DialogEvent>>(
+    cx: &mut Context<T>,
+) -> impl Fn(&mut Window, &mut App) + 'static {
+    let dialog = cx.entity();
+    move |_, cx| dialog.update(cx, |_, cx| cx.emit(DialogEvent::Dismissed))
 }
 
 pub fn render_field(is_focused: bool, theme: &DerivedTheme) -> Div {

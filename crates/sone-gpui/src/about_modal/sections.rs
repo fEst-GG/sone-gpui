@@ -2,6 +2,7 @@ use gpui_kit::*;
 
 use super::AboutModal;
 use crate::appearance::{DerivedTheme, TypeRole};
+use crate::modal::CloseButton;
 
 const REPO_URL: &str = "https://github.com/lullabyX/sone";
 const RELEASES_URL: &str = "https://github.com/lullabyX/sone/releases";
@@ -53,32 +54,17 @@ fn render_row_link(
         .child(label)
 }
 
-impl AboutModal {
-    pub(super) fn render_close(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> Div {
-        let (muted, primary, hover_bg) = (theme.text_muted, theme.text_primary, theme.bg_inset);
-        div()
-            .flex()
-            .items_center()
-            .justify_end()
-            .px_3()
-            .pt_3()
-            .child(
-                div()
-                    .id("about-close")
-                    .debug_selector(|| "about-close".into())
-                    .size_8()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded_full()
-                    .text_color(muted)
-                    .cursor_pointer()
-                    .hover(move |style| style.bg(hover_bg).text_color(primary))
-                    .on_click(cx.listener(|this, _, _, cx| this.close(cx)))
-                    .child(svg().path("icons/x.svg").size(px(18.)).text_color(muted)),
-            )
-    }
+pub(super) fn render_close(on_close: impl Fn(&mut Window, &mut App) + 'static) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .justify_end()
+        .px_3()
+        .pt_3()
+        .child(CloseButton::new("about-close", on_close))
+}
 
+impl AboutModal {
     pub(super) fn render_identity(&self, theme: &DerivedTheme) -> Div {
         let muted = theme.text_muted;
         let separator = || div().text_color(muted.opacity(0.6)).child("·");

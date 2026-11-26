@@ -21,6 +21,7 @@ mod media_row;
 mod media_session;
 mod menu;
 mod mini_player;
+mod modal;
 mod motion;
 mod navigation;
 mod now_playing;

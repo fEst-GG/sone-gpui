@@ -2,6 +2,7 @@ use gpui_kit::*;
 
 use super::Login;
 use crate::appearance::{DerivedTheme, TypeRole};
+use crate::modal::{CloseButton, Modal};
 use crate::signal_path::MONO;
 
 const PARAGRAPHS: [&str; 3] = [
@@ -16,11 +17,7 @@ const SAFETY_NOTE: &str = "Client ID and Client Secret identify an application, 
 const DISCLAIMER: &str = "SONE is an independent, community-driven project. It is not affiliated with, endorsed by, or connected to TIDAL in any way. All content is streamed directly from TIDAL's service and requires a valid paid subscription. SONE is a streaming client only — it does not support offline downloads, and does not redistribute or circumvent protection of any content. All trademarks belong to their respective owners.";
 
 impl Login {
-    pub(super) fn render_help(
-        &self,
-        theme: &DerivedTheme,
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
+    pub(super) fn render_help(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> Modal {
         let heading = |text: &'static str| {
             div()
                 .mb_2()
@@ -28,44 +25,35 @@ impl Login {
                 .text_color(theme.text_primary)
                 .child(text)
         };
-        let card = div()
-            .id("login-help-card")
-            .debug_selector(|| "login-help-card".into())
-            .relative()
-            .w_full()
-            .max_w(px(512.))
-            .mx_4()
-            .max_h(relative(0.8))
-            .overflow_y_scroll()
-            .p_6()
-            .rounded_2xl()
-            .border_1()
-            .border_color(theme.border_subtle)
-            .bg(theme.bg_surface)
-            .shadow_2xl()
-            .text_left()
-            .text_size(px(13.))
-            .line_height(px(21.))
-            .text_color(theme.text_muted)
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        let (login, muted) = (cx.entity(), theme.text_muted);
+        let close = move |_: &mut Window, cx: &mut App| {
+            login.update(cx, |this, cx| {
+                this.is_help_open = false;
+                cx.notify();
+            })
+        };
+        Modal::new("login-help", close.clone())
+            .panel(move |panel| {
+                panel
+                    .debug_selector(|| "login-help-card".into())
+                    .relative()
+                    .w_full()
+                    .max_w(px(512.))
+                    .mx_4()
+                    .max_h(relative(0.8))
+                    .overflow_y_scroll()
+                    .p_6()
+                    .text_left()
+                    .text_size(px(13.))
+                    .line_height(px(21.))
+                    .text_color(muted)
+            })
             .child(
                 div()
-                    .id("login-help-close")
-                    .debug_selector(|| "login-help-close".into())
                     .absolute()
-                    .top_4()
-                    .right_4()
-                    .cursor_pointer()
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.is_help_open = false;
-                        cx.notify();
-                    }))
-                    .child(
-                        svg()
-                            .path("icons/x.svg")
-                            .size(px(18.))
-                            .text_color(theme.text_faint),
-                    ),
+                    .top_3()
+                    .right_3()
+                    .child(CloseButton::new("login-help-close", close)),
             )
             .child(
                 div()
@@ -98,24 +86,6 @@ impl Login {
                     .line_height(px(18.))
                     .text_color(theme.text_disabled)
                     .child(DISCLAIMER),
-            );
-        div()
-            .id("login-help")
-            .debug_selector(|| "login-help".into())
-            .absolute()
-            .inset_0()
-            .flex()
-            .items_center()
-            .justify_center()
-            .bg(black().opacity(0.6))
-            .occlude()
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|this, _, _, cx| {
-                    this.is_help_open = false;
-                    cx.notify();
-                }),
             )
-            .child(card)
     }
 }

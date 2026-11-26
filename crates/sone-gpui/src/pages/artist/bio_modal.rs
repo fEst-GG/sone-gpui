@@ -2,8 +2,8 @@ use super::bio::render_bio;
 use super::{ArtistContent, ArtistView};
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::artwork::{ImageKind, TidalImage};
+use crate::modal::{CloseButton, Modal};
 use crate::navigation::{AppView, ViewSelected};
-use crate::pages::overlay::render_modal;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
@@ -22,16 +22,14 @@ impl ArtistView {
             .get(self.hero_index)
             .and_then(|source| source.url(false));
         let source_line = content.data.bio_source.clone();
-        let card = div()
-            .w(px(700.))
-            .max_w(relative(0.9))
-            .max_h(relative(0.8))
-            .flex()
-            .flex_col()
-            .overflow_hidden()
-            .rounded_xl()
-            .bg(theme.bg_elevated)
-            .shadow_2xl()
+        let dismiss = move |_: &mut Window, cx: &mut App| {
+            dismiss_view.update(cx, |this, cx| {
+                this.is_bio_open = false;
+                cx.notify();
+            });
+        };
+        let card = Modal::new("modal-backdrop", dismiss.clone())
+            .panel(|panel| panel.w(px(700.)).max_w(relative(0.9)).max_h(relative(0.8)))
             .child(
                 div()
                     .flex()
@@ -67,29 +65,7 @@ impl ArtistView {
                                     .child("Biography"),
                             ),
                     )
-                    .child({
-                        let hover_bg = theme.bg_inset;
-                        div()
-                            .id("bio-close")
-                            .size(px(32.))
-                            .flex_shrink_0()
-                            .rounded_full()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .cursor_pointer()
-                            .hover(move |style| style.bg(hover_bg))
-                            .child(
-                                svg()
-                                    .path("icons/x.svg")
-                                    .size(px(18.))
-                                    .text_color(theme.text_muted),
-                            )
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.is_bio_open = false;
-                                cx.notify();
-                            }))
-                    }),
+                    .child(CloseButton::new("bio-close", dismiss)),
             )
             .child(
                 div()
@@ -120,15 +96,14 @@ impl ArtistView {
                         )
                     }),
             );
-        render_modal(
-            window,
-            move |_, cx| {
-                dismiss_view.update(cx, |this, cx| {
-                    this.is_bio_open = false;
-                    cx.notify();
-                });
-            },
-            card,
+        let viewport = window.viewport_size();
+        deferred(
+            anchored()
+                .position(point(px(0.), px(0.)))
+                .anchor(Anchor::TopLeft)
+                .snap_to_window()
+                .child(div().w(viewport.width).h(viewport.height).child(card)),
         )
+        .with_priority(2)
     }
 }

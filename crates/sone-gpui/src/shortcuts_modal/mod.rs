@@ -2,16 +2,13 @@ mod rows;
 #[cfg(test)]
 mod tests;
 
-use std::time::Duration;
-
 use gpui_kit::*;
 
-use crate::appearance::{ease_out, DerivedTheme, TypeRole};
+use crate::appearance::DerivedTheme;
+use crate::modal::{CloseButton, Modal, ModalHeader};
 use crate::shortcuts::{parse_keystroke, ActionId, BindingError, KeyCombo, Shortcuts};
 
 const CARD_WIDTH: f32 = 460.;
-const CARD_DURATION: Duration = Duration::from_millis(200);
-const CARD_OFFSET: f32 = 24.;
 
 struct GlobalShortcutsModal(Entity<ShortcutsModal>);
 
@@ -19,7 +16,6 @@ impl Global for GlobalShortcutsModal {}
 
 pub struct ShortcutsModal {
     is_open: bool,
-    opened_count: usize,
     edited_action: Option<ActionId>,
     has_reserved_hint: bool,
     needs_focus: bool,
@@ -36,7 +32,6 @@ impl ShortcutsModal {
             let subscription = cx.observe(&shortcuts, |_, _, cx| cx.notify());
             Self {
                 is_open: false,
-                opened_count: 0,
                 edited_action: None,
                 has_reserved_hint: false,
                 needs_focus: false,
@@ -62,7 +57,6 @@ impl ShortcutsModal {
             return;
         }
         self.is_open = true;
-        self.opened_count += 1;
         self.needs_focus = true;
         cx.notify();
     }
@@ -156,87 +150,31 @@ impl Render for ShortcutsModal {
             window.focus(&self.focus_handle, cx);
         }
         let theme = *DerivedTheme::global(cx);
-        let card = div()
-            .id("shortcuts-card")
-            .debug_selector(|| "shortcuts-card".into())
-            .track_focus(&self.focus_handle)
-            .w(px(CARD_WIDTH))
-            .max_h(relative(0.8))
-            .flex()
-            .flex_col()
-            .overflow_hidden()
-            .rounded_xl()
-            .bg(theme.bg_elevated)
-            .shadow_2xl()
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_key_down(
-                cx.listener(|this, event: &KeyDownEvent, _, cx| this.handle_key(event, cx)),
-            )
-            .child(self.render_header(&theme, cx))
+        let modal = cx.entity();
+        let focus_handle = self.focus_handle.clone();
+        let on_key_down =
+            cx.listener(|this, event: &KeyDownEvent, _, cx| this.handle_key(event, cx));
+        let close = move |_: &mut Window, cx: &mut App| modal.update(cx, |this, cx| this.close(cx));
+        Modal::new("shortcuts-modal", close.clone())
+            .panel(move |panel| {
+                panel
+                    .debug_selector(|| "shortcuts-card".into())
+                    .track_focus(&focus_handle)
+                    .w(px(CARD_WIDTH))
+                    .max_h(relative(0.8))
+                    .on_key_down(on_key_down)
+            })
+            .child(ModalHeader::new(
+                "Keyboard Shortcuts",
+                CloseButton::new("shortcuts-close", close),
+            ))
             .child(self.render_list(&theme, cx))
             .child(self.render_footer(&theme, cx))
-            .with_animation(
-                ("shortcuts-card-in", self.opened_count),
-                Animation::new(CARD_DURATION).with_easing(ease_out),
-                |this, progress| {
-                    this.opacity(progress)
-                        .relative()
-                        .top(px(CARD_OFFSET * (1. - progress)))
-                },
-            );
-        div()
-            .id("shortcuts-modal")
-            .debug_selector(|| "shortcuts-modal".into())
-            .absolute()
-            .inset_0()
-            .flex()
-            .items_center()
-            .justify_center()
-            .bg(black().opacity(0.6))
-            .occlude()
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|this, _, _, cx| this.close(cx)),
-            )
-            .child(card)
             .into_any_element()
     }
 }
 
 impl ShortcutsModal {
-    fn render_header(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> Div {
-        let (muted, primary, hover_bg) = (theme.text_muted, theme.text_primary, theme.bg_inset);
-        div()
-            .flex()
-            .items_center()
-            .justify_between()
-            .px_5()
-            .pt_5()
-            .pb_3()
-            .child(
-                div()
-                    .text_size(px(16.))
-                    .font_weight(TypeRole::TitleMedium.emphasized_weight())
-                    .text_color(theme.text_primary)
-                    .child("Keyboard Shortcuts"),
-            )
-            .child(
-                div()
-                    .id("shortcuts-close")
-                    .debug_selector(|| "shortcuts-close".into())
-                    .size_8()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded_full()
-                    .text_color(muted)
-                    .cursor_pointer()
-                    .hover(move |style| style.bg(hover_bg).text_color(primary))
-                    .on_click(cx.listener(|this, _, _, cx| this.close(cx)))
-                    .child(svg().path("icons/x.svg").size(px(18.)).text_color(muted)),
-            )
-    }
-
     fn render_footer(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> Div {
         let (hover_bg, surface) = (theme.border_subtle, theme.bg_surface);
         div()
