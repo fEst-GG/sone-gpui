@@ -206,7 +206,33 @@ use aes_gcm::aead::rand_core::RngCore;
 
 #[cfg(test)]
 mod tests {
-    use super::{Crypto, SEAL_OVERHEAD};
+    use super::{Aes256Gcm, Crypto, KeyInit, SEAL_OVERHEAD};
+
+    const ENCRYPTED_SETTINGS: &str = "534f4e4501c622111897cd4b39f8b17e8c60a73c5d4ec563f92fc495a0283b5668c83ad20e22263e031c5cdec66028";
+    const SEALED_TRACK: &str = "af4feb3bc7fc21236d7edfd0443f37baee2fa368d8145b3ed393752ab5d7f4e852";
+
+    fn decode_hex(hex: &str) -> Vec<u8> {
+        (0..hex.len())
+            .step_by(2)
+            .map(|index| u8::from_str_radix(&hex[index..index + 2], 16).unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn data_written_by_earlier_releases_still_opens() {
+        let key: [u8; 32] = std::array::from_fn(|index| index as u8);
+        let crypto = Crypto {
+            cipher: Aes256Gcm::new_from_slice(&key).unwrap(),
+        };
+
+        let settings = crypto.decrypt(&decode_hex(ENCRYPTED_SETTINGS)).unwrap();
+        let track = crypto
+            .open(&decode_hex(SEALED_TRACK), b"offline/track")
+            .unwrap();
+
+        assert_eq!(settings, br#"{"volume":0.5}"#);
+        assert_eq!(track, b"music");
+    }
 
     #[test]
     fn sealed_data_opens_only_unchanged_and_with_its_associated_data() {
