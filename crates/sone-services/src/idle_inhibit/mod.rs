@@ -1,8 +1,9 @@
 //! Cross-display-server idle/screen-blanking inhibition.
 //!
-//! Probes the active display server and runs every applicable layer additively:
-//! Wayland native (zwp_idle_inhibit), X11 native (screensaver+DPMS), D-Bus
-//! (ScreenSaver/GNOME/login1), and the XDG portal as a last-resort fallback.
+//! Sleep lock and screen lock, each held separately. Screen: every applicable
+//! layer additively — Wayland native (zwp_idle_inhibit), X11 native
+//! (screensaver+DPMS), D-Bus (ScreenSaver/GNOME), and the XDG portal as a
+//! last-resort fallback.
 
 mod dbus;
 mod wayland;
@@ -75,8 +76,11 @@ impl IdleHolders {
     }
 }
 
+/// Two independent locks: `sleep` keeps the computer from suspending, `screen`
+/// keeps the display from blanking or locking.
 pub struct IdleInhibitor {
-    active: bool,
+    sleep: bool,
+    screen: bool,
     holders: IdleHolders,
     dbus: dbus::DbusInhibitor,
     x11: Option<x11::X11Inhibitor>,
@@ -92,7 +96,8 @@ impl Default for IdleInhibitor {
 impl IdleInhibitor {
     pub fn new() -> Self {
         Self {
-            active: false,
+            sleep: false,
+            screen: false,
             holders: IdleHolders::default(),
             dbus: dbus::DbusInhibitor::new(),
             x11: None,
@@ -100,18 +105,38 @@ impl IdleInhibitor {
         }
     }
 
-    /// Inhibit screen blanking + system sleep. Runs every applicable layer for
-    /// the detected display server — no short-circuit.
-    pub async fn inhibit(&mut self, window: &Arc<dyn IdleWindow>) {
-        if self.active {
+    pub async fn set(&mut self, sleep: bool, screen: bool, window: &Arc<dyn IdleWindow>) {
+        self.set_sleep(sleep).await;
+        if screen {
+            self.hold_screen(window).await;
+        } else {
+            self.release_screen().await;
+        }
+    }
+
+    async fn set_sleep(&mut self, on: bool) {
+        if on == self.sleep {
             return;
         }
-        self.active = true;
+        self.sleep = on;
+        if on {
+            self.dbus.hold_sleep().await;
+        } else {
+            self.dbus.release_sleep().await;
+        }
+    }
+
+    /// Runs every applicable layer for the detected display server — no
+    /// short-circuit.
+    async fn hold_screen(&mut self, window: &Arc<dyn IdleWindow>) {
+        if self.screen {
+            return;
+        }
+        self.screen = true;
 
         let server = DisplayServer::detect();
-        log::info!("idle inhibit requested (display server: {server:?})");
+        log::info!("screen inhibit requested (display server: {server:?})");
 
-        // Layer 1: display-server native.
         match server {
             DisplayServer::Wayland => {
                 self.wayland = wayland::WaylandInhibitor::start(window);
@@ -122,25 +147,33 @@ impl IdleInhibitor {
             DisplayServer::Unknown => {}
         }
 
-        // Layer 2: D-Bus session (KDE/GNOME screen-off) — always attempt; harmless
-        // where unsupported. Returns whether a screen-keeping inhibition landed.
-        let dbus_screen = self.dbus.inhibit_screen().await;
+        let dbus_screen = self.dbus.hold_screen().await;
 
-        // Layer 3: D-Bus system suspend (logind) — always attempt.
-        self.dbus.inhibit_sleep().await;
-
-        // Layer 4: portal fallback — only if NOTHING screen-keeping succeeded.
         let native_screen = self.wayland.is_some() || self.x11.is_some();
         if !native_screen && !dbus_screen {
             log::warn!("no native/D-Bus screen inhibition succeeded; trying portal");
-            self.dbus.inhibit_portal().await;
+            self.dbus.hold_screen_portal().await;
         }
     }
 
-    pub async fn acquire(&mut self, holder: &str, window: &Arc<dyn IdleWindow>) {
-        if self.holders.add(holder) {
-            self.inhibit(window).await;
+    async fn release_screen(&mut self) {
+        if !self.screen {
+            return;
         }
+        self.screen = false;
+        if let Some(mut x) = self.x11.take() {
+            x.stop();
+        }
+        if let Some(w) = self.wayland.take() {
+            w.stop();
+        }
+        self.dbus.release_screen().await;
+        log::info!("screen inhibit released");
+    }
+
+    pub async fn acquire(&mut self, holder: &str, window: &Arc<dyn IdleWindow>) {
+        self.holders.add(holder);
+        self.set(true, true, window).await;
     }
 
     pub async fn release(&mut self, holder: &str) {
@@ -149,22 +182,11 @@ impl IdleInhibitor {
         }
     }
 
-    /// Releases for every holder (logout, exit).
+    /// Releases both locks (logout, exit).
     pub async fn uninhibit(&mut self) {
         self.holders.clear();
-        if !self.active {
-            return;
-        }
-        self.active = false;
-
-        if let Some(mut x) = self.x11.take() {
-            x.stop();
-        }
-        if let Some(w) = self.wayland.take() {
-            w.stop();
-        }
-        self.dbus.release().await;
-        log::info!("idle inhibit released");
+        self.set_sleep(false).await;
+        self.release_screen().await;
     }
 }
 

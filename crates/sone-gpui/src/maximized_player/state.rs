@@ -4,8 +4,6 @@ use crate::idle_inhibition::IdleInhibition;
 use crate::mini_player::MiniPlayer;
 use crate::playback::Player;
 
-const IDLE_HOLDER: &str = "default";
-
 pub struct MaximizedPlayer {
     player: Entity<Player>,
     is_open: bool,
@@ -25,6 +23,7 @@ impl MaximizedPlayer {
                 if this.is_open && player.read(cx).current_track().is_none() {
                     this.set_open(false, cx);
                 }
+                this.update_idle_inhibition(cx);
             }),
             player,
             is_open: false,
@@ -52,11 +51,13 @@ impl MaximizedPlayer {
             return;
         }
         self.is_open = is_open;
-        match is_open {
-            true => IdleInhibition::acquire(IDLE_HOLDER, cx),
-            false => IdleInhibition::release(IDLE_HOLDER, cx),
-        }
+        self.update_idle_inhibition(cx);
         cx.notify();
+    }
+
+    fn update_idle_inhibition(&self, cx: &mut Context<Self>) {
+        let is_playing = self.player.read(cx).is_playing();
+        IdleInhibition::set(is_playing, is_playing && self.is_open, cx);
     }
 
     pub fn toggle_lyrics(&mut self, cx: &mut Context<Self>) {

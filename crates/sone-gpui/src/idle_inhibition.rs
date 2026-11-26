@@ -1,4 +1,3 @@
-use std::collections::HashSet;
 use std::future::Future;
 use std::sync::Arc;
 
@@ -22,14 +21,14 @@ impl IdleWindow for NullIdleWindow {
 }
 
 enum Command {
-    Acquire(String),
-    Release(String),
+    Set { sleep: bool, screen: bool },
     ReleaseAll(oneshot::Sender<()>),
 }
 
 pub struct IdleInhibition {
     commands: Option<UnboundedSender<Command>>,
-    holders: HashSet<String>,
+    sleep: bool,
+    screen: bool,
 }
 
 impl Global for IdleInhibition {}
@@ -40,7 +39,8 @@ impl IdleInhibition {
         drop(AppState::global(cx).spawn_detached(run_commands(receiver, window)));
         cx.set_global(Self {
             commands: Some(sender),
-            holders: HashSet::new(),
+            sleep: false,
+            screen: false,
         });
         cx.on_app_quit(Self::release_all).detach();
     }
@@ -49,35 +49,38 @@ impl IdleInhibition {
     pub fn init_without_backend(cx: &mut App) {
         cx.set_global(Self {
             commands: None,
-            holders: HashSet::new(),
+            sleep: false,
+            screen: false,
         });
     }
 
     #[cfg(test)]
-    pub fn is_held_by(holder: &str, cx: &App) -> bool {
-        cx.global::<Self>().holders.contains(holder)
+    pub fn is_sleep_held(cx: &App) -> bool {
+        cx.global::<Self>().sleep
     }
 
-    pub fn acquire(holder: &str, cx: &mut App) {
+    #[cfg(test)]
+    pub fn is_screen_held(cx: &App) -> bool {
+        cx.global::<Self>().screen
+    }
+
+    pub fn set(sleep: bool, screen: bool, cx: &mut App) {
         let this = cx.global_mut::<Self>();
-        this.holders.insert(holder.to_string());
-        if let Some(commands) = &this.commands {
-            let _ = commands.send(Command::Acquire(holder.to_string()));
+        if (this.sleep, this.screen) == (sleep, screen) {
+            return;
         }
-    }
-
-    pub fn release(holder: &str, cx: &mut App) {
-        let this = cx.global_mut::<Self>();
-        this.holders.remove(holder);
+        this.sleep = sleep;
+        this.screen = screen;
         if let Some(commands) = &this.commands {
-            let _ = commands.send(Command::Release(holder.to_string()));
+            let _ = commands.send(Command::Set { sleep, screen });
         }
     }
 
     pub fn release_all(cx: &mut App) -> impl Future<Output = ()> {
         let done = if cx.has_global::<Self>() {
             let this = cx.global_mut::<Self>();
-            this.holders.clear();
+            this.sleep = false;
+            this.screen = false;
             let (sender, receiver) = oneshot::channel();
             this.commands
                 .as_ref()
@@ -98,8 +101,7 @@ async fn run_commands(mut commands: UnboundedReceiver<Command>, window: Arc<dyn 
     let mut inhibitor = IdleInhibitor::new();
     while let Some(command) = commands.recv().await {
         match command {
-            Command::Acquire(holder) => inhibitor.acquire(&holder, &window).await,
-            Command::Release(holder) => inhibitor.release(&holder).await,
+            Command::Set { sleep, screen } => inhibitor.set(sleep, screen, &window).await,
             Command::ReleaseAll(done) => {
                 inhibitor.uninhibit().await;
                 let _ = done.send(());

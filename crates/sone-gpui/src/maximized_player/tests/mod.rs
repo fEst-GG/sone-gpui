@@ -162,17 +162,32 @@ fn start_playing(fixture: &Fixture, cx: &mut VisualTestContext) {
 }
 
 #[gpui_kit::test]
-fn the_idle_inhibition_is_held_under_the_default_holder_while_open(cx: &mut TestAppContext) {
+fn sleep_is_held_while_playing_and_the_screen_only_while_open(cx: &mut TestAppContext) {
     use crate::idle_inhibition::IdleInhibition;
 
+    let held = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| {
+            (
+                IdleInhibition::is_sleep_held(cx),
+                IdleInhibition::is_screen_held(cx),
+            )
+        })
+    };
     let (fixture, cx) = open_root(cx, &[1]);
-    assert!(!cx.update(|_, cx| IdleInhibition::is_held_by("default", cx)));
+    fixture.player.update(cx, |player, cx| player.pause(cx));
+    assert_eq!(held(cx), (false, false));
+    fixture.player.update(cx, |player, cx| player.resume(cx));
+    assert_eq!(held(cx), (true, false));
     open(&fixture, cx);
-    assert!(cx.update(|_, cx| IdleInhibition::is_held_by("default", cx)));
+    assert_eq!(held(cx), (true, true));
+    fixture.player.update(cx, |player, cx| player.pause(cx));
+    assert_eq!(held(cx), (false, false));
+    fixture.player.update(cx, |player, cx| player.resume(cx));
+    assert_eq!(held(cx), (true, true));
     fixture
         .state
         .update(cx, |state, cx| state.set_open(false, cx));
-    assert!(!cx.update(|_, cx| IdleInhibition::is_held_by("default", cx)));
+    assert_eq!(held(cx), (true, false));
 }
 
 struct NullSink;
