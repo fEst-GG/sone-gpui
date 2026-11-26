@@ -88,7 +88,7 @@ fn a_click_on_the_row_opens_it_without_playing(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn a_collapsed_row_still_plays_from_its_cover(cx: &mut TestAppContext) {
+fn a_click_on_a_collapsed_row_cover_opens_it_without_playing(cx: &mut TestAppContext) {
     let (fixture, cx) = open_playing_sidebar(cx);
     let (sidebar, player) = (fixture.sidebar.clone(), fixture.player.clone());
     let views = collect_views(&sidebar, cx);
@@ -96,13 +96,11 @@ fn a_collapsed_row_still_plays_from_its_cover(cx: &mut TestAppContext) {
     cx.run_until_parked();
     let mode = sidebar.read_with(cx, |sidebar, cx| sidebar.panel().read(cx).mode());
     assert_eq!(mode, SidebarMode::Collapsed);
+    assert!(cx.debug_bounds("sidebar-playlist-p0-cover-play").is_none());
 
     click(cx, "sidebar-playlist-p0-cover");
-    wait_until(cx, |cx| read_source(&player, cx).is_some());
+    cx.run_until_parked();
 
-    assert_eq!(
-        read_source(&player, cx),
-        Some(("playlist".into(), "p0".into()))
-    );
-    assert!(views.borrow().is_empty());
+    assert_eq!(views.borrow().len(), 1);
+    assert_eq!(read_source(&player, cx), None);
 }

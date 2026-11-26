@@ -185,7 +185,8 @@ impl RowContent {
             RowStyle::Sidebar | RowStyle::Compact => frame.rounded(px(4.)).overflow_hidden(),
         }
         .children(self.cover.take());
-        let play = self.on_play.take().map(|on_play| CoverPlay {
+        let on_play = self.on_play.take().filter(|_| !self.is_collapsed);
+        let play = on_play.map(|on_play| CoverPlay {
             id: format!("{}-cover", self.group).into(),
             group: self.group.clone(),
             icon_size: metrics.icon_size,
