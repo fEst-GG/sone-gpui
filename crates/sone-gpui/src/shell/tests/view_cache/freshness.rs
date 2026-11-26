@@ -215,7 +215,7 @@ const LIBRARY_ACTIONS: [(&str, Action); 10] = [
     }),
 ];
 
-const SHELL_ACTIONS: [(&str, Action); 32] = [
+const SHELL_ACTIONS: [(&str, Action); 33] = [
     ("sort menu", |_, cx| click("library-sort", cx)),
     ("sort option", |_, cx| click("sort-option-Alphabetical", cx)),
     ("grid view", |_, cx| click("view-option-Grid", cx)),
@@ -229,6 +229,11 @@ const SHELL_ACTIONS: [(&str, Action); 32] = [
     }),
     ("left full screen", |_, cx| click("library-fullscreen", cx)),
     ("reduced library", |_, cx| click("library-enlarge", cx)),
+    ("pin", |_, cx| {
+        cx.update(|_, cx| {
+            Library::global(cx).update(cx, |library, cx| library.toggle_pin("playlist-p2", cx))
+        })
+    }),
     ("chip", |_, cx| click("library-chip-albums", cx)),
     ("cleared chip", |_, cx| click("library-chip-clear", cx)),
     ("downloaded chip", |_, cx| {

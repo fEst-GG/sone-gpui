@@ -57,6 +57,7 @@ impl LibraryEntry {
             creator: "You".into(),
             is_own: true,
             is_downloaded,
+            is_pinned: false,
         }
     }
 
@@ -78,6 +79,7 @@ impl LibraryEntry {
                     creator: "You".into(),
                     is_own: true,
                     is_downloaded: false,
+                    is_pinned: false,
                     target: EntryTarget::Folder(folder),
                 }
             }
@@ -102,6 +104,7 @@ impl LibraryEntry {
                     is_own,
                     is_downloaded: downloads
                         .is_enabled(&OfflineCollection::Playlist(playlist.uuid.clone())),
+                    is_pinned: false,
                     target: EntryTarget::Playlist(playlist),
                 }
             }
@@ -122,6 +125,7 @@ impl LibraryEntry {
             added_at: favorite.added_at.clone(),
             is_own: false,
             is_downloaded: downloads.is_enabled(&OfflineCollection::Album(album_id)),
+            is_pinned: false,
             target: EntryTarget::Album {
                 album_id,
                 title: title.clone(),
@@ -145,6 +149,7 @@ impl LibraryEntry {
             creator: name.clone(),
             is_own: false,
             is_downloaded: false,
+            is_pinned: false,
             target: EntryTarget::Artist {
                 artist_id,
                 name: name.clone(),
@@ -173,6 +178,7 @@ impl LibraryEntry {
             creator: info.subtitle.clone().unwrap_or_default(),
             is_own: false,
             is_downloaded: false,
+            is_pinned: false,
             target: EntryTarget::Mix {
                 mix_id: favorite.id.clone(),
                 info,

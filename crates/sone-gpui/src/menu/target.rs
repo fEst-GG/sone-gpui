@@ -120,6 +120,16 @@ impl MediaTarget {
         }
     }
 
+    pub fn pin_key(&self) -> Option<String> {
+        match self {
+            Self::Album { album_id, .. } => Some(format!("album-{album_id}")),
+            Self::Playlist { playlist, .. } => Some(format!("playlist-{}", playlist.uuid)),
+            Self::Artist { artist_id, .. } => Some(format!("artist-{artist_id}")),
+            Self::Mix { mix_id, .. } => Some(format!("mix-{mix_id}")),
+            Self::Video(_) => None,
+        }
+    }
+
     pub fn favorite(&self) -> Option<(FavoriteKind, String)> {
         match self {
             Self::Album { album_id, .. } => Some((FavoriteKind::Album, album_id.to_string())),

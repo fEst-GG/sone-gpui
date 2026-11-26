@@ -106,7 +106,10 @@ impl LibraryPanel {
         let id: ElementId = SharedString::from(entry.key.clone()).into();
         let thumbnail = self.render_thumbnail(entry, theme);
         let is_active = entry.is_active(&self.current_view);
-        let labels = || RowLabels::new(entry.title.clone(), entry.subtitle.clone());
+        let labels = || {
+            RowLabels::new(entry.title.clone(), entry.subtitle.clone())
+                .with_pin_marker(entry.is_pinned)
+        };
         let row = match (self.is_collapsed(), self.view) {
             (true, _) | (false, ListView::List) => {
                 let row = self.render_row(id, thumbnail, labels(), is_active, theme);
@@ -139,6 +142,7 @@ impl LibraryPanel {
                 self.render_cell(id, thumbnail, labels(), layout, is_active, theme)
             }
         };
+        let row = self.make_pinned_draggable(row, entry, theme, cx);
         let row = match entry.menu_target(self.user_id) {
             Some(target) => row.on_mouse_down(MouseButton::Right, open_menu_on_press(target)),
             None => row,

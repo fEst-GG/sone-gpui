@@ -89,6 +89,7 @@ mod tests {
             creator: String::new(),
             is_own,
             is_downloaded,
+            is_pinned: false,
         }
     }
 

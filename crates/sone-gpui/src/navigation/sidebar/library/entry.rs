@@ -27,6 +27,7 @@ pub(super) struct LibraryEntry {
     pub creator: String,
     pub is_own: bool,
     pub is_downloaded: bool,
+    pub is_pinned: bool,
 }
 
 impl LibraryEntry {

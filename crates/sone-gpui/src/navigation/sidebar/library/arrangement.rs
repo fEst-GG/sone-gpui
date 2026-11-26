@@ -123,7 +123,19 @@ impl ListSort {
         if self.is_ascending != self.order.is_ascending_by_default() {
             entries.reverse();
         }
-        entries.sort_by_key(|entry| !matches!(entry.target, EntryTarget::Loved));
+        let pins = library.pinned_keys();
+        for entry in entries.iter_mut() {
+            entry.is_pinned = pins.contains(&entry.key);
+        }
+        entries.sort_by_key(|entry| match &entry.target {
+            EntryTarget::Loved => 0,
+            _ => {
+                1 + pins
+                    .iter()
+                    .position(|key| *key == entry.key)
+                    .unwrap_or(pins.len())
+            }
+        });
     }
 }
 

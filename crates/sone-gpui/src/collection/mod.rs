@@ -2,6 +2,7 @@ mod edits;
 mod failure;
 mod favorites;
 mod heart;
+mod pins;
 mod recents;
 #[cfg(test)]
 pub mod test_support;
@@ -55,6 +56,9 @@ pub struct Library {
     recent_ids: HashMap<RecentKind, Vec<String>>,
     reload_tasks: HashMap<CollectionKind, Task<()>>,
     pending_reloads: HashSet<CollectionKind>,
+    pinned_keys: Vec<String>,
+    is_pins_edited: bool,
+    _pins_task: Option<Task<()>>,
     _recents_task: Option<Task<()>>,
     _event_task: Option<Task<()>>,
 }
@@ -105,6 +109,9 @@ impl Library {
             recent_ids: HashMap::new(),
             reload_tasks: HashMap::new(),
             pending_reloads: HashSet::new(),
+            pinned_keys: Vec::new(),
+            is_pins_edited: false,
+            _pins_task: None,
             _recents_task: None,
             _event_task: None,
         };
@@ -158,6 +165,7 @@ impl Library {
         }
         self.reload(CollectionKind::Library, cx);
         self.restore_recents(cx);
+        self.restore_pins(cx);
     }
 
     fn reload(&mut self, kind: CollectionKind, cx: &mut Context<Self>) {
@@ -214,6 +222,7 @@ impl Library {
                 self.has_synced = false;
                 self.sync_error = None;
                 self.clear_recents(cx);
+                self.clear_pins(cx);
                 for kind in FavoriteKind::ALL {
                     self.reload(CollectionKind::Favorites(kind), cx);
                 }

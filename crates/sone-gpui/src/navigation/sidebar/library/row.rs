@@ -15,6 +15,7 @@ pub(super) struct CellLayout {
 pub(super) struct RowLabels {
     pub(super) title: SharedString,
     pub(super) subtitle: SharedString,
+    pub(super) is_pinned: bool,
 }
 
 impl RowLabels {
@@ -22,7 +23,13 @@ impl RowLabels {
         Self {
             title: title.into(),
             subtitle: subtitle.into(),
+            is_pinned: false,
         }
+    }
+
+    pub(super) fn with_pin_marker(mut self, is_pinned: bool) -> Self {
+        self.is_pinned = is_pinned;
+        self
     }
 }
 
@@ -83,12 +90,23 @@ impl LibraryPanel {
                         .child(
                             div()
                                 .mt(px(2.))
+                                .flex()
+                                .items_center()
+                                .gap(px(4.))
                                 .text_size(px(12.))
                                 .line_height(px(16.5))
                                 .font_weight(TypeRole::BodySmall.weight())
                                 .text_color(theme.text_faint)
-                                .truncate()
-                                .child(labels.subtitle),
+                                .when(labels.is_pinned, |this| {
+                                    this.child(
+                                        svg()
+                                            .path("icons/pin.svg")
+                                            .size(px(11.))
+                                            .flex_shrink_0()
+                                            .text_color(theme.accent),
+                                    )
+                                })
+                                .child(div().min_w_0().truncate().child(labels.subtitle)),
                         ),
                 )
             })

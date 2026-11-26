@@ -4,6 +4,9 @@ mod entry;
 mod header;
 mod list;
 mod picker;
+mod pin_drag;
+#[cfg(test)]
+mod pin_tests;
 mod query;
 mod render;
 mod row;

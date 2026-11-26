@@ -75,6 +75,12 @@ impl MenuHost {
     ) {
         match (action, &target) {
             (MenuAction::ToggleFavorite, _) => self.toggle_media(target, window, cx),
+            (MenuAction::TogglePin, _) => {
+                if let Some(key) = target.pin_key() {
+                    toggle_pin(&key, cx);
+                }
+                self.close(window, cx);
+            }
             (MenuAction::Share, _) => {
                 copy_share_link(target.share_target(), cx);
                 self.close(window, cx);
@@ -120,6 +126,10 @@ impl MenuHost {
                     folder_id: Some(folder.id),
                 };
                 self.show_playlist_dialog(draft, window, cx);
+            }
+            MenuAction::TogglePin => {
+                toggle_pin(&format!("folder-{}", folder.id), cx);
+                self.close(window, cx);
             }
             MenuAction::DeleteFolder => {
                 let target = DeletionTarget::Folder {
@@ -252,4 +262,8 @@ impl MenuHost {
         .detach();
         self.close(window, cx);
     }
+}
+
+fn toggle_pin(key: &str, cx: &mut App) {
+    Library::global(cx).update(cx, |library, cx| library.toggle_pin(key, cx));
 }

@@ -25,7 +25,7 @@ pub fn list_entries(target: &MenuTarget, cx: &App) -> Vec<MenuEntry> {
     match target {
         MenuTarget::Track(target) => list_track_entries(target, cx),
         MenuTarget::Media(target) => list_media_entries(target, cx),
-        MenuTarget::Folder(_) => list_folder_entries(),
+        MenuTarget::Folder(folder) => list_folder_entries(&format!("folder-{}", folder.id), cx),
     }
 }
 
@@ -110,6 +110,11 @@ fn list_media_entries(target: &MediaTarget, cx: &App) -> Vec<MenuEntry> {
         .map(|(kind, id)| describe_favorite(kind, is_favorite(kind, &id, cx)))
         .into_iter()
         .collect();
+    let pin_group: Vec<MenuItem> = target
+        .pin_key()
+        .and_then(|key| describe_pin(&key, cx))
+        .into_iter()
+        .collect();
     let mut removal_group = Vec::new();
     if let MediaTarget::Playlist {
         is_user_playlist: true,
@@ -141,6 +146,7 @@ fn list_media_entries(target: &MediaTarget, cx: &App) -> Vec<MenuEntry> {
         ],
         playlist_group,
         favorite_group,
+        pin_group,
         vec![MenuItem::new(MenuAction::Share, "icons/link.svg", "Share")],
         removal_group,
     ])
@@ -161,8 +167,20 @@ fn describe_favorite(kind: FavoriteKind, is_favorite: bool) -> MenuItem {
     MenuItem::new(MenuAction::ToggleFavorite, icon, label).tone(tone)
 }
 
-fn list_folder_entries() -> Vec<MenuEntry> {
+fn describe_pin(key: &str, cx: &App) -> Option<MenuItem> {
+    let library = Library::global(cx);
+    let library = library.read(cx);
+    let (icon, label) = match library.is_pinned(key) {
+        true => ("icons/pin-off.svg", "Unpin from the top"),
+        false if library.can_pin(key) => ("icons/pin.svg", "Pin to the top"),
+        false => return None,
+    };
+    Some(MenuItem::new(MenuAction::TogglePin, icon, label))
+}
+
+fn list_folder_entries(key: &str, cx: &App) -> Vec<MenuEntry> {
     join_groups(vec![
+        describe_pin(key, cx).into_iter().collect(),
         vec![
             MenuItem::new(MenuAction::RenameFolder, "icons/pencil.svg", "Rename"),
             MenuItem::new(
