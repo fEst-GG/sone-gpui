@@ -32,12 +32,12 @@ fn the_picker_sorts_the_list_and_remembers_the_order(cx: &mut TestAppContext) {
     assert!(origin_of(cx, "sidebar-playlist-p1").1 < origin_of(cx, "sidebar-playlist-p0").1);
     assert!(origin_of(cx, "sidebar-playlist-p0").1 < origin_of(cx, "sidebar-playlist-p2").1);
     assert!(origin_of(cx, "sidebar-loved-tracks").1 < origin_of(cx, "sidebar-playlist-p1").1);
-    let stored = cx.update(|_, cx| {
+    let stored_preference = cx.update(|_, cx| {
         let collection = Library::global(cx).read(cx).collection().clone();
         collection.store().preference("sidebar-sort").unwrap()
     });
     assert_eq!(
-        stored,
+        stored_preference,
         Some(json!({ "order": "ALPHABETICAL", "direction": "ASC" }))
     );
 

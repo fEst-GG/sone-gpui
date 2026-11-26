@@ -269,7 +269,7 @@ fn the_playlists_chip_still_offers_to_create_a_playlist(cx: &mut TestAppContext)
 #[test]
 fn every_icon_in_the_sidebar_sets_its_own_color() {
     let directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/navigation/sidebar");
-    let mut uncolored = Vec::new();
+    let mut colorless_icons = Vec::new();
     let mut directories = vec![directory];
     while let Some(directory) = directories.pop() {
         for entry in std::fs::read_dir(directory).unwrap().flatten() {
@@ -302,14 +302,14 @@ fn every_icon_in_the_sidebar_sets_its_own_color() {
                     .unwrap_or(rest.len());
                 if !rest[..chain_end].contains("text_color") {
                     let line = source[..start].matches('\n').count() + 1;
-                    uncolored.push(format!("{}:{line}", path.display()));
+                    colorless_icons.push(format!("{}:{line}", path.display()));
                 }
             }
         }
     }
     assert!(
-        uncolored.is_empty(),
-        "icons drawn without a color: {uncolored:?}"
+        colorless_icons.is_empty(),
+        "icons drawn without a color: {colorless_icons:?}"
     );
 }
 
@@ -391,11 +391,14 @@ fn opening_an_item_moves_it_to_the_top_of_the_recents(cx: &mut TestAppContext) {
         },
     );
     assert!(measure_top(cx, "sidebar-playlist-p1") < measure_top(cx, "sidebar-album-8"));
-    let stored = cx.update(|_, cx| {
+    let stored_preference = cx.update(|_, cx| {
         let collection = Library::global(cx).read(cx).collection().clone();
         collection.store().preference("sidebar-opened").unwrap()
     });
-    assert_eq!(stored, Some(json!(["playlist-p1", "album-8", "album-7"])));
+    assert_eq!(
+        stored_preference,
+        Some(json!(["playlist-p1", "album-8", "album-7"]))
+    );
 }
 
 #[gpui_kit::test]

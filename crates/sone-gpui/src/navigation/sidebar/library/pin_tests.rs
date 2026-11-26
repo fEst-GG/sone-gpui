@@ -25,11 +25,14 @@ fn pinned_items_lead_the_list_in_pin_order_and_are_remembered(cx: &mut TestAppCo
     assert!(top_of(cx, "sidebar-loved-tracks") < top_of(cx, "sidebar-playlist-p1"));
     assert!(top_of(cx, "sidebar-playlist-p1") < top_of(cx, "sidebar-playlist-p3"));
     assert!(top_of(cx, "sidebar-playlist-p3") < top_of(cx, "sidebar-playlist-p0"));
-    let stored = cx.update(|_, cx| {
+    let stored_preference = cx.update(|_, cx| {
         let collection = Library::global(cx).read(cx).collection().clone();
         collection.store().preference("sidebar-pins").unwrap()
     });
-    assert_eq!(stored, Some(json!(["playlist-p1", "playlist-p3"])));
+    assert_eq!(
+        stored_preference,
+        Some(json!(["playlist-p1", "playlist-p3"]))
+    );
 
     pin(cx, "playlist-p1");
     assert!(top_of(cx, "sidebar-playlist-p3") < top_of(cx, "sidebar-playlist-p1"));

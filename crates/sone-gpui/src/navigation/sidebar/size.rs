@@ -189,8 +189,9 @@ impl Sidebar {
                 }
                 match width {
                     Ok(value) => {
-                        let stored = value.and_then(|value| value.as_f64());
-                        this.open_width = stored.map_or(DEFAULT_WIDTH, |w| clamp_width(w as f32));
+                        let stored_width = value.and_then(|value| value.as_f64());
+                        this.open_width =
+                            stored_width.map_or(DEFAULT_WIDTH, |w| clamp_width(w as f32));
                     }
                     Err(e) => log::warn!("[sidebar] {e}"),
                 }

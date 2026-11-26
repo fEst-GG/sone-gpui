@@ -26,15 +26,15 @@ impl LibraryPanel {
                 }
                 match sort {
                     Ok(value) => {
-                        let stored = value.as_ref().and_then(ListSort::from_value);
-                        this.sort = stored.unwrap_or_default();
+                        let stored_sort = value.as_ref().and_then(ListSort::from_value);
+                        this.sort = stored_sort.unwrap_or_default();
                     }
                     Err(e) => log::warn!("[library] {e}"),
                 }
                 match view {
                     Ok(value) => {
-                        let stored = value.as_ref().and_then(ListView::from_value);
-                        this.view = stored.unwrap_or_default();
+                        let stored_view = value.as_ref().and_then(ListView::from_value);
+                        this.view = stored_view.unwrap_or_default();
                     }
                     Err(e) => log::warn!("[library] {e}"),
                 }
