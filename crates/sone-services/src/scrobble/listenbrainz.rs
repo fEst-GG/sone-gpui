@@ -44,7 +44,10 @@ impl ListenBrainzProvider {
     }
 
     /// Validate a ListenBrainz user token. Returns the username on success.
-    pub async fn validate_token(client: &reqwest::Client, token: &str) -> Result<String, SoneError> {
+    pub async fn validate_token(
+        client: &reqwest::Client,
+        token: &str,
+    ) -> Result<String, SoneError> {
         Self::validate_token_at(API_BASE, client, token).await
     }
 

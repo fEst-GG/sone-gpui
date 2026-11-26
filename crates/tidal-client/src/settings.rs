@@ -10,14 +10,30 @@ use crate::embedded_config;
 use crate::tidal_api::AuthTokens;
 
 pub mod defaults {
-    pub fn yes() -> bool { true }
-    pub fn volume() -> f32 { 1.0 }
-    pub fn mcp_enabled() -> bool { false }
-    pub fn mcp_port() -> u16 { 5577 }
-    pub fn overlay_enabled() -> bool { false }
-    pub fn overlay_port() -> u16 { 5578 }
-    pub fn overlay_host() -> String { "127.0.0.1".to_string() }
-    pub fn max_quality() -> String { "HI_RES_LOSSLESS".to_string() }
+    pub fn yes() -> bool {
+        true
+    }
+    pub fn volume() -> f32 {
+        1.0
+    }
+    pub fn mcp_enabled() -> bool {
+        false
+    }
+    pub fn mcp_port() -> u16 {
+        5577
+    }
+    pub fn overlay_enabled() -> bool {
+        false
+    }
+    pub fn overlay_port() -> u16 {
+        5578
+    }
+    pub fn overlay_host() -> String {
+        "127.0.0.1".to_string()
+    }
+    pub fn max_quality() -> String {
+        "HI_RES_LOSSLESS".to_string()
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]

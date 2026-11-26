@@ -24,24 +24,12 @@ pub struct TrackMetadata {
 #[derive(Debug, Clone, PartialEq)]
 pub enum MprisCommand {
     SetMetadata(Box<TrackMetadata>),
-    SetPlaybackStatus {
-        is_playing: bool,
-    },
-    SetVolume {
-        volume: f64,
-    },
-    Seeked {
-        position_secs: f64,
-    },
-    SetShuffle {
-        enabled: bool,
-    },
-    SetLoopStatus {
-        mode: u8,
-    },
-    SetFullscreen {
-        fullscreen: bool,
-    },
+    SetPlaybackStatus { is_playing: bool },
+    SetVolume { volume: f64 },
+    Seeked { position_secs: f64 },
+    SetShuffle { enabled: bool },
+    SetLoopStatus { mode: u8 },
+    SetFullscreen { fullscreen: bool },
     Stop,
 }
 
@@ -220,7 +208,9 @@ impl MprisHandle {
 
                 let send = Arc::clone(&on_request);
                 player.connect_open_uri(move |_, uri| {
-                    send(MprisRequest::OpenUri { uri: uri.to_string() });
+                    send(MprisRequest::OpenUri {
+                        uri: uri.to_string(),
+                    });
                 });
 
                 let send = Arc::clone(&on_request);
@@ -279,8 +269,7 @@ impl MprisHandle {
                                 user_rating,
                             } = *track_metadata;
                             let mut metadata = Metadata::new();
-                            let track_path =
-                                format!("/org/mpris/MediaPlayer2/Track/{}", track_id);
+                            let track_path = format!("/org/mpris/MediaPlayer2/Track/{}", track_id);
                             if let Ok(tid) = TrackId::try_from(track_path.as_str()) {
                                 metadata.set_trackid(Some(tid));
                             }

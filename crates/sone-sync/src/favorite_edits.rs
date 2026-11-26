@@ -100,8 +100,11 @@ impl Collection {
             .await;
         match result {
             Ok(()) => {
-                self.pending_edits
-                    .set_server_row(&key, pending_edit.generation, pending_edit.edited_row);
+                self.pending_edits.set_server_row(
+                    &key,
+                    pending_edit.generation,
+                    pending_edit.edited_row,
+                );
                 Ok(())
             }
             Err(error) => {
