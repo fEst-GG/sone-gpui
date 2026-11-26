@@ -41,6 +41,7 @@ impl LibraryPanel {
         };
         let collapse = render_icon_button("library-collapse", icon, tooltip, theme)
             .on_click(cx.listener(|_, _, _, cx| cx.emit(SizeRequest::Collapse)));
+        let folder = self.current_folder().cloned();
         let header = div()
             .pl(px(12.))
             .pr_2()
@@ -63,8 +64,16 @@ impl LibraryPanel {
         let can_enlarge = matches!(mode, SidebarMode::Default | SidebarMode::Expanded);
         let can_fullscreen = matches!(mode, SidebarMode::Expanded | SidebarMode::Fullscreen);
         header
+            .when_some(folder.clone(), |this, _| {
+                this.child(
+                    render_icon_button("library-back", "icons/arrow-left.svg", "Back", theme)
+                        .on_click(cx.listener(|this, _, _, cx| this.leave_folder(cx))),
+                )
+            })
             .child(
                 div()
+                    .id("library-title")
+                    .debug_selector(|| "library-title".into())
                     .flex_1()
                     .min_w_0()
                     .px(px(6.))
@@ -73,7 +82,17 @@ impl LibraryPanel {
                     .font_weight(TypeRole::TitleSmall.emphasized_weight())
                     .text_color(theme.text_secondary)
                     .truncate()
-                    .child("Your Library"),
+                    .child(match &folder {
+                        Some(folder) => SharedString::from(folder.name.clone()),
+                        None => "Your Library".into(),
+                    })
+                    .when_some(folder, |this, folder| {
+                        this.cursor_pointer()
+                            .hover(move |style| style.text_color(hover_text))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.select(AppView::PlaylistFolder(folder.clone()), cx)
+                            }))
+                    }),
             )
             .children(self.query.kind.map(|kind| {
                 div()

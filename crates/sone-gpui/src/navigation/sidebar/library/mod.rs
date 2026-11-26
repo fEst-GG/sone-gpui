@@ -1,6 +1,8 @@
 mod arrangement;
 mod collect;
 mod entry;
+#[cfg(test)]
+mod folder_tests;
 mod header;
 mod list;
 mod picker;
@@ -19,10 +21,11 @@ mod view_tests;
 
 use gpui_kit::component::input::InputState;
 use gpui_kit::*;
+use sone_store::{FolderItem, ROOT_FOLDER_ID};
 
 use super::SidebarMode;
 use crate::collection::Library;
-use crate::navigation::{AppView, ViewSelected};
+use crate::navigation::{AppView, PlaylistFolder, ViewSelected};
 use crate::offline::Downloads;
 use crate::pages::measure::MeasuredWidth;
 use crate::smooth_scroll::SmoothScroll;
@@ -41,6 +44,7 @@ pub struct LibraryPanel {
     user_id: Option<u64>,
     mode: SidebarMode,
     query: LibraryQuery,
+    folder_path: Vec<PlaylistFolder>,
     sort: ListSort,
     view: ListView,
     is_picker_open: bool,
@@ -72,6 +76,7 @@ impl LibraryPanel {
             user_id,
             mode,
             query: LibraryQuery::default(),
+            folder_path: Vec::new(),
             sort: ListSort::default(),
             view: ListView::default(),
             is_picker_open: false,
@@ -112,5 +117,39 @@ impl LibraryPanel {
     fn change_query(&mut self, change: impl FnOnce(&mut LibraryQuery), cx: &mut Context<Self>) {
         change(&mut self.query);
         cx.notify();
+    }
+
+    fn current_folder(&self) -> Option<&PlaylistFolder> {
+        self.folder_path.last().filter(|_| !self.is_collapsed())
+    }
+
+    fn open_folder(&mut self, folder: PlaylistFolder, cx: &mut Context<Self>) {
+        self.folder_path.push(folder);
+        self.scroll_handle.set_offset(point(px(0.), px(0.)));
+        self.query.clear_chips();
+        cx.notify();
+    }
+
+    fn leave_folder(&mut self, cx: &mut Context<Self>) {
+        self.folder_path.pop();
+        self.scroll_handle.set_offset(point(px(0.), px(0.)));
+        cx.notify();
+    }
+
+    fn refresh_folder_path(&mut self, cx: &mut Context<Self>) {
+        let library = Library::global(cx).read(cx);
+        let mut parent_id = ROOT_FOLDER_ID.to_string();
+        let mut refreshed = Vec::new();
+        for folder in &self.folder_path {
+            let entries = library.folder_entries(&parent_id);
+            let found = entries.iter().find_map(|entry| match &entry.item {
+                FolderItem::Folder(found) if found.id == folder.id => Some(found),
+                _ => None,
+            });
+            let Some(found) = found else { break };
+            refreshed.push(PlaylistFolder::from(found));
+            parent_id = folder.id.clone();
+        }
+        self.folder_path = refreshed;
     }
 }

@@ -137,6 +137,7 @@ impl Render for LibraryPanel {
         #[cfg(test)]
         crate::redraw::record_render(cx);
         let theme = *DerivedTheme::global(cx);
+        self.refresh_folder_path(cx);
         div()
             .size_full()
             .flex()
@@ -144,8 +145,10 @@ impl Render for LibraryPanel {
             .min_h_0()
             .child(self.render_header(&theme, cx))
             .when(!self.is_collapsed(), |this| {
-                this.child(self.render_chips(&theme, cx))
-                    .child(self.render_tools(&theme, cx))
+                this.when(self.current_folder().is_none(), |this| {
+                    this.child(self.render_chips(&theme, cx))
+                })
+                .child(self.render_tools(&theme, cx))
             })
             .child(
                 div()

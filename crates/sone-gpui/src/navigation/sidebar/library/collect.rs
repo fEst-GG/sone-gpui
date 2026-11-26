@@ -223,3 +223,16 @@ pub(super) fn collect_entries(
     );
     entries
 }
+
+pub(super) fn collect_folder_entries(
+    library: &Library,
+    downloads: &Downloads,
+    folder_id: &str,
+    user_id: Option<u64>,
+) -> Vec<LibraryEntry> {
+    library
+        .folder_entries(folder_id)
+        .iter()
+        .map(|entry| LibraryEntry::from_folder_entry(entry, user_id, downloads))
+        .collect()
+}

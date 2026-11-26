@@ -93,7 +93,7 @@ impl ListSort {
         })
     }
 
-    pub fn sort(self, entries: &mut [LibraryEntry], library: &Library) {
+    pub fn sort(self, entries: &mut [LibraryEntry], library: &Library, use_pins: bool) {
         let rank = |entry: &LibraryEntry| {
             let (kind, id) = match &entry.target {
                 EntryTarget::Playlist(playlist) => (RecentKind::Playlists, playlist.uuid.as_str()),
@@ -123,7 +123,10 @@ impl ListSort {
         if self.is_ascending != self.order.is_ascending_by_default() {
             entries.reverse();
         }
-        let pins = library.pinned_keys();
+        let pins = match use_pins {
+            true => library.pinned_keys(),
+            false => &[],
+        };
         for entry in entries.iter_mut() {
             entry.is_pinned = pins.contains(&entry.key);
         }

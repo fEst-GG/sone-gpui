@@ -1,7 +1,7 @@
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
-use super::collect::collect_entries;
+use super::collect::{collect_entries, collect_folder_entries};
 use super::entry::{EntryTarget, LibraryEntry};
 use super::render::{open_menu_on_press, render_list};
 use super::row::{render_skeleton_row, CellLayout, RowLabels};
@@ -148,7 +148,14 @@ impl LibraryPanel {
             None => row,
         };
         let view = entry.view(self.user_id);
-        row.on_click(cx.listener(move |this, _, _, cx| this.select(view.clone(), cx)))
+        let folder = match &entry.target {
+            EntryTarget::Folder(folder) if !self.is_collapsed() => Some(folder.clone()),
+            _ => None,
+        };
+        row.on_click(cx.listener(move |this, _, _, cx| match &folder {
+            Some(folder) => this.open_folder(folder.clone(), cx),
+            None => this.select(view.clone(), cx),
+        }))
     }
 
     fn measure_cells(&self) -> (f32, usize) {
@@ -211,13 +218,19 @@ impl LibraryPanel {
             return render_list().children((0..5).map(|index| render_skeleton_row(index, theme)));
         }
         let downloads = Downloads::global(cx);
-        let mut entries = collect_entries(library, downloads.read(cx), self.user_id);
-        self.sort.sort(&mut entries, library);
+        let downloads = downloads.read(cx);
+        let mut entries = match self.current_folder() {
+            Some(folder) => collect_folder_entries(library, downloads, &folder.id, self.user_id),
+            None => collect_entries(library, downloads, self.user_id),
+        };
+        self.sort
+            .sort(&mut entries, library, self.current_folder().is_none());
         entries.retain(|entry| self.query.matches(entry));
         let is_empty = entries.is_empty();
-        let is_bare = entries
-            .iter()
-            .all(|entry| matches!(entry.target, EntryTarget::Loved));
+        let is_bare = self.current_folder().is_none()
+            && entries
+                .iter()
+                .all(|entry| matches!(entry.target, EntryTarget::Loved));
         let (cell_size, _) = self.measure_cells();
         let rows: Vec<_> = entries
             .iter()
@@ -249,9 +262,10 @@ impl LibraryPanel {
                 false => list,
             };
         }
-        match is_bare {
-            true => list.child(self.render_create_prompt(theme)),
-            false => list,
+        match (is_bare, is_empty && self.current_folder().is_some()) {
+            (true, _) => list.child(self.render_create_prompt(theme)),
+            (_, true) => list.child(self.render_empty_text("This folder is empty", theme)),
+            _ => list,
         }
     }
 
