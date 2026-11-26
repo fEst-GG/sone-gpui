@@ -27,13 +27,33 @@ pub struct NavLink {
     pub icon: Option<String>,
 }
 
+fn name_after_api_path(api_path: &str) -> String {
+    let slug = api_path.rsplit('/').next().unwrap_or_default();
+    slug.split('_')
+        .filter(|word| !word.is_empty())
+        .map(|word| {
+            let mut letters = word.chars();
+            letters
+                .next()
+                .map(|first| first.to_uppercase().chain(letters).collect::<String>())
+                .unwrap_or_default()
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 fn parse_nav_links(items: &[Value]) -> Vec<NavLink> {
     items
         .iter()
         .filter_map(|link| {
+            let api_path = link.text("apiPath")?;
+            let title = match item::title(link) {
+                title if title.is_empty() => name_after_api_path(api_path),
+                title => title,
+            };
             Some(NavLink {
-                title: item::title(link),
-                api_path: link.text("apiPath")?.to_string(),
+                title,
+                api_path: api_path.to_string(),
                 icon: link.text("icon").map(str::to_string),
             })
         })
@@ -239,6 +259,14 @@ mod tests {
         ]);
         assert_eq!(links.len(), 1);
         assert_eq!(links[0].api_path, "pages/pop");
+    }
+
+    #[test]
+    fn an_untitled_nav_link_is_named_after_its_api_path() {
+        let links = parse_nav_links(&[json!({
+            "title": "", "icon": null, "apiPath": "pages/social_justice", "imageId": null
+        })]);
+        assert_eq!(links[0].title, "Social Justice");
     }
 
     #[gpui_kit::test]
