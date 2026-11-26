@@ -14,6 +14,7 @@ use crate::menu::{MenuHost, PlaylistDraft};
 use crate::navigation::sidebar::SidebarMode;
 use crate::navigation::LibraryFilter;
 use crate::offline::Downloads;
+use crate::window_layout::AdaptiveLayout;
 
 pub(super) const DATE_WIDTH: f32 = 90.;
 pub(super) const CREATOR_WIDTH: f32 = 130.;
@@ -52,12 +53,21 @@ impl LibraryPanel {
             .child(render_column("Creator".into(), CREATOR_WIDTH, theme))
     }
 
-    fn measure_cells(&self, window_width: f32) -> (f32, usize) {
+    fn measure_cells(&self, window_width: f32, cx: &App) -> (f32, usize) {
         let min_size = match (self.view, self.mode == SidebarMode::Fullscreen) {
             (ListView::CompactGrid, false) => 52.,
             (ListView::CompactGrid, true) => 96.,
             (_, false) => 100.,
             (_, true) => 180.,
+        };
+        let min_size = match AdaptiveLayout::try_global(cx)
+            .is_some_and(|layout| layout.read(cx).class().uses_mobile_shell())
+        {
+            true => match self.view {
+                ListView::CompactGrid => 64.,
+                _ => 120.,
+            },
+            false => min_size,
         };
         let measured = self.list_width.get().unwrap_or(268.);
         let width = measured.min(window_width) - 12.;
@@ -108,7 +118,7 @@ impl LibraryPanel {
             && entries
                 .iter()
                 .all(|entry| matches!(entry.target, EntryTarget::Loved));
-        let (cell_size, _) = self.measure_cells(window_width);
+        let (cell_size, _) = self.measure_cells(window_width, cx);
         let rows: Vec<_> = entries
             .iter()
             .map(|entry| self.render_entry(entry, cell_size, theme, cx))

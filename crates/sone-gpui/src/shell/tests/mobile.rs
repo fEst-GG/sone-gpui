@@ -232,3 +232,19 @@ fn active_downloads_show_the_offline_strip_above_the_mini_bar(cx: &mut TestAppCo
     let mini_bar = cx.debug_bounds("mini-bar").unwrap();
     assert_eq!(strip.bottom(), mini_bar.top());
 }
+
+#[gpui_kit::test]
+fn the_library_grid_cells_are_smaller_than_on_desktop(cx: &mut TestAppContext) {
+    const DESKTOP_MINIMUM_CELL: f32 = 180.;
+    let (_layout, cx) = open_mobile_layout(cx);
+    click(cx, "tab-bar-library-idle");
+    click(cx, "library-sort");
+    click(cx, "view-option-Grid");
+
+    let cell = cx.debug_bounds("sidebar-loved-tracks").unwrap();
+
+    assert!(
+        cell.size.width < gpui_kit::px(DESKTOP_MINIMUM_CELL),
+        "{cell:?}"
+    );
+}
