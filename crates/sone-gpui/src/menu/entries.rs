@@ -1,10 +1,11 @@
 use gpui_kit::App;
 use tidal_client::tidal_api::FavoriteKind;
 
-use super::item::{ItemTone, MenuAction, MenuEntry, MenuItem};
+use super::item::{MenuAction, MenuEntry, MenuItem};
 use super::target::{is_unavailable, MediaTarget, MenuTarget, TrackTarget};
 use crate::collection::Library;
 use crate::playback::{is_video, ContentPrefs};
+use crate::popup_menu::RowTone;
 
 fn is_favorite(kind: FavoriteKind, id: &str, cx: &App) -> bool {
     Library::global(cx).read(cx).is_favorite(kind, id)
@@ -40,7 +41,7 @@ fn list_track_entries(target: &TrackTarget, cx: &App) -> Vec<MenuEntry> {
             "icons/heart-filled.svg",
             "Remove from Loved tracks",
         )
-        .tone(ItemTone::Accent)
+        .tone(RowTone::Accent)
     } else {
         MenuItem::new(
             MenuAction::ToggleFavorite,
@@ -64,7 +65,7 @@ fn list_track_entries(target: &TrackTarget, cx: &App) -> Vec<MenuEntry> {
                 "icons/trash.svg",
                 "Remove from playlist",
             )
-            .tone(ItemTone::Danger),
+            .tone(RowTone::Danger),
         );
     }
     join_groups(vec![
@@ -127,7 +128,7 @@ fn list_media_entries(target: &MediaTarget, cx: &App) -> Vec<MenuEntry> {
                 "icons/trash.svg",
                 "Delete playlist",
             )
-            .tone(ItemTone::Danger),
+            .tone(RowTone::Danger),
         );
     }
     let is_unplayable = matches!(target, MediaTarget::Video(_));
@@ -160,9 +161,9 @@ fn describe_favorite(kind: FavoriteKind, is_favorite: bool) -> MenuItem {
         (_, false) => ("icons/heart.svg", "Add to my library"),
     };
     let tone = if is_favorite {
-        ItemTone::Accent
+        RowTone::Accent
     } else {
-        ItemTone::Normal
+        RowTone::Normal
     };
     MenuItem::new(MenuAction::ToggleFavorite, icon, label).tone(tone)
 }
@@ -191,7 +192,7 @@ fn list_folder_entries(key: &str, cx: &App) -> Vec<MenuEntry> {
         ],
         vec![
             MenuItem::new(MenuAction::DeleteFolder, "icons/trash.svg", "Delete folder")
-                .tone(ItemTone::Danger),
+                .tone(RowTone::Danger),
         ],
     ])
 }

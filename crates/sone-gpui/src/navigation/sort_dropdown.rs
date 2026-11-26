@@ -3,8 +3,9 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::{LibraryFilter, LibrarySort};
-use crate::appearance::{DerivedTheme, TypeRole};
+use crate::appearance::DerivedTheme;
 use crate::collection::Library;
+use crate::popup_menu::{render_menu_panel, MenuRow, RowSize};
 
 pub struct SortChanged(pub LibrarySort);
 
@@ -84,43 +85,20 @@ impl SortDropdown {
         }
     }
 
-    fn render_menu(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> Div {
-        let hover_bg = theme.border_subtle;
-        div()
-            .py_1()
-            .min_w(px(140.))
-            .bg(theme.bg_surface)
-            .border_1()
-            .border_color(theme.border_subtle)
-            .rounded_md()
-            .shadow_lg()
-            .children(LibrarySort::options(self.filter).iter().map(|option| {
+    fn render_menu(&self, cx: &mut Context<Self>) -> Div {
+        let theme = *DerivedTheme::global(cx);
+        render_menu_panel(&theme).py_1().min_w(px(140.)).children(
+            LibrarySort::options(self.filter).iter().map(|option| {
                 let is_active = self.sort.order == option.order;
                 let order = option.order;
-                div()
-                    .id(option.order)
-                    .debug_selector(move || format!("sort-option-{order}"))
-                    .w_full()
-                    .flex()
-                    .items_center()
-                    .px_3()
-                    .py(px(6.))
-                    .cursor_pointer()
-                    .text_size(px(12.))
-                    .line_height(px(16.))
-                    .font_weight(TypeRole::LabelMedium.weight())
-                    .text_color(if is_active {
-                        theme.accent
-                    } else {
-                        theme.text_secondary
-                    })
-                    .hover(move |style| style.bg(hover_bg))
-                    .child(option.label)
-                    .when(is_active, |this| {
-                        this.child(div().ml_1().text_size(px(10.)).child(self.arrow()))
-                    })
+                MenuRow::new(option.order, option.label)
+                    .selector(format!("sort-option-{order}"))
+                    .size(RowSize::Compact)
+                    .with_selected(is_active)
+                    .when(is_active, |this| this.accessory(self.arrow()))
                     .on_click(cx.listener(move |this, _, _, cx| this.select(order, cx)))
-            }))
+            }),
+        )
     }
 }
 
@@ -168,12 +146,12 @@ impl Render for SortDropdown {
                     })),
             )
             .when(self.is_open, |this| {
-                let menu = self.render_menu(&theme, cx).on_mouse_down_out(cx.listener(
-                    |this, _, _, cx| {
+                let menu = self
+                    .render_menu(cx)
+                    .on_mouse_down_out(cx.listener(|this, _, _, cx| {
                         this.is_open = false;
                         cx.notify();
-                    },
-                ));
+                    }));
                 this.child(render_popover(Anchor::TopRight, menu))
             })
     }

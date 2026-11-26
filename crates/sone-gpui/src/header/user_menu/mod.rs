@@ -9,6 +9,7 @@ use crate::pages::json::JsonExt;
 use crate::pages::loading::request;
 use crate::pages::measure::MeasuredBounds;
 use crate::pages::{api, profile_art};
+use crate::popup_menu::{render_menu_divider, render_menu_panel, MenuRow, RowTone};
 
 const MENU_WIDTH: f32 = 288.;
 const DEFAULT_NAME: &str = "TIDAL User";
@@ -135,34 +136,10 @@ impl UserMenu {
             .child(TidalImage::new(self.avatar.clone(), ImageKind::Artist).circle())
     }
 
-    fn render_entry(
-        &self,
-        entry: MenuEntry,
-        theme: &DerivedTheme,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
-        let hover = (theme.text_primary, theme.border_subtle);
-        div()
-            .id(entry.label())
-            .debug_selector(move || format!("user-menu-{}", entry.label()))
-            .w_full()
-            .flex()
-            .items_center()
-            .gap_3()
-            .px_4()
-            .py(px(10.))
-            .text_size(px(13.))
-            .font_weight(TypeRole::BodyMedium.weight())
-            .text_color(theme.text_secondary)
-            .cursor_pointer()
-            .hover(move |style| style.text_color(hover.0).bg(hover.1))
-            .child(
-                svg()
-                    .path(entry.icon())
-                    .size(px(16.))
-                    .text_color(theme.text_secondary),
-            )
-            .child(entry.label())
+    fn render_entry(&self, entry: MenuEntry, cx: &mut Context<Self>) -> MenuRow {
+        MenuRow::new(entry.label(), entry.label())
+            .selector(format!("user-menu-{}", entry.label()))
+            .icon(entry.icon())
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.is_open = false;
                 cx.emit(EntryOpened(entry));
@@ -171,9 +148,8 @@ impl UserMenu {
     }
 
     fn render_menu(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> impl IntoElement {
-        let separator = || div().my_1().h(px(1.)).bg(theme.border_subtle);
-        let hover_bg = theme.border_subtle;
-        div()
+        let hover_bg = theme.hl_faint;
+        render_menu_panel(theme)
             .id("user-menu")
             .on_mouse_down_out(cx.listener(|this, event: &MouseDownEvent, _, cx| {
                 if this.is_open && !this.button_bounds.contains(&event.position) {
@@ -183,12 +159,6 @@ impl UserMenu {
             }))
             .w(px(MENU_WIDTH))
             .py_1()
-            .rounded_lg()
-            .bg(theme.bg_surface)
-            .border_1()
-            .border_color(theme.border_popover)
-            .shadow_2xl()
-            .occlude()
             .child(
                 div()
                     .id("user-menu-profile")
@@ -220,36 +190,19 @@ impl UserMenu {
                         cx.notify();
                     })),
             )
-            .children(self.render_output_rows(theme, cx))
-            .child(separator())
-            .child(self.render_entry(MenuEntry::Settings, theme, cx))
-            .child(separator())
-            .child(self.render_entry(MenuEntry::Shortcuts, theme, cx))
-            .child(separator())
-            .child(self.render_entry(MenuEntry::About, theme, cx))
-            .child(separator())
+            .children(self.render_output_rows(cx))
+            .child(render_menu_divider(theme))
+            .child(self.render_entry(MenuEntry::Settings, cx))
+            .child(render_menu_divider(theme))
+            .child(self.render_entry(MenuEntry::Shortcuts, cx))
+            .child(render_menu_divider(theme))
+            .child(self.render_entry(MenuEntry::About, cx))
+            .child(render_menu_divider(theme))
             .child(
-                div()
-                    .id("user-menu-logout")
-                    .debug_selector(|| "user-menu-logout".to_string())
-                    .w_full()
-                    .flex()
-                    .items_center()
-                    .gap_3()
-                    .px_4()
-                    .py(px(10.))
-                    .text_size(px(13.))
-                    .font_weight(TypeRole::BodyMedium.weight())
-                    .text_color(rgb(0xff6467))
-                    .cursor_pointer()
-                    .hover(move |style| style.bg(hover_bg))
-                    .child(
-                        svg()
-                            .path("icons/log-out.svg")
-                            .size(px(16.))
-                            .text_color(rgb(0xff6467)),
-                    )
-                    .child("Log out")
+                MenuRow::new("user-menu-logout", "Log out")
+                    .selector("user-menu-logout")
+                    .icon("icons/log-out.svg")
+                    .tone(RowTone::Danger)
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.is_open = false;
                         cx.emit(LogOutRequested);

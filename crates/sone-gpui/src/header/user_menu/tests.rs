@@ -149,3 +149,14 @@ fn the_menu_stays_inside_a_narrow_window(cx: &mut TestAppContext) {
     let row = cx.debug_bounds("user-menu-profile").unwrap();
     assert!(row.left() >= px(0.) && row.right() <= px(300.));
 }
+
+#[gpui_kit::test]
+fn the_entries_are_as_tall_as_the_context_menu_rows(cx: &mut TestAppContext) {
+    let (_, cx) = open_menu(cx);
+    click(cx, "user-menu-button");
+
+    for selector in ["user-menu-Settings", "user-menu-logout"] {
+        let bounds = cx.debug_bounds(selector).expect(selector);
+        assert_eq!(f32::from(bounds.size.height), 41., "{selector}");
+    }
+}

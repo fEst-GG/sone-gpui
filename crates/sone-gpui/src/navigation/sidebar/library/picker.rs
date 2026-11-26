@@ -7,6 +7,7 @@ use super::view_mode::ListView;
 use super::LibraryPanel;
 use crate::appearance::{new_tooltip, render_popover, DerivedTheme, TypeRole};
 use crate::collection::Library;
+use crate::popup_menu::{render_menu_heading, render_menu_panel, MenuRow, RowSize};
 
 impl LibraryPanel {
     pub(super) fn restore_arrangement(&mut self, cx: &mut Context<Self>) {
@@ -70,82 +71,38 @@ impl LibraryPanel {
         cx.notify();
     }
 
-    fn render_option(
-        &self,
-        id: String,
-        label: &'static str,
-        is_active: bool,
-        trailing: &'static str,
-        theme: &DerivedTheme,
-    ) -> Stateful<Div> {
-        let hover_bg = theme.border_subtle;
-        let selector = id.clone();
-        div()
-            .id(SharedString::from(id))
-            .debug_selector(move || selector)
-            .w_full()
-            .flex()
-            .items_center()
-            .gap_2()
-            .px_3()
-            .py(px(6.))
-            .cursor_pointer()
-            .text_size(px(13.))
-            .line_height(px(18.))
-            .font_weight(TypeRole::LabelMedium.weight())
-            .text_color(match is_active {
-                true => theme.accent,
-                false => theme.text_secondary,
-            })
-            .hover(move |style| style.bg(hover_bg))
-            .child(div().flex_1().child(label))
-            .when(is_active, |this| this.child(trailing))
-    }
-
     fn render_menu(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> Div {
-        let heading = |text: &'static str| {
-            div()
-                .px_3()
-                .pt_1()
-                .text_size(px(11.))
-                .font_weight(TypeRole::LabelSmall.weight())
-                .text_color(theme.text_faint)
-                .child(text)
-        };
         let direction = match self.sort.is_ascending {
             true => "\u{2191}",
             false => "\u{2193}",
         };
-        div()
+        render_menu_panel(theme)
             .debug_selector(|| "library-picker-menu".into())
             .py_1()
             .min_w(px(180.))
-            .bg(theme.bg_surface)
-            .border_1()
-            .border_color(theme.border_popover)
-            .rounded_md()
-            .shadow_lg()
-            .occlude()
             .on_mouse_down_out(cx.listener(|this, _, _, cx| {
                 this.is_picker_open = false;
                 cx.notify();
             }))
-            .child(heading("Sort by"))
+            .child(render_menu_heading("Sort by", theme))
             .children(ListOrder::ALL.into_iter().map(|order| {
                 let id = format!("sort-option-{order:?}");
-                self.render_option(
-                    id,
-                    order.label(),
-                    self.sort.order == order,
-                    direction,
-                    theme,
-                )
-                .on_click(cx.listener(move |this, _, _, cx| this.select_order(order, cx)))
+                let is_active = self.sort.order == order;
+                MenuRow::new(SharedString::from(id.clone()), order.label())
+                    .selector(id)
+                    .size(RowSize::Compact)
+                    .with_selected(is_active)
+                    .when(is_active, |this| this.accessory(direction))
+                    .on_click(cx.listener(move |this, _, _, cx| this.select_order(order, cx)))
             }))
-            .child(heading("View as"))
+            .child(render_menu_heading("View as", theme))
             .children(ListView::ALL.into_iter().map(|view| {
                 let id = format!("view-option-{view:?}");
-                self.render_option(id, view.label(), self.view == view, "\u{2713}", theme)
+                MenuRow::new(SharedString::from(id.clone()), view.label())
+                    .selector(id)
+                    .size(RowSize::Compact)
+                    .with_selected(self.view == view)
+                    .when(self.view == view, |this| this.accessory("\u{2713}"))
                     .on_click(cx.listener(move |this, _, _, cx| this.select_view(view, cx)))
             }))
     }

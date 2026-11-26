@@ -5,9 +5,10 @@ use gpui_kit::component::Placement;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
-use super::item::{render_divider, render_item, render_menu_frame, MENU_WIDTH};
+use super::item::MENU_WIDTH;
 use super::{MenuAnchor, MenuEntry, MenuHost, OpenMenu, OpenPicker};
 use crate::appearance::DerivedTheme;
+use crate::popup_menu::{render_menu_divider, render_menu_panel, MenuRow};
 
 const WINDOW_MARGIN: f32 = 8.;
 const MENU_GAP: f32 = 4.;
@@ -37,7 +38,7 @@ impl MenuHost {
             .into_iter()
             .map(|entry| {
                 let MenuEntry::Item(item) = entry else {
-                    return render_divider(theme).into_any_element();
+                    return render_menu_divider(theme).into_any_element();
                 };
                 let index = item_index;
                 item_index += 1;
@@ -47,13 +48,21 @@ impl MenuHost {
                 let is_busy = layer.busy_action == Some(item.action);
                 let anchors = layer.panel_anchors.clone();
                 let action = item.action;
-                render_item(&item, is_highlighted, is_busy, theme)
+                let can_run = layer.busy_action.is_none();
+                MenuRow::new(item.label, item.label)
+                    .selector(format!("menu-{action:?}"))
+                    .icon(item.icon)
+                    .tone(item.tone)
+                    .with_disabled(item.is_disabled)
+                    .with_highlighted(is_highlighted)
+                    .with_busy(is_busy)
+                    .submenu(item.has_panel())
                     .when(item.has_panel(), |this| {
                         this.on_prepaint(move |bounds, _, _| {
                             anchors.borrow_mut().insert(action, bounds);
                         })
                     })
-                    .when(!item.is_disabled && layer.busy_action.is_none(), |this| {
+                    .when(can_run, |this| {
                         this.on_click(cx.listener(move |this, _, window, cx| {
                             cx.stop_propagation();
                             this.run_action(action, window, cx);
@@ -62,7 +71,8 @@ impl MenuHost {
                     .into_any_element()
             })
             .collect();
-        let frame = render_menu_frame(MENU_WIDTH, theme)
+        let frame = render_menu_panel(theme)
+            .w(px(MENU_WIDTH))
             .id("context-menu")
             .debug_selector(|| "context-menu".into())
             .py_1()

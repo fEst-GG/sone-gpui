@@ -167,3 +167,14 @@ fn the_picker_stays_inside_a_narrow_window(cx: &mut TestAppContext) {
 
     assert!(menu.left() >= px(0.) && menu.right() <= px(300.));
 }
+
+#[gpui_kit::test]
+fn the_picker_rows_are_compact_menu_rows(cx: &mut TestAppContext) {
+    let (_, cx) = open_sidebar(cx, |_| {});
+    click(cx, "library-sort");
+
+    for selector in ["sort-option-Alphabetical", "view-option-Grid"] {
+        let bounds = measure_bounds(cx, selector);
+        assert_eq!(f32::from(bounds.size.height), 30., "{selector}");
+    }
+}

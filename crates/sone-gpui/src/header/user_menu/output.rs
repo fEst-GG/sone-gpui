@@ -2,7 +2,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::UserMenu;
-use crate::appearance::{DerivedTheme, TypeRole};
+use crate::popup_menu::MenuRow;
 use crate::settings::AppSettings;
 use crate::settings_sheet::controls::{Select, SelectOption, Switch};
 use crate::toast::{ToastKind, Toaster};
@@ -39,11 +39,7 @@ impl UserMenu {
         }));
     }
 
-    pub(super) fn render_output_rows(
-        &self,
-        theme: &DerivedTheme,
-        cx: &mut Context<Self>,
-    ) -> Vec<AnyElement> {
+    pub(super) fn render_output_rows(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let settings = AppSettings::global(cx);
         let current = settings.read(cx).get().clone();
         let is_switching = settings.read(cx).is_output_switching();
@@ -55,7 +51,6 @@ impl UserMenu {
             "Exclusive output",
             current.exclusive_mode,
             is_switching,
-            theme,
         )
         .on_click(move |_, _, cx| {
             if exclusive_settings.read(cx).is_output_switching() {
@@ -112,7 +107,6 @@ impl UserMenu {
                 "Bit-perfect",
                 current.bit_perfect,
                 is_switching,
-                theme,
             )
             .on_click(move |_, _, cx| {
                 if settings.read(cx).is_output_switching() {
@@ -139,32 +133,12 @@ fn render_toggle_row(
     label: &'static str,
     is_on: bool,
     is_switching: bool,
-    theme: &DerivedTheme,
-) -> Stateful<Div> {
-    let hover = (theme.text_primary, theme.border_subtle);
-    div()
-        .id(id)
-        .debug_selector(move || id.to_string())
-        .w_full()
-        .flex()
-        .items_center()
-        .gap_3()
-        .px_4()
-        .py(px(10.))
-        .text_size(px(13.))
-        .font_weight(TypeRole::BodyMedium.weight())
-        .text_color(theme.text_secondary)
-        .cursor_pointer()
-        .hover(move |style| style.text_color(hover.0).bg(hover.1))
+) -> MenuRow {
+    MenuRow::new(id, label)
+        .selector(id)
+        .icon(icon)
+        .accessory(Switch::new(switch_id, is_on))
         .when(is_switching, |this| this.opacity(SWITCHING_OPACITY))
-        .child(
-            svg()
-                .path(icon)
-                .size(px(16.))
-                .text_color(theme.text_secondary),
-        )
-        .child(div().flex_1().child(label))
-        .child(Switch::new(switch_id, is_on))
 }
 
 fn format_next_track_notice(name: &str, is_on: bool) -> String {

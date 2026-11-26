@@ -5,7 +5,7 @@ use gpui_kit::*;
 use super::{Choice, Picker, PickerPurpose};
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::library::filter_input::render_placeholder;
-use crate::menu::item::render_menu_frame;
+use crate::popup_menu::render_menu_panel;
 
 const PICKER_WIDTH: f32 = 320.;
 const PICKER_HEIGHT: f32 = 420.;
@@ -252,7 +252,8 @@ impl Render for Picker {
         } else {
             self.render_default(&theme, cx)
         };
-        render_menu_frame(PICKER_WIDTH, &theme)
+        render_menu_panel(&theme)
+            .w(px(PICKER_WIDTH))
             .id("picker")
             .debug_selector(|| "picker".into())
             .track_focus(&self.focus_handle)
