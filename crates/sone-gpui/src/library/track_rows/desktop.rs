@@ -2,7 +2,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use tidal_client::tidal_api::TidalTrack;
 
-use super::{render_video_badge, RowFacts, RowPlayback, UNPLAYABLE_OPACITY};
+use super::{render_video_badge, RowPlayback, RowProps, UNPLAYABLE_OPACITY};
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::artwork::{to_tidal_image_url, ImageKind, TidalImage};
 use crate::format::format_date_added;
@@ -44,11 +44,11 @@ fn render_album_link<V: EventEmitter<ViewSelected> + 'static>(
 }
 
 pub(super) fn render_desktop_row<V: EventEmitter<ViewSelected> + 'static>(
-    facts: RowFacts,
+    props: RowProps,
     cx: &mut Context<V>,
     on_play: impl Fn(&mut V, usize, &mut Window, &mut Context<V>) + 'static,
 ) -> Stateful<Div> {
-    let RowFacts {
+    let RowProps {
         index,
         number_override,
         columns,
@@ -61,7 +61,7 @@ pub(super) fn render_desktop_row<V: EventEmitter<ViewSelected> + 'static>(
         is_video,
         artists,
         cover_id,
-    } = facts;
+    } = props;
     let track = &target.track;
     let badge = render_row_badge(track.id, &theme, cx);
     let menu_target = target.clone();

@@ -128,7 +128,7 @@ impl RowContent {
     }
 }
 
-pub(super) struct RowFacts {
+pub(super) struct RowProps {
     pub(super) index: usize,
     pub(super) number_override: Option<usize>,
     pub(super) columns: TrackColumns,
@@ -143,7 +143,7 @@ pub(super) struct RowFacts {
     pub(super) cover_id: Option<String>,
 }
 
-impl RowFacts {
+impl RowProps {
     fn new(
         content: RowContent,
         columns: TrackColumns,
@@ -207,11 +207,11 @@ pub fn render_track_row<V: EventEmitter<ViewSelected> + 'static>(
     cx: &mut Context<V>,
     on_play: impl Fn(&mut V, usize, &mut Window, &mut Context<V>) + 'static,
 ) -> Stateful<Div> {
-    let facts = RowFacts::new(content, columns, playback, theme, cx);
+    let props = RowProps::new(content, columns, playback, theme, cx);
     match AdaptiveLayout::try_global(cx)
         .is_some_and(|layout| layout.read(cx).class().uses_mobile_shell())
     {
-        true => mobile::render_mobile_row(facts, cx, on_play),
-        false => desktop::render_desktop_row(facts, cx, on_play),
+        true => mobile::render_mobile_row(props, cx, on_play),
+        false => desktop::render_desktop_row(props, cx, on_play),
     }
 }

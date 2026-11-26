@@ -1,7 +1,7 @@
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
-use super::{render_video_badge, RowFacts, RowPlayback, UNPLAYABLE_OPACITY};
+use super::{render_video_badge, RowPlayback, RowProps, UNPLAYABLE_OPACITY};
 use crate::appearance::TypeRole;
 use crate::artwork::{to_tidal_image_url, ImageKind, TidalImage};
 use crate::collection::{HeartButton, HeartTarget};
@@ -17,11 +17,11 @@ use crate::offline::render_row_badge;
 use crate::pages::links::render_artist_links;
 
 pub(super) fn render_mobile_row<V: EventEmitter<ViewSelected> + 'static>(
-    facts: RowFacts,
+    props: RowProps,
     cx: &mut Context<V>,
     on_play: impl Fn(&mut V, usize, &mut Window, &mut Context<V>) + 'static,
 ) -> Stateful<Div> {
-    let RowFacts {
+    let RowProps {
         index,
         playback,
         theme,
@@ -33,7 +33,7 @@ pub(super) fn render_mobile_row<V: EventEmitter<ViewSelected> + 'static>(
         cover_id,
         on_add,
         ..
-    } = facts;
+    } = props;
     let track = &target.track;
     let RowPlayback {
         player,
@@ -146,9 +146,9 @@ pub(super) fn render_mobile_row<V: EventEmitter<ViewSelected> + 'static>(
     let heart = HeartButton::for_row(("track-heart", index), HeartTarget::for_track(track));
     let add = on_add.map(|on_add| render_add_to_current(index, on_add, &theme));
     let row = row
-        .when(!is_blocked, |this| this.child(more))
         .children(add)
-        .child(heart);
+        .child(heart)
+        .when(!is_blocked, |this| this.child(more));
     div()
         .id(("track-row-frame", index))
         .w_full()
