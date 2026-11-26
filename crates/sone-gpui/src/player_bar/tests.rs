@@ -270,13 +270,13 @@ fn the_mini_player_button_sits_between_the_queue_and_fullscreen_buttons_while_a_
     cx: &mut TestAppContext,
 ) {
     let (player, _bar, cx) = open_player_bar(cx);
-    assert!(cx.debug_bounds("mini-player").is_none());
+    assert!(cx.debug_bounds("mini-player-idle").is_none());
     assert!(cx.debug_bounds("maximize").is_none());
 
     play_one_track(&player, cx);
 
     let queue = cx.debug_bounds("drawer-button-Play queue-idle").unwrap();
-    let mini = cx.debug_bounds("mini-player").unwrap();
+    let mini = cx.debug_bounds("mini-player-idle").unwrap();
     let maximize = cx.debug_bounds("maximize").unwrap();
     assert!(queue.right() < mini.left());
     assert!(mini.right() < maximize.left());
@@ -332,21 +332,21 @@ fn the_mini_player_button_toggles_the_mini_player_without_a_second_window_and_sh
     serve_next_stream(&server);
     let (player, _bar, cx) = build_player_bar(cx);
     play_one_track(&player, cx);
-    assert!(cx.debug_bounds("mini-player-icon-false").is_some());
+    assert!(cx.debug_bounds("mini-player-idle").is_some());
     let windows = cx.update(|_, cx| cx.windows().len());
 
-    let button = cx.debug_bounds("mini-player").unwrap();
+    let button = cx.debug_bounds("mini-player-idle").unwrap();
     cx.simulate_click(button.center(), Modifiers::default());
     cx.update(|window, cx| window.draw(cx).clear(cx));
     assert_eq!(cx.update(|_, cx| cx.windows().len()), windows);
-    assert!(cx.debug_bounds("mini-player-icon-true").is_some());
+    assert!(cx.debug_bounds("mini-player-active").is_some());
     assert!(!cx.update(|_, cx| Drawer::global(cx).read(cx).is_open()));
     assert!(!cx.update(|_, cx| MaximizedPlayer::global(cx).read(cx).is_open()));
 
     cx.simulate_click(button.center(), Modifiers::default());
     cx.update(|window, cx| window.draw(cx).clear(cx));
     assert_eq!(cx.update(|_, cx| cx.windows().len()), windows);
-    assert!(cx.debug_bounds("mini-player-icon-false").is_some());
+    assert!(cx.debug_bounds("mini-player-idle").is_some());
 }
 
 #[gpui_kit::test]

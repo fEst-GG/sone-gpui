@@ -9,14 +9,14 @@ mod volume_slider;
 
 use std::time::Duration;
 
-use crate::appearance::new_tooltip;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use crate::appearance::{ease_standard, DerivedTheme};
 use crate::collection::{HeartButton, HeartTarget, Library};
+use crate::icon_button::IconButton;
 use crate::maximized_player::MaximizedPlayer;
-use crate::menu::{AnchorButton, MenuAnchor, MenuHost, MenuTarget, TrackTarget};
+use crate::menu::{new_more_button, MenuTarget, TrackTarget};
 use crate::mini_player::MiniPlayer;
 use crate::navigation::ViewSelected;
 use crate::now_playing::{Drawer, DrawerTab, Transition, PLAYER_BAR_HEIGHT};
@@ -112,7 +112,7 @@ impl Render for PlayerBar {
                         )
                     })
                     .when_some(menu_target, |this, target| {
-                        this.child(render_menu_button(target, &theme))
+                        this.child(render_menu_button(target))
                     }),
             )
             .child(self.transport.clone())
@@ -127,83 +127,34 @@ impl Render for PlayerBar {
                     .when_some(badge, |this, badge| {
                         this.child(render_quality_badge(&badge, &theme))
                     })
-                    .child(render_drawer_button(
-                        DrawerTab::Lyrics,
-                        "Lyrics",
-                        &theme,
-                        cx,
-                    ))
+                    .child(render_drawer_button(DrawerTab::Lyrics, "Lyrics", cx))
                     .child(self.volume_slider.clone())
-                    .child(render_drawer_button(
-                        DrawerTab::Queue,
-                        "Play queue",
-                        &theme,
-                        cx,
-                    ))
+                    .child(render_drawer_button(DrawerTab::Queue, "Play queue", cx))
                     .when(has_track, |this| {
-                        this.child(
-                            render_mini_player_button(is_mini_player_open, &theme).on_click(
-                                |_, _, cx| {
-                                    MiniPlayer::global(cx)
-                                        .update(cx, |mini_player, cx| mini_player.toggle(cx));
-                                },
-                            ),
-                        )
+                        this.child(render_mini_player_button(is_mini_player_open).on_click(
+                            |_, _, cx| {
+                                MiniPlayer::global(cx)
+                                    .update(cx, |mini_player, cx| mini_player.toggle(cx));
+                            },
+                        ))
                     })
                     .when(has_track, |this| {
                         this.child(
-                            render_icon_button(
-                                "maximize",
-                                "icons/maximize-2.svg",
-                                "Fullscreen player",
-                                &theme,
-                            )
-                            .on_click(|_, _, cx| {
-                                MaximizedPlayer::global(cx)
-                                    .update(cx, |state, cx| state.set_open(true, cx));
-                            }),
+                            IconButton::new("maximize", "icons/maximize-2.svg")
+                                .tooltip("Fullscreen player")
+                                .on_click(|_, _, cx| {
+                                    MaximizedPlayer::global(cx)
+                                        .update(cx, |state, cx| state.set_open(true, cx));
+                                }),
                         )
                     }),
             )
     }
 }
 
-fn render_menu_button(target: TrackTarget, theme: &DerivedTheme) -> impl IntoElement {
-    let button = AnchorButton {
-        id: "player-more".into(),
-        icon: "icons/ellipsis.svg",
-        icon_size: 16.,
-        padding: 0.,
-        tooltip: Some("More options"),
-        color: theme.text_faint,
-    };
-    div()
-        .ml(px(2.))
-        .flex_shrink_0()
-        .child(button.render(theme, move |bounds, window, cx| {
-            let target = MenuTarget::Track(Box::new(target.clone()));
-            MenuHost::open(target, MenuAnchor::Button(bounds), window, cx);
-        }))
-}
-
-fn render_icon_button(
-    id: &'static str,
-    icon: &'static str,
-    tooltip: &'static str,
-    theme: &DerivedTheme,
-) -> Stateful<Div> {
-    let hover_text = theme.text_primary;
-    div()
-        .id(id)
-        .debug_selector(|| id.to_string())
-        .group(id)
-        .cursor_pointer()
-        .tooltip(move |window, cx| new_tooltip(tooltip).build(window, cx))
-        .child(
-            svg()
-                .path(icon)
-                .size(px(16.))
-                .text_color(theme.text_faint)
-                .group_hover(id, move |style| style.text_color(hover_text)),
-        )
+fn render_menu_button(target: TrackTarget) -> impl IntoElement {
+    div().ml(px(2.)).flex_shrink_0().child(new_more_button(
+        "player-more",
+        MenuTarget::Track(Box::new(target)),
+    ))
 }

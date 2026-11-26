@@ -2,37 +2,18 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::{LibraryPanel, SizeRequest};
-use crate::appearance::{new_tooltip, DerivedTheme, TypeRole};
+use crate::appearance::{DerivedTheme, TypeRole};
+use crate::icon_button::{IconButton, IconTone};
 use crate::navigation::sidebar::SidebarMode;
 use crate::navigation::AppView;
 
-fn render_icon_button(
-    id: &'static str,
-    icon: &'static str,
-    tooltip: &'static str,
-    theme: &DerivedTheme,
-) -> Stateful<Div> {
-    let hover_text = theme.text_primary;
-    let hover_bg = theme.border_subtle;
-    div()
-        .id(id)
-        .debug_selector(move || id.into())
-        .size(px(36.))
-        .flex()
-        .flex_shrink_0()
-        .items_center()
-        .justify_center()
-        .rounded_full()
-        .cursor_pointer()
-        .text_color(theme.text_secondary)
-        .hover(move |style| style.text_color(hover_text).bg(hover_bg))
-        .tooltip(move |window, cx| new_tooltip(tooltip).build(window, cx))
-        .child(
-            svg()
-                .path(icon)
-                .size(px(20.))
-                .text_color(theme.text_secondary),
-        )
+fn render_icon_button(id: &'static str, icon: &'static str, tooltip: &'static str) -> IconButton {
+    IconButton::new(id, icon)
+        .tone(IconTone::Secondary)
+        .icon_size(20.)
+        .size(36.)
+        .hover_fill()
+        .tooltip(tooltip)
 }
 
 impl LibraryPanel {
@@ -45,8 +26,7 @@ impl LibraryPanel {
             false => ("icons/panel-left-close.svg", "Collapse Your Library"),
         };
         let is_filtered = is_collapsed && (self.query.has_chips() || !self.query.text.is_empty());
-        let collapse = render_icon_button("library-collapse", icon, tooltip, theme)
-            .relative()
+        let collapse = render_icon_button("library-collapse", icon, tooltip)
             .when(is_filtered, |this| {
                 this.child(
                     div()
@@ -87,7 +67,7 @@ impl LibraryPanel {
         header
             .when_some(folder.clone(), |this, _| {
                 this.child(
-                    render_icon_button("library-back", "icons/arrow-left.svg", "Back", theme)
+                    render_icon_button("library-back", "icons/arrow-left.svg", "Back")
                         .on_click(cx.listener(|this, _, _, cx| this.leave_folder(cx))),
                 )
             })
@@ -132,13 +112,13 @@ impl LibraryPanel {
             }))
             .when(can_enlarge, |this| {
                 this.child(
-                    render_icon_button("library-enlarge", enlarge_icon, enlarge_tooltip, theme)
+                    render_icon_button("library-enlarge", enlarge_icon, enlarge_tooltip)
                         .on_click(cx.listener(|_, _, _, cx| cx.emit(SizeRequest::Enlarge))),
                 )
             })
             .when(can_fullscreen, |this| {
                 this.child(
-                    render_icon_button("library-fullscreen", screen_icon, screen_tooltip, theme)
+                    render_icon_button("library-fullscreen", screen_icon, screen_tooltip)
                         .on_click(cx.listener(|_, _, _, cx| cx.emit(SizeRequest::Fullscreen))),
                 )
             })

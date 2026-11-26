@@ -4,8 +4,9 @@ use tidal_client::tidal_api::TidalTrack;
 
 use crate::appearance::DerivedTheme;
 use crate::artwork::{to_tidal_image_url, ImageKind, TidalImage};
+use crate::icon_button::{IconButton, IconTone};
 use crate::library::track_cover_id;
-use crate::menu::{AnchorButton, MenuAnchor, MenuHost, MenuTarget, TrackTarget};
+use crate::menu::{new_more_button, MenuAnchor, MenuHost, MenuTarget, TrackTarget};
 use crate::motion::render_bounce_bars;
 
 const COVER_SIZE: f32 = 40.;
@@ -85,27 +86,15 @@ pub fn render_circle_button(
         )
 }
 
-pub fn render_more_button(
-    index: usize,
-    target: TrackTarget,
-    theme: &DerivedTheme,
-) -> Stateful<Div> {
-    let button = AnchorButton {
-        id: ElementId::NamedInteger("drawer-more".into(), index as u64),
-        icon: "icons/ellipsis.svg",
-        icon_size: 15.,
-        padding: 6.5,
-        tooltip: Some("More options"),
-        color: theme.text_disabled,
-    };
-    let hover_background = theme.border_subtle;
-    button
-        .render(theme, move |bounds, window, cx| {
-            let target = MenuTarget::Track(Box::new(target.clone()));
-            MenuHost::open(target, MenuAnchor::Button(bounds), window, cx);
-        })
-        .flex_shrink_0()
-        .hover(move |style| style.bg(hover_background))
+pub fn render_more_button(index: usize, target: TrackTarget) -> IconButton {
+    new_more_button(
+        ElementId::NamedInteger("drawer-more".into(), index as u64),
+        MenuTarget::Track(Box::new(target)),
+    )
+    .tone(IconTone::Disabled)
+    .icon_size(15.)
+    .size(28.)
+    .hover_fill()
 }
 
 pub fn open_context_menu(

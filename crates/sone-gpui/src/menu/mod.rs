@@ -1,5 +1,4 @@
 mod actions;
-mod anchor_button;
 mod dialogs;
 mod entries;
 mod item;
@@ -24,13 +23,12 @@ use entries::list_entries;
 use item::{MenuAction, MenuEntry, MenuItem};
 use picker::{Picker, PickerPurpose};
 
-pub use anchor_button::AnchorButton;
 use dialogs::{FolderDialog, FolderDraft, PlaylistDialog};
 
 pub use dialogs::{DeletionTarget, PlaylistDraft};
 pub use item::render_spinner;
 pub use target::{read_radio_id, MediaTarget, MenuTarget, PlaylistContext, TrackTarget};
-pub use triggers::{open_on_click, open_on_right_click, render_hover_more_button};
+pub use triggers::{new_more_button, open_on_click, open_on_right_click, render_hover_more_button};
 
 pub type AnchorBounds = Rc<Cell<Bounds<Pixels>>>;
 

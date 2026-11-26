@@ -193,7 +193,6 @@ pub fn render_drawer_row<V: EventEmitter<ViewSelected> + 'static>(
                     track: track.clone(),
                     playlist: None,
                 },
-                theme,
             ))
             .child(heart)
             .when_some(on_remove, |this, on_remove| {

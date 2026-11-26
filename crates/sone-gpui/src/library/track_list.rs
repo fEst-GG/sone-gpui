@@ -1,13 +1,13 @@
 use std::rc::Rc;
 
-use crate::appearance::new_tooltip;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use tidal_client::tidal_api::{TidalArtist, TidalTrack};
 
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::collection::{HeartButton, HeartTarget};
-use crate::menu::{AnchorButton, MenuAnchor, MenuHost, MenuTarget, TrackTarget};
+use crate::icon_button::{IconButton, IconTone};
+use crate::menu::{new_more_button, MenuHost, MenuTarget, TrackTarget};
 use crate::motion::render_bounce_bars;
 use crate::playback::is_video;
 
@@ -188,24 +188,13 @@ pub fn format_display_title(track: &TidalTrack) -> String {
 
 pub(super) type AddHandler = Rc<dyn Fn(&mut App)>;
 
-fn render_add_to_current(index: usize, on_add: AddHandler, theme: &DerivedTheme) -> Stateful<Div> {
-    let group = SharedString::from(format!("track-add-current-{index}"));
-    let hover_color = theme.accent;
-    div()
-        .id(("track-add-current", index))
-        .debug_selector(|| format!("track-add-current-{index}"))
-        .group(group.clone())
-        .p(px(6.))
-        .rounded_full()
-        .cursor_pointer()
-        .tooltip(|window, cx| new_tooltip("Add to this playlist").build(window, cx))
-        .child(
-            svg()
-                .path("icons/list-plus.svg")
-                .size(px(18.))
-                .text_color(theme.text_muted)
-                .group_hover(group, move |style| style.text_color(hover_color)),
-        )
+fn render_add_to_current(index: usize, on_add: AddHandler, theme: &DerivedTheme) -> IconButton {
+    IconButton::new(("track-add-current", index), "icons/list-plus.svg")
+        .tone(IconTone::Muted)
+        .icon_size(18.)
+        .size(30.)
+        .hover_color(theme.accent)
+        .tooltip("Add to this playlist")
         .on_click(move |_, _, cx| {
             cx.stop_propagation();
             on_add(cx);
@@ -225,47 +214,28 @@ pub(super) fn render_track_actions(
         HeartTarget::for_track(&target.track),
     );
     let track_id = target.track.id;
-    let render_button = |id: ElementId, icon, tooltip| AnchorButton {
-        id,
-        icon,
-        icon_size: 18.,
-        padding: 6.,
-        tooltip: Some(tooltip),
-        color: theme.text_muted,
-    };
-    let more_button = render_button(
-        ("track-more", index).into(),
-        "icons/ellipsis.svg",
-        "More options",
-    )
-    .render(theme, move |bounds, window, cx| {
-        let target = MenuTarget::Track(Box::new(target.clone()));
-        MenuHost::open(target, MenuAnchor::Button(bounds), window, cx);
-    });
+    let more_button = new_more_button(("track-more", index), MenuTarget::Track(Box::new(target)))
+        .tone(IconTone::Muted)
+        .icon_size(18.)
+        .size(30.)
+        .reveal_on_hover(group);
     let add_button = match on_add {
-        Some(on_add) => render_add_to_current(index, on_add, theme).into_any_element(),
-        None => render_button(
-            ("track-add", index).into(),
-            "icons/plus.svg",
-            "Add to playlist",
-        )
-        .render(theme, move |bounds, window, cx| {
-            MenuHost::open_playlist_picker(vec![track_id], bounds, window, cx);
-        })
-        .into_any_element(),
+        Some(on_add) => render_add_to_current(index, on_add, theme),
+        None => IconButton::new(("track-add", index), "icons/plus.svg")
+            .tone(IconTone::Muted)
+            .icon_size(18.)
+            .size(30.)
+            .tooltip("Add to playlist")
+            .on_anchor_click(move |bounds, window, cx| {
+                MenuHost::open_playlist_picker(vec![track_id], bounds, window, cx);
+            }),
     };
     div()
         .flex()
         .items_center()
         .justify_end()
         .gap_2()
-        .when(has_menu, |this| {
-            this.child(
-                more_button
-                    .opacity(0.)
-                    .group_hover(group, |style| style.opacity(1.)),
-            )
-        })
+        .when(has_menu, |this| this.child(more_button))
         .child(add_button)
         .child(heart)
 }

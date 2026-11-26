@@ -63,7 +63,7 @@ fn the_more_button_on_a_top_hit_opens_its_context_menu(cx: &mut gpui_kit::TestAp
     let hit = read_bounds(cx, "top-hit-1");
     hover(cx, hit.center());
 
-    click(cx, "anchor-top-hit-more-1");
+    click(cx, "top-hit-more-1");
 
     assert!(is_shown(cx, "context-menu"));
 }

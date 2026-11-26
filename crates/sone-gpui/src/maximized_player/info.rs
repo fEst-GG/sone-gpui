@@ -6,10 +6,11 @@ use super::tiers::TierConfig;
 use super::view::MaximizedView;
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::collection::{HeartButton, HeartTarget};
+use crate::icon_button::IconTone;
 use crate::library::{
     format_artist_names, format_display_title, render_ai_badge, render_explicit_badge,
 };
-use crate::menu::{AnchorButton, MenuAnchor, MenuHost, MenuTarget, TrackTarget};
+use crate::menu::{new_more_button, MenuTarget, TrackTarget};
 
 impl MaximizedView {
     pub(super) fn render_track_info(
@@ -82,18 +83,9 @@ impl MaximizedView {
             track: track.clone(),
             playlist: None,
         };
-        let more = AnchorButton {
-            id: "maximized-more".into(),
-            icon: "icons/ellipsis.svg",
-            icon_size: tier.icon_size,
-            padding: 0.,
-            tooltip: None,
-            color: idle_color,
-        }
-        .render(theme, move |bounds, window, cx| {
-            let target = MenuTarget::Track(Box::new(target.clone()));
-            MenuHost::open(target, MenuAnchor::Button(bounds), window, cx);
-        });
+        let more = new_more_button("maximized-more", MenuTarget::Track(Box::new(target)))
+            .tone(IconTone::Custom(idle_color))
+            .icon_size(tier.icon_size);
         div()
             .flex()
             .items_center()

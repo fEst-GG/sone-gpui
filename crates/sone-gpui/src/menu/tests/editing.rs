@@ -65,13 +65,13 @@ fn a_second_click_on_the_button_closes_its_menu(cx: &mut TestAppContext) {
     let server = connect_library(cx, |_| {});
     let cx = open_playlist(cx, &server, &[10, 20]);
 
-    click(cx, "anchor-track-more-0");
+    click(cx, "track-more-0");
     assert!(is_shown(cx, "context-menu"));
-    click(cx, "anchor-track-more-0");
+    click(cx, "track-more-0");
     assert!(!is_shown(cx, "context-menu"));
-    click(cx, "anchor-track-add-0");
+    click(cx, "track-add-0");
     assert!(is_shown(cx, "picker"));
-    click(cx, "anchor-track-add-0");
+    click(cx, "track-add-0");
     assert!(!is_shown(cx, "picker"));
 }
 
@@ -80,7 +80,7 @@ fn a_track_already_in_the_playlist_is_added_again_on_request(cx: &mut TestAppCon
     let server = connect_library(cx, |_| {});
     let cx = open_playlist(cx, &server, &[10, 20]);
 
-    click(cx, "anchor-track-add-0");
+    click(cx, "track-add-0");
     click(cx, "picker-row-p");
     wait_for_toast(cx, ToastKind::Info, "Already in \"Road\"");
     assert_eq!(server.state().playlists["p"].items, [10, 20]);
@@ -95,7 +95,7 @@ fn a_new_playlist_receives_the_track(cx: &mut TestAppContext) {
     let server = connect_library(cx, |_| {});
     let cx = open_playlist(cx, &server, &[10, 20]);
 
-    click(cx, "anchor-track-add-1");
+    click(cx, "track-add-1");
     click(cx, "picker-create");
     finish_animations(cx);
     click(cx, "dialog-save");
@@ -227,7 +227,7 @@ fn a_failure_is_reported_after_its_picker_is_closed(cx: &mut TestAppContext) {
         Fault::Status(412, "{}".into()),
     );
 
-    click(cx, "anchor-track-add-0");
+    click(cx, "track-add-0");
     click(cx, "picker-row-p");
     cx.simulate_keystrokes("escape");
     assert!(!is_shown(cx, "picker"));

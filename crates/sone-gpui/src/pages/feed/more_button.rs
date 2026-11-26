@@ -1,10 +1,9 @@
-use crate::appearance::new_tooltip;
-use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::FeedView;
 use crate::appearance::DerivedTheme;
-use crate::menu::{MenuAnchor, MenuHost, MenuTarget};
+use crate::icon_button::{IconButton, IconTone};
+use crate::menu::{new_more_button, MenuAnchor, MenuHost, MenuTarget};
 
 pub(super) fn open_row_menu(
     view: &mut FeedView,
@@ -26,34 +25,21 @@ pub(super) fn render_row_more_button(
     target: MenuTarget,
     theme: &DerivedTheme,
     cx: &mut Context<FeedView>,
-) -> Stateful<Div> {
-    let hover_text = theme.text_primary;
-    let color = if is_menu_open {
-        theme.text_primary
-    } else {
-        theme.text_muted
-    };
-    let button_group = SharedString::from(format!("feed-more-{key}"));
-    div()
-        .id(("feed-more", key))
-        .group(button_group.clone())
-        .debug_selector(|| format!("feed-more-{key}"))
-        .flex_shrink_0()
-        .p(px(6.))
-        .rounded_full()
-        .cursor_pointer()
-        .tooltip(|window, cx| new_tooltip("More options").build(window, cx))
-        .when(!is_menu_open, |this| {
-            this.invisible().group_hover(group, |style| style.visible())
-        })
-        .child(
-            svg()
-                .path("icons/ellipsis.svg")
-                .size(px(18.))
-                .text_color(color)
-                .group_hover(button_group, move |style| style.text_color(hover_text)),
-        )
-        .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
-            open_row_menu(this, key, target.clone(), event.position(), window, cx);
-        }))
+) -> IconButton {
+    let view = cx.entity();
+    let button = new_more_button(("feed-more", key), target.clone())
+        .tone(IconTone::Muted)
+        .icon_size(18.)
+        .size(30.)
+        .on_anchor_click(move |bounds, window, cx| {
+            view.update(cx, |this, cx| {
+                this.menu_row = Some(key);
+                cx.notify();
+            });
+            MenuHost::open(target.clone(), MenuAnchor::Button(bounds), window, cx);
+        });
+    match is_menu_open {
+        true => button.tone(IconTone::Custom(theme.text_primary)),
+        false => button.reveal_on_hover(group),
+    }
 }

@@ -150,7 +150,6 @@ impl SuggestedView {
                         track: track.clone(),
                         playlist: None,
                     },
-                    theme,
                 ))
                 .child(HeartButton::for_drawer(
                     ElementId::NamedInteger("suggested-heart".into(), index as u64),

@@ -1,14 +1,14 @@
 use std::rc::Rc;
 
-use gpui_kit::base::ElementExt;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use crate::appearance::{render_loved_icon, DerivedTheme, TypeRole};
 use crate::artwork::{ImageKind, TidalImage};
 use crate::collection::HeartButton;
+use crate::icon_button::{IconButton, IconTone};
 use crate::library::track_list::{render_ai_badge, render_explicit_badge};
-use crate::menu::{open_on_right_click, AnchorBounds, MenuAnchor, MenuHost, MenuTarget};
+use crate::menu::{new_more_button, open_on_right_click, MenuTarget};
 use crate::playback::{ContentPrefs, BLOCKED_OPACITY};
 
 mod content;
@@ -80,32 +80,10 @@ impl MediaCard {
     }
 }
 
-fn round_button(id: &'static str, icon: &'static str, color: Rgba) -> Stateful<Div> {
-    div()
-        .id(id)
-        .size(px(32.))
-        .rounded_full()
-        .flex()
-        .items_center()
-        .justify_center()
-        .cursor_pointer()
-        .bg(rgba(0x00000080))
-        .hover(|style| style.bg(rgba(0x000000b3)))
-        .child(svg().path(icon).size(px(16.)).text_color(color))
-}
-
-fn render_more_button(target: MenuTarget) -> Stateful<Div> {
-    let bounds = AnchorBounds::default();
-    round_button("card-more", "icons/ellipsis.svg", rgb(0xffffff))
-        .debug_selector(|| "card-more".to_string())
-        .on_prepaint({
-            let bounds = bounds.clone();
-            move |current, _, _| bounds.set(current)
-        })
-        .on_click(move |_, window, cx| {
-            cx.stop_propagation();
-            MenuHost::open(target.clone(), MenuAnchor::Button(bounds.get()), window, cx);
-        })
+fn render_more_button(target: MenuTarget) -> IconButton {
+    new_more_button("card-more", target)
+        .tone(IconTone::Image)
+        .size(32.)
 }
 
 const ZOOM_INSET: f32 = 0.025;

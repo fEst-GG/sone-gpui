@@ -280,7 +280,7 @@ fn the_more_button_on_a_hit_row_opens_its_context_menu(cx: &mut TestAppContext) 
     inject_results(&search_bar, cx);
     let row = cx.debug_bounds("search-row-2").unwrap();
     cx.simulate_mouse_move(row.center(), None, gpui_kit::Modifiers::default());
-    let more = cx.debug_bounds("anchor-search-more-1").unwrap();
+    let more = cx.debug_bounds("search-more-1").unwrap();
 
     cx.simulate_click(more.center(), gpui_kit::Modifiers::default());
 

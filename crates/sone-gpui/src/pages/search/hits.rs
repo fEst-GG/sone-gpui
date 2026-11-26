@@ -30,7 +30,6 @@ impl SearchView {
             ElementId::NamedInteger("top-hit-more".into(), index as u64),
             group.clone(),
             target.clone(),
-            theme,
         );
         let image = |image, kind| TidalImage::new(image, kind).rounded(px(4.));
         let mut badges = Vec::new();

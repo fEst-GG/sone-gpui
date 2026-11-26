@@ -11,6 +11,7 @@ mod deep_link;
 mod empty_state;
 mod format;
 mod header;
+mod icon_button;
 mod idle_inhibition;
 mod library;
 mod logs;

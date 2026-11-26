@@ -1,4 +1,3 @@
-use crate::appearance::new_tooltip;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use tidal_client::tidal_api::TidalTrack;
@@ -9,10 +8,10 @@ use super::view::MiniView;
 use super::volume::{render_bar, render_popup_frame, VolumeAxis};
 use crate::appearance::DerivedTheme;
 use crate::collection::HeartTarget;
+use crate::icon_button::{IconButton, IconTone};
 use crate::playback::Repeat;
 
 const BIT_PERFECT_TOOLTIP: &str = "Volume disabled in bit-perfect mode";
-const DISABLED_OPACITY: f32 = 0.3;
 
 #[derive(Clone, Copy)]
 pub(super) struct ButtonStyle {
@@ -29,36 +28,17 @@ fn render_glyph(
     style: ButtonStyle,
     color: Rgba,
     has_hover: bool,
-) -> Stateful<Div> {
-    div()
-        .id(id)
-        .debug_selector(|| id.to_string())
-        .group(id)
-        .relative()
-        .w(px(style.width))
-        .h(px(style.height))
-        .flex_shrink_0()
-        .flex()
-        .items_center()
-        .justify_center()
-        .cursor_pointer()
-        .child(
-            svg()
-                .path(icon)
-                .size(px(style.icon))
-                .text_color(color)
-                .when(has_hover, |this| {
-                    this.group_hover(id, |this| this.text_color(rgb(0xffffff)))
-                }),
-        )
+) -> IconButton {
+    IconButton::new(id, icon)
+        .icon_size(style.icon)
+        .dimensions(style.width, style.height)
+        .tone(IconTone::Custom(color))
+        .hover_color(rgb(0xffffff))
+        .tint_on_hover(has_hover)
 }
 
 impl MiniView {
-    pub(super) fn render_previous(
-        &self,
-        style: ButtonStyle,
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
+    pub(super) fn render_previous(&self, style: ButtonStyle, cx: &mut Context<Self>) -> IconButton {
         render_glyph(
             "mini-previous",
             "icons/skip-back-filled.svg",
@@ -73,7 +53,7 @@ impl MiniView {
         }))
     }
 
-    pub(super) fn render_next(&self, style: ButtonStyle, cx: &mut Context<Self>) -> Stateful<Div> {
+    pub(super) fn render_next(&self, style: ButtonStyle, cx: &mut Context<Self>) -> IconButton {
         render_glyph(
             "mini-next",
             "icons/skip-forward-filled.svg",
@@ -92,7 +72,7 @@ impl MiniView {
         is_on: bool,
         style: ButtonStyle,
         cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
+    ) -> IconButton {
         let accent = DerivedTheme::global(cx).accent;
         let color = if is_on { accent } else { style.color };
         render_glyph(
@@ -116,7 +96,7 @@ impl MiniView {
         style: ButtonStyle,
         colors: &VibrantColors,
         cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
+    ) -> IconButton {
         let accent = DerivedTheme::global(cx).accent;
         let color = if repeat == Repeat::Off {
             style.color
@@ -160,7 +140,7 @@ impl MiniView {
         }))
     }
 
-    pub(super) fn render_share(&self, track: &TidalTrack, style: ButtonStyle) -> Stateful<Div> {
+    pub(super) fn render_share(&self, track: &TidalTrack, style: ButtonStyle) -> IconButton {
         let track = track.clone();
         render_glyph("mini-share", "icons/share-2.svg", style, style.color, true).on_click(
             move |_, _, cx| {
@@ -176,7 +156,7 @@ impl MiniView {
         icon: f32,
         colors: &VibrantColors,
         cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
+    ) -> IconButton {
         let target = HeartTarget::for_track(track);
         let is_favorite = target.is_favorite(cx);
         let accent = DerivedTheme::global(cx).accent;
@@ -192,7 +172,7 @@ impl MiniView {
             false => ("icons/heart.svg", style.color),
         };
         render_glyph("mini-heart", path, style, color, true)
-            .debug_selector(move || format!("mini-heart-{is_favorite}"))
+            .selector(format!("mini-heart-{is_favorite}"))
             .on_click(move |_, _, cx| {
                 cx.stop_propagation();
                 target.toggle(cx);
@@ -249,9 +229,7 @@ impl MiniView {
         let is_open = self.volume.read(cx).is_open() && !is_bit_perfect;
         let button = render_glyph("mini-volume", icon, style, style.color, !is_bit_perfect)
             .when(is_bit_perfect, |this| {
-                this.opacity(DISABLED_OPACITY)
-                    .cursor(CursorStyle::OperationNotAllowed)
-                    .tooltip(|window, cx| new_tooltip(BIT_PERFECT_TOOLTIP).build(window, cx))
+                this.with_disabled(true).tooltip(BIT_PERFECT_TOOLTIP)
             })
             .on_click(cx.listener(move |this, _, _, cx| {
                 cx.stop_propagation();

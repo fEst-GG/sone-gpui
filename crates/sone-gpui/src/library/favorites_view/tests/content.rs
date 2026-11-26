@@ -59,8 +59,8 @@ fn a_blocked_row_neither_plays_nor_opens_a_menu(cx: &mut TestAppContext) {
     assert!(cx.update(|_, cx| Toaster::global(cx).read(cx).messages().is_empty()));
     assert!(cx.debug_bounds("context-menu").is_none());
     redraw(cx);
-    assert!(cx.debug_bounds("anchor-track-more-4").is_none());
-    assert!(cx.debug_bounds("anchor-track-more-3").is_some());
+    assert!(cx.debug_bounds("track-more-4").is_none());
+    assert!(cx.debug_bounds("track-more-3").is_some());
 
     let row = cx.debug_bounds("track-row-3").unwrap();
     cx.simulate_click(row.origin + point(px(120.), px(30.)), Modifiers::default());
