@@ -74,14 +74,15 @@ impl SearchView {
         scroll: PageScroll,
         cx: &mut Context<Self>,
     ) -> Self {
-        let task = Self::request_results(query.trim().to_string(), cx);
+        let trimmed_query = query.trim().to_string();
+        let task = (!trimmed_query.is_empty()).then(|| Self::request_results(trimmed_query, cx));
         Self {
             query,
             tab: tab.unwrap_or(SearchTab::All),
             player,
             state: LoadState::Loading,
             _scroll: scroll,
-            _task: Some(task),
+            _task: task,
             _subscriptions: Vec::new(),
         }
     }

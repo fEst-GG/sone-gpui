@@ -6,7 +6,7 @@ use crate::collection::Library;
 use crate::header::{render_header, EntryOpened, LogOutRequested, MenuEntry, SearchBar, UserMenu};
 use crate::library::{FavoritesView, PlaylistView};
 use crate::menu::MenuHost;
-use crate::navigation::{render_sidebar, AppView, NavigationHistory, Sidebar, ViewSelected};
+use crate::navigation::{AppView, NavigationHistory, Sidebar, ViewSelected};
 use crate::now_playing::{DrawerView, PLAYER_BAR_HEIGHT};
 use crate::pages::{CurrentUser, Page};
 use crate::playback::Player;
@@ -15,14 +15,20 @@ use crate::redraw::render_cached;
 use crate::settings_sheet::{SettingsHost, TabId};
 use crate::shortcuts::{self, ActionId};
 use crate::shortcuts_modal::ShortcutsModal;
+use crate::window_layout::AdaptiveLayout;
 
 mod deep_link;
+mod desktop;
+mod mobile;
 mod navigation;
 mod page_area;
 pub(crate) mod pointer_exit;
 mod root;
 mod session_retry;
 
+#[cfg(test)]
+pub use desktop::render_layout;
+use mobile::MobileShell;
 use page_area::PageArea;
 pub use root::RootView;
 
@@ -43,6 +49,7 @@ pub struct Layout {
     about_modal: Entity<AboutModal>,
     player: Entity<Player>,
     focus_handle: FocusHandle,
+    mobile: MobileShell,
     _sidebar_subscription: Subscription,
     _header_subscriptions: Vec<Subscription>,
     _page_subscription: Option<Subscription>,
@@ -102,6 +109,7 @@ impl Layout {
                 cx.emit(LoggedOut);
             }),
         ];
+        let mobile = MobileShell::new(&player, cx);
         let mut layout = Self {
             history: NavigationHistory::new(current_view.clone()),
             sidebar,
@@ -117,6 +125,7 @@ impl Layout {
             about_modal: cx.new(AboutModal::new),
             player,
             focus_handle: cx.focus_handle(),
+            mobile,
             _sidebar_subscription: subscription,
             _header_subscriptions: header_subscriptions,
             _page_subscription: None,
@@ -195,83 +204,88 @@ impl Render for Layout {
         if window.focused(cx).is_none() {
             window.focus(&self.focus_handle, cx);
         }
+        let is_mobile = AdaptiveLayout::global(cx)
+            .read(cx)
+            .class()
+            .uses_mobile_shell();
         let search_shortcut = search_bar.clone();
         let title: SharedString = match self.history.current() {
             view @ AppView::Search { .. } => view.title(),
             _ => SharedString::default(),
         };
+        let actions = match is_mobile {
+            true => self.render_mobile_actions(&theme, cx),
+            false => search_bar.clone().into_any_element(),
+        };
         let header = render_header(
             title,
-            search_bar,
+            actions,
             self.user_menu.clone(),
             Box::new(cx.listener(|this, _, _, cx| this.go_back(cx))),
             Box::new(cx.listener(|this, _, _, cx| this.go_forward(cx))),
             &theme,
         );
-        let sidebar = self.sidebar.read(cx);
-        let page_area = match sidebar.is_fullscreen() {
-            true => render_cached(sidebar.panel().clone(), window),
-            false => render_cached(self.page_area.clone(), window),
+        let (layout, drawer_inset) = match is_mobile {
+            true => self.render_mobile(header, search_bar, &theme, window, cx),
+            false => (
+                self.render_desktop(header, &theme, window, cx),
+                PLAYER_BAR_HEIGHT,
+            ),
         };
-        let content = div()
-            .size_full()
-            .flex()
-            .flex_col()
-            .child(header)
-            .child(page_area.flex_1().min_h_0())
-            .into_any_element();
-        let layout = render_layout(
-            &theme,
-            render_sidebar(&self.sidebar, window, cx),
-            content,
-            render_cached(self.player_bar.clone(), window)
-                .w_full()
-                .h(px(PLAYER_BAR_HEIGHT))
-                .flex_shrink_0(),
-        )
-        .relative()
-        .track_focus(&self.focus_handle)
-        .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
-            if event.keystroke.key == "escape" && event.keystroke.modifiers == Modifiers::default()
-            {
-                shortcuts::dismiss_topmost(window, cx);
-                return;
-            }
-            let Some(action) = shortcuts::resolve(event, &this.focus_handle, window, cx) else {
-                return;
-            };
-            cx.stop_propagation();
-            match action {
-                ActionId::FocusSearch => {
-                    search_shortcut.update(cx, |search_bar, cx| search_bar.focus_input(window, cx));
+        let layout = layout
+            .relative()
+            .track_focus(&self.focus_handle)
+            .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
+                if event.keystroke.key == "escape"
+                    && event.keystroke.modifiers == Modifiers::default()
+                {
+                    shortcuts::dismiss_topmost(window, cx);
+                    return;
                 }
-                ActionId::ToggleShortcuts => {
-                    this.user_menu.update(cx, |menu, cx| menu.close(cx));
-                    ShortcutsModal::global(cx).update(cx, |modal, cx| modal.toggle(cx));
+                let Some(action) = shortcuts::resolve(event, &this.focus_handle, window, cx) else {
+                    return;
+                };
+                cx.stop_propagation();
+                match action {
+                    ActionId::FocusSearch if is_mobile => this.open_search(window, cx),
+                    ActionId::ToggleLibrary
+                    | ActionId::WidenLibrary
+                    | ActionId::NarrowLibrary
+                    | ActionId::ToggleLibraryFullscreen
+                        if is_mobile => {}
+                    ActionId::FocusSearch => {
+                        search_shortcut
+                            .update(cx, |search_bar, cx| search_bar.focus_input(window, cx));
+                    }
+                    ActionId::ToggleShortcuts => {
+                        this.user_menu.update(cx, |menu, cx| menu.close(cx));
+                        ShortcutsModal::global(cx).update(cx, |modal, cx| modal.toggle(cx));
+                    }
+                    ActionId::NavigateBack => this.go_back(cx),
+                    ActionId::NavigateForward => this.go_forward(cx),
+                    ActionId::ToggleLibrary => this
+                        .sidebar
+                        .update(cx, |sidebar, cx| sidebar.toggle_collapsed(cx)),
+                    ActionId::WidenLibrary => {
+                        this.sidebar.update(cx, |sidebar, cx| sidebar.widen(cx))
+                    }
+                    ActionId::NarrowLibrary => {
+                        this.sidebar.update(cx, |sidebar, cx| sidebar.narrow(cx))
+                    }
+                    ActionId::ToggleLibraryFullscreen => this
+                        .sidebar
+                        .update(cx, |sidebar, cx| sidebar.toggle_fullscreen(cx)),
+                    _ => shortcuts::run(action, &this.player, window, cx),
                 }
-                ActionId::NavigateBack => this.go_back(cx),
-                ActionId::NavigateForward => this.go_forward(cx),
-                ActionId::ToggleLibrary => this
-                    .sidebar
-                    .update(cx, |sidebar, cx| sidebar.toggle_collapsed(cx)),
-                ActionId::WidenLibrary => this.sidebar.update(cx, |sidebar, cx| sidebar.widen(cx)),
-                ActionId::NarrowLibrary => {
-                    this.sidebar.update(cx, |sidebar, cx| sidebar.narrow(cx))
-                }
-                ActionId::ToggleLibraryFullscreen => this
-                    .sidebar
-                    .update(cx, |sidebar, cx| sidebar.toggle_fullscreen(cx)),
-                _ => shortcuts::run(action, &this.player, window, cx),
-            }
-        }))
-        .on_mouse_up(
-            MouseButton::Navigate(NavigationDirection::Back),
-            cx.listener(|this, _, _, cx| this.go_back(cx)),
-        )
-        .on_mouse_up(
-            MouseButton::Navigate(NavigationDirection::Forward),
-            cx.listener(|this, _, _, cx| this.go_forward(cx)),
-        );
+            }))
+            .on_mouse_up(
+                MouseButton::Navigate(NavigationDirection::Back),
+                cx.listener(|this, _, _, cx| this.go_back(cx)),
+            )
+            .on_mouse_up(
+                MouseButton::Navigate(NavigationDirection::Forward),
+                cx.listener(|this, _, _, cx| this.go_forward(cx)),
+            );
         layout
             .child(
                 render_cached(self.drawer_view.clone(), window)
@@ -279,7 +293,7 @@ impl Render for Layout {
                     .top_0()
                     .left_0()
                     .right_0()
-                    .bottom(px(PLAYER_BAR_HEIGHT)),
+                    .bottom(px(drawer_inset)),
             )
             .child(ShortcutsModal::global(cx))
             .child(self.about_modal.clone())
@@ -290,36 +304,3 @@ impl Render for Layout {
 mod shortcut_tests;
 #[cfg(test)]
 mod tests;
-
-pub fn render_layout(
-    theme: &DerivedTheme,
-    sidebar: impl IntoElement,
-    content: AnyElement,
-    player_bar: impl IntoElement,
-) -> Div {
-    div()
-        .size_full()
-        .flex()
-        .flex_col()
-        .bg(theme.bg_overlay)
-        .text_color(theme.text_primary)
-        .overflow_hidden()
-        .child(
-            div()
-                .flex()
-                .flex_1()
-                .min_h_0()
-                .overflow_hidden()
-                .child(sidebar)
-                .child(
-                    div()
-                        .flex_1()
-                        .flex()
-                        .flex_col()
-                        .min_w_0()
-                        .bg(theme.bg_base)
-                        .child(content),
-                ),
-        )
-        .child(player_bar)
-}

@@ -25,7 +25,7 @@ impl Layout {
         self.history.replace_current(view);
     }
 
-    fn close_player_overlays(&self, cx: &mut Context<Self>) {
+    pub(super) fn close_player_overlays(&self, cx: &mut Context<Self>) {
         Drawer::global(cx).update(cx, |drawer, cx| drawer.close(cx));
         MaximizedPlayer::global(cx).update(cx, |state, cx| state.set_open(false, cx));
     }

@@ -47,7 +47,7 @@ fn render_history_button(
 
 pub fn render_header(
     title: SharedString,
-    search_bar: impl IntoElement,
+    actions: impl IntoElement,
     user_menu: impl IntoElement,
     on_back: OnClick,
     on_forward: OnClick,
@@ -104,7 +104,7 @@ pub fn render_header(
                 .flex()
                 .items_center()
                 .gap_4()
-                .child(search_bar)
+                .child(actions)
                 .child(user_menu),
         )
 }

@@ -6,6 +6,7 @@ use super::{Row, SearchBar, Step};
 use crate::appearance::{render_tracked_text, DerivedTheme, TypeRole};
 use crate::menu::MenuHost;
 use crate::motion::spin;
+use crate::window_layout::AdaptiveLayout;
 
 const WIDE_WINDOW: f32 = 1024.;
 const DROPDOWN_WIDTH: f32 = 420.;
@@ -20,6 +21,10 @@ impl Render for SearchBar {
                 .update(cx, |input, cx| input.set_value(query, window, cx));
         }
         let is_focused = self.input.read(cx).focus_handle(cx).is_focused(window);
+        let is_full_width = AdaptiveLayout::global(cx)
+            .read(cx)
+            .class()
+            .uses_mobile_shell();
         let width = if f32::from(window.viewport_size().width) >= WIDE_WINDOW {
             320.
         } else {
@@ -35,9 +40,12 @@ impl Render for SearchBar {
         let hover_text = theme.text_primary;
         div()
             .id("search-bar")
+            .debug_selector(|| "search-bar".to_string())
             .relative()
-            .w(px(width))
-            .max_w(px(360.))
+            .map(|this| match is_full_width {
+                true => this.w_full(),
+                false => this.w(px(width)).max_w(px(360.)),
+            })
             .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 match event.keystroke.key.as_str() {
                     "down" => this.move_highlight(Step::Down, cx),
@@ -128,7 +136,10 @@ impl Render for SearchBar {
                             .right_0()
                             .top_full()
                             .mt_2()
-                            .w(px(DROPDOWN_WIDTH))
+                            .map(|this| match is_full_width {
+                                true => this.left_0(),
+                                false => this.w(px(DROPDOWN_WIDTH)),
+                            })
                             .max_h(px(f32::from(window.viewport_size().height) * 0.7))
                             .overflow_y_scroll()
                             .rounded_lg()

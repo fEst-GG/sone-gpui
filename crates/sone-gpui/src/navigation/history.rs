@@ -27,6 +27,10 @@ impl NavigationHistory {
         &self.entries[self.index].view
     }
 
+    pub fn visited_views(&self) -> impl DoubleEndedIterator<Item = &AppView> {
+        self.entries[..=self.index].iter().map(|entry| &entry.view)
+    }
+
     pub fn scroll_offset(&self) -> f32 {
         self.entries[self.index].scroll_offset
     }

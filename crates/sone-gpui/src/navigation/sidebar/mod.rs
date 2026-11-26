@@ -117,8 +117,12 @@ impl Sidebar {
     pub fn set_current_view(&mut self, view: AppView, cx: &mut Context<Self>) {
         self.panel
             .update(cx, |panel, cx| panel.set_current_view(view.clone(), cx));
+        let was_library_page = self.is_library_page();
         self.current_view = view;
         self.leave_fullscreen(cx);
+        if was_library_page != self.is_library_page() {
+            self.apply_mode(cx);
+        }
         cx.notify();
     }
 

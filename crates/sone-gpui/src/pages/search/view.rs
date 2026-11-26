@@ -181,6 +181,18 @@ impl Render for SearchView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
         let root = render_page_root(&theme);
+        if self.query.trim().is_empty() {
+            return root
+                .h_full()
+                .child(
+                    render_empty_state(
+                        "Find your music",
+                        "Search for artists, tracks, albums and playlists",
+                    )
+                    .fill(),
+                )
+                .into_any_element();
+        }
         match &self.state {
             LoadState::Loading => return render_search_skeleton(&theme).into_any_element(),
             LoadState::Failed(error) => {

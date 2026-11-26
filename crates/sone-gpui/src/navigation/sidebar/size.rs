@@ -6,6 +6,7 @@ use serde_json::json;
 use super::Sidebar;
 use crate::appearance::ease_in_out;
 use crate::collection::Library;
+use crate::navigation::AppView;
 use crate::now_playing::Transition;
 use crate::window_layout::LayoutClass;
 
@@ -54,6 +55,9 @@ impl Sidebar {
     }
 
     pub fn shown_mode(&self) -> SidebarMode {
+        if self.is_library_page() {
+            return SidebarMode::Fullscreen;
+        }
         match (self.layout, self.is_peeking) {
             (LayoutClass::Narrow, _) if self.is_collapsed => SidebarMode::Collapsed,
             (LayoutClass::Narrow, _) | (LayoutClass::Rail, true) => SidebarMode::Default,
@@ -64,6 +68,10 @@ impl Sidebar {
 
     pub fn is_fullscreen(&self) -> bool {
         self.shown_mode() == SidebarMode::Fullscreen
+    }
+
+    pub(super) fn is_library_page(&self) -> bool {
+        self.current_view == AppView::Library
     }
 
     pub(super) fn is_adapted(&self) -> bool {
@@ -86,9 +94,11 @@ impl Sidebar {
     }
 
     fn sync_panel(&self, cx: &mut Context<Self>) {
-        let (mode, can_resize) = (self.shown_mode(), !self.is_adapted());
+        let can_collapse = !self.is_library_page();
+        let (mode, can_resize) = (self.shown_mode(), can_collapse && !self.is_adapted());
         self.panel.update(cx, |panel, cx| {
             panel.set_resizable(can_resize, cx);
+            panel.set_collapsible(can_collapse, cx);
             panel.set_mode(mode, cx)
         });
     }

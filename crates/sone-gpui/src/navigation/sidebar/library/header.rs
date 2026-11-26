@@ -50,7 +50,7 @@ impl LibraryPanel {
             .flex()
             .items_center()
             .gap(px(4.))
-            .child(collapse);
+            .when(self.can_collapse, |this| this.child(collapse));
         if is_collapsed {
             return header;
         }

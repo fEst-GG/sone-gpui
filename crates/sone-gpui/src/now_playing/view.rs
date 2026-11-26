@@ -15,6 +15,7 @@ use crate::navigation::ViewSelected;
 use crate::pages::measure::MeasuredSize;
 use crate::pages::CurrentUser;
 use crate::playback::Player;
+use crate::window_layout::AdaptiveLayout;
 
 pub const PLAYER_BAR_HEIGHT: f32 = 90.;
 const BACKDROP_ALPHA: f32 = 0.8;
@@ -26,9 +27,11 @@ pub struct DrawerView {
     pub(super) drawer: Entity<Drawer>,
     pub(super) column: MeasuredSize,
     tab_content: Option<(DrawerTab, AnyView, Subscription)>,
+    shows_cover_column: bool,
     _drawer_observation: Subscription,
     _player_observation: Subscription,
     _user_observation: Subscription,
+    _layout_observation: Subscription,
 }
 
 impl EventEmitter<ViewSelected> for DrawerView {}
@@ -36,7 +39,16 @@ impl EventEmitter<ViewSelected> for DrawerView {}
 impl DrawerView {
     pub fn new(player: Entity<Player>, cx: &mut Context<Self>) -> Self {
         let drawer = Drawer::global(cx);
+        let layout = AdaptiveLayout::global(cx);
         Self {
+            shows_cover_column: !layout.read(cx).class().uses_mobile_shell(),
+            _layout_observation: cx.observe(&layout, |this, layout, cx| {
+                let shows_cover_column = !layout.read(cx).class().uses_mobile_shell();
+                if this.shows_cover_column != shows_cover_column {
+                    this.shows_cover_column = shows_cover_column;
+                    cx.notify();
+                }
+            }),
             _drawer_observation: cx.observe(&drawer, |_, _, cx| cx.notify()),
             _player_observation: cx.observe(&player, |_, _, cx| cx.notify()),
             _user_observation: cx.observe_global::<CurrentUser>(|_, cx| cx.notify()),
@@ -175,11 +187,16 @@ impl DrawerView {
                         ))),
                 )
             })
-            .child(self.render_cover_column(track, theme))
+            .when(self.shows_cover_column, |this| {
+                this.child(self.render_cover_column(track, theme))
+            })
             .child(
                 div()
                     .relative()
-                    .w(relative(0.55))
+                    .w(relative(match self.shows_cover_column {
+                        true => 0.55,
+                        false => 1.,
+                    }))
                     .min_w_0()
                     .flex()
                     .flex_col()

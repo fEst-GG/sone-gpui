@@ -52,6 +52,7 @@ pub enum AppView {
     Explore,
     Feed,
     Favorites,
+    Library,
     Playlist {
         playlist: PlaylistSummary,
         is_user_playlist: bool,
@@ -155,6 +156,7 @@ impl AppView {
             AppView::Explore => "Explore".into(),
             AppView::Feed => "Feed".into(),
             AppView::Favorites => "Loved Tracks".into(),
+            AppView::Library => "Your Library".into(),
             AppView::Playlist { playlist, .. } => playlist.title.clone().into(),
             AppView::PlaylistFolder(folder) => folder.name.clone().into(),
             AppView::LibraryViewAll(filter) => filter.label().into(),
@@ -162,6 +164,7 @@ impl AppView {
                 title.clone().into()
             }
             AppView::Artist { name, .. } => name.clone().into(),
+            AppView::Search { query, .. } if query.is_empty() => "Search".into(),
             AppView::Search { query, .. } => format!("Results for \"{query}\"").into(),
             AppView::ViewAll { title, .. } | AppView::ExplorePage { title, .. } => {
                 title.clone().into()

@@ -1,11 +1,16 @@
 use std::time::Duration;
 
-use gpui_kit::{px, size, Entity, TestAppContext, VisualTestContext};
+use gpui_kit::{
+    point, px, size, Entity, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext,
+};
 
-use super::{build_layout, Layout};
+use super::{
+    build_layout, click, current_view, draw_frames, make_second_view, tall_view, visit, Layout,
+};
 use crate::appearance::{apply_theme, DEFAULT_THEME};
 use crate::artwork::ArtworkCache;
 use crate::collection::test_support::{connect_library, serve_next_stream};
+use crate::navigation::AppView;
 use crate::window_layout::AdaptiveLayout;
 
 const SHELL_SELECTORS: [&str; 8] = [
@@ -19,7 +24,7 @@ const SHELL_SELECTORS: [&str; 8] = [
     "play-pause",
 ];
 
-fn resize(cx: &mut VisualTestContext, width: f32, height: f32) {
+pub(super) fn resize(cx: &mut VisualTestContext, width: f32, height: f32) {
     let viewport = size(px(width), px(height));
     cx.update(|_, cx| {
         AdaptiveLayout::global(cx).update(cx, |layout, cx| layout.apply_viewport_size(viewport, cx))
@@ -30,7 +35,9 @@ fn resize(cx: &mut VisualTestContext, width: f32, height: f32) {
     cx.update(|window, cx| window.draw(cx).clear(cx));
 }
 
-fn open_playing_layout(cx: &mut TestAppContext) -> (Entity<Layout>, &mut VisualTestContext) {
+pub(super) fn open_playing_layout(
+    cx: &mut TestAppContext,
+) -> (Entity<Layout>, &mut VisualTestContext) {
     cx.update(|cx| {
         gpui_kit::init(cx);
         apply_theme(DEFAULT_THEME, cx);
@@ -121,4 +128,70 @@ fn the_desktop_shell_keeps_its_bounds_in_every_desktop_class(cx: &mut TestAppCon
         resize(cx, width, height);
         assert_eq!(measure_shell(cx), expected, "at {width}x{height}");
     }
+}
+
+fn scroll_page(layout: &Entity<Layout>, cx: &mut VisualTestContext) -> f32 {
+    cx.simulate_event(ScrollEvent {
+        position: point(px(900.), px(400.)),
+        delta: ScrollDelta::Pixels(point(px(0.), px(-500.))),
+        ..Default::default()
+    });
+    draw_frames(cx);
+    layout.read_with(cx, |layout, cx| layout.scroll_offset(cx))
+}
+
+fn measure_sidebar_width(cx: &mut VisualTestContext) -> Option<f32> {
+    cx.debug_bounds("sidebar")
+        .map(|bounds| f32::from(bounds.size.width))
+}
+
+#[gpui_kit::test]
+fn a_trip_through_mobile_keeps_the_view_its_history_and_its_scroll(cx: &mut TestAppContext) {
+    let (layout, cx) = open_playing_layout(cx);
+    resize(cx, 1600., 1000.);
+    visit(&layout, cx, &[make_second_view(), tall_view()]);
+    draw_frames(cx);
+    let offset = scroll_page(&layout, cx);
+    assert!(offset > 300., "the page did not scroll: {offset}");
+
+    for (width, height) in [(620., 680.), (1600., 1000.)] {
+        resize(cx, width, height);
+        draw_frames(cx);
+
+        assert_eq!(
+            current_view(&layout, cx),
+            tall_view(),
+            "at {width}x{height}"
+        );
+        let kept_offset = layout.read_with(cx, |layout, cx| layout.scroll_offset(cx));
+        assert!(
+            (kept_offset - offset).abs() < 1.,
+            "at {width}x{height}: {kept_offset}, left at {offset}"
+        );
+    }
+    click(cx, "header-back");
+    assert_eq!(current_view(&layout, cx), make_second_view());
+}
+
+#[gpui_kit::test]
+fn the_library_page_leaves_the_sidebar_mode_alone(cx: &mut TestAppContext) {
+    let (layout, cx) = open_playing_layout(cx);
+    resize(cx, 1600., 1000.);
+    click(cx, "library-collapse");
+    resize(cx, 1600., 1000.);
+    assert_eq!(measure_sidebar_width(cx), Some(60.));
+
+    visit(&layout, cx, &[AppView::Library]);
+    resize(cx, 1600., 1000.);
+    assert_eq!(measure_sidebar_width(cx), Some(60.));
+    assert!(cx.debug_bounds("library-title").is_some());
+    assert!(cx.debug_bounds("library-collapse").is_none());
+
+    resize(cx, 620., 680.);
+    click(cx, "tab-bar-home-idle");
+    resize(cx, 1600., 1000.);
+
+    assert_eq!(measure_sidebar_width(cx), Some(60.));
+    assert!(cx.debug_bounds("library-title").is_none());
+    assert!(cx.debug_bounds("library-collapse").is_some());
 }

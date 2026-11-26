@@ -17,6 +17,7 @@ use crate::media_row::{MediaRow, RowStyle};
 use crate::menu::MenuHost;
 use crate::navigation::{FeedUnseen, ViewSelected};
 use crate::playback::Player;
+use crate::window_layout::AdaptiveLayout;
 
 mod model;
 mod more_button;
@@ -198,6 +199,14 @@ impl FeedView {
 impl Render for FeedView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
+        let title = match AdaptiveLayout::global(cx)
+            .read(cx)
+            .class()
+            .uses_mobile_shell()
+        {
+            true => "Updates",
+            false => "Feed",
+        };
         let groups = match &self.state {
             LoadState::Loading => Vec::new(),
             LoadState::Failed(_) => Vec::new(),
@@ -259,7 +268,8 @@ impl Render for FeedView {
                 .mb_10()
                 .font_weight(TypeRole::HeadlineLarge.emphasized_weight())
                 .text_color(theme.text_primary)
-                .child(render_tracked_text("Feed", 32., -0.025)),
+                .debug_selector(move || format!("feed-title-{title}"))
+                .child(render_tracked_text(title, 32., -0.025)),
             body,
             is_failed,
         )
