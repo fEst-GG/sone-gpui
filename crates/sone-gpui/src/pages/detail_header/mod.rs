@@ -15,7 +15,7 @@ pub struct DetailHeader {
     theme: DerivedTheme,
     metrics: HeaderMetrics,
     height: Option<f32>,
-    measure: Option<MeasuredSize>,
+    measured_size: Option<MeasuredSize>,
     banner: Option<AnyElement>,
     cover: AnyElement,
     label: &'static str,
@@ -38,7 +38,7 @@ impl DetailHeader {
             theme: *theme,
             metrics: HeaderMetrics::STANDARD,
             height: None,
-            measure: None,
+            measured_size: None,
             banner: None,
             cover,
             label,
@@ -61,7 +61,7 @@ impl DetailHeader {
     }
 
     pub fn with_measured_size(mut self, size: MeasuredSize) -> Self {
-        self.measure = Some(size);
+        self.measured_size = Some(size);
         self
     }
 
@@ -164,7 +164,7 @@ impl RenderOnce for DetailHeader {
             .w_full()
             .when_some(self.height, |this, height| this.h(px(height)))
             .children(self.banner)
-            .when_some(self.measure, |this, size| this.child(size.probe()))
+            .when_some(self.measured_size, |this, size| this.child(size.probe()))
             .child(
                 render_page_container()
                     .relative()

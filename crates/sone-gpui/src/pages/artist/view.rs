@@ -216,7 +216,7 @@ impl ArtistView {
         let mut list = div()
             .flex()
             .flex_col()
-            .child(render_track_header(columns, theme));
+            .child(render_track_header(columns, theme, cx));
         for (index, track) in tracks.iter().take(TRACK_PREVIEW_COUNT).enumerate() {
             let is_active = is_this_source && current_id == Some(track.id);
             let track_id = track.id;

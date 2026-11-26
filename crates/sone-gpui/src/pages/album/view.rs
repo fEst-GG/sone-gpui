@@ -255,7 +255,7 @@ impl AlbumView {
                         .child(format!("Volume {volume}")),
                 );
             }
-            list = list.child(render_track_header(TrackColumns::ALBUM, theme));
+            list = list.child(render_track_header(TrackColumns::ALBUM, theme, cx));
             for index in indices {
                 let track = &data.tracks[index];
                 let is_active = is_this_source && current_id == Some(track.id);

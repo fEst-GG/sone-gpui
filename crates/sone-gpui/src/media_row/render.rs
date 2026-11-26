@@ -40,6 +40,14 @@ impl RowContent {
                 .gap(px(10.))
                 .px(px(6.))
                 .rounded_md(),
+            RowStyle::Mobile => base
+                .w_full()
+                .flex()
+                .items_center()
+                .gap(px(12.))
+                .px(px(16.))
+                .py(px(8.))
+                .rounded_md(),
             RowStyle::Feed => base.flex().items_center().gap_4().p_2().rounded_md(),
             RowStyle::SearchHit => base.flex().items_center().gap_3().p_3(),
             RowStyle::TopHit => base.flex().items_center().gap_4().p_3().rounded_md(),
@@ -71,7 +79,7 @@ impl RowContent {
         let frame = div().size(size).flex_shrink_0();
         let frame = match self.style {
             RowStyle::Tile => frame,
-            RowStyle::List | RowStyle::SearchHit | RowStyle::TopHit => frame
+            RowStyle::List | RowStyle::SearchHit | RowStyle::TopHit | RowStyle::Mobile => frame
                 .rounded(px(4.))
                 .overflow_hidden()
                 .bg(theme.bg_surface_hover),
@@ -112,6 +120,12 @@ impl RowContent {
             .text_color(theme.text_primary)
             .truncate()
             .child(self.title.clone());
+        let title = match (self.is_active, self.style) {
+            (true, RowStyle::Mobile) => title
+                .text_color(theme.accent)
+                .font_weight(TypeRole::TitleSmall.emphasized_weight()),
+            _ => title,
+        };
         let title_line = div()
             .flex()
             .items_center()
@@ -141,7 +155,7 @@ impl RowContent {
             None => line.truncate().child(subtitle),
         };
         let line = match self.style {
-            RowStyle::Sidebar => line.mt(px(2.)),
+            RowStyle::Sidebar | RowStyle::Mobile => line.mt(px(2.)),
             _ => line,
         };
         labels.child(title_line).child(line)

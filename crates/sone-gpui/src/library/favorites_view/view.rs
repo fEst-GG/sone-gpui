@@ -84,7 +84,10 @@ impl FavoritesView {
                 false => measure_header(metrics),
             },
             ListItem::Tabs => measure_tabs(metrics),
-            ListItem::ColumnHeader => COLUMN_HEADER_HEIGHT,
+            ListItem::ColumnHeader => match metrics.is_stacked() {
+                true => 0.,
+                false => COLUMN_HEADER_HEIGHT,
+            },
             ListItem::Skeleton | ListItem::Track(_) => ROW_HEIGHT,
             ListItem::Footer(_) => FOOTER_HEIGHT,
             ListItem::VideoRow(_) => self.video_row_height(),
@@ -105,7 +108,7 @@ impl FavoritesView {
             ListItem::ColumnHeader => self.render_column_header(theme, cx),
             ListItem::Skeleton => render_page_column()
                 .px_8()
-                .child(render_skeleton_row(true, theme))
+                .child(render_skeleton_row(true, theme, cx))
                 .into_any_element(),
             ListItem::Track(track_match) => self.render_track(index, *track_match, theme, cx),
             ListItem::Footer(count) => render_footer(*count, theme),

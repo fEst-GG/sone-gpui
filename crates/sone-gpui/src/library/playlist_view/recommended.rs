@@ -10,6 +10,7 @@ use crate::library::track_rows::{
     render_track_header, render_track_row, RowContent, RowPlayback, TrackColumns,
 };
 use crate::motion::spin;
+use crate::pages::detail_header::HeaderMetrics;
 
 const ROW_ID_BASE: usize = 1_000_000;
 pub(super) const HEADING_HEIGHT: f32 = 83.;
@@ -28,11 +29,15 @@ impl PlaylistView {
         !self.tracks.is_empty() && !self.is_loading && !self.recommendations.visible().is_empty()
     }
 
-    pub(super) fn recommended_item_sizes(&self) -> Vec<Pixels> {
+    pub(super) fn recommended_item_sizes(&self, cx: &App) -> Vec<Pixels> {
         if !self.is_recommended_shown() {
             return Vec::new();
         }
-        let mut sizes = vec![px(HEADING_HEIGHT), px(COLUMN_HEADER_HEIGHT)];
+        let column_header_height = match HeaderMetrics::PLAYLIST.resolve(cx).is_stacked() {
+            true => 0.,
+            false => COLUMN_HEADER_HEIGHT,
+        };
+        let mut sizes = vec![px(HEADING_HEIGHT), px(column_header_height)];
         sizes.extend(
             self.recommendations
                 .visible()
@@ -61,10 +66,13 @@ impl PlaylistView {
     ) -> AnyElement {
         match item {
             RecommendedItem::Heading => self.render_recommended_heading(theme),
+            RecommendedItem::ColumnHeader if HeaderMetrics::PLAYLIST.resolve(cx).is_stacked() => {
+                div().into_any_element()
+            }
             RecommendedItem::ColumnHeader => render_page_column()
                 .px_8()
                 .child(
-                    render_track_header(TrackColumns::PLAYLIST, theme)
+                    render_track_header(TrackColumns::PLAYLIST, theme, cx)
                         .pb(px(10.))
                         .mb(px(9.)),
                 )

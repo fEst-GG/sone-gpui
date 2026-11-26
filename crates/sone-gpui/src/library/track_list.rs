@@ -10,6 +10,7 @@ use crate::icon_button::{IconButton, IconTone};
 use crate::menu::{new_more_button, MenuHost, MenuTarget, TrackTarget};
 use crate::motion::render_bounce_bars;
 use crate::playback::is_video;
+use crate::window_layout::AdaptiveLayout;
 
 pub(crate) const PAGE_MAX_WIDTH: f32 = 1520.;
 pub(crate) const HEADER_HEIGHT: f32 = 381.;
@@ -130,11 +131,43 @@ pub(crate) fn render_tinted_ai_badge(background: Rgba, color: Rgba) -> Div {
         .child("AI")
 }
 
-pub(crate) fn render_skeleton_row(has_date_column: bool, theme: &DerivedTheme) -> impl IntoElement {
+pub(crate) fn render_skeleton_row(
+    has_date_column: bool,
+    theme: &DerivedTheme,
+    cx: &App,
+) -> AnyElement {
     let render_bar = |width: DefiniteLength, height: f32, color: Rgba| {
         div().w(width).h(px(height)).rounded(px(4.)).bg(color)
     };
     let faint_color = theme.bg_surface_hover.alpha(0.6);
+    if AdaptiveLayout::try_global(cx)
+        .is_some_and(|layout| layout.read(cx).class().uses_mobile_shell())
+    {
+        return div()
+            .w_full()
+            .flex()
+            .items_center()
+            .gap(px(12.))
+            .px(px(16.))
+            .py(px(8.))
+            .child(
+                div()
+                    .size(px(44.))
+                    .flex_shrink_0()
+                    .rounded(px(4.))
+                    .bg(theme.bg_surface_hover),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.))
+                    .child(render_bar(relative(0.6), 16., theme.bg_surface_hover))
+                    .child(render_bar(relative(0.4), 12., faint_color)),
+            )
+            .into_any_element();
+    }
     render_track_grid()
         .h(px(ROW_HEIGHT))
         .child(render_cell(Column::Number).child(render_bar(
@@ -173,6 +206,7 @@ pub(crate) fn render_skeleton_row(has_date_column: bool, theme: &DerivedTheme) -
         })
         .child(render_cell(Column::Duration).child(render_bar(px(32.).into(), 14., faint_color)))
         .child(render_cell(Column::Actions))
+        .into_any_element()
 }
 
 pub fn format_display_title(track: &TidalTrack) -> String {
@@ -188,7 +222,11 @@ pub fn format_display_title(track: &TidalTrack) -> String {
 
 pub(super) type AddHandler = Rc<dyn Fn(&mut App)>;
 
-fn render_add_to_current(index: usize, on_add: AddHandler, theme: &DerivedTheme) -> IconButton {
+pub(super) fn render_add_to_current(
+    index: usize,
+    on_add: AddHandler,
+    theme: &DerivedTheme,
+) -> IconButton {
     IconButton::new(("track-add-current", index), "icons/list-plus.svg")
         .tone(IconTone::Muted)
         .icon_size(18.)

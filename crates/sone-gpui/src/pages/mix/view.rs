@@ -232,7 +232,7 @@ impl MixView {
                 ),
             );
         }
-        list = list.child(render_track_header(TrackColumns::PLAYLIST, theme));
+        list = list.child(render_track_header(TrackColumns::PLAYLIST, theme, cx));
         for (index, track) in data.tracks.iter().enumerate() {
             let is_active = is_this_source && current_id == Some(track.id);
             let track_id = track.id;

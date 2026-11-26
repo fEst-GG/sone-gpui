@@ -73,17 +73,17 @@ impl FavoritesView {
         header
             .banner(self.banner.clone())
             .details([div()
-            .mt(px(9.))
-            .text_size(px(12.))
-            .font_weight(TypeRole::LabelMedium.weight())
-            .text_color(theme.text_muted)
-            .line_height(px(18.))
-            .child(render_tracked_text(
-                &format!("{count} TRACK{plural}"),
-                12.,
-                0.025,
-            ))
-            .into_any_element()])
+                .mt(px(9.))
+                .text_size(px(12.))
+                .font_weight(TypeRole::LabelMedium.weight())
+                .text_color(theme.text_muted)
+                .line_height(px(18.))
+                .child(render_tracked_text(
+                    &format!("{count} TRACK{plural}"),
+                    12.,
+                    0.025,
+                ))
+                .into_any_element()])
             .footer(
                 div()
                     .px_8()

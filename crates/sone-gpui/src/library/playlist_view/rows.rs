@@ -9,6 +9,7 @@ use crate::library::track_list::{
 };
 use crate::library::track_rows::{render_track_row, RowContent, RowPlayback, TrackColumns};
 use crate::library::track_sort::SortColumn;
+use crate::window_layout::AdaptiveLayout;
 
 impl PlaylistView {
     pub(super) fn render_column_header(
@@ -16,6 +17,11 @@ impl PlaylistView {
         theme: &DerivedTheme,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        if AdaptiveLayout::try_global(cx)
+            .is_some_and(|layout| layout.read(cx).class().uses_mobile_shell())
+        {
+            return div().into_any_element();
+        }
         let mut render_sort = |column, label| {
             render_sort_label(
                 column,
@@ -82,7 +88,7 @@ impl PlaylistView {
         let Some(track) = self.tracks.get(index) else {
             return render_page_column()
                 .px_8()
-                .child(render_skeleton_row(self.is_user_playlist, theme))
+                .child(render_skeleton_row(self.is_user_playlist, theme, cx))
                 .into_any_element();
         };
         let player = self.player.read(cx);

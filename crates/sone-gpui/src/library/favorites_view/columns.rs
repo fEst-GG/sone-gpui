@@ -5,6 +5,7 @@ use crate::appearance::{render_tracked_line, DerivedTheme, TypeRole};
 use crate::library::sort_label::render_sort_label;
 use crate::library::track_list::{render_cell, render_page_column, render_track_grid, Column};
 use crate::library::track_sort::SortColumn;
+use crate::window_layout::AdaptiveLayout;
 
 impl FavoritesView {
     pub(super) fn render_column_header(
@@ -12,6 +13,11 @@ impl FavoritesView {
         theme: &DerivedTheme,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        if AdaptiveLayout::try_global(cx)
+            .is_some_and(|layout| layout.read(cx).class().uses_mobile_shell())
+        {
+            return div().into_any_element();
+        }
         let columns = [
             (Column::Title, SortColumn::Name, "TITLE"),
             (Column::Artist, SortColumn::Artist, "ARTIST"),

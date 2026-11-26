@@ -25,8 +25,8 @@ use crate::menu::{PlaylistContext, TrackTarget};
 use crate::navigation::{PlaylistSummary, ViewSelected};
 use crate::offline::Downloads;
 use crate::pages::detail_header::HeaderMetrics;
-use crate::pages::measure::MeasuredSize;
 use crate::pages::loading::PageError;
+use crate::pages::measure::MeasuredSize;
 use crate::pages::page::render_list_backdrop;
 use crate::pages::skeleton::{render_detail_skeleton, DetailKind};
 use crate::playback::{is_video, PlaybackSource, Player};
@@ -186,7 +186,6 @@ impl PlaylistView {
 
     fn item_sizes(&self, cx: &App) -> Rc<Vec<Size<Pixels>>> {
         let metrics = HeaderMetrics::PLAYLIST.resolve(cx);
-        // The stacked header height follows title wrapping, so its slot uses the measured size.
         let header_height = match metrics.is_stacked() {
             true => self
                 .header_size
@@ -198,11 +197,17 @@ impl PlaylistView {
         let mut sizes = vec![
             size(px(0.), px(header_height)),
             size(px(0.), px(FILTER_HEIGHT + metrics.row_bottom())),
-            size(px(0.), px(COLUMN_HEADER_HEIGHT)),
+            size(
+                px(0.),
+                px(match metrics.is_stacked() {
+                    true => 0.,
+                    false => COLUMN_HEADER_HEIGHT,
+                }),
+            ),
         ];
         sizes.extend((0..self.row_count()).map(|_| size(px(0.), px(ROW_HEIGHT))));
         sizes.extend(
-            self.recommended_item_sizes()
+            self.recommended_item_sizes(cx)
                 .into_iter()
                 .map(|height| size(px(0.), height)),
         );

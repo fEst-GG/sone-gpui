@@ -2,105 +2,19 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use tidal_client::tidal_api::TidalTrack;
 
-use super::track_list::{
-    format_display_title, render_ai_badge, render_cell, render_explicit_badge,
-    render_track_actions, render_track_grid, render_track_number, track_cover_id, AddHandler,
-    Column,
-};
-use crate::appearance::{render_tracked_line, DerivedTheme, TypeRole};
+use super::{render_video_badge, RowFacts, RowPlayback, UNPLAYABLE_OPACITY};
+use crate::appearance::{DerivedTheme, TypeRole};
 use crate::artwork::{to_tidal_image_url, ImageKind, TidalImage};
-use crate::format::{format_date_added, format_duration};
-use crate::menu::{MenuAnchor, MenuHost, MenuTarget, TrackTarget};
+use crate::format::format_date_added;
+use crate::format::format_duration;
+use crate::library::track_list::{
+    format_display_title, render_ai_badge, render_cell, render_explicit_badge,
+    render_track_actions, render_track_grid, render_track_number, Column,
+};
+use crate::menu::{MenuAnchor, MenuHost, MenuTarget};
 use crate::navigation::{AppView, ViewSelected};
-use crate::offline::{render_row_badge, Downloads};
-use crate::pages::links::{render_artist_links, ArtistRef};
-use crate::playback::{is_video, ContentPrefs, Player};
-
-const UNPLAYABLE_OPACITY: f32 = 0.4;
-
-#[derive(Clone, Copy)]
-pub struct TrackColumns {
-    pub has_cover: bool,
-    pub has_artist: bool,
-    pub has_album: bool,
-    pub has_date_added: bool,
-    pub is_album_numbered: bool,
-    pub row_height: Option<f32>,
-}
-
-impl TrackColumns {
-    pub const PLAYLIST: Self = Self {
-        has_cover: true,
-        has_artist: true,
-        has_album: true,
-        has_date_added: false,
-        is_album_numbered: false,
-        row_height: Some(60.),
-    };
-    pub const FAVORITES: Self = Self {
-        has_cover: true,
-        has_artist: true,
-        has_album: true,
-        has_date_added: true,
-        is_album_numbered: false,
-        row_height: Some(60.),
-    };
-    pub const ALBUM: Self = Self {
-        has_cover: false,
-        has_artist: true,
-        has_album: false,
-        has_date_added: false,
-        is_album_numbered: true,
-        row_height: None,
-    };
-}
-
-pub struct RowPlayback {
-    pub player: Entity<Player>,
-    pub is_active: bool,
-    pub is_playing_here: bool,
-}
-
-pub fn collect_track_artist_refs(track: &TidalTrack) -> Vec<ArtistRef> {
-    super::track_list::list_track_artists(track)
-        .into_iter()
-        .map(|artist| ArtistRef {
-            id: artist.id,
-            name: artist.name.clone(),
-        })
-        .collect()
-}
-
-pub fn render_track_header(columns: TrackColumns, theme: &DerivedTheme) -> Div {
-    let render_label = |text: &'static str| {
-        div()
-            .whitespace_nowrap()
-            .child(render_tracked_line(text, 12., 0.1))
-    };
-    render_track_grid()
-        .debug_selector(|| "track-header".to_string())
-        .py_3()
-        .mb_2()
-        .border_b_1()
-        .border_color(theme.bg_inset)
-        .text_size(px(12.))
-        .line_height(px(18.))
-        .font_weight(TypeRole::LabelMedium.weight())
-        .text_color(theme.text_muted)
-        .child(render_cell(Column::Number).child(render_label("#")))
-        .child(render_cell(Column::Title).child(render_label("TITLE")))
-        .when(columns.has_artist, |this| {
-            this.child(render_cell(Column::Artist).child(render_label("ARTIST")))
-        })
-        .when(columns.has_album, |this| {
-            this.child(render_cell(Column::Album).child(render_label("ALBUM")))
-        })
-        .when(columns.has_date_added, |this| {
-            this.child(render_cell(Column::DateAdded).child(render_label("DATE ADDED")))
-        })
-        .child(render_cell(Column::Duration).child(render_label("TIME")))
-        .child(render_cell(Column::Actions))
-}
+use crate::offline::render_row_badge;
+use crate::pages::links::render_artist_links;
 
 fn render_album_link<V: EventEmitter<ViewSelected> + 'static>(
     index: usize,
@@ -129,45 +43,27 @@ fn render_album_link<V: EventEmitter<ViewSelected> + 'static>(
         })
 }
 
-pub struct RowContent {
-    pub index: usize,
-    pub number: Option<usize>,
-    pub target: TrackTarget,
-    pub on_add: Option<AddHandler>,
-}
-
-impl RowContent {
-    pub fn new(index: usize, track: &TidalTrack) -> Self {
-        Self {
-            index,
-            number: None,
-            target: TrackTarget {
-                track: track.clone(),
-                playlist: None,
-            },
-            on_add: None,
-        }
-    }
-}
-
-pub fn render_track_row<V: EventEmitter<ViewSelected> + 'static>(
-    content: RowContent,
-    columns: TrackColumns,
-    playback: RowPlayback,
-    theme: &DerivedTheme,
+pub(super) fn render_desktop_row<V: EventEmitter<ViewSelected> + 'static>(
+    facts: RowFacts,
     cx: &mut Context<V>,
     on_play: impl Fn(&mut V, usize, &mut Window, &mut Context<V>) + 'static,
 ) -> Stateful<Div> {
-    let RowContent {
+    let RowFacts {
         index,
-        number: number_override,
+        number_override,
+        columns,
+        playback,
+        theme,
         target,
         on_add,
-    } = content;
+        is_blocked,
+        is_playable,
+        is_video,
+        artists,
+        cover_id,
+    } = facts;
     let track = &target.track;
-    let is_blocked = ContentPrefs::current(cx).blocks(track);
-    let is_playable = !is_blocked && Downloads::global(cx).read(cx).is_playable(track.id, cx);
-    let badge = render_row_badge(track.id, theme, cx);
+    let badge = render_row_badge(track.id, &theme, cx);
     let menu_target = target.clone();
     let hover_bg = theme.hl_faint;
     let RowPlayback {
@@ -176,7 +72,6 @@ pub fn render_track_row<V: EventEmitter<ViewSelected> + 'static>(
         is_playing_here,
     } = playback;
     let group = SharedString::from(format!("track-row-{index}"));
-    let is_video = is_video(track);
     let title_color = if is_active {
         theme.accent
     } else {
@@ -192,8 +87,6 @@ pub fn render_track_row<V: EventEmitter<ViewSelected> + 'static>(
     } else {
         index
     };
-    let artists = collect_track_artist_refs(track);
-    let cover_id = track_cover_id(track);
     render_track_grid()
         .id(("track-row", index))
         .debug_selector(|| format!("track-row-{index}"))
@@ -225,13 +118,17 @@ pub fn render_track_row<V: EventEmitter<ViewSelected> + 'static>(
                 },
             )
         })
-        .child(render_cell(Column::Number).child(render_track_number(
-            number,
-            is_active,
-            is_playing_here,
-            is_playable.then(|| group.clone()),
-            theme,
-        )))
+        .child(
+            render_cell(Column::Number)
+                .debug_selector(|| format!("track-number-{index}"))
+                .child(render_track_number(
+                    number,
+                    is_active,
+                    is_playing_here,
+                    is_playable.then(|| group.clone()),
+                    &theme,
+                )),
+        )
         .child(
             render_cell(Column::Title)
                 .gap_3()
@@ -246,7 +143,9 @@ pub fn render_track_row<V: EventEmitter<ViewSelected> + 'static>(
                             .bg(theme.bg_surface_hover)
                             .child(
                                 TidalImage::new(
-                                    cover_id.and_then(|id| to_tidal_image_url(id, 160)),
+                                    cover_id
+                                        .as_deref()
+                                        .and_then(|id| to_tidal_image_url(id, 160)),
                                     ImageKind::Album,
                                 )
                                 .rounded(px(4.)),
@@ -298,12 +197,12 @@ pub fn render_track_row<V: EventEmitter<ViewSelected> + 'static>(
                                         .truncate()
                                         .child(format_display_title(track)),
                                 )
-                                .when(is_video, |this| this.child(render_video_badge(theme)))
+                                .when(is_video, |this| this.child(render_video_badge(&theme)))
                                 .when(track.explicit == Some(true), |this| {
-                                    this.child(render_explicit_badge(theme))
+                                    this.child(render_explicit_badge(&theme))
                                 })
                                 .when(track.ai == Some(true), |this| {
-                                    this.child(render_ai_badge(theme))
+                                    this.child(render_ai_badge(&theme))
                                 }),
                         )
                         .when(!columns.has_artist, |this| {
@@ -312,7 +211,7 @@ pub fn render_track_row<V: EventEmitter<ViewSelected> + 'static>(
                                     ElementId::NamedInteger("track-sub".into(), index as u64),
                                     &artists,
                                     "Unknown Artist",
-                                    theme,
+                                    &theme,
                                     cx,
                                 )
                                 .text_size(px(13.))
@@ -330,7 +229,7 @@ pub fn render_track_row<V: EventEmitter<ViewSelected> + 'static>(
                         ElementId::NamedInteger("track-artist".into(), index as u64),
                         &artists,
                         "Unknown Artist",
-                        theme,
+                        &theme,
                         cx,
                     )
                     .text_size(px(14.))
@@ -340,7 +239,9 @@ pub fn render_track_row<V: EventEmitter<ViewSelected> + 'static>(
             )
         })
         .when(columns.has_album, |this| {
-            this.child(render_cell(Column::Album).child(render_album_link(index, track, theme, cx)))
+            this.child(
+                render_cell(Column::Album).child(render_album_link(index, track, &theme, cx)),
+            )
         })
         .when(columns.has_date_added, |this| {
             this.child(
@@ -362,6 +263,7 @@ pub fn render_track_row<V: EventEmitter<ViewSelected> + 'static>(
         })
         .child(
             render_cell(Column::Duration)
+                .debug_selector(|| format!("track-duration-{index}"))
                 .text_size(px(14.))
                 .font_weight(TypeRole::BodyMedium.weight())
                 .text_color(theme.text_muted)
@@ -373,23 +275,6 @@ pub fn render_track_row<V: EventEmitter<ViewSelected> + 'static>(
             target.clone(),
             on_add,
             !is_blocked,
-            theme,
+            &theme,
         )))
-}
-
-fn render_video_badge(theme: &DerivedTheme) -> impl IntoElement {
-    div()
-        .flex_shrink_0()
-        .h(px(15.))
-        .px_1()
-        .rounded(px(3.))
-        .flex()
-        .items_center()
-        .justify_center()
-        .bg(theme.text_faint.alpha(0.15))
-        .text_color(theme.text_muted)
-        .text_size(px(9.))
-        .line_height(px(9.))
-        .font_weight(TypeRole::LabelSmall.emphasized_weight())
-        .child("VIDEO")
 }

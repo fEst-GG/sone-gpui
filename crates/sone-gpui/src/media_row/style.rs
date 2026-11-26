@@ -11,6 +11,7 @@ pub enum RowStyle {
     Feed,
     SearchHit,
     TopHit,
+    Mobile,
 }
 
 pub(super) struct Metrics {
@@ -89,6 +90,15 @@ impl RowStyle {
                 subtitle_size: 12.,
                 subtitle_line_height: 18.,
             },
+            Self::Mobile => Metrics {
+                cover_size: 44.,
+                icon_size: 14.,
+                scrim: 0x00000066,
+                title_size: 14.,
+                title_line_height: Some(20.5),
+                subtitle_size: 13.,
+                subtitle_line_height: 17.5,
+            },
         }
     }
 
@@ -97,12 +107,14 @@ impl RowStyle {
             Self::Tile | Self::List => theme.bg_inset,
             Self::Sidebar | Self::Compact | Self::SearchHit | Self::TopHit => theme.border_subtle,
             Self::Feed => theme.bg_surface_hover,
+            Self::Mobile => theme.hl_faint,
         }
     }
 
     pub(super) fn active_background(self, theme: &DerivedTheme) -> Rgba {
         match self {
             Self::SearchHit => theme.border_subtle,
+            Self::Mobile => theme.hl_faint,
             _ => theme.hl_med,
         }
     }

@@ -1,6 +1,6 @@
 use gpui_kit::{
-    div, px, size, AppContext, Context, IntoElement, Render, Styled, TestAppContext, VisualTestContext,
-    Window,
+    div, px, size, AppContext, Context, IntoElement, Render, Styled, TestAppContext,
+    VisualTestContext, Window,
 };
 
 use super::{DetailHeader, HeaderMetrics};
@@ -30,8 +30,7 @@ impl Render for HeaderPage {
 fn resize_to(cx: &mut VisualTestContext, width: f32, height: f32) {
     let viewport = size(px(width), px(height));
     cx.update(|_, cx| {
-        AdaptiveLayout::global(cx)
-            .update(cx, |layout, cx| layout.apply_viewport_size(viewport, cx))
+        AdaptiveLayout::global(cx).update(cx, |layout, cx| layout.apply_viewport_size(viewport, cx))
     });
     cx.simulate_resize(viewport);
     cx.run_until_parked();

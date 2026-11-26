@@ -220,7 +220,7 @@ impl Render for ArtistTracksView {
                     .selector("artist-tracks-empty"),
             );
         } else {
-            list = list.child(render_track_header(columns, &theme));
+            list = list.child(render_track_header(columns, &theme, cx));
             for (index, track) in self.tracks.iter().enumerate() {
                 let is_active = is_this_source && current_id == Some(track.id);
                 let track_id = track.id;
@@ -240,7 +240,7 @@ impl Render for ArtistTracksView {
             if self.is_loading_more {
                 for _ in 0..5 {
                     list = list.child(crate::library::track_list::render_skeleton_row(
-                        false, &theme,
+                        false, &theme, cx,
                     ));
                 }
             }
