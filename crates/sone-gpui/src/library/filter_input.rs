@@ -1,11 +1,11 @@
 use std::time::Duration;
 
-use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::prelude::FluentBuilder;
+use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::*;
 use tidal_client::tidal_api::TidalTrack;
 
 use crate::appearance::DerivedTheme;
+use crate::library::filter_field::FilterField;
 
 const FILTER_DELAY: Duration = Duration::from_millis(300);
 pub(crate) const FILTER_HEIGHT: f32 = 37.;
@@ -88,50 +88,8 @@ impl FilterInput {
 
 impl Render for FilterInput {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = *DerivedTheme::global(cx);
         let input = self.open_input(window, cx);
-        let is_focused = input.read(cx).focus_handle(cx).is_focused(window);
-        let is_empty = input.read(cx).value().is_empty();
-        div()
-            .h(px(FILTER_HEIGHT))
-            .pl(px(13.))
-            .pr(px(12.))
-            .flex()
-            .items_center()
-            .rounded_md()
-            .border_1()
-            .border_color(if is_focused {
-                theme.border_subtle
-            } else {
-                rgba(0x00000000)
-            })
-            .bg(theme.bg_surface_hover.alpha(0.6))
-            .child(
-                svg()
-                    .path("icons/search.svg")
-                    .size(px(16.))
-                    .flex_shrink_0()
-                    .text_color(theme.text_disabled),
-            )
-            .child(
-                div()
-                    .debug_selector(|| "filter-input".into())
-                    .ml(px(-4.))
-                    .flex_1()
-                    .min_w_0()
-                    .text_size(px(13.))
-                    .text_color(theme.text_primary)
-                    .relative()
-                    .child(
-                        Input::new(&input)
-                            .appearance(false)
-                            .bordered(false)
-                            .focus_bordered(false),
-                    )
-                    .when(is_empty, |this| {
-                        this.child(render_placeholder(self.placeholder, &theme))
-                    }),
-            )
+        FilterField::new(&input, self.placeholder)
     }
 }
 
