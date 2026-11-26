@@ -206,7 +206,7 @@ impl MediaSession {
             MprisRequest::OpenUri { uri } => {
                 DeepLinks::global(cx).update(cx, |deep_links, cx| deep_links.receive(uri, cx));
                 if cx.has_global::<MainWindow>() {
-                    MainWindow::show(cx);
+                    MainWindow::show_main_layout(cx);
                     cx.activate(true);
                 }
             }

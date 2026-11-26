@@ -70,7 +70,7 @@ pub fn ui_font() -> Font {
     ui_font
 }
 
-pub fn new_root(view: impl Into<AnyView>, window: &mut Window, cx: &mut Context<Root>) -> Root {
+fn new_root(view: impl Into<AnyView>, window: &mut Window, cx: &mut Context<Root>) -> Root {
     let mut root = Root::new(view, window, cx);
     root.style().text.font_fallbacks = Some(ui_font_fallbacks());
     root

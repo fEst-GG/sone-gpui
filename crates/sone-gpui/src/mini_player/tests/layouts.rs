@@ -18,7 +18,7 @@ fn has(visual: &mut gpui_kit::VisualTestContext, selector: &'static str) -> bool
 fn each_narrow_control_appears_at_its_own_width(cx: &mut TestAppContext) {
     let fixture = open_fixture(cx, &[1]);
     toggle(&fixture, cx);
-    let mut visual = visual_of(&fixture, cx);
+    let mut visual = visual_of(cx);
     let thresholds = [
         ("mini-next", 260.),
         ("mini-previous", 300.),
@@ -42,7 +42,7 @@ fn each_narrow_control_appears_at_its_own_width(cx: &mut TestAppContext) {
 fn the_layout_changes_at_a_container_height_of_100_and_220(cx: &mut TestAppContext) {
     let fixture = open_fixture(cx, &[1]);
     toggle(&fixture, cx);
-    let mut visual = visual_of(&fixture, cx);
+    let mut visual = visual_of(cx);
 
     resize(&mut visual, 348., 99.);
     assert!(!has(&mut visual, "mini-overlay"));
@@ -63,7 +63,7 @@ fn the_layout_changes_at_a_container_height_of_100_and_220(cx: &mut TestAppConte
 fn the_compact_layout_keeps_its_extra_controls_for_widths_from_300(cx: &mut TestAppContext) {
     let fixture = open_fixture(cx, &[1]);
     toggle(&fixture, cx);
-    let mut visual = visual_of(&fixture, cx);
+    let mut visual = visual_of(cx);
 
     resize(&mut visual, 299., 172.);
     assert!(!has(&mut visual, "mini-volume") && !has(&mut visual, "mini-share"));
@@ -82,7 +82,7 @@ fn the_compact_layout_keeps_its_extra_controls_for_widths_from_300(cx: &mut Test
 fn the_art_is_square_and_sized_by_the_layout_rules(cx: &mut TestAppContext) {
     let fixture = open_fixture(cx, &[1]);
     toggle(&fixture, cx);
-    let mut visual = visual_of(&fixture, cx);
+    let mut visual = visual_of(cx);
 
     resize(&mut visual, 348., 172.);
     let art = visual.debug_bounds("mini-art").unwrap();
@@ -105,7 +105,7 @@ fn the_drag_handle_is_a_strip_on_the_left_when_narrow_and_on_top_otherwise(
 ) {
     let fixture = open_fixture(cx, &[1]);
     toggle(&fixture, cx);
-    let mut visual = visual_of(&fixture, cx);
+    let mut visual = visual_of(cx);
 
     resize(&mut visual, 348., 172.);
     let container = visual.debug_bounds("mini-container").unwrap();
@@ -126,7 +126,11 @@ fn the_layout_fades_out_and_back_in_when_the_tier_changes(cx: &mut TestAppContex
     let fixture = open_fixture(cx, &[1]);
     toggle(&fixture, cx);
     let view = view_of(&fixture, cx);
-    let mut visual = visual_of(&fixture, cx);
+    let mut visual = visual_of(cx);
+    visual
+        .executor()
+        .advance_clock(std::time::Duration::from_millis(31));
+    visual.run_until_parked();
     assert_eq!(
         view.read_with(&visual, |view, _| view.tier_fade.target()),
         1.
@@ -162,7 +166,7 @@ fn the_background_tint_follows_the_vibrant_color_of_the_track(cx: &mut TestAppCo
     );
     toggle(&fixture, cx);
     let view = view_of(&fixture, cx);
-    let mut visual = visual_of(&fixture, cx);
+    let mut visual = visual_of(cx);
     assert_eq!(view.read_with(&visual, |view, _| view.tint_target().r), 1.);
 
     fixture
@@ -183,6 +187,6 @@ fn the_ai_badge_shows_beside_the_title_of_an_ai_track(cx: &mut TestAppContext) {
         "playlist",
     );
     toggle(&fixture, cx);
-    let mut visual = visual_of(&fixture, cx);
+    let mut visual = visual_of(cx);
     assert!(has(&mut visual, "mini-ai"));
 }

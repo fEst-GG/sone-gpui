@@ -143,14 +143,14 @@ impl MiniView {
         blend_colors(self.tint_from, self.tint_to, self.tint.value(now))
     }
 
-    fn handle_key(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    fn handle_key(&mut self, key: &str, cx: &mut Context<Self>) -> bool {
         match key {
             "space" => self.player.update(cx, |player, cx| player.toggle_play(cx)),
             "right" => self.player.update(cx, |player, cx| player.play_next(cx)),
             "left" => self
                 .player
                 .update(cx, |player, cx| player.play_previous(cx)),
-            "escape" => MiniPlayer::close_from_window(window, cx),
+            "escape" => MiniPlayer::global(cx).update(cx, |mini, cx| mini.close(cx)),
             _ => return false,
         }
         true
@@ -243,8 +243,8 @@ impl Render for MiniView {
             .relative()
             .size_full()
             .track_focus(&self.focus_handle)
-            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                if this.handle_key(event.keystroke.key.as_str(), window, cx) {
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                if this.handle_key(event.keystroke.key.as_str(), cx) {
                     cx.stop_propagation();
                 }
             }))

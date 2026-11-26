@@ -325,7 +325,7 @@ fn hovering_the_cover_grows_its_image_by_ten_percent_and_leaving_shrinks_it_back
 }
 
 #[gpui_kit::test]
-fn the_mini_player_button_opens_and_closes_the_window_and_shows_the_open_state(
+fn the_mini_player_button_toggles_the_mini_player_without_a_second_window_and_shows_its_state(
     cx: &mut TestAppContext,
 ) {
     let server = connect_library(cx, |_| {});
@@ -338,7 +338,7 @@ fn the_mini_player_button_opens_and_closes_the_window_and_shows_the_open_state(
     let button = cx.debug_bounds("mini-player").unwrap();
     cx.simulate_click(button.center(), Modifiers::default());
     cx.update(|window, cx| window.draw(cx).clear(cx));
-    assert_eq!(cx.update(|_, cx| cx.windows().len()), windows + 1);
+    assert_eq!(cx.update(|_, cx| cx.windows().len()), windows);
     assert!(cx.debug_bounds("mini-player-icon-true").is_some());
     assert!(!cx.update(|_, cx| Drawer::global(cx).read(cx).is_open()));
     assert!(!cx.update(|_, cx| MaximizedPlayer::global(cx).read(cx).is_open()));

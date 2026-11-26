@@ -524,6 +524,37 @@ A file SONE cannot parse is left alone and the in-app theme is kept. Fix the
 file and the watcher picks it up, or change the theme in Settings to overwrite
 it.
 
+## Miniplayer on a tiling compositor
+
+The miniplayer is the main window in a small layout. Opening it renames the
+window to `SONE Miniplayer` and asks for the miniplayer size; leaving it renames
+the window back to `SONE` and restores the previous size. SONE does not ask the
+compositor to float the window, so on a tiling compositor add a rule that floats
+it by its title.
+
+On Hyprland, a window rule that matches the title is not applied when a window
+is renamed, so react to the title change instead. Hyprland does not let a
+floating window resize itself, so the miniplayer size is set here (`x` is the
+width, `y` the height):
+
+```lua
+hl.on("window.title", function(w)
+    if w.title == "SONE Miniplayer" then
+        hl.dispatch(hl.dsp.window.float({ action = "enable", window = w }))
+        hl.dispatch(hl.dsp.window.resize({ x = 370, y = 195, window = w }))
+    elseif w.title == "SONE" then
+        hl.dispatch(hl.dsp.window.float({ action = "disable", window = w }))
+    end
+end)
+```
+
+A window restored from the tray while the miniplayer is open starts with the
+`SONE Miniplayer` title, so float and size that title with a window rule as well:
+
+```lua
+hl.window_rule({ match = { title = "^SONE Miniplayer$" }, float = true, size = { 370, 195 } })
+```
+
 ## FAQ
 
 <details>

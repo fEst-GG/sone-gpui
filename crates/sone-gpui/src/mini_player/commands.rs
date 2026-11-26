@@ -1,7 +1,7 @@
 use gpui_kit::*;
 use tidal_client::tidal_api::TidalTrack;
 
-use crate::main_window::MainWindow;
+use super::MiniPlayer;
 use crate::menu::MenuHost;
 use crate::navigation::{AppView, MixInfo, PlaylistSummary, ViewSelected};
 use crate::playback::PlaybackSource;
@@ -22,13 +22,13 @@ pub fn is_navigable(source: &PlaybackSource) -> bool {
     NAVIGABLE_SOURCES.contains(&source.kind.as_str())
 }
 
-pub fn focus_main(cx: &mut App) {
-    MainWindow::show(cx);
+pub fn leave_mini_player(cx: &mut App) {
+    MiniPlayer::global(cx).update(cx, |mini, cx| mini.close(cx));
     cx.activate(true);
 }
 
 fn show_view(view: AppView, cx: &mut App) {
-    focus_main(cx);
+    leave_mini_player(cx);
     MenuHost::global(cx).update(cx, |_, cx| cx.emit(ViewSelected(view)));
 }
 

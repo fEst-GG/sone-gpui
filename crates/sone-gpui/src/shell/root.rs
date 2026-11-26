@@ -17,7 +17,6 @@ use crate::idle_inhibition::IdleInhibition;
 use crate::lyrics::LyricsCache;
 use crate::maximized_player::{MaximizedPlayer, MaximizedView};
 use crate::menu::MenuHost;
-use crate::mini_player::MiniPlayer;
 use crate::navigation::FeedUnseen;
 use crate::now_playing::Drawer;
 use crate::pages::CurrentUser;
@@ -42,6 +41,7 @@ pub struct RootView {
     signal_path: Entity<SignalPathView>,
     proxy_notice: Entity<ProxyNotice>,
     settings_sheet: Option<(Entity<SettingsSheet>, Subscription)>,
+    mini_view: Option<AnyView>,
     is_signing_out: bool,
     title_bar_mode: TitleBarMode,
     session_retry: SessionRetry,
@@ -98,6 +98,7 @@ impl RootView {
             signal_path,
             proxy_notice,
             settings_sheet: None,
+            mini_view: None,
             player,
             is_signing_out: false,
             title_bar_mode,
@@ -153,6 +154,24 @@ impl RootView {
     pub fn set_title_bar_mode(&mut self, title_bar_mode: TitleBarMode, cx: &mut Context<Self>) {
         self.title_bar_mode = title_bar_mode;
         cx.notify();
+    }
+
+    pub fn set_mini_view(&mut self, view: Option<AnyView>, cx: &mut Context<Self>) {
+        self.mini_view = view;
+        cx.notify();
+    }
+
+    #[cfg(test)]
+    pub fn mini_view(&self) -> Option<&AnyView> {
+        self.mini_view.as_ref()
+    }
+
+    #[cfg(test)]
+    pub fn layout(&self) -> Option<&Entity<Layout>> {
+        match &self.screen {
+            Screen::Library(layout) => Some(layout),
+            Screen::Login(_) => None,
+        }
     }
 
     pub fn attach_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -290,7 +309,6 @@ impl RootView {
         clear_images(cx);
         Drawer::global(cx).update(cx, |drawer, cx| drawer.close(cx));
         MaximizedPlayer::global(cx).update(cx, |state, cx| state.set_open(false, cx));
-        MiniPlayer::global(cx).update(cx, |mini, cx| mini.close(cx));
         SettingsHost::global(cx).update(cx, |host, cx| host.close(cx));
         self.dismiss_menus(cx);
         FeedUnseen::global(cx).update(cx, |feed_unseen, cx| feed_unseen.reset(cx));
@@ -315,6 +333,9 @@ impl RootView {
 impl Render for RootView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         ArtworkCache::schedule_eviction(cx);
+        if let Some(view) = &self.mini_view {
+            return view.clone().into_any_element();
+        }
         let theme = *DerivedTheme::global(cx);
         let content = match &self.screen {
             Screen::Login(login) => login.clone().into_any_element(),
@@ -342,6 +363,7 @@ impl Render for RootView {
             .child(render_pointer_exit_listener())
             .child(Toaster::global(cx))
             .child(MenuHost::global(cx))
+            .into_any_element()
     }
 }
 

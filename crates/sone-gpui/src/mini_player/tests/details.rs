@@ -1,7 +1,7 @@
 use gpui_kit::{point, px, size, Modifiers, MouseButton, TestAppContext};
 
 use super::controls::{click, collect_views, open_mini, read};
-use super::{open_fixture, open_main_window, play_tracks, toggle, view_of, visual_of};
+use super::{open_fixture, play_tracks, toggle, view_of, visual_of};
 use crate::now_playing::test_support::draw;
 use crate::playback::notification_tests::count_notifications;
 use crate::playback::Repeat;
@@ -17,8 +17,7 @@ fn a_source_that_cannot_be_opened_is_plain_text(cx: &mut TestAppContext) {
         "search",
     );
     toggle(&fixture, cx);
-    let mut visual = visual_of(&fixture, cx);
-    open_main_window(&fixture, cx);
+    let mut visual = visual_of(cx);
     let views = collect_views(&mut visual);
     draw(&mut visual);
 
@@ -94,7 +93,7 @@ fn an_error_shown_before_the_window_opened_is_not_shown_again(cx: &mut TestAppCo
     let fixture = open_fixture(cx, &[1]);
     cx.update(|cx| Toaster::show("Old error", ToastKind::Error, cx));
     fixture.mini.update(cx, |mini, cx| mini.open(cx));
-    let mut visual = visual_of(&fixture, cx);
+    let mut visual = visual_of(cx);
 
     visual.update(|_, cx| Toaster::show("Saved", ToastKind::Success, cx));
     draw(&mut visual);

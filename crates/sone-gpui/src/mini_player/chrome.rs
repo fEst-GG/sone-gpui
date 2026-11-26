@@ -76,7 +76,7 @@ impl MiniView {
             .bg(background)
             .opacity(opacity)
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_click(|_, window, cx| MiniPlayer::close_from_window(window, cx))
+            .on_click(|_, _, cx| MiniPlayer::global(cx).update(cx, |mini, cx| mini.close(cx)))
             .child(
                 svg()
                     .path("icons/x.svg")

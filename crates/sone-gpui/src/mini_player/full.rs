@@ -6,7 +6,7 @@ use tidal_client::tidal_api::TidalTrack;
 
 use super::buttons::ButtonStyle;
 use super::colors::VibrantColors;
-use super::commands::focus_main;
+use super::commands::leave_mini_player;
 use super::layout::{fit_full_art, Metrics};
 use super::text::TextSizes;
 use super::view::MiniView;
@@ -59,7 +59,7 @@ impl MiniView {
                     .items_center()
                     .justify_center()
                     .cursor_pointer()
-                    .on_click(|_, _, cx| focus_main(cx))
+                    .on_click(|_, _, cx| leave_mini_player(cx))
                     .child(
                         div()
                             .debug_selector(|| "mini-art".to_string())

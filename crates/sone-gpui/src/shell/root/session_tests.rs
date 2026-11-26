@@ -133,7 +133,6 @@ fn a_rejected_session_closes_the_player_surfaces_and_forgets_the_lyrics(cx: &mut
         MiniPlayer::init(player.clone(), cx);
         Drawer::global(cx).update(cx, |drawer, cx| drawer.toggle(cx));
         MaximizedPlayer::global(cx).update(cx, |state, cx| state.set_open(true, cx));
-        MiniPlayer::global(cx).update(cx, |mini, cx| mini.open(cx));
         LyricsCache::store(1, Lyrics::default(), cx);
     });
 
@@ -145,7 +144,34 @@ fn a_rejected_session_closes_the_player_surfaces_and_forgets_the_lyrics(cx: &mut
     cx.update(|_, cx| {
         assert!(!Drawer::global(cx).read(cx).is_open());
         assert!(!MaximizedPlayer::global(cx).read(cx).is_open());
-        assert!(!MiniPlayer::global(cx).read(cx).is_open());
         assert!(LyricsCache::read(1, cx).is_none());
     });
+}
+
+#[gpui_kit::test]
+fn a_rejected_session_keeps_the_mini_player(cx: &mut TestAppContext) {
+    let server = connect_library(cx, |_| {});
+    serve_next_stream(&server);
+    let (root, _sink, _reports, cx) = open_root(cx);
+    let player = root.read_with(cx, |root, _| root.player.clone());
+    let source = PlaybackSource {
+        kind: "playlist".into(),
+        id: "p".into(),
+        name: "Road".into(),
+    };
+    player.update(cx, |player, cx| {
+        player.play_queue(make_tracks(&[1]), 0, source, cx)
+    });
+    cx.update(|_, cx| {
+        MaximizedPlayer::init(player.clone(), cx);
+        MiniPlayer::init(player.clone(), cx);
+        MiniPlayer::global(cx).update(cx, |mini, cx| mini.open(cx));
+    });
+
+    root.update(cx, |root, cx| root.reject_session(cx));
+    wait_until(cx, |cx| {
+        root.read_with(cx, |root, _| matches!(root.screen, Screen::Login(_)))
+    });
+
+    assert!(cx.update(|_, cx| MiniPlayer::global(cx).read(cx).is_open()));
 }

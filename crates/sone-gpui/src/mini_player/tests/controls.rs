@@ -4,7 +4,9 @@ use std::time::Duration;
 
 use gpui_kit::{point, px, size, Modifiers, TestAppContext, VisualTestContext};
 
-use super::{current_id, open_fixture, open_main_window, toggle, visual_of, window_count, Fixture};
+use super::{
+    current_id, open_fixture, read_window_title, toggle, visual_of, window_count, Fixture,
+};
 use crate::collection::test_support::wait_until;
 use crate::menu::MenuHost;
 use crate::navigation::{AppView, ViewSelected};
@@ -27,7 +29,7 @@ pub(super) fn open_mini(
 ) -> (Fixture, VisualTestContext) {
     let fixture = open_fixture(cx, playing);
     toggle(&fixture, cx);
-    let mut visual = visual_of(&fixture, cx);
+    let mut visual = visual_of(cx);
     visual.simulate_resize(size(px(window.0), px(window.1)));
     draw(&mut visual);
     (fixture, visual)
@@ -185,16 +187,21 @@ pub(super) fn collect_views(visual: &mut VisualTestContext) -> Rc<RefCell<Vec<Ap
 }
 
 #[gpui_kit::test]
-fn the_title_the_artist_and_the_source_open_their_pages_in_the_main_window(
+fn the_title_the_artist_and_the_source_open_their_pages_in_the_main_layout(
     cx: &mut TestAppContext,
 ) {
-    let (fixture, mut visual) = open_mini(cx, &[1], (372., 196.));
-    open_main_window(&fixture, cx);
+    let fixture = open_fixture(cx, &[1]);
+    let mut visual = visual_of(cx);
     let views = collect_views(&mut visual);
 
-    click(&mut visual, "mini-title");
-    click(&mut visual, "mini-artist");
-    click(&mut visual, "mini-source");
+    for selector in ["mini-title", "mini-artist", "mini-source"] {
+        toggle(&fixture, cx);
+        visual.simulate_resize(size(px(372.), px(196.)));
+        draw(&mut visual);
+        click(&mut visual, selector);
+        visual.run_until_parked();
+        assert!(!fixture.mini.read_with(cx, |mini, _| mini.is_open()));
+    }
 
     let views = views.borrow();
     assert_eq!(views.len(), 3);
@@ -216,32 +223,26 @@ fn the_title_the_artist_and_the_source_open_their_pages_in_the_main_window(
 }
 
 #[gpui_kit::test]
-fn the_art_brings_the_main_window_back_when_it_was_closed_to_the_tray(cx: &mut TestAppContext) {
+fn the_art_brings_the_main_layout_back(cx: &mut TestAppContext) {
     let (fixture, mut visual) = open_mini(cx, &[1], (372., 196.));
-    let player = fixture.player.clone();
-    cx.update(|cx| {
-        crate::main_window::MainWindow::init(
-            player,
-            crate::window_chrome::TitleBarMode::Native,
-            true,
-            cx,
-        )
-    });
-    assert_eq!(window_count(cx), 1);
 
     click(&mut visual, "mini-art");
+    visual.run_until_parked();
 
-    assert_eq!(window_count(cx), 2);
+    assert_eq!(window_count(cx), 1);
+    assert!(!fixture.mini.read_with(cx, |mini, _| mini.is_open()));
+    assert_eq!(read_window_title(cx).as_deref(), Some("SONE"));
 }
 
 #[gpui_kit::test]
-fn the_close_button_closes_the_window(cx: &mut TestAppContext) {
+fn the_close_button_brings_the_main_layout_back(cx: &mut TestAppContext) {
     let (fixture, mut visual) = open_mini(cx, &[1], (372., 196.));
     let close = visual.debug_bounds("mini-close").unwrap();
     visual.simulate_click(close.center(), Modifiers::default());
     cx.run_until_parked();
-    assert_eq!(window_count(cx), 0);
+    assert_eq!(window_count(cx), 1);
     assert!(!fixture.mini.read_with(cx, |mini, _| mini.is_open()));
+    assert_eq!(read_window_title(cx).as_deref(), Some("SONE"));
 }
 
 #[gpui_kit::test]

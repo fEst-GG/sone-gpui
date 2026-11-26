@@ -9,8 +9,11 @@ use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
 use super::{MediaSession, MprisSink};
 use crate::collection::test_support::open_library;
 use crate::deep_link::DeepLinks;
+use crate::main_window::MainWindow;
 use crate::maximized_player::MaximizedPlayer;
+use crate::mini_player::MiniPlayer;
 use crate::playback::{PlaybackSource, Player, Seeked};
+use crate::window_chrome::TitleBarMode;
 
 #[derive(Clone, Default)]
 struct RecordingSink(Rc<RefCell<Vec<MprisCommand>>>);
@@ -185,4 +188,29 @@ fn a_tidal_link_opened_over_mpris_reaches_the_deep_links(cx: &mut TestAppContext
     let pending =
         cx.update(|cx| DeepLinks::global(cx).update(cx, |deep_links, _| deep_links.take_pending()));
     assert_eq!(pending.as_deref(), Some("tidal://album/7"));
+}
+
+#[gpui_kit::test]
+fn a_tidal_link_opened_over_mpris_shows_the_main_layout(cx: &mut TestAppContext) {
+    let fixture = open_session(cx);
+    play(&fixture, &[1], cx);
+    let player = fixture.player.clone();
+    cx.update(|cx| {
+        MiniPlayer::init(player.clone(), cx);
+        MainWindow::init(player, TitleBarMode::Native, true, cx);
+        MainWindow::show(cx);
+        MiniPlayer::global(cx).update(cx, |mini, cx| mini.open(cx));
+    });
+    cx.run_until_parked();
+
+    fixture
+        .requests
+        .send(MprisRequest::OpenUri {
+            uri: "tidal://album/7".into(),
+        })
+        .unwrap();
+    cx.run_until_parked();
+
+    assert!(!cx.update(|cx| MiniPlayer::global(cx).read(cx).is_open()));
+    assert_eq!(cx.update(|cx| cx.windows().len()), 1);
 }

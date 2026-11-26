@@ -1,20 +1,22 @@
 use gpui_kit::{point, px, Modifiers, TestAppContext};
 
-use super::{current_id, open_fixture, toggle, view_of, visual_of, window_count};
+use super::{
+    current_id, open_fixture, read_window_title, toggle, view_of, visual_of, window_count,
+};
 use crate::collection::test_support::wait_until;
 use crate::now_playing::test_support::draw;
 
 #[gpui_kit::test]
-fn escape_and_the_close_button_close_the_window_and_the_open_state(cx: &mut TestAppContext) {
+fn escape_brings_the_main_layout_back(cx: &mut TestAppContext) {
     let fixture = open_fixture(cx, &[1]);
     toggle(&fixture, cx);
-    let handle = fixture.mini.read_with(cx, |mini, _| mini.handle.unwrap());
-    let mut visual = gpui_kit::VisualTestContext::from_window(handle, cx);
+    let mut visual = visual_of(cx);
     visual.simulate_keystrokes("escape");
     visual.run_until_parked();
 
-    assert_eq!(window_count(cx), 0);
+    assert_eq!(window_count(cx), 1);
     assert!(!fixture.mini.read_with(cx, |mini, _| mini.is_open()));
+    assert_eq!(read_window_title(cx).as_deref(), Some("SONE"));
 }
 
 #[gpui_kit::test]
@@ -24,7 +26,7 @@ fn the_pointer_over_the_window_brings_the_handle_and_the_buttons_up_and_leaving_
     let fixture = open_fixture(cx, &[1]);
     toggle(&fixture, cx);
     let view = view_of(&fixture, cx);
-    let mut visual = visual_of(&fixture, cx);
+    let mut visual = visual_of(cx);
     assert_eq!(view.read_with(&visual, |view, _| view.chrome.target()), 0.);
 
     let container = visual.debug_bounds("mini-container").unwrap();
@@ -42,7 +44,7 @@ fn the_pointer_over_the_window_brings_the_handle_and_the_buttons_up_and_leaving_
 fn space_right_and_left_drive_the_player_from_the_mini_window(cx: &mut TestAppContext) {
     let fixture = open_fixture(cx, &[1, 2, 3]);
     toggle(&fixture, cx);
-    let mut visual = visual_of(&fixture, cx);
+    let mut visual = visual_of(cx);
     wait_until(&mut visual, |cx| {
         fixture
             .player

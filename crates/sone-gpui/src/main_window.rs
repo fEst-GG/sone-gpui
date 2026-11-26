@@ -1,12 +1,14 @@
 use gpui_kit::*;
 
 use crate::menu::MenuHost;
+use crate::mini_player::{MiniPlayer, MIN_SIZE};
 use crate::playback::Player;
 use crate::shell::RootView;
 use crate::tray::Tray;
 use crate::window_chrome::TitleBarMode;
 
 const DEFAULT_SIZE: (f32, f32) = (1200., 800.);
+const WINDOW_TITLE: &str = "SONE";
 
 pub struct MainWindow {
     player: Entity<Player>,
@@ -55,12 +57,18 @@ impl MainWindow {
         if let Some(view) = view {
             view.update(cx, |root, cx| root.set_title_bar_mode(title_bar_mode, cx));
         }
-        if let Some(handle) = handle {
+        let is_mini_open = MiniPlayer::try_global(cx).is_some_and(|mini| mini.read(cx).is_open());
+        if let Some(handle) = handle.filter(|_| !is_mini_open) {
             let decorations = Self::resolve_decorations(title_bar_mode);
             handle
                 .update(cx, |_, window, _| window.request_decorations(decorations))
                 .ok();
         }
+    }
+
+    pub fn show_main_layout(cx: &mut App) {
+        MiniPlayer::global(cx).update(cx, |mini, cx| mini.close(cx));
+        Self::show(cx);
     }
 
     pub fn show(cx: &mut App) {
@@ -74,9 +82,18 @@ impl MainWindow {
         }
     }
 
-    pub fn is_open(cx: &App) -> bool {
-        cx.try_global::<Self>()
-            .is_some_and(|state| state.handle.is_some())
+    pub(crate) fn handle(cx: &App) -> Option<AnyWindowHandle> {
+        cx.try_global::<Self>().and_then(|state| state.handle)
+    }
+
+    pub(crate) fn view(cx: &App) -> Option<Entity<RootView>> {
+        cx.try_global::<Self>().and_then(|state| state.view.clone())
+    }
+
+    pub(crate) fn restore_chrome(window: &mut Window, cx: &App) {
+        window.set_window_title(WINDOW_TITLE);
+        window.set_background_appearance(WindowBackgroundAppearance::Opaque);
+        window.request_decorations(Self::resolve_decorations(Self::title_bar_mode(cx)));
     }
 
     pub fn close(window: &mut Window, cx: &mut App) {
@@ -107,12 +124,14 @@ impl MainWindow {
             window_decorations: Some(decorations),
             window_bounds: Some(bounds),
             titlebar: Some(TitlebarOptions {
-                title: Some("SONE".into()),
+                title: Some(WINDOW_TITLE.into()),
                 ..Default::default()
             }),
+            window_min_size: Some(size(px(MIN_SIZE.0), px(MIN_SIZE.1))),
             app_id: Some("sone-gpui".into()),
             ..Default::default()
         };
+        let options = MiniPlayer::adapt_window_options(options, cx);
         let window_result = crate::appearance::open_window(options, cx, move |window, cx| {
             window.on_window_should_close(cx, |window, cx| {
                 Self::prepare_close(window, cx);
@@ -134,6 +153,7 @@ impl MainWindow {
                 let state = cx.global_mut::<Self>();
                 state.handle = Some(handle);
                 state.view = Some(view);
+                MiniPlayer::sync_window(cx);
             }
             Err(e) => log::error!("the main window did not open: {e}"),
         }
@@ -141,8 +161,16 @@ impl MainWindow {
 
     pub(crate) fn prepare_close(window: &mut Window, cx: &mut App) {
         MenuHost::global(cx).update(cx, |host, cx| host.dismiss(window, cx));
+        let bounds = window.window_bounds();
+        let bounds = match MiniPlayer::detach(cx) {
+            Some(size) => WindowBounds::Windowed(Bounds {
+                size,
+                ..bounds.get_bounds()
+            }),
+            None => bounds,
+        };
         let state = cx.global_mut::<Self>();
-        state.bounds = Some(window.window_bounds());
+        state.bounds = Some(bounds);
         state.handle = None;
     }
 }

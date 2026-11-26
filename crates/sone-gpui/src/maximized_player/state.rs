@@ -1,6 +1,7 @@
 use gpui_kit::*;
 
 use crate::idle_inhibition::IdleInhibition;
+use crate::mini_player::MiniPlayer;
 use crate::playback::Player;
 
 const IDLE_HOLDER: &str = "default";
@@ -46,7 +47,8 @@ impl MaximizedPlayer {
 
     pub fn set_open(&mut self, is_open: bool, cx: &mut Context<Self>) {
         let has_track = self.player.read(cx).current_track().is_some();
-        if self.is_open == is_open || (is_open && !has_track) {
+        let is_mini_open = MiniPlayer::try_global(cx).is_some_and(|mini| mini.read(cx).is_open());
+        if self.is_open == is_open || (is_open && (!has_track || is_mini_open)) {
             return;
         }
         self.is_open = is_open;

@@ -4,7 +4,7 @@ use tidal_client::tidal_api::TidalTrack;
 
 use super::buttons::ButtonStyle;
 use super::colors::VibrantColors;
-use super::commands::focus_main;
+use super::commands::leave_mini_player;
 use super::layout::{fit_narrow_art, Metrics, NarrowControls};
 use super::text::TextSizes;
 use super::view::MiniView;
@@ -27,7 +27,7 @@ pub(super) fn render_cover(track: &TidalTrack, size: f32, image_size: u32) -> St
         .overflow_hidden()
         .rounded(px(ART_RADIUS))
         .cursor_pointer()
-        .on_click(|_, _, cx| focus_main(cx))
+        .on_click(|_, _, cx| leave_mini_player(cx))
         .child(TidalImage::new(url, ImageKind::Album).rounded(px(ART_RADIUS)))
 }
 
