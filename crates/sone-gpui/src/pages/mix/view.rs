@@ -14,7 +14,7 @@ use crate::pages::detail_header::DetailHeader;
 use crate::pages::links::render_artist_links;
 use crate::pages::loading::LoadState;
 use crate::pages::not_found::render_not_found_content;
-use crate::pages::page::{render_page_container, render_page_root};
+use crate::pages::page::{page_side_padding, render_page_container, render_page_root};
 use crate::pages::skeleton::{render_detail_skeleton, DetailKind};
 use crate::pages::text::format_track_count;
 use gpui_kit::prelude::FluentBuilder;
@@ -190,7 +190,7 @@ impl MixView {
         let is_this_source = player
             .source()
             .is_some_and(|source| source.is_from(self.source_kind(), &self.mix_id));
-        let mut list = div().px_8().pb_8();
+        let mut list = div().px(page_side_padding(cx)).pb_8();
         if data.tracks.is_empty() {
             return render_page_container().child(
                 list.py_16().text_center().child(

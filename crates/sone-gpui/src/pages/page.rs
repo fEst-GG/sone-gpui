@@ -5,8 +5,29 @@ use gpui_kit::*;
 
 use crate::appearance::{DerivedTheme, SCROLLBAR_WIDTH};
 use crate::motion::SKELETON_MAX_FPS;
+use crate::window_layout::AdaptiveLayout;
 
 pub const PAGE_MAX_WIDTH: f32 = 1520.;
+const PAGE_SIDE_PADDING: f32 = 32.;
+const MOBILE_PAGE_SIDE_PADDING: f32 = 16.;
+
+fn is_mobile(cx: &App) -> bool {
+    AdaptiveLayout::try_global(cx).is_some_and(|layout| layout.read(cx).class().uses_mobile_shell())
+}
+
+pub fn mobile_row_inset(cx: &App) -> Pixels {
+    match is_mobile(cx) {
+        true => px(MOBILE_PAGE_SIDE_PADDING),
+        false => px(0.),
+    }
+}
+
+pub fn page_side_padding(cx: &App) -> Pixels {
+    match is_mobile(cx) {
+        true => px(MOBILE_PAGE_SIDE_PADDING),
+        false => px(PAGE_SIDE_PADDING),
+    }
+}
 
 pub fn render_page_root(theme: &DerivedTheme) -> Div {
     div().w_full().min_h_full().bg(linear_gradient(

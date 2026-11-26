@@ -11,6 +11,7 @@ use crate::library::track_rows::{
 };
 use crate::motion::spin;
 use crate::pages::detail_header::HeaderMetrics;
+use crate::pages::page::page_side_padding;
 
 const ROW_ID_BASE: usize = 1_000_000;
 pub(super) const HEADING_HEIGHT: f32 = 83.;
@@ -65,7 +66,7 @@ impl PlaylistView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         match item {
-            RecommendedItem::Heading => self.render_recommended_heading(theme),
+            RecommendedItem::Heading => self.render_recommended_heading(theme, cx),
             RecommendedItem::ColumnHeader if HeaderMetrics::PLAYLIST.resolve(cx).is_stacked() => {
                 div().into_any_element()
             }
@@ -82,9 +83,9 @@ impl PlaylistView {
         }
     }
 
-    fn render_recommended_heading(&self, theme: &DerivedTheme) -> AnyElement {
+    fn render_recommended_heading(&self, theme: &DerivedTheme, cx: &App) -> AnyElement {
         render_page_column()
-            .px_8()
+            .px(page_side_padding(cx))
             .pt_10()
             .pb(px(22.))
             .child(
@@ -128,7 +129,7 @@ impl PlaylistView {
             ..RowContent::new(ROW_ID_BASE + row, track)
         };
         render_page_column()
-            .px_8()
+            .px(page_side_padding(cx))
             .child(render_track_row(
                 content,
                 TrackColumns::PLAYLIST,
@@ -149,7 +150,7 @@ impl PlaylistView {
             .text_color(theme.text_primary);
         let icon = if is_loading { spin(icon) } else { icon };
         render_page_column()
-            .px_8()
+            .px(page_side_padding(cx))
             .pt_6()
             .pb_8()
             .flex()

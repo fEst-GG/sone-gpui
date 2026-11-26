@@ -45,7 +45,6 @@ impl RowContent {
                 .flex()
                 .items_center()
                 .gap(px(12.))
-                .px(px(16.))
                 .py(px(8.))
                 .rounded_md(),
             RowStyle::Feed => base.flex().items_center().gap_4().p_2().rounded_md(),

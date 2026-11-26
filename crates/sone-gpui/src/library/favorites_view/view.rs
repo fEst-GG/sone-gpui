@@ -18,6 +18,7 @@ use crate::library::track_rows::{render_track_row, RowContent, RowPlayback, Trac
 use crate::menu::TrackTarget;
 use crate::navigation::{AppView, ViewSelected};
 use crate::pages::detail_header::HeaderMetrics;
+use crate::pages::page::page_side_padding;
 use crate::pages::page::render_list_backdrop;
 
 const SKELETON_ROW_COUNT: usize = 10;
@@ -107,7 +108,7 @@ impl FavoritesView {
             ListItem::Tabs => self.render_tabs(cx),
             ListItem::ColumnHeader => self.render_column_header(theme, cx),
             ListItem::Skeleton => render_page_column()
-                .px_8()
+                .px(page_side_padding(cx))
                 .child(render_skeleton_row(true, theme, cx))
                 .into_any_element(),
             ListItem::Track(track_match) => self.render_track(index, *track_match, theme, cx),
@@ -146,7 +147,7 @@ impl FavoritesView {
             on_add: None,
         };
         render_page_column()
-            .px_8()
+            .px(page_side_padding(cx))
             .child(render_track_row(
                 content,
                 TrackColumns::FAVORITES,

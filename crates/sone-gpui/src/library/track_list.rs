@@ -148,7 +148,6 @@ pub(crate) fn render_skeleton_row(
             .flex()
             .items_center()
             .gap(px(12.))
-            .px(px(16.))
             .py(px(8.))
             .child(
                 div()

@@ -291,7 +291,7 @@ impl Render for PlaylistView {
                                 range
                                     .map(|item| match item {
                                         0 => this.render_header(&theme, window, cx),
-                                        1 => this.render_filter(),
+                                        1 => this.render_filter(cx),
                                         2 => this.render_column_header(&theme, cx),
                                         item => {
                                             let row = item - LEADING_ITEM_COUNT;

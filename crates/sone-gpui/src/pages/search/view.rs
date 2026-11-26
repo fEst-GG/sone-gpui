@@ -10,7 +10,7 @@ use crate::navigation::SearchTab;
 use crate::pages::detail::render_secondary_go_back;
 use crate::pages::load_error::render_load_error;
 use crate::pages::loading::LoadState;
-use crate::pages::page::{render_page_container, render_page_root};
+use crate::pages::page::{mobile_row_inset, render_page_container, render_page_root};
 use crate::pages::skeleton::render_search_skeleton;
 use crate::section_header::{HeaderSize, SectionHeader, ViewAll, ViewAllStyle};
 use crate::tab::Tab;
@@ -69,6 +69,7 @@ impl SearchView {
         let mut list = div()
             .flex()
             .flex_col()
+            .px(mobile_row_inset(cx))
             .child(render_track_header(columns, theme, cx));
         for (index, track) in results.tracks.iter().take(limit).enumerate() {
             let is_active = is_this_source && current_id == Some(track.id);

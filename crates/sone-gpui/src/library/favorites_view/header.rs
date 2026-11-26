@@ -8,6 +8,7 @@ use crate::library::track_list::render_page_column;
 use crate::offline::DownloadToggle;
 use crate::pages::controls::render_source_buttons;
 use crate::pages::detail_header::{DetailHeader, HeaderMetrics};
+use crate::pages::page::page_side_padding;
 use crate::tab::Tab;
 
 pub(super) const HEADER_HEIGHT: f32 = 430.;
@@ -86,7 +87,7 @@ impl FavoritesView {
                 .into_any_element()])
             .footer(
                 div()
-                    .px_8()
+                    .px(page_side_padding(cx))
                     .pb(px(metrics.row_bottom()))
                     .child(self.filter.clone()),
             )
@@ -120,7 +121,7 @@ impl FavoritesView {
             })
             .collect();
         render_page_column()
-            .px_8()
+            .px(page_side_padding(cx))
             .pb(px(metrics.row_bottom()))
             .h(px(measure_tabs(metrics)))
             .flex()

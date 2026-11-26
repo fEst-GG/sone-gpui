@@ -9,6 +9,7 @@ use crate::library::track_list::{
 };
 use crate::library::track_rows::{render_track_row, RowContent, RowPlayback, TrackColumns};
 use crate::library::track_sort::SortColumn;
+use crate::pages::page::page_side_padding;
 use crate::window_layout::AdaptiveLayout;
 
 impl PlaylistView {
@@ -70,9 +71,9 @@ impl PlaylistView {
             .into_any_element()
     }
 
-    pub(super) fn render_filter(&self) -> AnyElement {
+    pub(super) fn render_filter(&self, cx: &App) -> AnyElement {
         render_page_column()
-            .px_8()
+            .px(page_side_padding(cx))
             .pb(px(15.))
             .child(self.filter.clone())
             .into_any_element()
@@ -87,7 +88,7 @@ impl PlaylistView {
         let index = self.resolve_position(row);
         let Some(track) = self.tracks.get(index) else {
             return render_page_column()
-                .px_8()
+                .px(page_side_padding(cx))
                 .child(render_skeleton_row(self.is_user_playlist, theme, cx))
                 .into_any_element();
         };
@@ -107,7 +108,7 @@ impl PlaylistView {
             ..RowContent::new(index, track)
         };
         render_page_column()
-            .px_8()
+            .px(page_side_padding(cx))
             .child(render_track_row(
                 content,
                 columns,

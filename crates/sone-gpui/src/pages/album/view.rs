@@ -20,7 +20,7 @@ use crate::pages::json::JsonExt;
 use crate::pages::links::{parse_artist_refs, render_artist_links};
 use crate::pages::loading::LoadState;
 use crate::pages::not_found::render_not_found_content;
-use crate::pages::page::{render_page_container, render_page_root};
+use crate::pages::page::{page_side_padding, render_page_container, render_page_root};
 use crate::pages::skeleton::{render_detail_skeleton, DetailKind};
 use crate::pages::text::{
     format_long_release_date, format_track_count, release_year, resolve_quality_tier,
@@ -242,7 +242,12 @@ impl AlbumView {
             }
         }
         let is_multi_volume = volumes.len() > 1;
-        let mut list = div().flex().flex_col().px_8().pt_4().pb_2();
+        let mut list = div()
+            .flex()
+            .flex_col()
+            .px(page_side_padding(cx))
+            .pt_4()
+            .pb_2();
         for (volume, indices) in volumes {
             if is_multi_volume {
                 list = list.child(
@@ -278,7 +283,7 @@ impl AlbumView {
         render_page_container().child(list)
     }
 
-    fn render_footer(&self, data: &AlbumData, theme: &DerivedTheme) -> Div {
+    fn render_footer(&self, data: &AlbumData, theme: &DerivedTheme, cx: &App) -> Div {
         let total: u32 = data.tracks.iter().map(|track| track.duration).sum();
         let release = data
             .album
@@ -294,7 +299,7 @@ impl AlbumView {
         }
         render_page_container().child(
             div()
-                .px_8()
+                .px(page_side_padding(cx))
                 .pt_4()
                 .pb_8()
                 .text_color(theme.text_disabled)
@@ -335,7 +340,7 @@ impl Render for AlbumView {
                 .child(self.render_header(data, &theme, window, cx))
                 .child(self.render_tracks(data, &theme, cx))
                 .when(!data.tracks.is_empty(), |this| {
-                    this.child(self.render_footer(data, &theme))
+                    this.child(self.render_footer(data, &theme, cx))
                 })
                 .child(render_page_container().children(data.sections.iter().cloned()))
                 .into_any_element(),

@@ -81,6 +81,27 @@ fn the_mobile_header_keeps_the_tabs_below_the_controls(cx: &mut TestAppContext) 
 }
 
 #[gpui_kit::test]
+fn the_mobile_page_content_lines_up_at_the_side_padding(cx: &mut TestAppContext) {
+    const MOBILE_SIDE_PADDING: f32 = 16.;
+    let cx = open_loved_tracks(cx);
+    apply_window_size(cx, 620., 680.);
+    cx.simulate_resize(size(px(620.), px(680.)));
+    settle(cx);
+
+    let lefts = ["favorites-play", "favorites-Tracks", "track-cover-3"]
+        .map(|selector| read_bounds(cx, selector).origin.x);
+
+    assert_eq!(lefts, [MOBILE_SIDE_PADDING; 3]);
+
+    apply_window_size(cx, 1278., 900.);
+    cx.simulate_resize(size(px(1278.), px(900.)));
+    settle(cx);
+    let desktop_lefts =
+        ["favorites-play", "favorites-Tracks"].map(|selector| read_bounds(cx, selector).origin.x);
+    assert_eq!(desktop_lefts, [32.; 2]);
+}
+
+#[gpui_kit::test]
 fn the_header_adapts_to_short_desktop_and_mobile_windows(cx: &mut TestAppContext) {
     let cx = open_loved_tracks(cx);
     let cases = [

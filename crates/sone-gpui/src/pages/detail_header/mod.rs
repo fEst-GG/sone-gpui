@@ -7,7 +7,7 @@ use gpui_kit::*;
 
 pub use self::metrics::HeaderMetrics;
 use super::measure::MeasuredSize;
-use super::page::render_page_container;
+use super::page::{page_side_padding, render_page_container};
 use crate::appearance::{render_tracked_text, DerivedTheme, TypeRole};
 
 #[derive(IntoElement)]
@@ -132,9 +132,10 @@ fn render_text(
 impl RenderOnce for DetailHeader {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let metrics = self.metrics.resolve(cx);
+        let side_padding = page_side_padding(cx);
         let text = render_text(metrics, self.label, self.title, &self.theme).children(self.details);
         let summary = div()
-            .px_8()
+            .px(side_padding)
             .pt(px(metrics.summary_top))
             .pb(px(metrics.summary_bottom))
             .flex()
@@ -151,7 +152,7 @@ impl RenderOnce for DetailHeader {
             )
             .child(text);
         let controls = div()
-            .px_8()
+            .px(side_padding)
             .pt(px(metrics.controls_top))
             .pb(px(metrics.controls_bottom))
             .flex()
