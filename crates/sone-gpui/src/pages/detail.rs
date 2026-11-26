@@ -33,8 +33,7 @@ pub fn render_go_back<V: EventEmitter<ViewSelected> + 'static>(cx: &mut Context<
 
 pub fn render_cover_box(content: AnyElement, theme: &DerivedTheme) -> Div {
     div()
-        .size(px(232.))
-        .flex_shrink_0()
+        .size_full()
         .rounded_lg()
         .overflow_hidden()
         .bg(theme.bg_surface_hover)

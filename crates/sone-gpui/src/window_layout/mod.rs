@@ -90,13 +90,11 @@ impl AdaptiveLayout {
             .map(|global| global.0.clone())
     }
 
-    #[cfg_attr(not(test), expect(dead_code))]
     pub fn class(&self) -> LayoutClass {
         self.size_class
             .map_or(LayoutClass::Wide, |size_class| size_class.layout)
     }
 
-    #[cfg_attr(not(test), expect(dead_code))]
     pub fn is_short(&self) -> bool {
         self.size_class
             .is_some_and(|size_class| size_class.is_short)

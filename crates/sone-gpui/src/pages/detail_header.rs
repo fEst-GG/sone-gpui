@@ -3,6 +3,10 @@ use gpui_kit::*;
 
 use super::page::render_page_container;
 use crate::appearance::{render_tracked_text, DerivedTheme, TypeRole};
+use crate::window_layout::{AdaptiveLayout, LayoutClass};
+
+const REGULAR_COVER_SIZE: f32 = 232.;
+const CONTROLS_HEIGHT: f32 = 42.5;
 
 #[derive(Clone, Copy)]
 pub struct HeaderMetrics {
@@ -15,6 +19,10 @@ pub struct HeaderMetrics {
     title_offset: f32,
     text_bottom: f32,
     is_text_clipped: bool,
+    cover_size: f32,
+    title_size: f32,
+    row_bottom: f32,
+    is_compact: bool,
 }
 
 impl HeaderMetrics {
@@ -28,6 +36,7 @@ impl HeaderMetrics {
         title_offset: -1.,
         text_bottom: 4.,
         is_text_clipped: true,
+        ..Self::STANDARD
     };
     pub const LOVED_TRACKS: Self = Self {
         summary_top: 32.,
@@ -39,6 +48,7 @@ impl HeaderMetrics {
         title_offset: -1.,
         text_bottom: 2.,
         is_text_clipped: false,
+        ..Self::STANDARD
     };
     pub const STANDARD: Self = Self {
         summary_top: 32.,
@@ -50,7 +60,64 @@ impl HeaderMetrics {
         title_offset: 0.,
         text_bottom: 4.,
         is_text_clipped: false,
+        cover_size: REGULAR_COVER_SIZE,
+        title_size: 42.,
+        row_bottom: 16.,
+        is_compact: false,
     };
+    const COMPACT: Self = Self {
+        summary_top: 16.,
+        summary_bottom: 16.,
+        controls_top: 8.,
+        controls_bottom: 12.,
+        label_line_height: Some(18.),
+        title_line_height: 40.,
+        title_offset: 0.,
+        text_bottom: 2.,
+        is_text_clipped: true,
+        cover_size: 140.,
+        title_size: 32.,
+        row_bottom: 8.,
+        is_compact: true,
+    };
+
+    pub fn resolve(self, cx: &App) -> Self {
+        let is_compact = AdaptiveLayout::try_global(cx).is_some_and(|layout| {
+            let layout = layout.read(cx);
+            let is_desktop = matches!(
+                layout.class(),
+                LayoutClass::Wide | LayoutClass::Narrow | LayoutClass::Rail
+            );
+            is_desktop && layout.is_short()
+        });
+        match is_compact {
+            true => Self::COMPACT,
+            false => self,
+        }
+    }
+
+    pub fn measure_height(self, regular_height: f32, footer_height: f32) -> f32 {
+        match self.is_compact {
+            true => {
+                self.summary_top
+                    + self.cover_size
+                    + self.summary_bottom
+                    + self.controls_top
+                    + CONTROLS_HEIGHT
+                    + self.controls_bottom
+                    + footer_height
+            }
+            false => regular_height,
+        }
+    }
+
+    pub fn row_bottom(self) -> f32 {
+        self.row_bottom
+    }
+
+    pub fn scale_to_cover(self, regular_size: f32) -> f32 {
+        regular_size * self.cover_size / REGULAR_COVER_SIZE
+    }
 }
 
 #[derive(IntoElement)]
@@ -135,7 +202,7 @@ fn render_text(
         .pb(px(metrics.text_bottom))
         .min_w_0()
         .when(metrics.is_text_clipped, |this| {
-            this.max_h(px(232.)).overflow_hidden()
+            this.max_h(px(metrics.cover_size)).overflow_hidden()
         })
         .child(
             div()
@@ -150,7 +217,7 @@ fn render_text(
         .child(
             div()
                 .mt(px(metrics.title_offset))
-                .text_size(px(42.))
+                .text_size(px(metrics.title_size))
                 .line_height(px(metrics.title_line_height))
                 .font_weight(TypeRole::DisplayMedium.emphasized_weight())
                 .text_color(theme.text_primary)
@@ -161,8 +228,8 @@ fn render_text(
 }
 
 impl RenderOnce for DetailHeader {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
-        let metrics = self.metrics;
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let metrics = self.metrics.resolve(cx);
         let text = render_text(metrics, self.label, self.title, &self.theme).children(self.details);
         let summary = div()
             .px_8()
@@ -171,7 +238,13 @@ impl RenderOnce for DetailHeader {
             .flex()
             .items_end()
             .gap(px(28.))
-            .child(self.cover)
+            .child(
+                div()
+                    .debug_selector(|| "detail-cover".into())
+                    .size(px(metrics.cover_size))
+                    .flex_shrink_0()
+                    .child(self.cover),
+            )
             .child(text);
         let controls = div()
             .px_8()

@@ -8,6 +8,7 @@ use crate::offline::Downloads;
 use crate::pages::{CurrentUser, PageScroll};
 use crate::playback::Player;
 use crate::smooth_scroll::SmoothScroll;
+use crate::window_layout::AdaptiveLayout;
 
 const SCROLL_RESTORE_TIMEOUT: Duration = Duration::from_secs(15);
 
@@ -25,12 +26,13 @@ pub struct PageArea {
     smooth_scroll: SmoothScroll,
     gutter: ScrollGutter,
     pending_restore: Option<(f32, Instant)>,
-    _observations: [Subscription; 4],
+    _observations: [Subscription; 5],
 }
 
 impl PageArea {
     pub fn new(player: &Entity<Player>, cx: &mut Context<Self>) -> Self {
         let scroll = PageScroll(ScrollHandle::new());
+        let adaptive_layout = AdaptiveLayout::global(cx);
         Self {
             content: None,
             smooth_scroll: SmoothScroll::new(&scroll.0),
@@ -42,6 +44,7 @@ impl PageArea {
                 cx.observe(&Library::global(cx), |_, _, cx| cx.notify()),
                 cx.observe(&Downloads::global(cx), |_, _, cx| cx.notify()),
                 cx.observe_global::<CurrentUser>(|_, cx| cx.notify()),
+                cx.observe(&adaptive_layout, |_, _, cx| cx.notify()),
             ],
         }
     }

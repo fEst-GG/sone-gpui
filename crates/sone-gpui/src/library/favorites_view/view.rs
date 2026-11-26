@@ -7,7 +7,7 @@ use gpui_kit::*;
 use sone_core::ErrorKind;
 use tidal_client::tidal_api::FavoriteKind;
 
-use super::header::{COLUMN_HEADER_HEIGHT, HEADER_HEIGHT, TABS_HEIGHT};
+use super::header::{measure_header, measure_tabs, COLUMN_HEADER_HEIGHT};
 use super::{FavoritesTab, FavoritesView, TrackMatch};
 use crate::appearance::{render_scrollbar, DerivedTheme, SCROLLBAR_WIDTH};
 use crate::button::Button;
@@ -17,6 +17,7 @@ use crate::library::track_list::{render_page_column, render_skeleton_row, ROW_HE
 use crate::library::track_rows::{render_track_row, RowContent, RowPlayback, TrackColumns};
 use crate::menu::TrackTarget;
 use crate::navigation::{AppView, ViewSelected};
+use crate::pages::detail_header::HeaderMetrics;
 use crate::pages::page::render_list_backdrop;
 
 const SKELETON_ROW_COUNT: usize = 10;
@@ -71,10 +72,10 @@ impl FavoritesView {
         items.extend(rows.map(|row| ListItem::VideoRow(row.to_vec())));
     }
 
-    fn item_height(&self, item: &ListItem) -> f32 {
+    fn item_height(&self, item: &ListItem, metrics: HeaderMetrics) -> f32 {
         match item {
-            ListItem::Header => HEADER_HEIGHT,
-            ListItem::Tabs => TABS_HEIGHT,
+            ListItem::Header => measure_header(metrics),
+            ListItem::Tabs => measure_tabs(metrics),
             ListItem::ColumnHeader => COLUMN_HEADER_HEIGHT,
             ListItem::Skeleton | ListItem::Track(_) => ROW_HEIGHT,
             ListItem::Footer(_) => FOOTER_HEIGHT,
@@ -225,9 +226,10 @@ impl Render for FavoritesView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
         let items = Rc::new(self.list_items(cx));
+        let metrics = HeaderMetrics::LOVED_TRACKS.resolve(cx);
         let sizes: Vec<_> = items
             .iter()
-            .map(|item| size(px(0.), px(self.item_height(item))))
+            .map(|item| size(px(0.), px(self.item_height(item, metrics))))
             .collect();
         let content_height = sizes.iter().map(|size| size.height).sum();
         let content_width = self.content_width.clone();

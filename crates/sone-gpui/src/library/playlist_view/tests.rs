@@ -1,3 +1,4 @@
+mod header;
 mod loading;
 mod playback;
 
@@ -63,7 +64,9 @@ pub(super) fn make_tracks() -> Vec<TidalTrack> {
         .collect()
 }
 
-fn open_playlist(cx: &mut TestAppContext) -> (Entity<PlaylistView>, &mut VisualTestContext) {
+pub(super) fn open_playlist(
+    cx: &mut TestAppContext,
+) -> (Entity<PlaylistView>, &mut VisualTestContext) {
     open_library(cx, |_| {});
     let (_, events) = tokio::sync::mpsc::unbounded_channel();
     let player = cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx));

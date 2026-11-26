@@ -1,4 +1,4 @@
-use gpui_kit::{point, px, App, TestAppContext, VisualTestContext};
+use gpui_kit::{point, px, size, App, TestAppContext, VisualTestContext};
 
 use super::{
     click, hover, open, scroll, Fixture, CARET_BLINK_INTERVAL, ROW_POSITION, SIDEBAR_POSITION,
@@ -8,6 +8,7 @@ use crate::mini_player::MiniPlayer;
 use crate::now_playing::{Drawer, DrawerTab};
 use crate::offline::Downloads;
 use crate::pages::CurrentUser;
+use crate::window_layout::AdaptiveLayout;
 
 #[gpui_kit::test]
 fn a_change_redraws_only_the_area_that_shows_it(cx: &mut TestAppContext) {
@@ -16,7 +17,7 @@ fn a_change_redraws_only_the_area_that_shows_it(cx: &mut TestAppContext) {
     fixture.show_favorites(cx);
     hover(point(px(700.), px(20.)), cx);
     type Change = fn(&Fixture, &mut VisualTestContext);
-    let cases: [(&str, Change, &[&str]); 6] = [
+    let cases: [(&str, Change, &[&str]); 7] = [
         (
             "position",
             |fixture, cx| {
@@ -44,6 +45,17 @@ fn a_change_redraws_only_the_area_that_shows_it(cx: &mut TestAppContext) {
             "layout",
             |fixture, cx| fixture.layout.update(cx, |_, cx| cx.notify()),
             &[],
+        ),
+        (
+            "size class",
+            |_, cx| {
+                cx.update(|_, cx| {
+                    AdaptiveLayout::global(cx).update(cx, |layout, cx| {
+                        layout.apply_viewport_size(size(px(1278.), px(698.)), cx)
+                    })
+                })
+            },
+            &["page"],
         ),
     ];
     for (label, change, expected) in cases {

@@ -24,6 +24,7 @@ use crate::library::track_sort::TrackSort;
 use crate::menu::{PlaylistContext, TrackTarget};
 use crate::navigation::{PlaylistSummary, ViewSelected};
 use crate::offline::Downloads;
+use crate::pages::detail_header::HeaderMetrics;
 use crate::pages::loading::PageError;
 use crate::pages::page::render_list_backdrop;
 use crate::pages::skeleton::{render_detail_skeleton, DetailKind};
@@ -33,7 +34,6 @@ use crate::smooth_scroll::SmoothScroll;
 use recommendations::Recommendations;
 
 const LEADING_ITEM_COUNT: usize = 3;
-const FILTER_ROW_HEIGHT: f32 = FILTER_HEIGHT + 16.;
 
 pub struct PlaylistView {
     playlist: PlaylistSummary,
@@ -181,10 +181,11 @@ impl PlaylistView {
         }
     }
 
-    fn item_sizes(&self) -> Rc<Vec<Size<Pixels>>> {
+    fn item_sizes(&self, cx: &App) -> Rc<Vec<Size<Pixels>>> {
+        let metrics = HeaderMetrics::PLAYLIST.resolve(cx);
         let mut sizes = vec![
-            size(px(0.), px(HEADER_HEIGHT)),
-            size(px(0.), px(FILTER_ROW_HEIGHT)),
+            size(px(0.), px(metrics.measure_height(HEADER_HEIGHT, 0.))),
+            size(px(0.), px(FILTER_HEIGHT + metrics.row_bottom())),
             size(px(0.), px(COLUMN_HEADER_HEIGHT)),
         ];
         sizes.extend((0..self.row_count()).map(|_| size(px(0.), px(ROW_HEIGHT))));
@@ -255,7 +256,7 @@ impl Render for PlaylistView {
             .child(render_list_backdrop(
                 &theme,
                 self.scroll_handle.base_handle().offset().y,
-                self.item_sizes().iter().map(|size| size.height).sum(),
+                self.item_sizes(cx).iter().map(|size| size.height).sum(),
             ))
             .child(
                 div()
@@ -268,7 +269,7 @@ impl Render for PlaylistView {
                         v_virtual_list(
                             view,
                             "playlist-tracks",
-                            self.item_sizes(),
+                            self.item_sizes(cx),
                             move |this, range, window, cx| {
                                 range
                                     .map(|item| match item {

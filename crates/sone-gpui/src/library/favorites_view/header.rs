@@ -3,6 +3,7 @@ use sone_store::OfflineCollection;
 
 use super::{FavoritesTab, FavoritesView, TRACKS_SOURCE_ID, VIDEOS_SOURCE_ID};
 use crate::appearance::{render_loved_icon, render_tracked_text, DerivedTheme, TypeRole};
+use crate::library::filter_input::FILTER_HEIGHT;
 use crate::library::track_list::render_page_column;
 use crate::offline::DownloadToggle;
 use crate::pages::controls::render_source_buttons;
@@ -10,11 +11,20 @@ use crate::pages::detail_header::{DetailHeader, HeaderMetrics};
 use crate::tab::Tab;
 
 pub(super) const HEADER_HEIGHT: f32 = 430.;
-pub(super) const TABS_HEIGHT: f32 = 47.;
+const TABS_HEIGHT: f32 = 31.;
 pub(super) const COLUMN_HEADER_HEIGHT: f32 = 51.;
+
+pub(super) fn measure_header(metrics: HeaderMetrics) -> f32 {
+    metrics.measure_height(HEADER_HEIGHT, FILTER_HEIGHT + metrics.row_bottom())
+}
+
+pub(super) fn measure_tabs(metrics: HeaderMetrics) -> f32 {
+    TABS_HEIGHT + metrics.row_bottom()
+}
 
 impl FavoritesView {
     pub(super) fn render_header(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> AnyElement {
+        let metrics = HeaderMetrics::LOVED_TRACKS.resolve(cx);
         let source_id = match self.tab {
             FavoritesTab::Tracks => TRACKS_SOURCE_ID,
             FavoritesTab::Videos => VIDEOS_SOURCE_ID,
@@ -40,12 +50,14 @@ impl FavoritesView {
         let plural = if count == 1 { "" } else { "S" };
         let cover = div()
             .relative()
-            .size(px(232.))
-            .flex_shrink_0()
+            .size_full()
             .rounded_lg()
             .overflow_hidden()
             .shadow_2xl()
-            .child(render_loved_icon(80., Corners::all(px(8.))));
+            .child(render_loved_icon(
+                metrics.scale_to_cover(80.),
+                Corners::all(px(8.)),
+            ));
         DetailHeader::new(
             cover.into_any_element(),
             "Collection",
@@ -53,8 +65,8 @@ impl FavoritesView {
             buttons.into_any_element(),
             theme,
         )
-        .metrics(HeaderMetrics::LOVED_TRACKS)
-        .height(HEADER_HEIGHT)
+        .metrics(metrics)
+        .height(measure_header(metrics))
         .banner(self.banner.clone())
         .details([div()
             .mt(px(9.))
@@ -68,7 +80,12 @@ impl FavoritesView {
                 0.025,
             ))
             .into_any_element()])
-        .footer(div().px_8().pb_4().child(self.filter.clone()))
+        .footer(
+            div()
+                .px_8()
+                .pb(px(metrics.row_bottom()))
+                .child(self.filter.clone()),
+        )
         .into_any_element()
     }
 
@@ -88,6 +105,7 @@ impl FavoritesView {
     }
 
     pub(super) fn render_tabs(&self, cx: &mut Context<Self>) -> AnyElement {
+        let metrics = HeaderMetrics::LOVED_TRACKS.resolve(cx);
         let tabs: Vec<Tab> = FavoritesTab::ALL
             .into_iter()
             .map(|tab| {
@@ -99,8 +117,8 @@ impl FavoritesView {
             .collect();
         render_page_column()
             .px_8()
-            .pb_4()
-            .h(px(TABS_HEIGHT))
+            .pb(px(metrics.row_bottom()))
+            .h(px(measure_tabs(metrics)))
             .flex()
             .items_center()
             .gap_2()

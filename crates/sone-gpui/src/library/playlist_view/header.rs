@@ -21,6 +21,7 @@ impl PlaylistView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let metrics = HeaderMetrics::PLAYLIST.resolve(cx);
         let cover = self
             .playlist
             .image
@@ -49,8 +50,8 @@ impl PlaylistView {
             buttons.into_any_element(),
             theme,
         )
-        .metrics(HeaderMetrics::PLAYLIST)
-        .height(HEADER_HEIGHT)
+        .metrics(metrics)
+        .height(metrics.measure_height(HEADER_HEIGHT, 0.))
         .banner(render_cover_banner(
             cover,
             BannerVariant::Blur,
