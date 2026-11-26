@@ -11,6 +11,7 @@ use crate::pages::loading::LoadState;
 use crate::pages::page::{render_page_container, render_page_root};
 use crate::pages::skeleton::render_search_skeleton;
 use crate::section_header::{HeaderSize, SectionHeader, ViewAll, ViewAllStyle};
+use crate::tab::Tab;
 
 fn render_empty_state(title: &str, hint: &str, theme: &DerivedTheme) -> Div {
     div()
@@ -43,8 +44,7 @@ fn render_empty_state(title: &str, hint: &str, theme: &DerivedTheme) -> Div {
 }
 
 impl SearchView {
-    fn render_tabs(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> Div {
-        let hover_bg = theme.bg_inset;
+    fn render_tabs(&self, cx: &mut Context<Self>) -> Div {
         div()
             .pb_6()
             .flex()
@@ -52,23 +52,9 @@ impl SearchView {
             .gap_2()
             .children(TAB_ORDER.iter().map(|(tab, label)| {
                 let tab = *tab;
-                let pill = div()
-                    .id(label.to_string())
-                    .px_4()
-                    .py(px(6.))
-                    .rounded_full()
-                    .cursor_pointer()
-                    .text_size(px(13.))
-                    .font_weight(TypeRole::LabelLarge.weight())
-                    .child(*label)
-                    .on_click(cx.listener(move |this, _, _, cx| this.set_tab(tab, cx)));
-                if self.tab == tab {
-                    pill.bg(theme.text_primary).text_color(theme.bg_base)
-                } else {
-                    pill.bg(theme.hl_med)
-                        .text_color(theme.text_secondary)
-                        .hover(move |style| style.bg(hover_bg))
-                }
+                Tab::new(label.to_string(), *label)
+                    .active(self.tab == tab)
+                    .on_click(cx.listener(move |this, _, _, cx| this.set_tab(tab, cx)))
             }))
     }
 
@@ -274,7 +260,7 @@ impl Render for SearchView {
             render_page_container()
                 .px_6()
                 .py_6()
-                .child(div().child(self.render_tabs(&theme, cx)).child(body)),
+                .child(div().child(self.render_tabs(cx)).child(body)),
         )
         .into_any_element()
     }

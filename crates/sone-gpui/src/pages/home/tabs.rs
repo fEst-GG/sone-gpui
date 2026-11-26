@@ -2,36 +2,23 @@ use gpui_kit::*;
 
 use super::{Home, HomeTab};
 use crate::appearance::{DerivedTheme, TypeRole};
+use crate::tab::Tab;
 
 pub fn render_tabs(
     tabs: &[HomeTab],
     active_slug: &str,
     bottom_margin: f32,
-    theme: &DerivedTheme,
     cx: &mut Context<Home>,
 ) -> Div {
     let row = div().flex().gap_2().mb(px(bottom_margin));
     row.children(tabs.iter().map(|tab| {
-        let is_active = tab.slug == active_slug;
         let slug = tab.slug.clone();
-        let pill = div()
-            .id(SharedString::from(format!("home-tab-{}", tab.slug)))
-            .px_4()
-            .py_2()
-            .rounded_full()
-            .cursor_pointer()
-            .text_size(px(14.))
-            .font_weight(TypeRole::LabelLarge.emphasized_weight())
-            .child(tab.name.clone())
-            .on_click(cx.listener(move |this, _, _, cx| this.select_tab(&slug, cx)));
-        if is_active {
-            pill.bg(theme.text_primary).text_color(theme.bg_base)
-        } else {
-            let hover_bg = theme.bg_surface_hover;
-            pill.bg(theme.bg_surface_hover.alpha(0.6))
-                .text_color(theme.text_primary)
-                .hover(move |style| style.bg(hover_bg))
-        }
+        Tab::new(
+            SharedString::from(format!("home-tab-{}", tab.slug)),
+            tab.name.clone(),
+        )
+        .active(tab.slug == active_slug)
+        .on_click(cx.listener(move |this, _, _, cx| this.select_tab(&slug, cx)))
     }))
 }
 

@@ -89,7 +89,7 @@ impl FavoritesView {
     ) -> AnyElement {
         match item {
             ListItem::Header => self.render_header(theme, cx),
-            ListItem::Tabs => self.render_tabs(theme, cx),
+            ListItem::Tabs => self.render_tabs(cx),
             ListItem::ColumnHeader => self.render_column_header(theme, cx),
             ListItem::Skeleton => render_page_column()
                 .px_8()

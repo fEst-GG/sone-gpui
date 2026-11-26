@@ -73,7 +73,7 @@ pub fn render_loading(
                 )
             }))
     } else {
-        super::tabs::render_tabs(tabs, active_slug, 40., theme, cx)
+        super::tabs::render_tabs(tabs, active_slug, 40., cx)
     };
     div()
         .child(pills)

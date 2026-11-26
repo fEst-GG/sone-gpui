@@ -3,7 +3,8 @@ use gpui_kit::*;
 
 use super::query::{LibraryQuery, Owner};
 use super::LibraryPanel;
-use crate::appearance::{new_tooltip, render_scrollbar, DerivedTheme, TypeRole};
+use crate::appearance::{new_tooltip, render_scrollbar, DerivedTheme};
+use crate::chip::Chip;
 use crate::menu::{MenuAnchor, MenuHost, MenuTarget};
 use crate::navigation::{AppView, LibraryFilter, ViewSelected};
 
@@ -30,34 +31,11 @@ impl LibraryPanel {
         cx.emit(ViewSelected(view));
     }
 
-    fn render_chip(
-        &self,
-        label: &'static str,
-        is_active: bool,
-        theme: &DerivedTheme,
-    ) -> Stateful<Div> {
-        let hover_bg = theme.bg_inset;
-        let id = SharedString::from(format!("library-chip-{}", label.to_lowercase()));
-        let selector = id.to_string();
-        div()
-            .id(id)
-            .debug_selector(move || selector)
-            .px(px(10.))
-            .py_1()
-            .rounded_full()
-            .text_size(px(12.))
-            .line_height(px(16.))
-            .font_weight(TypeRole::LabelMedium.weight())
-            .whitespace_nowrap()
-            .cursor_pointer()
-            .map(|this| match is_active {
-                true => this.bg(theme.accent.alpha(0.15)).text_color(theme.accent),
-                false => this
-                    .bg(theme.hl_med)
-                    .text_color(theme.text_secondary)
-                    .hover(move |style| style.bg(hover_bg)),
-            })
-            .child(label)
+    fn render_chip(&self, label: &'static str, is_active: bool) -> Chip {
+        let id = format!("library-chip-{}", label.to_lowercase());
+        Chip::new(SharedString::from(id.clone()), label)
+            .active(is_active)
+            .selector(id)
     }
 
     fn render_chips(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> Div {
@@ -91,7 +69,7 @@ impl LibraryPanel {
             .filter(|filter| query.kind.is_none() || query.kind == Some(*filter))
             .map(|filter| {
                 let is_active = query.kind == Some(filter);
-                self.render_chip(filter.label(), is_active, theme)
+                self.render_chip(filter.label(), is_active)
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.change_query(|query| query.toggle_kind(filter), cx)
                     }))
@@ -102,13 +80,13 @@ impl LibraryPanel {
             .filter(|owner| query.owner.is_none() || query.owner == Some(*owner))
             .map(|owner| {
                 let is_active = query.owner == Some(owner);
-                self.render_chip(owner.label(), is_active, theme)
+                self.render_chip(owner.label(), is_active)
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.change_query(|query| query.toggle_owner(owner), cx)
                     }))
             });
         let downloaded =
-            self.render_chip("Downloaded", query.is_downloaded_only, theme)
+            self.render_chip("Downloaded", query.is_downloaded_only)
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.change_query(LibraryQuery::toggle_downloaded, cx)
                 }));

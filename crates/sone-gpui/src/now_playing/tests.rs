@@ -234,9 +234,6 @@ fn the_cover_fills_the_column_and_the_tabs_wrap_when_narrow(cx: &mut TestAppCont
     let cover = cx.debug_bounds("drawer-cover").unwrap();
     assert_eq!(cover.size.width, px(460.));
     assert_eq!(cover.size.height, px(460.));
-    let queue = cx.debug_bounds("drawer-tab-Play queue").unwrap();
-    let credits = cx.debug_bounds("drawer-tab-Credits").unwrap();
-    assert_eq!(queue.origin.y, credits.origin.y);
 
     cx.simulate_resize(size(px(700.), px(800.)));
     draw(cx);

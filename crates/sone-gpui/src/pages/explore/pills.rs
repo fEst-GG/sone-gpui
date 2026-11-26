@@ -1,6 +1,7 @@
 use super::{pick_icon, ExploreView};
 use crate::appearance::{render_tracked_text, DerivedTheme, TypeRole};
 use crate::navigation::{AppView, ViewSelected};
+use crate::pill::Pill;
 use crate::section_header::{ScrollArrows, SectionHeader, ViewAll, ViewAllStyle};
 use gpui_kit::*;
 
@@ -14,7 +15,6 @@ impl ExploreView {
         let section = &self.pills[index];
         let is_left_enabled = section.scroll.can_scroll_left();
         let is_right_enabled = section.scroll.can_scroll_right();
-        let hover = theme.bg_inset_hover;
         let links = section.links.clone();
         let title = section.title.clone();
         let mut header = SectionHeader::new("")
@@ -67,26 +67,15 @@ impl ExploreView {
                     .track_scroll(self.pills[index].scroll.handle())
                     .children(links.into_iter().enumerate().map(|(position, link)| {
                         let target = link.clone();
-                        div()
-                            .id(ElementId::NamedInteger(
+                        Pill::new(
+                            ElementId::NamedInteger(
                                 format!("pill-{index}").into(),
                                 position as u64,
-                            ))
-                            .debug_selector(|| format!("pill-{index}-{position}"))
-                            .flex_shrink_0()
-                            .px_6()
-                            .py_3()
-                            .rounded_lg()
-                            .bg(theme.bg_inset)
-                            .hover(move |style| style.bg(hover))
-                            .cursor_pointer()
-                            .whitespace_nowrap()
-                            .text_size(px(15.))
-                            .line_height(px(23.))
-                            .font_weight(TypeRole::LabelLarge.weight())
-                            .text_color(theme.text_primary)
-                            .child(link.title)
-                            .on_click(cx.listener(move |this, _, _, cx| this.open(&target, cx)))
+                            ),
+                            link.title,
+                        )
+                        .selector(format!("pill-{index}-{position}"))
+                        .on_click(cx.listener(move |this, _, _, cx| this.open(&target, cx)))
                     })),
             )
             .child(self.pills[index].scroll.probe())

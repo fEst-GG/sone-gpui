@@ -320,7 +320,7 @@ impl Home {
             None => render_empty(theme, "Nothing to show here yet").py_20(),
         };
         div()
-            .child(tabs::render_tabs(tabs, &self.active_slug, 32., theme, cx))
+            .child(tabs::render_tabs(tabs, &self.active_slug, 32., cx))
             .child(content)
             .into_any_element()
     }
@@ -337,7 +337,6 @@ impl Home {
                 tabs,
                 &self.active_slug,
                 if self.has_shortcuts { 40. } else { 32. },
-                theme,
                 cx,
             ))
             .when(self.has_shortcuts, |this| {

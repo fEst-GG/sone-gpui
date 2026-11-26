@@ -3,8 +3,9 @@ use gpui_kit::*;
 
 use super::state::DrawerTab;
 use super::view::DrawerView;
-use crate::appearance::{DerivedTheme, TypeRole};
+use crate::appearance::DerivedTheme;
 use crate::maximized_player::MaximizedPlayer;
+use crate::tab::Tab;
 
 impl DrawerView {
     pub(super) fn render_tab_bar(
@@ -24,7 +25,7 @@ impl DrawerView {
                 div().flex().flex_wrap().items_center().gap_1().children(
                     DrawerTab::ALL
                         .into_iter()
-                        .map(|tab| render_tab(tab, tab == active_tab, theme, cx)),
+                        .map(|tab| render_tab(tab, tab == active_tab, cx)),
                 ),
             )
             .child(
@@ -57,54 +58,16 @@ impl DrawerView {
     }
 }
 
-fn render_tab(
-    tab: DrawerTab,
-    is_active: bool,
-    theme: &DerivedTheme,
-    cx: &mut Context<DrawerView>,
-) -> impl IntoElement {
-    let (hover_background, hover_text) = (theme.hl_faint, theme.text_primary);
-    let group = SharedString::from(format!("drawer-tab-{}", tab.label()));
-    let color = if is_active {
-        theme.text_primary
-    } else {
-        theme.text_muted
-    };
-    div()
-        .id(group.clone())
-        .debug_selector(|| group.to_string())
-        .group(group.clone())
-        .flex()
-        .items_center()
-        .gap_2()
-        .px_4()
-        .py_2()
-        .rounded_full()
-        .text_size(px(13.))
-        .font_weight(TypeRole::LabelMedium.weight())
-        .text_color(color)
-        .map(|this| {
-            if is_active {
-                this.bg(theme.hl_strong)
-            } else {
-                this.hover(move |style| style.bg(hover_background).text_color(hover_text))
-            }
-        })
+fn render_tab(tab: DrawerTab, is_active: bool, cx: &mut Context<DrawerView>) -> impl IntoElement {
+    let id = format!("drawer-tab-{}", tab.label());
+    Tab::new(SharedString::from(id.clone()), tab.label())
+        .icon(tab.icon())
+        .active(is_active)
+        .selector(id)
         .on_click(cx.listener(move |this, _, _, cx| {
             this.drawer
                 .update(cx, |drawer, cx| drawer.select_tab(tab, cx));
         }))
-        .child(
-            svg()
-                .path(tab.icon())
-                .size(px(14.))
-                .flex_shrink_0()
-                .text_color(color)
-                .when(!is_active, |this| {
-                    this.group_hover(group, move |style| style.text_color(hover_text))
-                }),
-        )
-        .child(tab.label())
 }
 
 fn render_round_button(

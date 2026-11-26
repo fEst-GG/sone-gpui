@@ -1,4 +1,3 @@
-use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use sone_store::OfflineCollection;
 
@@ -8,6 +7,7 @@ use crate::library::track_list::render_page_column;
 use crate::offline::DownloadToggle;
 use crate::pages::controls::render_source_buttons;
 use crate::pages::detail_header::{DetailHeader, HeaderMetrics};
+use crate::tab::Tab;
 
 pub(super) const HEADER_HEIGHT: f32 = 430.;
 pub(super) const TABS_HEIGHT: f32 = 47.;
@@ -88,28 +88,13 @@ impl FavoritesView {
         })
     }
 
-    pub(super) fn render_tabs(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> AnyElement {
-        let hover_bg = theme.bg_inset;
-        let tabs: Vec<Stateful<Div>> = FavoritesTab::ALL
+    pub(super) fn render_tabs(&self, cx: &mut Context<Self>) -> AnyElement {
+        let tabs: Vec<Tab> = FavoritesTab::ALL
             .into_iter()
             .map(|tab| {
-                div()
-                    .id(tab.label())
-                    .debug_selector(|| format!("favorites-{tab:?}"))
-                    .px_4()
-                    .py(px(6.))
-                    .rounded_full()
-                    .cursor_pointer()
-                    .text_size(px(13.))
-                    .font_weight(TypeRole::LabelLarge.weight())
-                    .map(|this| match self.tab == tab {
-                        true => this.bg(theme.text_primary).text_color(theme.bg_base),
-                        false => this
-                            .bg(theme.hl_med)
-                            .text_color(theme.text_secondary)
-                            .hover(move |style| style.bg(hover_bg)),
-                    })
-                    .child(tab.label())
+                Tab::new(tab.label(), tab.label())
+                    .selector(format!("favorites-{tab:?}"))
+                    .active(self.tab == tab)
                     .on_click(cx.listener(move |this, _, _, cx| this.select_tab(tab, cx)))
             })
             .collect();
