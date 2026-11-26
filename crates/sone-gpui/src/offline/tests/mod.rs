@@ -54,7 +54,8 @@ fn make_player(cx: &mut TestAppContext) -> Entity<Player> {
 }
 
 fn open_page(cx: &mut TestAppContext, page: AnyPage) -> &mut VisualTestContext {
-    let sidebar = cx.new(|cx| Sidebar::new(AppView::Home, cx));
+    let player = make_player(cx);
+    let sidebar = cx.new(|cx| Sidebar::new(AppView::Home, player, cx));
     let host = cx.update(|cx| MenuHost::global(cx));
     let harness = cx.new(|_| Harness {
         sidebar,

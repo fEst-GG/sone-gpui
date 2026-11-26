@@ -1,24 +1,22 @@
-use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::collect::{collect_entries, collect_folder_entries};
-use super::entry::{EntryTarget, LibraryEntry};
-use super::render::{open_menu_on_press, render_list};
-use super::row::{render_skeleton_row, CellLayout, RowLabels};
+use super::entry::EntryTarget;
+use super::render::render_list;
+use super::row::render_skeleton_row;
 use super::view_mode::ListView;
 use super::LibraryPanel;
-use crate::appearance::{render_loved_icon, DerivedTheme, TypeRole};
-use crate::artwork::{ImageKind, TidalImage};
+use crate::appearance::{DerivedTheme, TypeRole};
 use crate::collection::Library;
 use crate::menu::{MenuHost, PlaylistDraft};
 use crate::navigation::sidebar::SidebarMode;
 use crate::navigation::LibraryFilter;
 use crate::offline::Downloads;
 
-const DATE_WIDTH: f32 = 90.;
-const CREATOR_WIDTH: f32 = 130.;
+pub(super) const DATE_WIDTH: f32 = 90.;
+pub(super) const CREATOR_WIDTH: f32 = 130.;
 
-fn render_column(text: String, width: f32, theme: &DerivedTheme) -> Div {
+pub(super) fn render_column(text: String, width: f32, theme: &DerivedTheme) -> Div {
     div()
         .w(px(width))
         .flex_shrink_0()
@@ -50,113 +48,6 @@ impl LibraryPanel {
             )
             .child(render_column("Date added".into(), DATE_WIDTH, theme))
             .child(render_column("Creator".into(), CREATOR_WIDTH, theme))
-    }
-
-    fn render_thumbnail(&self, entry: &LibraryEntry, theme: &DerivedTheme) -> AnyElement {
-        let is_artist = entry.image_kind == ImageKind::Artist;
-        let frame = div()
-            .size_full()
-            .bg(theme.bg_surface_hover)
-            .when(is_artist, |this| this.rounded_full());
-        match (&entry.target, &entry.image) {
-            (EntryTarget::Loved, _) => {
-                render_loved_icon(15., Corners::all(px(4.))).into_any_element()
-            }
-            (EntryTarget::Folder(_), _) => frame
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(px(4.))
-                .child(
-                    svg()
-                        .path("icons/folder-open.svg")
-                        .size(px(18.))
-                        .text_color(theme.text_faint),
-                )
-                .into_any_element(),
-            (_, Some(url)) => {
-                let image = TidalImage::new(Some(url.clone()), entry.image_kind);
-                let image = match is_artist {
-                    true => image.circle(),
-                    false => image.rounded(px(4.)),
-                };
-                frame.child(image).into_any_element()
-            }
-            (_, None) => {
-                let icon = match is_artist {
-                    true => "icons/user.svg",
-                    false => "icons/music.svg",
-                };
-                frame
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(svg().path(icon).size(px(16.)).text_color(theme.text_faint))
-                    .into_any_element()
-            }
-        }
-    }
-
-    fn render_entry(
-        &self,
-        entry: &LibraryEntry,
-        cell_size: f32,
-        theme: &DerivedTheme,
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
-        let id: ElementId = SharedString::from(entry.key.clone()).into();
-        let thumbnail = self.render_thumbnail(entry, theme);
-        let is_active = entry.is_active(&self.current_view);
-        let labels = || {
-            RowLabels::new(entry.title.clone(), entry.subtitle.clone())
-                .with_pin_marker(entry.is_pinned)
-        };
-        let row = match (self.is_collapsed(), self.view) {
-            (true, _) | (false, ListView::List) => {
-                let row = self.render_row(id, thumbnail, labels(), is_active, theme);
-                match self.mode.has_columns() && !self.is_collapsed() {
-                    true => row
-                        .child(render_column(
-                            entry.added_date().to_string(),
-                            DATE_WIDTH,
-                            theme,
-                        ))
-                        .child(render_column(entry.creator.clone(), CREATOR_WIDTH, theme)),
-                    false => row,
-                }
-            }
-            (false, ListView::CompactList) => {
-                self.render_compact_row(id, thumbnail, entry.title.clone().into(), is_active, theme)
-            }
-            (false, ListView::Grid) => {
-                let layout = CellLayout {
-                    size: cell_size,
-                    is_labeled: true,
-                };
-                self.render_cell(id, thumbnail, labels(), layout, is_active, theme)
-            }
-            (false, ListView::CompactGrid) => {
-                let layout = CellLayout {
-                    size: cell_size,
-                    is_labeled: false,
-                };
-                self.render_cell(id, thumbnail, labels(), layout, is_active, theme)
-            }
-        };
-        let row = self.make_pinned_draggable(row, entry, theme, cx);
-        let row = match entry.menu_target(self.user_id) {
-            Some(target) => row.on_mouse_down(MouseButton::Right, open_menu_on_press(target)),
-            None => row,
-        };
-        let view = entry.view(self.user_id);
-        let folder = match &entry.target {
-            EntryTarget::Folder(folder) if !self.is_collapsed() => Some(folder.clone()),
-            _ => None,
-        };
-        row.on_click(cx.listener(move |this, _, _, cx| match &folder {
-            Some(folder) => this.open_folder(folder.clone(), cx),
-            None => this.select(view.clone(), cx),
-        }))
     }
 
     fn measure_cells(&self, window_width: f32) -> (f32, usize) {

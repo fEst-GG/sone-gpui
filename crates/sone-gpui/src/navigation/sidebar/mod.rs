@@ -14,6 +14,7 @@ use crate::backend::AppState;
 use crate::collection::Library;
 use crate::now_playing::Transition;
 use crate::offline::Downloads;
+use crate::playback::Player;
 use crate::redraw::render_cached;
 pub use library::{LibraryPanel, SizeRequest};
 pub use size::SidebarMode;
@@ -51,12 +52,19 @@ pub fn render_sidebar(sidebar: &Entity<Sidebar>, window: &Window, cx: &App) -> D
 }
 
 impl Sidebar {
-    pub fn new(current_view: AppView, cx: &mut Context<Self>) -> Self {
+    pub fn new(current_view: AppView, player: Entity<Player>, cx: &mut Context<Self>) -> Self {
         let library = Library::global(cx);
         let feed_unseen = FeedUnseen::global(cx);
         let user_id = AppState::global(cx).tidal_client.user_id();
-        let panel =
-            cx.new(|cx| LibraryPanel::new(current_view.clone(), user_id, SidebarMode::Default, cx));
+        let panel = cx.new(|cx| {
+            LibraryPanel::new(
+                current_view.clone(),
+                user_id,
+                player,
+                SidebarMode::Default,
+                cx,
+            )
+        });
         let panel_subscriptions = [
             cx.subscribe(&panel, |_, _, ViewSelected(view), cx| {
                 cx.emit(ViewSelected(view.clone()))

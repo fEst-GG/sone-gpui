@@ -13,6 +13,7 @@ use crate::appearance::DerivedTheme;
 use crate::collection::test_support::{open_library, sync_library};
 use crate::collection::Library;
 use crate::navigation::{AppView, FeedUnseen};
+use crate::playback::Player;
 use crate::shell::render_layout;
 
 const PLAYLIST_COUNT: usize = 60;
@@ -69,8 +70,21 @@ pub(super) fn open_sidebar(
     show_sidebar(cx)
 }
 
+pub(super) fn make_player(cx: &mut TestAppContext) -> Entity<Player> {
+    let (_, events) = tokio::sync::mpsc::unbounded_channel();
+    cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx))
+}
+
 pub(super) fn show_sidebar(cx: &mut TestAppContext) -> (Entity<Sidebar>, &mut VisualTestContext) {
-    let sidebar = cx.new(|cx| Sidebar::new(AppView::Home, cx));
+    let player = make_player(cx);
+    show_sidebar_with(cx, player)
+}
+
+pub(super) fn show_sidebar_with(
+    cx: &mut TestAppContext,
+    player: Entity<Player>,
+) -> (Entity<Sidebar>, &mut VisualTestContext) {
+    let sidebar = cx.new(|cx| Sidebar::new(AppView::Home, player, cx));
     let harness = cx.new(|_| Harness {
         sidebar: sidebar.clone(),
     });
@@ -143,7 +157,8 @@ fn the_library_button_collapses_the_sidebar_over_300_ms_and_remembers_it(cx: &mu
         let stored_value = collection.store().preference("sidebar-collapsed").unwrap();
         assert_eq!(stored_value, Some(json!(true)));
     });
-    let restored_sidebar = cx.new(|cx| Sidebar::new(AppView::Home, cx));
+    let player = make_player(cx);
+    let restored_sidebar = cx.new(|cx| Sidebar::new(AppView::Home, player, cx));
     cx.run_until_parked();
     assert!(restored_sidebar.read_with(cx, |sidebar, _| sidebar.is_collapsed));
     drop(sidebar);

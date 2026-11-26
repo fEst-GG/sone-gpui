@@ -4,6 +4,7 @@ use crate::artwork::ImageKind;
 use crate::menu::{MediaTarget, MenuTarget};
 use crate::navigation::library_items::is_own_playlist;
 use crate::navigation::{AppView, LibraryFilter, MixInfo, PlaylistFolder, PlaylistSummary};
+use crate::pages::play::MediaTarget as PlayTarget;
 
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum EntryTarget {
@@ -91,6 +92,18 @@ impl LibraryEntry {
             },
         };
         Some(MenuTarget::Media(media))
+    }
+
+    pub fn play_target(&self) -> Option<(PlayTarget, String)> {
+        let target = match &self.target {
+            EntryTarget::Loved => PlayTarget::LovedTracks,
+            EntryTarget::Folder(_) => return None,
+            EntryTarget::Playlist(playlist) => PlayTarget::Playlist(playlist.uuid.clone()),
+            EntryTarget::Album { album_id, .. } => PlayTarget::Album(*album_id),
+            EntryTarget::Artist { artist_id, .. } => PlayTarget::Artist(*artist_id),
+            EntryTarget::Mix { mix_id, .. } => PlayTarget::Mix(mix_id.clone()),
+        };
+        Some((target, self.title.clone()))
     }
 
     pub fn is_of_kind(&self, kind: LibraryFilter) -> bool {

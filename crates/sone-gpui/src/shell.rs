@@ -70,7 +70,7 @@ impl Layout {
         } else {
             AppView::NotFound
         };
-        let sidebar = cx.new(|cx| Sidebar::new(current_view.clone(), cx));
+        let sidebar = cx.new(|cx| Sidebar::new(current_view.clone(), player.clone(), cx));
         let subscription = cx.subscribe(&sidebar, |this, _, ViewSelected(view), cx| {
             this.navigate(view.clone(), cx);
         });

@@ -13,8 +13,9 @@ use super::play::{self, parse_tracks, play_media};
 use crate::appearance::{render_loved_icon, render_tracked_line, DerivedTheme, TypeRole};
 use crate::artwork::{ImageKind, TidalImage};
 use crate::library::track_list::{render_ai_badge, render_explicit_badge};
+use crate::media_row::{MediaRow, RowStyle};
 use crate::navigation::{AppView, ViewSelected};
-use crate::playback::{ContentPrefs, PlaybackSource, Player, BLOCKED_OPACITY};
+use crate::playback::{ContentPrefs, PlaybackSource, Player};
 
 const MIN_COLUMN_WIDTH: f32 = 288.;
 const COLUMN_GAP: f32 = 24.;
@@ -136,11 +137,8 @@ impl GridSection {
                 _ => is_flagged,
             };
         let is_inert = is_blocked && self.spec.kind == GridKind::Tracks;
-        let can_play = !is_my_tracks
-            && !is_blocked
-            && (is_track || resolve_media_target(item, hint).is_some());
+        let can_play = !is_blocked && (is_track || resolve_media_target(item, hint).is_some());
         let group = SharedString::from(format!("{}-item-{index}", self.id));
-        let hover_bg = theme.bg_inset;
         let title = if is_my_tracks {
             "Loved Tracks".to_string()
         } else {
@@ -148,6 +146,7 @@ impl GridSection {
         };
         let activate_item = item.clone();
         let play_target = item.clone();
+        let this = cx.entity();
         let secondary: AnyElement = if is_my_tracks {
             div().child("Collection").into_any_element()
         } else if is_track && !parse_artist_refs(item).is_empty() {
@@ -162,105 +161,42 @@ impl GridSection {
         } else {
             div().child(item::subtitle(item, None)).into_any_element()
         };
-        let selector = group.to_string();
-        div()
-            .id(ElementId::NamedInteger(self.id.clone(), index as u64))
-            .debug_selector(move || selector)
-            .group(group.clone())
-            .flex()
-            .items_center()
-            .gap_3()
-            .p_2()
-            .rounded_md()
-            .when(is_blocked, |this| this.opacity(BLOCKED_OPACITY))
-            .map(|this| match is_inert {
-                true => this.cursor_default(),
-                false => this.cursor_pointer().hover(move |style| style.bg(hover_bg)),
+        let cover = if is_my_tracks {
+            render_loved_icon(16., Corners::all(px(4.))).into_any_element()
+        } else {
+            TidalImage::new(item::image(item, 160), ImageKind::Album)
+                .rounded(px(4.))
+                .into_any_element()
+        };
+        let is_explicit_shown = !is_my_tracks
+            && (is_track || self.spec.kind == GridKind::Tracks)
+            && item.flag("explicit") == Some(true);
+        let is_ai_shown = !is_my_tracks && item.flag("ai") == Some(true);
+        MediaRow::new(
+            ElementId::NamedInteger(self.id.clone(), index as u64),
+            RowStyle::List,
+            cover,
+            title,
+        )
+        .selector(group.to_string())
+        .cover_selector(format!("{group}-cover"))
+        .subtitle(secondary)
+        .with_blocked(is_blocked)
+        .with_inert(is_inert)
+        .when(is_explicit_shown, |this| {
+            this.badge(render_explicit_badge(theme))
+        })
+        .when(is_ai_shown, |this| this.badge(render_ai_badge(theme)))
+        .when(can_play, |row| {
+            let this = this.clone();
+            row.on_play(move |_, cx| {
+                this.update(cx, |this, cx| this.play_item(&play_target, cx));
             })
-            .child(
-                div()
-                    .relative()
-                    .size(px(40.))
-                    .flex_shrink_0()
-                    .rounded(px(4.))
-                    .overflow_hidden()
-                    .bg(theme.bg_surface_hover)
-                    .child(if is_my_tracks {
-                        render_loved_icon(16., Corners::all(px(4.))).into_any_element()
-                    } else {
-                        TidalImage::new(item::image(item, 160), ImageKind::Album)
-                            .rounded(px(4.))
-                            .into_any_element()
-                    })
-                    .when(can_play, |this| {
-                        this.child(
-                            div()
-                                .id("play-overlay")
-                                .absolute()
-                                .inset_0()
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .bg(rgba(0x00000066))
-                                .invisible()
-                                .group_hover(group.clone(), |style| style.visible())
-                                .child(
-                                    svg()
-                                        .path("icons/play-filled.svg")
-                                        .size(px(14.))
-                                        .text_color(rgb(0xffffff)),
-                                )
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    cx.stop_propagation();
-                                    this.play_item(&play_target, cx);
-                                })),
-                        )
-                    }),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(6.))
-                            .min_w_0()
-                            .child(
-                                div()
-                                    .min_w_0()
-                                    .text_size(px(14.))
-                                    .line_height(px(21.))
-                                    .font_weight(TypeRole::TitleSmall.weight())
-                                    .text_color(theme.text_primary)
-                                    .truncate()
-                                    .child(title),
-                            )
-                            .when(
-                                !is_my_tracks
-                                    && (is_track || self.spec.kind == GridKind::Tracks)
-                                    && item.flag("explicit") == Some(true),
-                                |this| this.child(render_explicit_badge(theme)),
-                            )
-                            .when(!is_my_tracks && item.flag("ai") == Some(true), |this| {
-                                this.child(render_ai_badge(theme))
-                            }),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(12.))
-                            .line_height(px(18.))
-                            .font_weight(TypeRole::BodySmall.weight())
-                            .text_color(theme.text_muted)
-                            .truncate()
-                            .child(secondary),
-                    ),
-            )
-            .when(!is_inert, |this| {
-                this.on_click(cx.listener(move |this, _, _, cx| this.activate(&activate_item, cx)))
-            })
-            .into_any_element()
+        })
+        .when(!is_inert, |row| {
+            row.on_click(cx.listener(move |this, _, _, cx| this.activate(&activate_item, cx)))
+        })
+        .into_any_element()
     }
 }
 

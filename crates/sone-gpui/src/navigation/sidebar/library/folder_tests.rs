@@ -127,3 +127,14 @@ fn a_renamed_folder_shows_its_new_name(cx: &mut TestAppContext) {
 
     assert_eq!(*views.borrow(), ["Journeys"]);
 }
+
+#[gpui_kit::test]
+fn a_folder_cover_has_no_play_overlay(cx: &mut TestAppContext) {
+    let (_, cx) = open_sidebar(cx, |store| store_folder(store, true));
+
+    assert!(cx
+        .debug_bounds("sidebar-playlist-root-list-cover-play")
+        .is_some());
+    assert!(cx.debug_bounds("sidebar-folder-f1-cover").is_some());
+    assert!(cx.debug_bounds("sidebar-folder-f1-cover-play").is_none());
+}

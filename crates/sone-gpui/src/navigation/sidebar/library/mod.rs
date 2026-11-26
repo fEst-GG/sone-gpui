@@ -1,6 +1,7 @@
 mod arrangement;
 mod collect;
 mod entry;
+mod entry_row;
 #[cfg(test)]
 mod folder_tests;
 mod header;
@@ -9,6 +10,8 @@ mod picker;
 mod pin_drag;
 #[cfg(test)]
 mod pin_tests;
+#[cfg(test)]
+mod play_tests;
 mod query;
 mod render;
 mod row;
@@ -28,6 +31,7 @@ use crate::collection::Library;
 use crate::navigation::{AppView, PlaylistFolder, ViewSelected};
 use crate::offline::Downloads;
 use crate::pages::measure::MeasuredWidth;
+use crate::playback::Player;
 use crate::smooth_scroll::SmoothScroll;
 use arrangement::ListSort;
 use query::LibraryQuery;
@@ -42,6 +46,7 @@ pub enum SizeRequest {
 pub struct LibraryPanel {
     current_view: AppView,
     user_id: Option<u64>,
+    player: Entity<Player>,
     mode: SidebarMode,
     query: LibraryQuery,
     folder_path: Vec<PlaylistFolder>,
@@ -67,6 +72,7 @@ impl LibraryPanel {
     pub fn new(
         current_view: AppView,
         user_id: Option<u64>,
+        player: Entity<Player>,
         mode: SidebarMode,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -74,6 +80,7 @@ impl LibraryPanel {
         let mut panel = Self {
             current_view,
             user_id,
+            player,
             mode,
             query: LibraryQuery::default(),
             folder_path: Vec::new(),

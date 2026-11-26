@@ -2,15 +2,13 @@ use gpui_kit::{
     point, px, AppContext, Entity, Modifiers, ScrollHandle, TestAppContext, VisualTestContext,
 };
 use serde_json::json;
-use sone_store::Favorite;
-use sone_sync::{SyncMode, SyncScope};
-use tidal_client::tidal_api::FavoriteKind;
 
 use super::{Feed, Home, HomeFeedCache};
-use crate::backend::AppState;
 use crate::collection::test_support::{connect_library, wait_until};
-use crate::collection::Library;
-use crate::pages::test_support::{click, collect_views, open_page, open_player, read_bounds};
+use crate::pages::grid_section::{GridKind, GridSection, GridSpec};
+use crate::pages::test_support::{
+    click, collect_views, open_page, open_player, read_bounds, store_loved_tracks,
+};
 use crate::pages::PageScroll;
 use crate::playback::Player;
 
@@ -88,37 +86,7 @@ fn a_click_on_a_shortcut_title_opens_it_without_playing(cx: &mut TestAppContext)
 #[gpui_kit::test]
 fn a_click_on_the_loved_tracks_cover_plays_the_loved_tracks(cx: &mut TestAppContext) {
     let server = connect_library(cx, |_| {});
-    for id in [1, 2] {
-        server.state().like("tracks", id);
-    }
-    cx.update(|cx| {
-        let collection = AppState::global(cx).collection.clone();
-        AppState::global(cx)
-            .block_on(async move { collection.sync(SyncMode::Delta, SyncScope::All).await })
-            .unwrap();
-    });
-    cx.run_until_parked();
-    let rows: Vec<Favorite> = [(1, "Beta", "2026-01-01"), (2, "Alpha", "2026-01-03")]
-        .into_iter()
-        .map(|(id, title, added_at)| Favorite {
-            id: id.to_string(),
-            added_at: added_at.to_string(),
-            item: json!({
-                "id": id,
-                "title": title,
-                "duration": 180,
-                "artist": { "id": 1, "name": "Artist" },
-            }),
-        })
-        .collect();
-    cx.update(|cx| {
-        Library::global(cx).update(cx, |library, cx| {
-            let store = library.collection().store();
-            store.upsert_favorites(FavoriteKind::Track, &rows).unwrap();
-            library.restore(cx);
-        })
-    });
-    cx.run_until_parked();
+    store_loved_tracks(cx, &server);
     let _held_stream = server.hold_next("GET", "playbackinfo");
     let player = open_player(cx);
     let (home, cx) = open_home(cx, player.clone());
@@ -132,5 +100,34 @@ fn a_click_on_the_loved_tracks_cover_plays_the_loved_tracks(cx: &mut TestAppCont
         (Some(2), Some(("favorites".into(), "favorites".into())))
     );
     assert_eq!(player.read_with(cx, |player, _| player.queue_len()), 2);
+    assert!(views.borrow().is_empty());
+}
+
+#[gpui_kit::test]
+fn a_click_on_the_loved_tracks_cover_of_a_recent_grid_plays_the_loved_tracks(
+    cx: &mut TestAppContext,
+) {
+    let server = connect_library(cx, |_| {});
+    store_loved_tracks(cx, &server);
+    let _held_stream = server.hold_next("GET", "playbackinfo");
+    let player = open_player(cx);
+    let spec = GridSpec {
+        title: "Recently played".into(),
+        section_type: None,
+        items: vec![json!({ "id": "tidal://my-collection/tracks", "title": "My Tracks" })],
+        view_all: None,
+        kind: GridKind::Compact,
+    };
+    let grid = cx.new(|_| GridSection::new("grid", spec, player.clone()));
+    let cx = open_page(cx, grid.clone().into());
+    let views = collect_views(&grid, cx);
+
+    click(cx, "grid-item-0-cover");
+    wait_until(cx, |cx| read_playback(&player, cx).0.is_some());
+
+    assert_eq!(
+        read_playback(&player, cx),
+        (Some(2), Some(("favorites".into(), "favorites".into())))
+    );
     assert!(views.borrow().is_empty());
 }

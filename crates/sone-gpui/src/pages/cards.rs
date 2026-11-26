@@ -49,6 +49,9 @@ pub fn resolve_media_target(
     item: &Value,
     section_type: Option<&str>,
 ) -> Option<(MediaTarget, String)> {
+    if item::is_my_tracks(item) {
+        return Some((MediaTarget::LovedTracks, "Loved Tracks".to_string()));
+    }
     let name = item::title(item);
     match item::kind(item, section_type) {
         ItemKind::Mix => Some((MediaTarget::Mix(item::mix_id(item)?), name)),

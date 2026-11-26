@@ -9,10 +9,16 @@ use gpui_kit::{
     Window,
 };
 
+use serde_json::json;
+use sone_store::Favorite;
+use sone_sync::{SyncMode, SyncScope};
+use tidal_client::tidal_api::FavoriteKind;
+
 use crate::appearance::{apply_theme, DEFAULT_THEME};
 use crate::artwork::ArtworkCache;
 use crate::backend::AppState;
 use crate::collection::test_support::open_library;
+use crate::collection::Library;
 use crate::menu::MenuHost;
 use crate::navigation::{AppView, ViewSelected};
 use crate::playback::Player;
@@ -36,7 +42,7 @@ impl Render for Harness {
     }
 }
 
-pub(super) fn open_player(cx: &mut TestAppContext) -> Entity<Player> {
+pub(crate) fn open_player(cx: &mut TestAppContext) -> Entity<Player> {
     cx.update(|cx| {
         gpui_kit::init(cx);
         apply_theme(DEFAULT_THEME, cx);
@@ -64,7 +70,7 @@ pub(super) fn open_page(cx: &mut TestAppContext, page: AnyView) -> &mut VisualTe
     cx
 }
 
-pub(super) fn collect_views<T: gpui_kit::EventEmitter<ViewSelected> + 'static>(
+pub(crate) fn collect_views<T: gpui_kit::EventEmitter<ViewSelected> + 'static>(
     entity: &Entity<T>,
     cx: &mut VisualTestContext,
 ) -> Rc<RefCell<Vec<AppView>>> {
@@ -79,7 +85,7 @@ pub(super) fn collect_views<T: gpui_kit::EventEmitter<ViewSelected> + 'static>(
     selected_views
 }
 
-pub(super) fn read_bounds(cx: &mut VisualTestContext, selector: &str) -> gpui_kit::Bounds<Pixels> {
+pub(crate) fn read_bounds(cx: &mut VisualTestContext, selector: &str) -> gpui_kit::Bounds<Pixels> {
     let selector: &'static str = Box::leak(selector.to_string().into_boxed_str());
     cx.update(|window, cx| window.draw(cx).clear(cx));
     cx.debug_bounds(selector)
@@ -107,11 +113,45 @@ pub(super) fn right_click(cx: &mut VisualTestContext, at: gpui_kit::Point<Pixels
     cx.update(|window, cx| window.draw(cx).clear(cx));
 }
 
-pub(super) fn click(cx: &mut VisualTestContext, selector: &str) {
+pub(crate) fn click(cx: &mut VisualTestContext, selector: &str) {
     let selector: &'static str = Box::leak(selector.to_string().into_boxed_str());
     let bounds = cx
         .debug_bounds(selector)
         .unwrap_or_else(|| panic!("{selector} is not drawn"));
     cx.simulate_click(bounds.center(), Modifiers::default());
     cx.update(|window, cx| window.draw(cx).clear(cx));
+}
+
+pub(crate) fn store_loved_tracks(cx: &mut TestAppContext, server: &fake_tidal::FakeTidal) {
+    for id in [1, 2] {
+        server.state().like("tracks", id);
+    }
+    cx.update(|cx| {
+        let collection = AppState::global(cx).collection.clone();
+        AppState::global(cx)
+            .block_on(async move { collection.sync(SyncMode::Delta, SyncScope::All).await })
+            .unwrap();
+    });
+    cx.run_until_parked();
+    let rows: Vec<Favorite> = [(1, "Beta", "2026-01-01"), (2, "Alpha", "2026-01-03")]
+        .into_iter()
+        .map(|(id, title, added_at)| Favorite {
+            id: id.to_string(),
+            added_at: added_at.to_string(),
+            item: json!({
+                "id": id,
+                "title": title,
+                "duration": 180,
+                "artist": { "id": 1, "name": "Artist" },
+            }),
+        })
+        .collect();
+    cx.update(|cx| {
+        Library::global(cx).update(cx, |library, cx| {
+            let store = library.collection().store();
+            store.upsert_favorites(FavoriteKind::Track, &rows).unwrap();
+            library.restore(cx);
+        })
+    });
+    cx.run_until_parked();
 }

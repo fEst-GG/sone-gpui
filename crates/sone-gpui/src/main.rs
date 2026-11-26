@@ -15,6 +15,7 @@ mod logs;
 mod lyrics;
 mod main_window;
 mod maximized_player;
+mod media_row;
 mod media_session;
 mod menu;
 mod mini_player;

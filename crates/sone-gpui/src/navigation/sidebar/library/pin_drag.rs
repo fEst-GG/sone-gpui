@@ -29,13 +29,13 @@ impl Render for PinDrag {
 }
 
 impl LibraryPanel {
-    pub(super) fn make_pinned_draggable(
+    pub(super) fn make_pinned_draggable<E: StatefulInteractiveElement>(
         &self,
-        row: Stateful<Div>,
+        row: E,
         entry: &LibraryEntry,
         theme: &DerivedTheme,
         cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
+    ) -> E {
         if !entry.is_pinned {
             return row;
         }

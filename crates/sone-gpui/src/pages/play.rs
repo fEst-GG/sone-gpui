@@ -4,12 +4,14 @@ use tidal_client::tidal_api::TidalTrack;
 
 use super::loading::Client;
 use crate::backend::AppState;
+use crate::library::play_loved_tracks;
 use crate::playback::{is_video, PlaybackSource, Player};
 
 const PAGE_SIZE: u32 = 100;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum MediaTarget {
+    LovedTracks,
     Album(u64),
     Playlist(String),
     Mix(String),
@@ -67,6 +69,7 @@ async fn fetch_first_tracks(
     target: MediaTarget,
 ) -> Result<Vec<TidalTrack>, String> {
     match target {
+        MediaTarget::LovedTracks => return Ok(Vec::new()),
         MediaTarget::Album(id) => client
             .get_album_tracks(id, 0, PAGE_SIZE)
             .await
@@ -83,6 +86,7 @@ async fn fetch_first_tracks(
 
 pub fn play_media(target: MediaTarget, name: String, player: Entity<Player>, cx: &mut App) {
     let (kind, source_id) = match &target {
+        MediaTarget::LovedTracks => return play_loved_tracks(player, cx),
         MediaTarget::Album(id) => ("album", id.to_string()),
         MediaTarget::Playlist(uuid) => ("playlist", uuid.clone()),
         MediaTarget::Mix(id) => ("mix", id.clone()),
