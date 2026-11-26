@@ -39,6 +39,28 @@ fn each_window_size_selects_its_class() {
 }
 
 #[test]
+fn tiny_does_not_use_the_mobile_shell() {
+    let shell_usage = [
+        LayoutClass::Tiny,
+        LayoutClass::Mobile,
+        LayoutClass::Rail,
+        LayoutClass::Narrow,
+        LayoutClass::Wide,
+    ]
+    .map(|class| (class, class.uses_mobile_shell()));
+    assert_eq!(
+        shell_usage,
+        [
+            (LayoutClass::Tiny, false),
+            (LayoutClass::Mobile, true),
+            (LayoutClass::Rail, false),
+            (LayoutClass::Narrow, false),
+            (LayoutClass::Wide, false),
+        ]
+    );
+}
+
+#[test]
 fn a_switch_back_needs_the_margin() {
     let steps = [
         ((1200., 800.), make_class(LayoutClass::Wide, false)),

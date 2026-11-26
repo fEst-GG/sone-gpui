@@ -19,7 +19,7 @@ pub enum LayoutClass {
 
 impl LayoutClass {
     pub fn uses_mobile_shell(self) -> bool {
-        matches!(self, Self::Mobile | Self::Tiny)
+        matches!(self, Self::Mobile)
     }
 
     fn min_size(self) -> Size<f32> {

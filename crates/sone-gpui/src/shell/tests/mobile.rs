@@ -34,7 +34,7 @@ fn the_mobile_shell_trades_the_sidebar_and_player_bar_for_tabs_and_a_mini_bar(
     cx: &mut TestAppContext,
 ) {
     let (_layout, cx) = open_playing_layout(cx);
-    for (width, height) in [MOBILE_SIZE, (380., 330.)] {
+    for (width, height) in [MOBILE_SIZE, (420., 380.)] {
         resize(cx, width, height);
 
         let shown = [
