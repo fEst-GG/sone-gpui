@@ -226,9 +226,6 @@ impl Render for MiniView {
             .size_full()
             .overflow_hidden()
             .shadow(shadows)
-            .on_hover(
-                cx.listener(|this, is_hovered: &bool, _, cx| this.follow_hover(*is_hovered, cx)),
-            )
             .child(div().absolute().size_full().bg(colors.base))
             .child(div().absolute().size_full().bg(tint))
             .child(div().absolute().size_full().bg(colors.overlay))
@@ -236,7 +233,18 @@ impl Render for MiniView {
             .child(self.render_drag_handle(tier, chrome))
             .child(self.render_close_button(tier, &colors, chrome))
             .child(self.render_resize_grip(&colors, chrome))
-            .children(self.error.clone().map(render_error));
+            .children(self.error.clone().map(render_error))
+            .child(
+                div()
+                    .id("mini-hover")
+                    .top_0()
+                    .left_0()
+                    .absolute()
+                    .size_full()
+                    .on_hover(cx.listener(|this, is_hovered: &bool, _, cx| {
+                        this.follow_hover(*is_hovered, cx)
+                    })),
+            );
         div()
             .id("mini-player")
             .debug_selector(|| "mini-player".to_string())

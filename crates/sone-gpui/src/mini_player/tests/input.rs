@@ -1,5 +1,6 @@
 use gpui_kit::{point, px, Modifiers, TestAppContext};
 
+use super::controls::open_mini;
 use super::{
     current_id, open_fixture, read_window_title, toggle, view_of, visual_of, window_count,
 };
@@ -60,4 +61,36 @@ fn space_right_and_left_drive_the_player_from_the_mini_window(cx: &mut TestAppCo
     visual.simulate_keystrokes("right");
     wait_until(&mut visual, |cx| current_id(&fixture, cx) == Some(2));
     assert_eq!(current_id(&fixture, &visual), Some(2));
+}
+
+#[gpui_kit::test]
+fn the_pointer_moving_onto_a_chrome_control_keeps_the_chrome_up(cx: &mut TestAppContext) {
+    for selector in ["mini-close", "mini-drag", "mini-grip"] {
+        let (fixture, mut visual) = open_mini(cx, &[1], (372., 196.));
+        let view = view_of(&fixture, cx);
+        let container = visual.debug_bounds("mini-container").unwrap();
+        visual.simulate_mouse_move(container.center(), None, Modifiers::default());
+        draw(&mut visual);
+        let control = visual.debug_bounds(selector).unwrap();
+        visual.simulate_mouse_move(control.center(), None, Modifiers::default());
+        draw(&mut visual);
+        assert_eq!(
+            view.read_with(&visual, |view, _| view.chrome.target()),
+            1.,
+            "{selector}"
+        );
+    }
+}
+
+#[gpui_kit::test]
+fn the_close_button_sits_inside_the_window_body_at_the_react_offsets_in_every_tier(
+    cx: &mut TestAppContext,
+) {
+    for (window, left) in [((372., 196.), 6.), ((348., 172.), 6.), ((348., 76.), 2.)] {
+        let (_fixture, mut visual) = open_mini(cx, &[1], window);
+        let container = visual.debug_bounds("mini-container").unwrap();
+        let close = visual.debug_bounds("mini-close").unwrap();
+        assert_eq!(close.origin - container.origin, point(px(left), px(4.)));
+        assert_eq!(close.size, gpui_kit::size(px(20.), px(20.)));
+    }
 }
