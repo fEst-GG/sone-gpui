@@ -109,7 +109,7 @@ pub fn build_page(
         AppView::Mix { mix_id, info } => {
             let (mix_id, info) = (mix_id.clone(), info.clone());
             Some(mount(
-                cx.new(|cx| mix::MixView::new(mix_id, info, player, cx)),
+                cx.new(|cx| mix::MixView::new(mix_id, info, player, scroll, cx)),
                 cx,
             ))
         }

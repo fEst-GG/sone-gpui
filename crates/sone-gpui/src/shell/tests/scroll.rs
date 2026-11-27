@@ -66,6 +66,23 @@ fn serve_album(cx: &mut TestAppContext) -> (FakeTidal, AppView) {
     (server, view)
 }
 
+fn serve_mix(cx: &mut TestAppContext) -> (FakeTidal, AppView) {
+    let server = connect_library(cx, |_| {});
+    let tracks: Vec<_> = (1..=TRACK_COUNT)
+        .map(|id| json!({ "id": id, "title": "Song", "duration": 180 }))
+        .collect();
+    let page = json!({ "rows": [{ "modules": [
+        { "type": "MIX_HEADER", "mix": { "title": "Daily Mix" } },
+        { "type": "TRACK_LIST", "pagedList": { "items": tracks } },
+    ] }] });
+    server.state().pages.insert("/v1/pages/mix".into(), page);
+    let view = AppView::Mix {
+        mix_id: "mix-1".into(),
+        info: None,
+    };
+    (server, view)
+}
+
 fn read_offset(layout: &Entity<Layout>, cx: &VisualTestContext) -> f32 {
     layout.read_with(cx, |layout, cx| {
         -f32::from(layout.current_scroll_handle(cx).offset().y)
@@ -128,6 +145,12 @@ fn going_back_to_a_playlist_restores_its_scroll_position(cx: &mut TestAppContext
 #[gpui_kit::test]
 fn going_back_to_an_album_restores_its_scroll_position(cx: &mut TestAppContext) {
     let (_server, view) = serve_album(cx);
+    check_restored_offset(view, cx);
+}
+
+#[gpui_kit::test]
+fn going_back_to_a_mix_restores_its_scroll_position(cx: &mut TestAppContext) {
+    let (_server, view) = serve_mix(cx);
     check_restored_offset(view, cx);
 }
 

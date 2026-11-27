@@ -1,3 +1,4 @@
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::{MixData, MixView};
@@ -7,6 +8,7 @@ use crate::library::track_rows::{
 };
 use crate::navigation::{AppView, ViewSelected};
 use crate::pages::detail::{render_go_back, render_load_failure};
+use crate::pages::detail_header::{is_scrolled_under, render_collapse_probe};
 use crate::pages::loading::LoadState;
 use crate::pages::not_found::render_not_found_content;
 use crate::pages::page::{page_side_padding, render_page_container, render_page_root};
@@ -80,7 +82,10 @@ impl MixView {
                 move |this: &mut Self, _, _, cx| this.play(Some(track_id), false, cx),
             ));
         }
-        render_page_container().child(list)
+        render_page_container()
+            .relative()
+            .child(list)
+            .child(self.tracks_size.probe())
     }
 }
 
@@ -107,10 +112,24 @@ impl Render for MixView {
                 render_load_failure(title, &message, &theme, cx, |this, cx| this.retry(cx))
                     .into_any_element()
             }
-            LoadState::Ready(data) => render_page_root(&theme)
-                .child(self.render_header(data, &theme, window, cx))
-                .child(self.render_tracks(data, &theme, cx))
-                .into_any_element(),
+            LoadState::Ready(data) => {
+                let header_height = self.header_size.get().map(|size| f32::from(size.height));
+                let is_collapsed =
+                    header_height.is_some_and(|height| is_scrolled_under(&self.scroll.0, height));
+                render_page_root(&theme)
+                    .relative()
+                    .child(self.render_header(data, &theme, window, cx))
+                    .child(self.render_tracks(data, &theme, cx))
+                    .when_some(header_height.filter(|_| is_collapsed), |this, height| {
+                        this.child(self.render_sticky_header(height, &theme, cx))
+                    })
+                    .children(
+                        header_height.map(|height| {
+                            render_collapse_probe(&self.scroll.0, height, is_collapsed)
+                        }),
+                    )
+                    .into_any_element()
+            }
         }
     }
 }

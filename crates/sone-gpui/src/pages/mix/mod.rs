@@ -6,7 +6,9 @@ use super::api;
 use super::json::JsonExt;
 use super::links::ArtistRef;
 use super::loading::{request, LoadState, PageError};
+use super::measure::MeasuredSize;
 use super::play::{parse_tracks, play_shuffled, play_tracks};
+use super::PageScroll;
 use crate::collection::HeartTarget;
 use crate::library::track_rows::collect_track_artist_refs;
 use crate::menu::MediaTarget;
@@ -28,6 +30,9 @@ pub struct MixView {
     info: MixInfo,
     player: Entity<Player>,
     state: LoadState<MixData>,
+    scroll: PageScroll,
+    header_size: MeasuredSize,
+    tracks_size: MeasuredSize,
     _task: Option<Task<()>>,
 }
 
@@ -38,6 +43,7 @@ impl MixView {
         mix_id: String,
         info: Option<MixInfo>,
         player: Entity<Player>,
+        scroll: PageScroll,
         cx: &mut Context<Self>,
     ) -> Self {
         let task = Self::request_items(mix_id.clone(), cx);
@@ -46,6 +52,9 @@ impl MixView {
             info: info.unwrap_or_default(),
             player,
             state: LoadState::Loading,
+            scroll,
+            header_size: MeasuredSize::default(),
+            tracks_size: MeasuredSize::default(),
             _task: Some(task),
         }
     }
@@ -190,6 +199,7 @@ impl MixView {
 }
 
 mod header;
+mod sticky_header;
 mod view;
 
 #[cfg(test)]

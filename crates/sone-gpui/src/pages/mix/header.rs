@@ -163,6 +163,7 @@ impl MixView {
             buttons.into_any_element(),
             theme,
         )
+        .with_measured_size(self.header_size.clone())
         .banner(render_cover_banner(
             self.image().map(|url| to_low_resolution_url(&url).into()),
             BannerVariant::Blur,

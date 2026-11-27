@@ -4,9 +4,10 @@ use std::time::Duration;
 
 use gpui_kit::base::Root;
 use gpui_kit::{
-    div, px, size, AnyView, AppContext, Context, Entity, IntoElement, Modifiers, MouseButton,
-    MouseDownEvent, ParentElement, Pixels, Render, Styled, TestAppContext, VisualTestContext,
-    Window,
+    div, point, px, size, AnyView, AppContext, Bounds, Context, Entity, InteractiveElement,
+    IntoElement, Modifiers, MouseButton, MouseDownEvent, ParentElement, Pixels, Render,
+    ScrollDelta, ScrollEvent, ScrollHandle, StatefulInteractiveElement, Styled, TestAppContext,
+    VisualTestContext, Window,
 };
 
 use serde_json::json;
@@ -68,6 +69,49 @@ pub(crate) fn open_page(cx: &mut TestAppContext, page: AnyView) -> &mut VisualTe
     cx.update(|window, cx| window.draw(cx).clear(cx));
     cx.update(|window, cx| window.draw(cx).clear(cx));
     cx
+}
+
+struct ScrollingPage {
+    handle: ScrollHandle,
+    page: AnyView,
+}
+
+impl Render for ScrollingPage {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .id("scrolling-page")
+            .h(px(500.))
+            .overflow_y_scroll()
+            .track_scroll(&self.handle)
+            .child(self.page.clone())
+    }
+}
+
+pub(crate) fn open_scrolling_page(
+    cx: &mut TestAppContext,
+    page: AnyView,
+    handle: ScrollHandle,
+) -> &mut VisualTestContext {
+    let scroller = cx.new(|_| ScrollingPage { handle, page });
+    open_page(cx, scroller.into())
+}
+
+pub(crate) fn scroll_page_by(cx: &mut VisualTestContext, distance: f32) {
+    cx.simulate_event(ScrollEvent {
+        position: point(px(600.), px(300.)),
+        delta: ScrollDelta::Pixels(point(px(0.), px(-distance))),
+        ..Default::default()
+    });
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+}
+
+pub(crate) fn is_inside(
+    cx: &mut VisualTestContext,
+    selector: &'static str,
+    area: Bounds<Pixels>,
+) -> bool {
+    let bounds = cx.debug_bounds(selector).expect(selector);
+    area.contains(&bounds.origin) && bounds.bottom() <= area.bottom()
 }
 
 pub(crate) fn collect_views<T: gpui_kit::EventEmitter<ViewSelected> + 'static>(

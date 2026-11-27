@@ -1,23 +1,8 @@
-use gpui_kit::{
-    point, px, size, Bounds, Pixels, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext,
-};
+use gpui_kit::{px, size, TestAppContext, VisualTestContext};
 
 use super::{forty_tracks, load_album, open_focused_album};
+use crate::pages::test_support::{is_inside, scroll_page_by as scroll_by};
 use crate::window_layout::AdaptiveLayout;
-
-fn scroll_by(cx: &mut VisualTestContext, distance: f32) {
-    cx.simulate_event(ScrollEvent {
-        position: point(px(600.), px(300.)),
-        delta: ScrollDelta::Pixels(point(px(0.), px(-distance))),
-        ..Default::default()
-    });
-    cx.update(|window, cx| window.draw(cx).clear(cx));
-}
-
-fn is_inside(cx: &mut VisualTestContext, selector: &'static str, area: Bounds<Pixels>) -> bool {
-    let bounds = cx.debug_bounds(selector).expect(selector);
-    area.contains(&bounds.origin) && bounds.bottom() <= area.bottom()
-}
 
 fn open_long_album(cx: &mut TestAppContext) -> &mut VisualTestContext {
     let (view, _, cx) = open_focused_album(cx, 999);
