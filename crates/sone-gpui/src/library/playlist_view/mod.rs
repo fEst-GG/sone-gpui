@@ -1,6 +1,7 @@
 mod failure;
 mod header;
 mod header_actions;
+mod list;
 mod loading;
 mod queue_feed;
 mod recommendations;
@@ -8,33 +9,23 @@ mod recommended;
 mod rows;
 mod sort;
 
-use std::rc::Rc;
-
-use gpui_kit::component::{v_virtual_list, VirtualListScrollHandle};
-use gpui_kit::prelude::FluentBuilder;
+use gpui_kit::component::VirtualListScrollHandle;
 use gpui_kit::*;
 use sone_sync::PlaylistItemRef;
 use tidal_client::tidal_api::TidalTrack;
 
-use super::track_list::{COLUMN_HEADER_HEIGHT, HEADER_HEIGHT, ROW_HEIGHT};
-use crate::appearance::{render_scrollbar, DerivedTheme, TypeRole, SCROLLBAR_WIDTH};
 use crate::collection::Library;
-use crate::library::filter_input::{is_match, FilterChanged, FilterInput, FILTER_HEIGHT};
+use crate::library::filter_input::{is_match, FilterChanged, FilterInput};
 use crate::library::track_sort::TrackSort;
 use crate::menu::{PlaylistContext, TrackTarget};
 use crate::navigation::{PlaylistSummary, ViewSelected};
 use crate::offline::Downloads;
-use crate::pages::detail_header::HeaderMetrics;
 use crate::pages::loading::PageError;
 use crate::pages::measure::MeasuredSize;
-use crate::pages::page::render_list_backdrop;
-use crate::pages::skeleton::{render_detail_skeleton, DetailKind};
 use crate::playback::{is_video, PlaybackSource, Player};
 use crate::smooth_scroll::SmoothScroll;
 
 use recommendations::Recommendations;
-
-const LEADING_ITEM_COUNT: usize = 3;
 
 pub struct PlaylistView {
     playlist: PlaylistSummary,
@@ -184,36 +175,6 @@ impl PlaylistView {
         }
     }
 
-    fn item_sizes(&self, cx: &App) -> Rc<Vec<Size<Pixels>>> {
-        let metrics = HeaderMetrics::PLAYLIST.resolve(cx);
-        let header_height = match metrics.is_stacked() {
-            true => self
-                .header_size
-                .get()
-                .map(|size| f32::from(size.height))
-                .unwrap_or(metrics.measure_height(HEADER_HEIGHT, 0.)),
-            false => metrics.measure_height(HEADER_HEIGHT, 0.),
-        };
-        let mut sizes = vec![
-            size(px(0.), px(header_height)),
-            size(px(0.), px(FILTER_HEIGHT + metrics.row_bottom())),
-            size(
-                px(0.),
-                px(match metrics.is_stacked() {
-                    true => 0.,
-                    false => COLUMN_HEADER_HEIGHT,
-                }),
-            ),
-        ];
-        sizes.extend((0..self.row_count()).map(|_| size(px(0.), px(ROW_HEIGHT))));
-        sizes.extend(
-            self.recommended_item_sizes(cx)
-                .into_iter()
-                .map(|height| size(px(0.), height)),
-        );
-        Rc::new(sizes)
-    }
-
     fn play_first(&mut self, cx: &mut Context<Self>) {
         let downloads = Downloads::global(cx).read(cx);
         let first = self
@@ -252,91 +213,6 @@ impl PlaylistView {
         };
         self.player
             .update(cx, |player, cx| player.play_queue(queue, index, source, cx));
-    }
-}
-
-impl Render for PlaylistView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = *DerivedTheme::global(cx);
-        if self.tracks.is_empty() {
-            if self.is_loading {
-                return render_detail_skeleton(DetailKind::Playlist, &theme).into_any_element();
-            }
-            if let Some(error) = &self.error {
-                return self.render_failure(error, &theme, cx);
-            }
-        }
-        let view = cx.entity();
-        div()
-            .relative()
-            .size_full()
-            .child(render_list_backdrop(
-                &theme,
-                self.scroll_handle.base_handle().offset().y,
-                self.item_sizes(cx).iter().map(|size| size.height).sum(),
-            ))
-            .child(
-                div()
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .bottom_0()
-                    .right_0()
-                    .child(
-                        v_virtual_list(
-                            view,
-                            "playlist-tracks",
-                            self.item_sizes(cx),
-                            move |this, range, window, cx| {
-                                range
-                                    .map(|item| match item {
-                                        0 => this.render_header(&theme, window, cx),
-                                        1 => this.render_filter(cx),
-                                        2 => this.render_column_header(&theme, cx),
-                                        item => {
-                                            let row = item - LEADING_ITEM_COUNT;
-                                            match row.checked_sub(this.row_count()) {
-                                                None => this.render_row(row, &theme, cx),
-                                                Some(offset) => this.render_recommended_item(
-                                                    this.resolve_recommended_item(offset),
-                                                    &theme,
-                                                    cx,
-                                                ),
-                                            }
-                                        }
-                                    })
-                                    .map(|element| {
-                                        div()
-                                            .pr(px(SCROLLBAR_WIDTH))
-                                            .child(element)
-                                            .into_any_element()
-                                    })
-                                    .collect()
-                            },
-                        )
-                        .track_scroll(&self.scroll_handle)
-                        .size_full(),
-                    ),
-            )
-            .child(self.smooth_scroll.render_listener())
-            .child(render_scrollbar(&self.scroll_handle, &theme))
-            .when_some(self.error.clone(), |this, error| {
-                this.child(
-                    div()
-                        .absolute()
-                        .bottom_4()
-                        .left_8()
-                        .px_3()
-                        .py_2()
-                        .rounded_md()
-                        .bg(theme.bg_surface)
-                        .text_size(px(14.))
-                        .font_weight(TypeRole::BodyMedium.weight())
-                        .text_color(theme.text_muted)
-                        .child(error.message.clone()),
-                )
-            })
-            .into_any_element()
     }
 }
 
