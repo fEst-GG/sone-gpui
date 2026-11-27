@@ -46,19 +46,27 @@ pub fn render_list_backdrop(
         .right(px(SCROLLBAR_WIDTH))
         .overflow_hidden()
         .child(
-            div()
-                .debug_selector(|| "list-backdrop".to_string())
-                .absolute()
-                .left_0()
-                .right_0()
-                .top(scroll_offset)
-                .h(content_height)
-                .bg(linear_gradient(
-                    180.,
-                    linear_color_stop(theme.bg_surface, 0.),
-                    linear_color_stop(theme.bg_base, 1.),
-                )),
+            render_list_gradient(theme, scroll_offset, content_height)
+                .debug_selector(|| "list-backdrop".to_string()),
         )
+}
+
+pub fn render_list_gradient(
+    theme: &DerivedTheme,
+    scroll_offset: Pixels,
+    content_height: Pixels,
+) -> Div {
+    div()
+        .absolute()
+        .left_0()
+        .right_0()
+        .top(scroll_offset)
+        .h(content_height)
+        .bg(linear_gradient(
+            180.,
+            linear_color_stop(theme.bg_surface, 0.),
+            linear_color_stop(theme.bg_base, 1.),
+        ))
 }
 
 pub fn render_titled_page(

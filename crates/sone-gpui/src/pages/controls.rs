@@ -12,12 +12,35 @@ use crate::playback::Player;
 
 pub fn render_source_buttons<V: 'static>(
     prefix: &'static str,
-    (kind, source_id): (&str, &str),
+    source: (&str, &str),
     player: &Entity<Player>,
     cx: &mut Context<V>,
     on_play: impl Fn(&mut V, &mut Context<V>) + 'static,
     on_shuffle: impl Fn(&mut V, &mut Context<V>) + 'static,
 ) -> Div {
+    let shuffle_id = SharedString::from(format!("{prefix}-shuffle"));
+    div()
+        .flex()
+        .items_center()
+        .gap_3()
+        .child(render_play_button(prefix, source, player, cx, on_play))
+        .child(
+            Button::new(shuffle_id.clone(), "Shuffle")
+                .variant(ButtonVariant::Soft)
+                .size(ButtonSize::Large)
+                .icon("icons/shuffle.svg")
+                .selector(shuffle_id)
+                .on_click(cx.listener(move |this, _, _, cx| on_shuffle(this, cx))),
+        )
+}
+
+pub fn render_play_button<V: 'static>(
+    prefix: &'static str,
+    (kind, source_id): (&str, &str),
+    player: &Entity<Player>,
+    cx: &mut Context<V>,
+    on_play: impl Fn(&mut V, &mut Context<V>) + 'static,
+) -> Button {
     let player_state = player.read(cx);
     let is_this_source = player_state
         .source()
@@ -29,34 +52,19 @@ pub fn render_source_buttons<V: 'static>(
     };
     let player = player.clone();
     let play_id = SharedString::from(format!("{prefix}-play"));
-    let shuffle_id = SharedString::from(format!("{prefix}-shuffle"));
-    div()
-        .flex()
-        .items_center()
-        .gap_3()
-        .child(
-            Button::new(play_id.clone(), label)
-                .variant(ButtonVariant::Accent)
-                .size(ButtonSize::Large)
-                .icon(icon)
-                .shadow()
-                .selector(play_id)
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    if is_this_source {
-                        player.update(cx, |player, cx| player.toggle_play(cx));
-                    } else {
-                        on_play(this, cx);
-                    }
-                })),
-        )
-        .child(
-            Button::new(shuffle_id.clone(), "Shuffle")
-                .variant(ButtonVariant::Soft)
-                .size(ButtonSize::Large)
-                .icon("icons/shuffle.svg")
-                .selector(shuffle_id)
-                .on_click(cx.listener(move |this, _, _, cx| on_shuffle(this, cx))),
-        )
+    Button::new(play_id.clone(), label)
+        .variant(ButtonVariant::Accent)
+        .size(ButtonSize::Large)
+        .icon(icon)
+        .shadow()
+        .selector(play_id)
+        .on_click(cx.listener(move |this, _, _, cx| {
+            if is_this_source {
+                player.update(cx, |player, cx| player.toggle_play(cx));
+            } else {
+                on_play(this, cx);
+            }
+        }))
 }
 
 type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
