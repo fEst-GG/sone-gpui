@@ -1,4 +1,5 @@
 mod focus;
+mod header;
 mod view;
 
 use std::cell::Cell;
