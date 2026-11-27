@@ -250,10 +250,14 @@ impl Render for SearchView {
             .when_some(header_height.filter(|_| is_collapsed), |this, height| {
                 this.child(self.render_sticky_header(height, &theme, cx))
             })
-            .children(
-                header_height
-                    .map(|height| render_collapse_probe(&self.scroll.0, height, is_collapsed)),
-            )
+            .children(header_height.map(|height| {
+                render_collapse_probe(
+                    &self.scroll.0,
+                    height,
+                    is_collapsed,
+                    self.scroll.0.offset().y,
+                )
+            }))
             .into_any_element()
     }
 }

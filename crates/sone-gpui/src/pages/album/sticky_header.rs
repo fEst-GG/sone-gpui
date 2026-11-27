@@ -8,7 +8,9 @@ use crate::menu::{MediaTarget, MenuTarget};
 use crate::pages::controls::{
     render_action_buttons, render_play_button, render_source_buttons, ActionButton,
 };
-use crate::pages::detail_header::{is_column_header_pinned, ControlSet, StickyHeader};
+use crate::pages::detail_header::{
+    is_column_header_pinned, is_scrolled_under, ControlSet, StickyHeader,
+};
 use crate::pages::json::JsonExt;
 
 impl AlbumView {
@@ -58,7 +60,7 @@ impl AlbumView {
             theme,
         )
         .with_scrolled_page(&self.scroll.0);
-        match is_column_header_pinned(&self.scroll.0, header_height, &self.tracks_size, cx) {
+        match self.is_column_header_pinned(header_height, cx) {
             true => header.column_header(TrackColumns::ALBUM, theme, cx),
             false => header,
         }
@@ -93,5 +95,14 @@ impl AlbumView {
                     .child(render_action_buttons(vec![share, more], theme))
             }
         }
+    }
+
+    fn is_column_header_pinned(&self, header_height: f32, cx: &App) -> bool {
+        let Some(leading_size) = self.leading_size.get() else {
+            return false;
+        };
+        let first_header_top = header_height + f32::from(leading_size.height);
+        is_scrolled_under(&self.scroll.0, first_header_top)
+            && is_column_header_pinned(&self.scroll.0, header_height, &self.tracks_size, cx)
     }
 }

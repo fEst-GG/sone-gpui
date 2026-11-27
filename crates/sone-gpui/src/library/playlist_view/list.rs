@@ -141,6 +141,7 @@ impl Render for PlaylistView {
                 &scroll_handle,
                 pinned_top,
                 is_collapsed,
+                scroll_offset,
             ))
             .child(self.smooth_scroll.render_listener())
             .child(render_scrollbar(&self.scroll_handle, &theme))

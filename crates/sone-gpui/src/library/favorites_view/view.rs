@@ -234,6 +234,7 @@ impl Render for FavoritesView {
                 self.scroll_handle.base_handle(),
                 pinned_top,
                 is_collapsed,
+                scroll_offset,
             ))
             .child(self.smooth_scroll.render_listener())
             .child(render_scrollbar(&self.scroll_handle, &theme))

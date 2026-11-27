@@ -34,23 +34,33 @@ impl AlbumView {
             }
         }
         let is_multi_volume = volumes.len() > 1;
+        let render_volume_heading = |volume: u32| {
+            div()
+                .mb_2()
+                .when(volume > 1, |this| this.mt_6())
+                .text_size(px(16.))
+                .font_weight(TypeRole::TitleMedium.emphasized_weight())
+                .text_color(theme.text_primary)
+                .child(format!("Volume {volume}"))
+        };
+        let first_volume = volumes.first().map(|(volume, _)| *volume);
         let mut list = div()
             .flex()
             .flex_col()
             .px(page_side_padding(cx))
-            .pt_4()
-            .pb_2();
-        for (volume, indices) in volumes {
-            if is_multi_volume {
-                list = list.child(
-                    div()
-                        .mb_2()
-                        .when(volume > 1, |this| this.mt_6())
-                        .text_size(px(16.))
-                        .font_weight(TypeRole::TitleMedium.emphasized_weight())
-                        .text_color(theme.text_primary)
-                        .child(format!("Volume {volume}")),
-                );
+            .pb_2()
+            .child(
+                div()
+                    .relative()
+                    .pt_4()
+                    .when_some(first_volume.filter(|_| is_multi_volume), |this, volume| {
+                        this.child(render_volume_heading(volume))
+                    })
+                    .child(self.leading_size.probe()),
+            );
+        for (position, (volume, indices)) in volumes.into_iter().enumerate() {
+            if is_multi_volume && position > 0 {
+                list = list.child(render_volume_heading(volume));
             }
             list = list.child(render_track_header(TrackColumns::ALBUM, theme, cx));
             for index in indices {
@@ -146,11 +156,14 @@ impl Render for AlbumView {
                     .when_some(header_height.filter(|_| is_collapsed), |this, height| {
                         this.child(self.render_sticky_header(data, height, &theme, cx))
                     })
-                    .children(
-                        header_height.map(|height| {
-                            render_collapse_probe(&self.scroll.0, height, is_collapsed)
-                        }),
-                    )
+                    .children(header_height.map(|height| {
+                        render_collapse_probe(
+                            &self.scroll.0,
+                            height,
+                            is_collapsed,
+                            self.scroll.0.offset().y,
+                        )
+                    }))
                     .into_any_element()
             }
         }

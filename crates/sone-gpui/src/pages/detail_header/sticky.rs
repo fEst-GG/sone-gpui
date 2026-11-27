@@ -53,11 +53,14 @@ pub fn render_collapse_probe(
     scroll_handle: &ScrollHandle,
     pinned_top: f32,
     is_shown_collapsed: bool,
+    rendered_offset: Pixels,
 ) -> impl IntoElement {
     let scroll_handle = scroll_handle.clone();
     canvas(
         move |_, window, cx| {
-            if is_scrolled_under(&scroll_handle, pinned_top) != is_shown_collapsed {
+            let is_stale = is_scrolled_under(&scroll_handle, pinned_top) != is_shown_collapsed
+                || scroll_handle.offset().y != rendered_offset;
+            if is_stale {
                 notify_after_draw(window, cx);
             }
         },
@@ -193,6 +196,7 @@ impl RenderOnce for StickyHeader {
             Summary::Plain(content) => summary.child(content),
         };
         let bar = div()
+            .id("sticky-header")
             .debug_selector(|| "sticky-header".into())
             .absolute()
             .left_0()

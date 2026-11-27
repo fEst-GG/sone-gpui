@@ -68,6 +68,7 @@ pub struct LibraryAllView {
     player: Entity<Player>,
     scroll: PageScroll,
     header_size: MeasuredSize,
+    sort_size: MeasuredSize,
     _task: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
@@ -123,6 +124,7 @@ impl LibraryAllView {
             player,
             scroll,
             header_size: MeasuredSize::default(),
+            sort_size: MeasuredSize::default(),
             _task: None,
             _subscriptions: vec![subscription, filter_subscription, sort_subscription],
         }

@@ -1,4 +1,5 @@
 use gpui_kit::{px, size, TestAppContext, VisualTestContext};
+use serde_json::json;
 
 use super::{forty_tracks, load_album, open_focused_album};
 use crate::pages::test_support::{is_inside, scroll_page_at, scroll_page_by as scroll_by};
@@ -88,4 +89,48 @@ fn a_wheel_over_the_sticky_header_scrolls_the_page(cx: &mut TestAppContext) {
     scroll_page_at(cx, bar.center(), 100.);
 
     assert_eq!(handle.offset().y, px(-700.));
+}
+
+#[gpui_kit::test]
+fn the_column_header_is_pinned_only_once_the_one_in_the_list_is_under_the_bar(
+    cx: &mut TestAppContext,
+) {
+    for volumes in [1, 2] {
+        let (view, _, cx) = open_focused_album(cx, 999);
+        let tracks: Vec<_> = (1..=40)
+            .map(|id| {
+                json!({
+                    "id": id,
+                    "title": format!("Song {id}"),
+                    "duration": 60,
+                    "volumeNumber": 1 + id % volumes,
+                })
+            })
+            .collect();
+        load_album(
+            &view,
+            json!({ "album": { "id": 5, "title": "Discovery" }, "tracks": tracks }),
+            cx,
+        );
+        while cx.debug_bounds("sticky-header").is_none() {
+            scroll_by(cx, 8.);
+        }
+
+        let bar = cx.debug_bounds("sticky-header").expect("the sticky header");
+        let header = cx.debug_bounds("track-header").expect("a column header");
+        assert!(
+            header.top() >= bar.bottom(),
+            "{volumes}: {header:?} {bar:?}"
+        );
+        loop {
+            let bar = cx.debug_bounds("sticky-header").expect("the sticky header");
+            if is_inside(cx, "track-header", bar) {
+                break;
+            }
+            scroll_by(cx, 8.);
+        }
+        let bar = cx.debug_bounds("sticky-header").expect("the sticky header");
+        let header = cx.debug_bounds("track-header").expect("a column header");
+        assert_eq!(header.top(), bar.top() + px(64.), "{volumes}");
+    }
 }

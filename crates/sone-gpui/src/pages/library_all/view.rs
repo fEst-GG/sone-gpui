@@ -54,36 +54,41 @@ impl Render for LibraryAllView {
             .filter(|_| matches!(self.state, LoadState::Ready(())));
         let is_collapsed =
             header_height.is_some_and(|height| is_scrolled_under(&self.scroll.0, height));
-        let title_block = match header_height.filter(|_| is_collapsed) {
-            Some(height) => div().h(px(height)),
-            None => div()
+        let sort_slot = match (is_collapsed, self.sort_size.get()) {
+            (true, Some(size)) => div().w(size.width).h(size.height),
+            (true, None) => div(),
+            (false, _) => div()
                 .relative()
-                .px_8()
-                .pt_10()
-                .pb_6()
-                .child(
-                    div()
-                        .line_height(px(40.))
-                        .font_weight(TypeRole::HeadlineLarge.emphasized_weight())
-                        .text_color(theme.text_primary)
-                        .child(render_tracked_text(&heading, 32., -0.025)),
-                )
-                .child(
-                    div()
-                        .mt_1()
-                        .flex()
-                        .items_center()
-                        .gap_3()
-                        .child(
-                            div()
-                                .text_size(px(14.))
-                                .text_color(theme.text_muted)
-                                .child(format!("{} {noun}", self.items.len())),
-                        )
-                        .child(self.sort_dropdown.clone()),
-                )
-                .child(self.header_size.probe()),
+                .child(self.sort_dropdown.clone())
+                .child(self.sort_size.probe()),
         };
+        let title_block = div()
+            .relative()
+            .px_8()
+            .pt_10()
+            .pb_6()
+            .child(
+                div()
+                    .line_height(px(40.))
+                    .font_weight(TypeRole::HeadlineLarge.emphasized_weight())
+                    .text_color(theme.text_primary)
+                    .child(render_tracked_text(&heading, 32., -0.025)),
+            )
+            .child(
+                div()
+                    .mt_1()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .child(
+                        div()
+                            .text_size(px(14.))
+                            .text_color(theme.text_muted)
+                            .child(format!("{} {noun}", self.items.len())),
+                    )
+                    .child(sort_slot),
+            )
+            .child(self.header_size.probe());
         let filter_row = match is_collapsed {
             true => div().h(px(FILTER_ROW_HEIGHT)),
             false => div().px_8().pb_6().child(self.filter_input.clone()),
@@ -107,10 +112,14 @@ impl Render for LibraryAllView {
             .when_some(header_height.filter(|_| is_collapsed), |this, _| {
                 this.child(self.render_sticky_header(&heading, &theme))
             })
-            .children(
-                header_height
-                    .map(|height| render_collapse_probe(&self.scroll.0, height, is_collapsed)),
-            )
+            .children(header_height.map(|height| {
+                render_collapse_probe(
+                    &self.scroll.0,
+                    height,
+                    is_collapsed,
+                    self.scroll.0.offset().y,
+                )
+            }))
             .into_any_element()
     }
 }
