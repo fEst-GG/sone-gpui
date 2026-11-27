@@ -98,9 +98,7 @@ impl HeaderMetrics {
     };
 
     pub fn resolve(self, cx: &App) -> Self {
-        if AdaptiveLayout::try_global(cx)
-            .is_some_and(|layout| layout.read(cx).class().uses_mobile_shell())
-        {
+        if AdaptiveLayout::uses_mobile_shell(cx) {
             return Self::MOBILE;
         }
         let is_compact = AdaptiveLayout::try_global(cx).is_some_and(|layout| {

@@ -18,9 +18,7 @@ impl PlaylistView {
         theme: &DerivedTheme,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        if AdaptiveLayout::try_global(cx)
-            .is_some_and(|layout| layout.read(cx).class().uses_mobile_shell())
-        {
+        if AdaptiveLayout::uses_mobile_shell(cx) {
             return div().into_any_element();
         }
         let mut render_sort = |column, label| {

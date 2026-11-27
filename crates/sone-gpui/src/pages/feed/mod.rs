@@ -199,11 +199,7 @@ impl FeedView {
 impl Render for FeedView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
-        let title = match AdaptiveLayout::global(cx)
-            .read(cx)
-            .class()
-            .uses_mobile_shell()
-        {
+        let title = match AdaptiveLayout::uses_mobile_shell(cx) {
             true => "Updates",
             false => "Feed",
         };

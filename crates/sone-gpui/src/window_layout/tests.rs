@@ -118,3 +118,17 @@ fn observers_hear_only_a_class_change(cx: &mut TestAppContext) {
     let (class, is_short) = layout.read_with(cx, |layout, _| (layout.class(), layout.is_short()));
     assert_eq!((class, is_short), (LayoutClass::Mobile, true));
 }
+
+#[gpui_kit::test]
+fn the_mobile_shell_check_follows_the_class(cx: &mut TestAppContext) {
+    assert!(!cx.update(|cx| AdaptiveLayout::uses_mobile_shell(cx)));
+    let layout = cx.update(AdaptiveLayout::global);
+    let mut shell_usage = Vec::new();
+    for (width, height) in [(620., 680.), (300., 330.), (1240., 680.)] {
+        layout.update(cx, |layout, cx| {
+            layout.apply_viewport_size(size(px(width), px(height)), cx)
+        });
+        shell_usage.push(cx.update(|cx| AdaptiveLayout::uses_mobile_shell(cx)));
+    }
+    assert_eq!(shell_usage, [true, false, false]);
+}

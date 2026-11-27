@@ -60,9 +60,7 @@ impl LibraryPanel {
             (_, false) => 100.,
             (_, true) => 180.,
         };
-        let min_size = match AdaptiveLayout::try_global(cx)
-            .is_some_and(|layout| layout.read(cx).class().uses_mobile_shell())
-        {
+        let min_size = match AdaptiveLayout::uses_mobile_shell(cx) {
             true => match self.view {
                 ListView::CompactGrid => 64.,
                 _ => 120.,

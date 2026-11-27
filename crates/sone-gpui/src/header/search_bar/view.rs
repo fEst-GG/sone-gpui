@@ -21,10 +21,7 @@ impl Render for SearchBar {
                 .update(cx, |input, cx| input.set_value(query, window, cx));
         }
         let is_focused = self.input.read(cx).focus_handle(cx).is_focused(window);
-        let is_full_width = AdaptiveLayout::global(cx)
-            .read(cx)
-            .class()
-            .uses_mobile_shell();
+        let is_full_width = AdaptiveLayout::uses_mobile_shell(cx);
         let width = if f32::from(window.viewport_size().width) >= WIDE_WINDOW {
             320.
         } else {

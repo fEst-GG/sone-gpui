@@ -140,9 +140,7 @@ pub(crate) fn render_skeleton_row(
         div().w(width).h(px(height)).rounded(px(4.)).bg(color)
     };
     let faint_color = theme.bg_surface_hover.alpha(0.6);
-    if AdaptiveLayout::try_global(cx)
-        .is_some_and(|layout| layout.read(cx).class().uses_mobile_shell())
-    {
+    if AdaptiveLayout::uses_mobile_shell(cx) {
         return div()
             .w_full()
             .flex()

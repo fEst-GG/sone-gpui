@@ -72,9 +72,7 @@ pub fn collect_track_artist_refs(track: &TidalTrack) -> Vec<ArtistRef> {
 }
 
 pub fn render_track_header(columns: TrackColumns, theme: &DerivedTheme, cx: &App) -> Div {
-    if AdaptiveLayout::try_global(cx)
-        .is_some_and(|layout| layout.read(cx).class().uses_mobile_shell())
-    {
+    if AdaptiveLayout::uses_mobile_shell(cx) {
         return div();
     }
     let render_label = |text: &'static str| {
@@ -208,9 +206,7 @@ pub fn render_track_row<V: EventEmitter<ViewSelected> + 'static>(
     on_play: impl Fn(&mut V, usize, &mut Window, &mut Context<V>) + 'static,
 ) -> Stateful<Div> {
     let props = RowProps::new(content, columns, playback, theme, cx);
-    match AdaptiveLayout::try_global(cx)
-        .is_some_and(|layout| layout.read(cx).class().uses_mobile_shell())
-    {
+    match AdaptiveLayout::uses_mobile_shell(cx) {
         true => mobile::render_mobile_row(props, cx, on_play),
         false => desktop::render_desktop_row(props, cx, on_play),
     }
