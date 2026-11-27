@@ -1,6 +1,7 @@
 mod banner;
 mod blobs;
 mod columns;
+mod empty;
 mod header;
 mod loved_tracks;
 mod sort_preference;
