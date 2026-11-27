@@ -1,6 +1,9 @@
 use gpui_kit::*;
 
 use crate::appearance::{DerivedTheme, TypeRole, SCROLLBAR_WIDTH};
+use crate::library::track_list::COLUMN_HEADER_HEIGHT;
+use crate::library::track_rows::{render_track_header, TrackColumns};
+use crate::pages::measure::MeasuredSize;
 use crate::pages::page::{page_side_padding, render_list_gradient, render_page_container};
 use crate::redraw::notify_after_draw;
 use crate::window_layout::{AdaptiveLayout, LayoutClass};
@@ -28,6 +31,20 @@ impl ControlSet {
 
 pub fn is_scrolled_under(scroll_handle: &ScrollHandle, content_top: f32) -> bool {
     -f32::from(scroll_handle.offset().y) >= content_top - STICKY_ROW_HEIGHT
+}
+
+pub fn is_column_header_pinned(
+    scroll_handle: &ScrollHandle,
+    header_height: f32,
+    tracks_size: &MeasuredSize,
+    cx: &App,
+) -> bool {
+    let Some(tracks_size) = tracks_size.get() else {
+        return false;
+    };
+    let tracks_end = header_height + f32::from(tracks_size.height);
+    !AdaptiveLayout::uses_mobile_shell(cx)
+        && !is_scrolled_under(scroll_handle, tracks_end - COLUMN_HEADER_HEIGHT)
 }
 
 // The list clamps its offset while it lays out, after the page decided from the old offset, so a
@@ -92,6 +109,15 @@ impl StickyHeader {
         self.content_height = scroll_handle.bounds().size.height + scroll_handle.max_offset().y;
         self.is_in_scrolled_page = true;
         self
+    }
+
+    pub fn column_header(self, columns: TrackColumns, theme: &DerivedTheme, cx: &App) -> Self {
+        self.row(
+            COLUMN_HEADER_HEIGHT,
+            render_page_container()
+                .px(page_side_padding(cx))
+                .child(render_track_header(columns, theme, cx)),
+        )
     }
 
     pub fn row(mut self, height: f32, row: impl IntoElement) -> Self {

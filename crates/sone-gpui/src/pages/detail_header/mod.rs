@@ -7,7 +7,9 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 pub use self::metrics::HeaderMetrics;
-pub use self::sticky::{is_scrolled_under, render_collapse_probe, ControlSet, StickyHeader};
+pub use self::sticky::{
+    is_column_header_pinned, is_scrolled_under, render_collapse_probe, ControlSet, StickyHeader,
+};
 use super::measure::MeasuredSize;
 use super::page::{page_side_padding, render_page_container};
 use crate::appearance::{render_tracked_text, DerivedTheme, TypeRole};

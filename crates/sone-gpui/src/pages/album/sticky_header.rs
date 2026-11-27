@@ -3,16 +3,13 @@ use gpui_kit::*;
 use super::{AlbumData, AlbumView};
 use crate::appearance::DerivedTheme;
 use crate::artwork::{to_tidal_image_url, ImageKind, TidalImage};
-use crate::library::track_list::COLUMN_HEADER_HEIGHT;
-use crate::library::track_rows::{render_track_header, TrackColumns};
+use crate::library::track_rows::TrackColumns;
 use crate::menu::{MediaTarget, MenuTarget};
 use crate::pages::controls::{
     render_action_buttons, render_play_button, render_source_buttons, ActionButton,
 };
-use crate::pages::detail_header::{is_scrolled_under, ControlSet, StickyHeader};
+use crate::pages::detail_header::{is_column_header_pinned, ControlSet, StickyHeader};
 use crate::pages::json::JsonExt;
-use crate::pages::page::{page_side_padding, render_page_container};
-use crate::window_layout::AdaptiveLayout;
 
 impl AlbumView {
     pub(super) fn render_sticky_header(
@@ -61,13 +58,8 @@ impl AlbumView {
             theme,
         )
         .with_scrolled_page(&self.scroll.0);
-        match self.is_column_header_pinned(header_height, cx) {
-            true => header.row(
-                COLUMN_HEADER_HEIGHT,
-                render_page_container()
-                    .px(page_side_padding(cx))
-                    .child(render_track_header(TrackColumns::ALBUM, theme, cx)),
-            ),
+        match is_column_header_pinned(&self.scroll.0, header_height, &self.tracks_size, cx) {
+            true => header.column_header(TrackColumns::ALBUM, theme, cx),
             false => header,
         }
     }
@@ -101,14 +93,5 @@ impl AlbumView {
                     .child(render_action_buttons(vec![share, more], theme))
             }
         }
-    }
-
-    fn is_column_header_pinned(&self, header_height: f32, cx: &App) -> bool {
-        let Some(tracks_size) = self.tracks_size.get() else {
-            return false;
-        };
-        let tracks_end = header_height + f32::from(tracks_size.height);
-        !AdaptiveLayout::uses_mobile_shell(cx)
-            && !is_scrolled_under(&self.scroll.0, tracks_end - COLUMN_HEADER_HEIGHT)
     }
 }
