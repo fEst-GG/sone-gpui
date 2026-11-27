@@ -15,6 +15,9 @@ use crate::pages::test_support::{
 use crate::pages::PageScroll;
 use crate::window_layout::AdaptiveLayout;
 
+const PAGE_LEFT: f32 = 16.;
+const PAGE_SIDE_PADDING: f32 = 32.;
+
 fn open_long_library(cx: &mut TestAppContext) -> (Entity<LibraryAllView>, &mut VisualTestContext) {
     let player = open_player(cx);
     let handle = ScrollHandle::new();
@@ -65,6 +68,12 @@ fn the_sticky_header_shows_once_the_title_scrolls_away(cx: &mut TestAppContext) 
             .unwrap_or_else(|| panic!("{width}: the sticky header"));
         assert!(is_inside(cx, "filter-input", bar), "{width}: filter");
         assert!(is_inside(cx, "library-sort", bar), "{width}: sort");
+        let title_left = cx.debug_bounds("sticky-title").expect("title").origin.x;
+        assert_eq!(
+            title_left,
+            px(PAGE_LEFT + PAGE_SIDE_PADDING),
+            "{width}: title"
+        );
 
         scroll_by(cx, -5000.);
         assert!(cx.debug_bounds("sticky-header").is_none(), "{width}: back");

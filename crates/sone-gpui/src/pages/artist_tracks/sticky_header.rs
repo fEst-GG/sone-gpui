@@ -34,8 +34,9 @@ impl ArtistTracksView {
             )
             .into_any_element(),
         };
-        let header =
-            StickyHeader::new(None, TITLE, controls, theme).with_scrolled_page(&self.scroll.0);
+        let header = StickyHeader::new(None, TITLE, controls, theme)
+            .with_scrolled_page(&self.scroll.0)
+            .with_side_padding(px(32.));
         match is_column_header_pinned(&self.scroll.0, header_height, &self.tracks_size, cx) {
             true => header.column_header(TrackColumns::PLAYLIST, theme, cx),
             false => header,

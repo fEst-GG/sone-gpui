@@ -105,7 +105,7 @@ impl Render for LibraryAllView {
                     ),
             )
             .when_some(header_height.filter(|_| is_collapsed), |this, _| {
-                this.child(self.render_sticky_header(&heading, &theme, cx))
+                this.child(self.render_sticky_header(&heading, &theme))
             })
             .children(
                 header_height

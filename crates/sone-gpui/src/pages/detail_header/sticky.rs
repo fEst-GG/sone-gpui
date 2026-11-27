@@ -77,6 +77,7 @@ pub struct StickyHeader {
     scroll_offset: Pixels,
     content_height: Pixels,
     is_in_scrolled_page: bool,
+    side_padding: Option<Pixels>,
 }
 
 impl StickyHeader {
@@ -95,6 +96,7 @@ impl StickyHeader {
             scroll_offset: px(0.),
             content_height: px(0.),
             is_in_scrolled_page: false,
+            side_padding: None,
         }
     }
 
@@ -111,11 +113,17 @@ impl StickyHeader {
         self
     }
 
+    pub fn with_side_padding(mut self, padding: Pixels) -> Self {
+        self.side_padding = Some(padding);
+        self
+    }
+
     pub fn column_header(self, columns: TrackColumns, theme: &DerivedTheme, cx: &App) -> Self {
+        let padding = self.side_padding.unwrap_or_else(|| page_side_padding(cx));
         self.row(
             COLUMN_HEADER_HEIGHT,
             render_page_container()
-                .px(page_side_padding(cx))
+                .px(padding)
                 .child(render_track_header(columns, theme, cx)),
         )
     }
@@ -131,6 +139,7 @@ impl RenderOnce for StickyHeader {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = self.theme;
         let title = div()
+            .debug_selector(|| "sticky-title".into())
             .flex_1()
             .min_w_0()
             .truncate()
@@ -140,7 +149,7 @@ impl RenderOnce for StickyHeader {
             .child(self.title);
         let summary = render_page_container()
             .h(px(STICKY_ROW_HEIGHT))
-            .px(page_side_padding(cx))
+            .px(self.side_padding.unwrap_or_else(|| page_side_padding(cx)))
             .flex()
             .items_center()
             .gap_4()
