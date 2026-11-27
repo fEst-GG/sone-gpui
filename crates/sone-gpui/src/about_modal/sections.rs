@@ -4,12 +4,13 @@ use super::AboutModal;
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::modal::CloseButton;
 
-const REPO_URL: &str = "https://github.com/lullabyX/sone";
-const RELEASES_URL: &str = "https://github.com/lullabyX/sone/releases";
-const ISSUES_URL: &str = "https://github.com/lullabyX/sone/issues";
-const LICENSE_URL: &str = "https://github.com/lullabyX/sone/blob/master/LICENSE";
-const AUTHOR_URL: &str = "https://github.com/lullabyX";
-const PATREON_URL: &str = "https://patreon.com/lullabyX";
+const REPO_URL: &str = "https://github.com/fEst-GG/sone-gpui";
+const RELEASES_URL: &str = "https://github.com/fEst-GG/sone-gpui/releases";
+const ISSUES_URL: &str = "https://github.com/fEst-GG/sone-gpui/issues";
+const LICENSE_URL: &str = "https://github.com/fEst-GG/sone-gpui/blob/master/LICENSE";
+const AUTHOR_URL: &str = "https://github.com/fEst-GG";
+const ORIGINAL_REPO_URL: &str = "https://github.com/lullabyX/sone";
+const PATREON_URL: &str = "https://www.patreon.com/cw/fEst_GG";
 
 fn render_link(
     id: &'static str,
@@ -112,8 +113,23 @@ impl AboutModal {
                     .items_center()
                     .gap(px(4.))
                     .text_size(px(11.))
-                    .child("by Hassan Rabbi ·")
-                    .child(render_link("about-author", "@lullabyX", AUTHOR_URL, theme)),
+                    .child("by fEst ·")
+                    .child(render_link("about-author", "@fEst-GG", AUTHOR_URL, theme)),
+            )
+            .child(
+                div()
+                    .mt(px(2.))
+                    .flex()
+                    .items_center()
+                    .gap(px(4.))
+                    .text_size(px(11.))
+                    .child("based on SONE by Hassan Rabbi ·")
+                    .child(render_link(
+                        "about-original",
+                        "@lullabyX",
+                        ORIGINAL_REPO_URL,
+                        theme,
+                    )),
             )
     }
 

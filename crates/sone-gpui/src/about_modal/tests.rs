@@ -32,15 +32,22 @@ fn every_link_opens_its_address(cx: &mut TestAppContext) {
     let (_, cx) = open_modal(cx);
 
     for (selector, url) in [
-        ("about-version", "https://github.com/lullabyX/sone/releases"),
+        (
+            "about-version",
+            "https://github.com/fEst-GG/sone-gpui/releases",
+        ),
         (
             "about-license",
-            "https://github.com/lullabyX/sone/blob/master/LICENSE",
+            "https://github.com/fEst-GG/sone-gpui/blob/master/LICENSE",
         ),
-        ("about-author", "https://github.com/lullabyX"),
-        ("about-patreon", "https://patreon.com/lullabyX"),
-        ("about-github", "https://github.com/lullabyX/sone"),
-        ("about-issues", "https://github.com/lullabyX/sone/issues"),
+        ("about-author", "https://github.com/fEst-GG"),
+        ("about-original", "https://github.com/lullabyX/sone"),
+        ("about-patreon", "https://www.patreon.com/cw/fEst_GG"),
+        ("about-github", "https://github.com/fEst-GG/sone-gpui"),
+        (
+            "about-issues",
+            "https://github.com/fEst-GG/sone-gpui/issues",
+        ),
     ] {
         click(cx, selector);
         assert_eq!(cx.opened_url().as_deref(), Some(url), "{selector}");
