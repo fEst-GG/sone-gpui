@@ -267,6 +267,22 @@ fn the_tabs_fit_a_narrow_drawer_with_only_the_active_label(cx: &mut TestAppConte
     assert_eq!(lyrics.size.height, queue.size.height);
 }
 
+#[gpui_kit::test]
+fn the_tab_labels_return_after_leaving_the_mobile_layout(cx: &mut TestAppContext) {
+    let (_fixture, cx) = open_layout(cx, &[1]);
+    apply_window_size(cx, 580., 800.);
+    cx.update(|_, cx| Drawer::global(cx).update(cx, |drawer, cx| drawer.toggle(cx)));
+    draw(cx);
+    let icon_only_lyrics = cx.debug_bounds("drawer-tab-Lyrics").unwrap();
+
+    apply_window_size(cx, 1400., 800.);
+    let lyrics = cx.debug_bounds("drawer-tab-Lyrics").unwrap();
+    assert!(
+        lyrics.size.width > icon_only_lyrics.size.width,
+        "{lyrics:?}"
+    );
+}
+
 fn apply_window_size(cx: &mut VisualTestContext, width: f32, height: f32) {
     let viewport = size(px(width), px(height));
     cx.update(|_, cx| {

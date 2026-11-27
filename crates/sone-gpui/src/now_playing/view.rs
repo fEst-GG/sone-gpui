@@ -7,6 +7,7 @@ use tidal_client::tidal_api::TidalTrack;
 use super::cover_column::parse_vibrant_color;
 use super::credits::CreditsView;
 use super::lyrics::LyricsView;
+use super::player_tab::PlayerTabView;
 use super::queue::QueueView;
 use super::state::{Drawer, DrawerTab};
 use super::suggested::SuggestedView;
@@ -29,7 +30,7 @@ pub struct DrawerView {
     pub(super) tab_row: MeasuredWidth,
     pub(super) labeled_tabs: MeasuredWidth,
     tab_content: Option<(DrawerTab, AnyView, Subscription)>,
-    shows_cover_column: bool,
+    pub(super) is_mobile: bool,
     _drawer_observation: Subscription,
     _player_observation: Subscription,
     _user_observation: Subscription,
@@ -43,11 +44,16 @@ impl DrawerView {
         let drawer = Drawer::global(cx);
         let layout = AdaptiveLayout::global(cx);
         Self {
-            shows_cover_column: !layout.read(cx).class().uses_mobile_shell(),
+            is_mobile: layout.read(cx).class().uses_mobile_shell(),
             _layout_observation: cx.observe(&layout, |this, layout, cx| {
-                let shows_cover_column = !layout.read(cx).class().uses_mobile_shell();
-                if this.shows_cover_column != shows_cover_column {
-                    this.shows_cover_column = shows_cover_column;
+                let is_mobile = layout.read(cx).class().uses_mobile_shell();
+                if this.is_mobile != is_mobile {
+                    this.is_mobile = is_mobile;
+                    this.labeled_tabs = MeasuredWidth::default();
+                    if !is_mobile {
+                        this.drawer
+                            .update(cx, |drawer, cx| drawer.leave_now_playing(cx));
+                    }
                     cx.notify();
                 }
             }),
@@ -116,6 +122,10 @@ impl DrawerView {
         }
         let player = self.player.clone();
         self.tab_content = match tab {
+            DrawerTab::NowPlaying => {
+                let view = cx.new(|cx| PlayerTabView::new(player, cx));
+                Some((tab, view.clone().into(), self.forward_selection(&view, cx)))
+            }
             DrawerTab::Queue => {
                 let view = cx.new(|cx| QueueView::new(player, cx));
                 Some((tab, view.clone().into(), self.forward_selection(&view, cx)))
@@ -191,15 +201,15 @@ impl DrawerView {
                         ))),
                 )
             })
-            .when(self.shows_cover_column, |this| {
+            .when(!self.is_mobile, |this| {
                 this.child(self.render_cover_column(track, theme))
             })
             .child(
                 div()
                     .relative()
-                    .w(relative(match self.shows_cover_column {
-                        true => 0.55,
-                        false => 1.,
+                    .w(relative(match self.is_mobile {
+                        true => 1.,
+                        false => 0.55,
                     }))
                     .min_w_0()
                     .flex()

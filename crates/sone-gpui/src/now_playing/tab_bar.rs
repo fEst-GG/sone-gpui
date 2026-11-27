@@ -7,6 +7,8 @@ use crate::appearance::DerivedTheme;
 use crate::maximized_player::MaximizedPlayer;
 use crate::tab::Tab;
 
+const CRAMPED_ROW_WIDTH: f32 = 340.;
+
 impl DrawerView {
     pub(super) fn render_tab_bar(
         &self,
@@ -14,11 +16,11 @@ impl DrawerView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let active_tab = self.drawer.read(cx).tab();
-        let is_narrow = self
-            .tab_row
-            .get()
+        let row_width = self.tab_row.get();
+        let is_narrow = row_width
             .zip(self.labeled_tabs.get())
             .is_some_and(|(row, labeled_tabs)| row < labeled_tabs);
+        let is_cramped = self.is_mobile && row_width.is_some_and(|row| row < CRAMPED_ROW_WIDTH);
         div()
             .flex()
             .items_center()
@@ -45,10 +47,10 @@ impl DrawerView {
                             .items_center()
                             .gap_1()
                             .when(!is_narrow, |this| this.child(self.labeled_tabs.probe()))
-                            .children(DrawerTab::ALL.into_iter().map(|tab| {
+                            .children(DrawerTab::tabs_for(self.is_mobile).iter().map(|&tab| {
                                 let is_active = tab == active_tab;
                                 render_tab(tab, is_active, cx)
-                                    .with_icon_only(is_narrow && !is_active)
+                                    .with_icon_only(is_narrow && (is_cramped || !is_active))
                             })),
                     ),
             )

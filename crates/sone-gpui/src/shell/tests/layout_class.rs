@@ -12,7 +12,9 @@ use crate::artwork::ArtworkCache;
 use crate::collection::test_support::{connect_library, serve_next_stream};
 use crate::navigation::AppView;
 use crate::window_layout::AdaptiveLayout;
+use tidal_client::tidal_api::TidalTrack;
 
+const STREAM_COUNT: usize = 6;
 const SHELL_SELECTORS: [&str; 8] = [
     "sidebar",
     "header-back",
@@ -38,33 +40,47 @@ pub(super) fn resize(cx: &mut VisualTestContext, width: f32, height: f32) {
 pub(super) fn open_playing_layout(
     cx: &mut TestAppContext,
 ) -> (Entity<Layout>, &mut VisualTestContext) {
-    cx.update(|cx| {
-        gpui_kit::init(cx);
-        apply_theme(DEFAULT_THEME, cx);
-        cx.set_global(ArtworkCache::default());
-    });
-    let server = connect_library(cx, |_| {});
-    serve_next_stream(&server);
-    let (layout, cx) = build_layout(cx);
     let track = serde_json::from_value(serde_json::json!({
         "id": 1, "title": "Song", "duration": 180,
         "artist": { "id": 2, "name": "Artist" },
         "album": { "id": 3, "title": "Album" },
     }))
     .unwrap();
+    open_playing_layout_with_tracks(cx, vec![track])
+}
+
+pub(super) fn open_playing_layout_with_tracks(
+    cx: &mut TestAppContext,
+    tracks: Vec<TidalTrack>,
+) -> (Entity<Layout>, &mut VisualTestContext) {
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        apply_theme(DEFAULT_THEME, cx);
+        cx.set_global(ArtworkCache::default());
+    });
+    let server = connect_library(cx, |_| {});
+    for _ in 0..STREAM_COUNT {
+        serve_next_stream(&server);
+    }
+    let (layout, cx) = build_layout(cx);
+    cx.update(|_, cx| cx.set_global(ServerGuard(server)));
     let source = crate::playback::PlaybackSource {
-        kind: "search".into(),
+        kind: "playlist".into(),
         id: "q".into(),
         name: "Query".into(),
     };
     layout.update(cx, |layout, cx| {
-        layout.player.update(cx, |player, cx| {
-            player.play_queue(vec![track], 0, source, cx)
-        });
+        layout
+            .player
+            .update(cx, |player, cx| player.play_queue(tracks, 0, source, cx));
     });
     cx.update(|window, cx| window.draw(cx).clear(cx));
     (layout, cx)
 }
+
+struct ServerGuard(#[allow(dead_code)] fake_tidal::FakeTidal);
+
+impl gpui_kit::Global for ServerGuard {}
 
 type Rect = (f32, f32, f32, f32);
 

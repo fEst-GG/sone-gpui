@@ -6,7 +6,7 @@ use crate::collection::{HeartButton, HeartTarget, Library};
 use crate::icon_button::{IconButton, IconTone};
 use crate::library::{format_artist_names, format_display_title, track_cover_id};
 use crate::menu::{open_on_right_click, MenuTarget, TrackTarget};
-use crate::now_playing::Drawer;
+use crate::now_playing::{Drawer, DrawerTab};
 use crate::playback::{Player, PositionChanged};
 
 pub const MINI_BAR_HEIGHT: f32 = 56.;
@@ -67,7 +67,11 @@ impl Render for MiniBar {
             .bg(theme.bg_elevated)
             .cursor_pointer()
             .hover(move |style| style.bg(hover_bg))
-            .on_click(|_, _, cx| Drawer::global(cx).update(cx, |drawer, cx| drawer.toggle(cx)))
+            .on_click(|_, _, cx| {
+                Drawer::global(cx).update(cx, |drawer, cx| {
+                    drawer.toggle_tab(DrawerTab::NowPlaying, cx)
+                })
+            })
             .on_mouse_down(MouseButton::Right, open_on_right_click(menu_target))
             .child(
                 div()

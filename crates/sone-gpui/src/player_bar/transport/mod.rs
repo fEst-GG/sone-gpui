@@ -14,6 +14,8 @@ const MIN_WIDTH: f32 = 228.;
 
 #[derive(Clone, Copy)]
 pub struct TransportStyle {
+    pub width_fraction: f32,
+    pub is_scrubber_first: bool,
     pub max_width: f32,
     pub skip_icon_size: f32,
     pub play_size: f32,
@@ -28,6 +30,8 @@ pub struct TransportStyle {
 
 impl TransportStyle {
     pub const PLAYER_BAR: Self = Self {
+        width_fraction: 0.4,
+        is_scrubber_first: false,
         max_width: 600.,
         skip_icon_size: 18.,
         play_size: 36.,
@@ -41,6 +45,8 @@ impl TransportStyle {
     };
 
     pub const MAXIMIZED: Self = Self {
+        width_fraction: 0.4,
+        is_scrubber_first: false,
         max_width: 800.,
         skip_icon_size: 20.,
         play_size: 40.,
@@ -51,6 +57,21 @@ impl TransportStyle {
         knob_size: 14.,
         has_slider_border_edges: true,
         can_toggle_time_left: false,
+    };
+
+    pub const MOBILE: Self = Self {
+        width_fraction: 1.,
+        is_scrubber_first: true,
+        max_width: 480.,
+        skip_icon_size: 22.,
+        play_size: 52.,
+        play_icon_size: 22.,
+        time_size: 12.,
+        track_height: 6.,
+        idle_fill_top: 1.5,
+        knob_size: 14.,
+        has_slider_border_edges: true,
+        can_toggle_time_left: true,
     };
 }
 
@@ -129,107 +150,103 @@ impl Render for TransportControls {
             None => player.position_secs(),
         };
         let theme = &theme;
+        let buttons = div()
+            .flex()
+            .items_center()
+            .gap_4()
+            .child(
+                render_mode_button("shuffle", "icons/shuffle.svg", is_shuffled, None, theme)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.player
+                            .update(cx, |player, cx| player.toggle_shuffle(cx));
+                    })),
+            )
+            .child(
+                render_round_button(
+                    "previous",
+                    "icons/skip-back-filled.svg",
+                    style.skip_icon_size,
+                    theme,
+                )
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.player
+                        .update(cx, |player, cx| player.play_previous(cx));
+                })),
+            )
+            .child(
+                div()
+                    .id("play-pause")
+                    .debug_selector(|| "play-pause".to_string())
+                    .size(px(style.play_size))
+                    .rounded_full()
+                    .bg(theme.text_primary)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .cursor_pointer()
+                    .child(
+                        svg()
+                            .path(if is_playing {
+                                "icons/pause-filled.svg"
+                            } else {
+                                "icons/play-filled.svg"
+                            })
+                            .size(px(style.play_icon_size))
+                            .when(!is_playing, |this| this.ml(px(2.)))
+                            .text_color(theme.bg_base),
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.player.update(cx, |player, cx| player.toggle_play(cx));
+                    })),
+            )
+            .child(
+                render_round_button(
+                    "next",
+                    "icons/skip-forward-filled.svg",
+                    style.skip_icon_size,
+                    theme,
+                )
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.player.update(cx, |player, cx| player.play_next(cx));
+                })),
+            )
+            .child(
+                render_mode_button(
+                    "repeat",
+                    "icons/repeat.svg",
+                    repeat != Repeat::Off,
+                    (repeat == Repeat::One).then_some("1"),
+                    theme,
+                )
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.player.update(cx, |player, cx| player.cycle_repeat(cx));
+                })),
+            );
+        let scrubber = render_scrubber(
+            &style,
+            &self.seek_slider,
+            scrubber::ScrubberState {
+                position,
+                duration,
+                has_track,
+                is_dragging: self.is_dragging(),
+                is_time_left_shown: self.is_time_left_shown,
+            },
+            theme,
+            cx,
+        );
         div()
-            .w(relative(0.4))
+            .w(relative(style.width_fraction))
             .min_w(px(MIN_WIDTH))
             .max_w(px(style.max_width))
             .flex()
             .flex_col()
             .items_center()
             .gap_1()
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_4()
-                    .child(
-                        render_mode_button(
-                            "shuffle",
-                            "icons/shuffle.svg",
-                            is_shuffled,
-                            None,
-                            theme,
-                        )
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.player
-                                .update(cx, |player, cx| player.toggle_shuffle(cx));
-                        })),
-                    )
-                    .child(
-                        render_round_button(
-                            "previous",
-                            "icons/skip-back-filled.svg",
-                            style.skip_icon_size,
-                            theme,
-                        )
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.player
-                                .update(cx, |player, cx| player.play_previous(cx));
-                        })),
-                    )
-                    .child(
-                        div()
-                            .id("play-pause")
-                            .debug_selector(|| "play-pause".to_string())
-                            .size(px(style.play_size))
-                            .rounded_full()
-                            .bg(theme.text_primary)
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .cursor_pointer()
-                            .child(
-                                svg()
-                                    .path(if is_playing {
-                                        "icons/pause-filled.svg"
-                                    } else {
-                                        "icons/play-filled.svg"
-                                    })
-                                    .size(px(style.play_icon_size))
-                                    .when(!is_playing, |this| this.ml(px(2.)))
-                                    .text_color(theme.bg_base),
-                            )
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.player.update(cx, |player, cx| player.toggle_play(cx));
-                            })),
-                    )
-                    .child(
-                        render_round_button(
-                            "next",
-                            "icons/skip-forward-filled.svg",
-                            style.skip_icon_size,
-                            theme,
-                        )
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.player.update(cx, |player, cx| player.play_next(cx));
-                        })),
-                    )
-                    .child(
-                        render_mode_button(
-                            "repeat",
-                            "icons/repeat.svg",
-                            repeat != Repeat::Off,
-                            (repeat == Repeat::One).then_some("1"),
-                            theme,
-                        )
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.player.update(cx, |player, cx| player.cycle_repeat(cx));
-                        })),
-                    ),
-            )
-            .child(render_scrubber(
-                &style,
-                &self.seek_slider,
-                scrubber::ScrubberState {
-                    position,
-                    duration,
-                    has_track,
-                    is_dragging: self.is_dragging(),
-                    is_time_left_shown: self.is_time_left_shown,
-                },
-                theme,
-                cx,
-            ))
+            .map(|this| match style.is_scrubber_first {
+                true => this.child(scrubber).child(buttons),
+                false => this.child(buttons).child(scrubber),
+            })
     }
 }
 

@@ -1,6 +1,7 @@
 mod deep_link;
 mod layout_class;
 mod mobile;
+mod mobile_player;
 mod scroll;
 mod tiny;
 mod view_cache;

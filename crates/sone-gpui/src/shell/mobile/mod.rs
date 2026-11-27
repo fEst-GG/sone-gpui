@@ -10,6 +10,7 @@ use crate::collection::Library;
 use crate::header::SearchBar;
 use crate::icon_button::{IconButton, IconTone};
 use crate::navigation::{AppView, FeedUnseen};
+use crate::now_playing::Drawer;
 use crate::offline::{render_mobile_status, Downloads};
 use crate::playback::Player;
 use crate::redraw::render_cached;
@@ -20,7 +21,7 @@ use tab_bar::{NavigationTab, TabBar, TAB_BAR_HEIGHT};
 pub struct MobileShell {
     mini_bar: Entity<MiniBar>,
     has_track: bool,
-    _observations: [Subscription; 5],
+    _observations: [Subscription; 6],
 }
 
 impl MobileShell {
@@ -34,6 +35,7 @@ impl MobileShell {
                 cx.observe(&feed_unseen, |_, _, cx| cx.notify()),
                 cx.observe(&Downloads::global(cx), |_, _, cx| cx.notify()),
                 cx.observe(&Library::global(cx), |_, _, cx| cx.notify()),
+                cx.observe(&Drawer::global(cx), |_, _, cx| cx.notify()),
                 cx.observe(player, |this, player, cx| {
                     let has_track = player.read(cx).current_track().is_some();
                     if this.mobile.has_track != has_track {
@@ -95,11 +97,7 @@ impl Layout {
             _ => render_cached(self.page_area.clone(), window),
         };
         let active_tab = NavigationTab::for_history(self.history.visited_views());
-        let has_track = self.mobile.has_track;
-        let bottom_height = match has_track {
-            true => TAB_BAR_HEIGHT + MINI_BAR_HEIGHT,
-            false => TAB_BAR_HEIGHT,
-        };
+        let has_mini_bar = self.mobile.has_track && !Drawer::global(cx).read(cx).is_open();
         let layout =
             div()
                 .size_full()
@@ -114,7 +112,7 @@ impl Layout {
                 })
                 .child(page.flex_1().min_h_0())
                 .children(render_mobile_status(theme, cx))
-                .when(has_track, |this| {
+                .when(has_mini_bar, |this| {
                     this.child(
                         render_cached(self.mobile.mini_bar.clone(), window)
                             .w_full()
@@ -125,7 +123,7 @@ impl Layout {
                 .child(TabBar::new(active_tab).on_select(
                     cx.listener(|this, tab, window, cx| this.select_tab(*tab, window, cx)),
                 ));
-        (layout, bottom_height)
+        (layout, TAB_BAR_HEIGHT)
     }
 
     fn select_tab(&mut self, tab: NavigationTab, window: &mut Window, cx: &mut Context<Self>) {

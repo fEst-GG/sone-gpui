@@ -11,6 +11,7 @@ const HIDE_DELAY: Duration = BACKDROP_DURATION;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DrawerTab {
+    NowPlaying,
     Queue,
     Suggested,
     Lyrics,
@@ -18,10 +19,25 @@ pub enum DrawerTab {
 }
 
 impl DrawerTab {
-    pub const ALL: [Self; 4] = [Self::Queue, Self::Suggested, Self::Lyrics, Self::Credits];
+    const DESKTOP: [Self; 4] = [Self::Queue, Self::Suggested, Self::Lyrics, Self::Credits];
+    const MOBILE: [Self; 5] = [
+        Self::NowPlaying,
+        Self::Queue,
+        Self::Suggested,
+        Self::Lyrics,
+        Self::Credits,
+    ];
+
+    pub fn tabs_for(is_mobile: bool) -> &'static [Self] {
+        match is_mobile {
+            true => &Self::MOBILE,
+            false => &Self::DESKTOP,
+        }
+    }
 
     pub fn label(self) -> &'static str {
         match self {
+            Self::NowPlaying => "Now playing",
             Self::Queue => "Play queue",
             Self::Suggested => "Suggested tracks",
             Self::Lyrics => "Lyrics",
@@ -31,6 +47,7 @@ impl DrawerTab {
 
     pub fn icon(self) -> &'static str {
         match self {
+            Self::NowPlaying => "icons/music.svg",
             Self::Queue => "icons/list-music.svg",
             Self::Suggested => "icons/sparkles.svg",
             Self::Lyrics => "icons/mic-vocal.svg",
@@ -125,6 +142,12 @@ impl Drawer {
         if self.tab != tab {
             self.tab = tab;
             cx.notify();
+        }
+    }
+
+    pub fn leave_now_playing(&mut self, cx: &mut Context<Self>) {
+        if self.tab == DrawerTab::NowPlaying {
+            self.select_tab(DrawerTab::Queue, cx);
         }
     }
 

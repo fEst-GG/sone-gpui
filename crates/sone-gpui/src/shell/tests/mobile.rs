@@ -177,8 +177,8 @@ fn a_click_on_the_mini_bar_opens_the_now_playing_drawer_but_its_buttons_do_not(
     assert!(is_drawer_open(cx));
     assert!(!is_shown(cx, "drawer-title"));
     let drawer = cx.debug_bounds("now-playing-drawer").unwrap();
-    let mini_bar = cx.debug_bounds("mini-bar").unwrap();
-    assert_eq!(drawer.bottom(), mini_bar.top());
+    let tab_bar = cx.debug_bounds("tab-bar").unwrap();
+    assert_eq!(drawer.bottom(), tab_bar.top());
 
     resize(cx, 1600., 1000.);
     assert!(is_drawer_open(cx));
