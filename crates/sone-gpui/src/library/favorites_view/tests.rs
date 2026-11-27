@@ -1,5 +1,6 @@
 mod content;
 mod header;
+mod sticky;
 mod updates;
 
 use std::time::Duration;
@@ -19,14 +20,21 @@ use crate::backend::AppState;
 use crate::collection::test_support::{connect_library, open_library, sync_library, wait_until};
 use crate::collection::Library;
 use crate::playback::Player;
+use crate::redraw::render_cached;
+use crate::window_layout::AdaptiveLayout;
 
 struct Harness {
     view: Entity<FavoritesView>,
+    is_cached: bool,
 }
 
 impl Render for Harness {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div().size_full().child(self.view.clone())
+    fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let page = match self.is_cached {
+            true => render_cached(self.view.clone(), window),
+            false => div().child(self.view.clone()),
+        };
+        div().size_full().child(page.size_full())
     }
 }
 
@@ -60,15 +68,33 @@ fn store_tracks(store: &LibraryStore) {
 }
 
 fn open_view(cx: &mut TestAppContext) -> (Entity<FavoritesView>, &mut VisualTestContext) {
+    open_harness(cx, false)
+}
+
+fn open_harness(
+    cx: &mut TestAppContext,
+    is_cached: bool,
+) -> (Entity<FavoritesView>, &mut VisualTestContext) {
     let (_, events) = tokio::sync::mpsc::unbounded_channel();
     let player = cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx));
     let window = cx.add_empty_window();
     let view = window.update(|window, cx| cx.new(|cx| FavoritesView::new(player, window, cx)));
-    let harness = cx.new(|_| Harness { view: view.clone() });
+    let harness = cx.new(|_| Harness {
+        view: view.clone(),
+        is_cached,
+    });
     let (_, cx) = cx.add_window_view(|window, cx| Root::new(harness, window, cx));
     cx.simulate_resize(size(px(1400.), px(1000.)));
     settle(cx);
     (view, cx)
+}
+
+fn apply_window_size(cx: &mut VisualTestContext, width: f32, height: f32) {
+    cx.update(|_, cx| {
+        AdaptiveLayout::global(cx).update(cx, |layout, cx| {
+            layout.apply_viewport_size(size(px(width), px(height)), cx)
+        })
+    });
 }
 
 fn settle(cx: &mut VisualTestContext) {

@@ -1,9 +1,8 @@
 use gpui_kit::{point, px, size, Bounds, TestAppContext, VisualTestContext};
 use tidal_client::tidal_api::FavoriteKind;
 
-use super::{mark_synced, open_view, settle, store_favorites};
+use super::{apply_window_size, mark_synced, open_view, settle, store_favorites};
 use crate::collection::test_support::open_library;
-use crate::window_layout::AdaptiveLayout;
 
 const SHORT_PAGE_HEIGHT: f32 = 698. - 32. - 64. - 90.;
 
@@ -20,14 +19,6 @@ fn open_loved_tracks(cx: &mut TestAppContext) -> &mut VisualTestContext {
     });
     mark_synced(cx);
     open_view(cx).1
-}
-
-fn apply_window_size(cx: &mut VisualTestContext, width: f32, height: f32) {
-    cx.update(|_, cx| {
-        AdaptiveLayout::global(cx).update(cx, |layout, cx| {
-            layout.apply_viewport_size(size(px(width), px(height)), cx)
-        })
-    });
 }
 
 fn read_bounds(cx: &mut VisualTestContext, selector: &'static str) -> Bounds<f32> {

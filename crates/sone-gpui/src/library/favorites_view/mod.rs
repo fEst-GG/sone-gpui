@@ -5,6 +5,7 @@ mod empty;
 mod header;
 mod loved_tracks;
 mod sort_preference;
+mod sticky_header;
 #[cfg(test)]
 mod tests;
 mod videos;
@@ -258,6 +259,9 @@ impl FavoritesView {
     }
 
     fn play_all(&mut self, cx: &mut Context<Self>) {
+        if self.tab != FavoritesTab::Tracks {
+            return;
+        }
         let queue = self.loved_queue();
         if let Some(track_id) = find_first_playable_id(&queue, cx) {
             play_queue_at(&self.player, queue, track_id, cx);
@@ -265,6 +269,9 @@ impl FavoritesView {
     }
 
     fn play_shuffled(&mut self, cx: &mut Context<Self>) {
+        if self.tab != FavoritesTab::Tracks {
+            return;
+        }
         let queue = self.loved_queue();
         self.player.update(cx, |player, cx| {
             player.play_all(queue, build_loved_source(), true, cx)

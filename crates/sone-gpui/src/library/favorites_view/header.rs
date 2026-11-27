@@ -16,7 +16,11 @@ const TABS_HEIGHT: f32 = 31.;
 pub(super) const COLUMN_HEADER_HEIGHT: f32 = 51.;
 
 pub(super) fn measure_header(metrics: HeaderMetrics) -> f32 {
-    metrics.measure_height(HEADER_HEIGHT, FILTER_HEIGHT + metrics.row_bottom())
+    metrics.measure_height(HEADER_HEIGHT, measure_filter_row(metrics))
+}
+
+pub(super) fn measure_filter_row(metrics: HeaderMetrics) -> f32 {
+    FILTER_HEIGHT + metrics.row_bottom()
 }
 
 pub(super) fn measure_tabs(metrics: HeaderMetrics) -> f32 {
@@ -24,29 +28,14 @@ pub(super) fn measure_tabs(metrics: HeaderMetrics) -> f32 {
 }
 
 impl FavoritesView {
-    pub(super) fn render_header(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn render_header(
+        &self,
+        is_collapsed: bool,
+        theme: &DerivedTheme,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let metrics = HeaderMetrics::LOVED_TRACKS.resolve(cx);
-        let source_id = match self.tab {
-            FavoritesTab::Tracks => TRACKS_SOURCE_ID,
-            FavoritesTab::Videos => VIDEOS_SOURCE_ID,
-        };
-        let buttons = render_source_buttons(
-            "favorites",
-            ("favorites", source_id),
-            &self.player,
-            cx,
-            |this: &mut Self, cx| {
-                if this.tab == FavoritesTab::Tracks {
-                    this.play_all(cx);
-                }
-            },
-            |this: &mut Self, cx| {
-                if this.tab == FavoritesTab::Tracks {
-                    this.play_shuffled(cx);
-                }
-            },
-        )
-        .children(self.render_download());
+        let buttons = self.render_buttons("favorites", cx);
         let count = self.tracks.loved_positions.len();
         let plural = if count == 1 { "" } else { "S" };
         let cover = div()
@@ -85,13 +74,38 @@ impl FavoritesView {
                     0.025,
                 ))
                 .into_any_element()])
-            .footer(
-                div()
-                    .px(page_side_padding(cx))
-                    .pb(px(metrics.row_bottom()))
-                    .child(self.filter.clone()),
-            )
+            .footer(match is_collapsed {
+                true => div().h(px(measure_filter_row(metrics))),
+                false => self.render_filter_row(cx),
+            })
             .into_any_element()
+    }
+
+    pub(super) fn source_id(&self) -> &'static str {
+        match self.tab {
+            FavoritesTab::Tracks => TRACKS_SOURCE_ID,
+            FavoritesTab::Videos => VIDEOS_SOURCE_ID,
+        }
+    }
+
+    pub(super) fn render_buttons(&self, prefix: &'static str, cx: &mut Context<Self>) -> Div {
+        render_source_buttons(
+            prefix,
+            ("favorites", self.source_id()),
+            &self.player,
+            cx,
+            |this: &mut Self, cx| this.play_all(cx),
+            |this: &mut Self, cx| this.play_shuffled(cx),
+        )
+        .children(self.render_download())
+    }
+
+    pub(super) fn render_filter_row(&self, cx: &App) -> Div {
+        let metrics = HeaderMetrics::LOVED_TRACKS.resolve(cx);
+        div()
+            .px(page_side_padding(cx))
+            .pb(px(metrics.row_bottom()))
+            .child(self.filter.clone())
     }
 
     fn render_download(&self) -> Option<DownloadToggle> {

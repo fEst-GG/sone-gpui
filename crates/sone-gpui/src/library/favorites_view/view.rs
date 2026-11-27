@@ -2,16 +2,17 @@ use std::rc::Rc;
 
 use gpui_kit::base::ElementExt;
 use gpui_kit::component::v_virtual_list;
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
-use super::header::{measure_header, measure_tabs, COLUMN_HEADER_HEIGHT};
+use super::header::{measure_filter_row, measure_header, measure_tabs, COLUMN_HEADER_HEIGHT};
 use super::{FavoritesTab, FavoritesView, TrackMatch};
 use crate::appearance::{render_scrollbar, DerivedTheme, SCROLLBAR_WIDTH};
 use crate::collection::Library;
 use crate::library::track_list::{render_page_column, render_skeleton_row, ROW_HEIGHT};
 use crate::library::track_rows::{render_track_row, RowContent, RowPlayback, TrackColumns};
 use crate::menu::TrackTarget;
-use crate::pages::detail_header::HeaderMetrics;
+use crate::pages::detail_header::{is_scrolled_under, render_collapse_probe, HeaderMetrics};
 use crate::pages::page::page_side_padding;
 use crate::pages::page::render_list_backdrop;
 
@@ -94,11 +95,12 @@ impl FavoritesView {
         &self,
         index: usize,
         item: &ListItem,
+        is_collapsed: bool,
         theme: &DerivedTheme,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         match item {
-            ListItem::Header => self.render_header(theme, cx),
+            ListItem::Header => self.render_header(is_collapsed, theme, cx),
             ListItem::Tabs => self.render_tabs(cx),
             ListItem::ColumnHeader => self.render_column_header(theme, cx),
             ListItem::Skeleton => render_page_column()
@@ -179,6 +181,9 @@ impl Render for FavoritesView {
             .map(|item| size(px(0.), px(self.item_height(item, metrics))))
             .collect();
         let content_height = sizes.iter().map(|size| size.height).sum();
+        let scroll_offset = self.scroll_handle.base_handle().offset().y;
+        let pinned_top = self.item_height(&ListItem::Header, metrics) - measure_filter_row(metrics);
+        let is_collapsed = is_scrolled_under(self.scroll_handle.base_handle(), pinned_top);
         let content_width = self.content_width.clone();
         let view = cx.entity();
         let view_id = view.entity_id();
@@ -190,11 +195,7 @@ impl Render for FavoritesView {
                     cx.defer(move |cx| cx.notify(view_id));
                 }
             })
-            .child(render_list_backdrop(
-                &theme,
-                self.scroll_handle.base_handle().offset().y,
-                content_height,
-            ))
+            .child(render_list_backdrop(&theme, scroll_offset, content_height))
             .child(
                 div()
                     .absolute()
@@ -211,9 +212,13 @@ impl Render for FavoritesView {
                                 range
                                     .filter_map(|index| {
                                         let item = items.get(index)?;
-                                        Some(pad_for_scrollbar(
-                                            this.render_item(index, item, &theme, cx),
-                                        ))
+                                        Some(pad_for_scrollbar(this.render_item(
+                                            index,
+                                            item,
+                                            is_collapsed,
+                                            &theme,
+                                            cx,
+                                        )))
                                     })
                                     .collect()
                             },
@@ -222,6 +227,14 @@ impl Render for FavoritesView {
                         .size_full(),
                     ),
             )
+            .when(is_collapsed, |this| {
+                this.child(self.render_sticky_header(scroll_offset, content_height, &theme, cx))
+            })
+            .child(render_collapse_probe(
+                self.scroll_handle.base_handle(),
+                pinned_top,
+                is_collapsed,
+            ))
             .child(self.smooth_scroll.render_listener())
             .child(render_scrollbar(&self.scroll_handle, &theme))
     }
