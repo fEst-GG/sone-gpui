@@ -176,7 +176,7 @@ fn the_chosen_tab_is_kept_while_the_drawer_is_closed(cx: &mut TestAppContext) {
 
     assert!(is_open(cx));
     assert_eq!(
-        cx.update(|_, cx| Drawer::global(cx).read(cx).tab()),
+        cx.update(|_, cx| Drawer::global(cx).read(cx).tab(cx)),
         DrawerTab::Credits
     );
 }

@@ -3,6 +3,7 @@ use gpui_kit::{px, Bounds, Entity, TestAppContext, VisualTestContext};
 use super::layout_class::{open_playing_layout_with_tracks, resize};
 use super::{click, Layout};
 use crate::collection::test_support::wait_until;
+use crate::maximized_player::MaximizedPlayer;
 use crate::now_playing::test_support::{draw, make_tracks};
 use crate::now_playing::{Drawer, DrawerTab};
 use crate::playback::Repeat;
@@ -41,7 +42,7 @@ fn open_from_mini_bar(cx: &mut VisualTestContext) {
 }
 
 fn selected_tab(cx: &mut VisualTestContext) -> DrawerTab {
-    cx.update(|_, cx| Drawer::global(cx).read(cx).tab())
+    cx.update(|_, cx| Drawer::global(cx).read(cx).tab(cx))
 }
 
 #[gpui_kit::test]
@@ -127,4 +128,26 @@ fn the_now_playing_tab_exists_only_on_mobile(cx: &mut TestAppContext) {
     assert_eq!(selected_tab(cx), DrawerTab::Queue);
     assert!(cx.debug_bounds("player-tab").is_none());
     assert!(cx.debug_bounds("drawer-cover").is_some());
+}
+
+#[gpui_kit::test]
+fn the_now_playing_tab_stays_selected_through_other_layouts_and_the_fullscreen_player(
+    cx: &mut TestAppContext,
+) {
+    let (_layout, cx) = open_mobile_player(cx, 620., 680.);
+    open_from_mini_bar(cx);
+
+    for (width, height) in [(300., 330.), (1600., 1000.)] {
+        resize(cx, width, height);
+        resize(cx, 620., 680.);
+        assert_eq!(selected_tab(cx), DrawerTab::NowPlaying, "{width}x{height}");
+        assert!(cx.debug_bounds("player-tab").is_some());
+    }
+    for is_open in [true, false] {
+        cx.update(|_, cx| {
+            MaximizedPlayer::global(cx).update(cx, |state, cx| state.set_open(is_open, cx))
+        });
+        draw(cx);
+    }
+    assert_eq!(selected_tab(cx), DrawerTab::NowPlaying);
 }

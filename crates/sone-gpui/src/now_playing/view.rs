@@ -50,10 +50,6 @@ impl DrawerView {
                 if this.is_mobile != is_mobile {
                     this.is_mobile = is_mobile;
                     this.labeled_tabs = MeasuredWidth::default();
-                    if !is_mobile {
-                        this.drawer
-                            .update(cx, |drawer, cx| drawer.leave_now_playing(cx));
-                    }
                     cx.notify();
                 }
             }),
@@ -85,7 +81,7 @@ impl Render for DrawerView {
         if drawer.is_animating(now) {
             window.request_animation_frame();
         }
-        let tab = drawer.tab();
+        let tab = drawer.tab(cx);
         let slide = drawer.slide_progress(now);
         let backdrop_alpha = drawer.backdrop_opacity(now) * BACKDROP_ALPHA;
         self.mount_tab(tab, cx);

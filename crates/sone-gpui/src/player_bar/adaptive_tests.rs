@@ -210,7 +210,7 @@ fn the_overflow_lyrics_entry_opens_the_lyrics_tab(cx: &mut TestAppContext) {
     click(cx, "overflow-drawer-Lyrics");
     let (is_open, tab) = cx.update(|_, cx| {
         let drawer = Drawer::global(cx).read(cx);
-        (drawer.is_open(), drawer.tab())
+        (drawer.is_open(), drawer.tab(cx))
     });
     assert!(is_open && tab == DrawerTab::Lyrics);
     assert!(cx.debug_bounds("overflow-drawer-Lyrics").is_none());

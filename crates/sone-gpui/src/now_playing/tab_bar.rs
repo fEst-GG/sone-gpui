@@ -15,7 +15,7 @@ impl DrawerView {
         theme: &DerivedTheme,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let active_tab = self.drawer.read(cx).tab();
+        let active_tab = self.drawer.read(cx).tab(cx);
         let row_width = self.tab_row.get();
         let is_narrow = row_width
             .zip(self.labeled_tabs.get())

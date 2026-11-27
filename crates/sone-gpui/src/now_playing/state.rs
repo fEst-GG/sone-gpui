@@ -4,6 +4,7 @@ use gpui_kit::*;
 
 use super::transition::Transition;
 use crate::appearance::{ease_drawer, ease_standard};
+use crate::window_layout::AdaptiveLayout;
 
 const SLIDE_DURATION: Duration = Duration::from_millis(250);
 const BACKDROP_DURATION: Duration = Duration::from_millis(200);
@@ -88,8 +89,11 @@ impl Drawer {
         self.is_open
     }
 
-    pub fn tab(&self) -> DrawerTab {
-        self.tab
+    pub fn tab(&self, cx: &App) -> DrawerTab {
+        match self.tab {
+            DrawerTab::NowPlaying if !AdaptiveLayout::uses_mobile_shell(cx) => DrawerTab::Queue,
+            tab => tab,
+        }
     }
 
     pub fn is_shown(&self, now: Instant) -> bool {
@@ -145,14 +149,8 @@ impl Drawer {
         }
     }
 
-    pub fn leave_now_playing(&mut self, cx: &mut Context<Self>) {
-        if self.tab == DrawerTab::NowPlaying {
-            self.select_tab(DrawerTab::Queue, cx);
-        }
-    }
-
     pub fn toggle_tab(&mut self, tab: DrawerTab, cx: &mut Context<Self>) {
-        if self.is_open && self.tab == tab {
+        if self.is_open && self.tab(cx) == tab {
             self.set_open(false, cx);
             return;
         }

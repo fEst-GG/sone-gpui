@@ -5,7 +5,7 @@ use crate::now_playing::{Drawer, DrawerTab};
 
 pub(super) fn is_tab_active(tab: DrawerTab, cx: &App) -> bool {
     let drawer = Drawer::global(cx).read(cx);
-    drawer.is_open() && drawer.tab() == tab
+    drawer.is_open() && drawer.tab(cx) == tab
 }
 
 pub(super) fn toggle_tab(tab: DrawerTab, cx: &mut App) {
