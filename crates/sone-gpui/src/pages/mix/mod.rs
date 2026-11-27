@@ -189,6 +189,7 @@ impl MixView {
     }
 }
 
+mod header;
 mod view;
 
 #[cfg(test)]
