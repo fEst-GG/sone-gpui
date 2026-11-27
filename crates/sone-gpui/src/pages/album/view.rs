@@ -9,6 +9,7 @@ use crate::library::track_rows::{
 };
 use crate::navigation::{AppView, ViewSelected};
 use crate::pages::detail::render_load_failure;
+use crate::pages::detail_header::{is_scrolled_under, render_collapse_probe};
 use crate::pages::json::JsonExt;
 use crate::pages::loading::LoadState;
 use crate::pages::not_found::render_not_found_content;
@@ -71,7 +72,10 @@ impl AlbumView {
                 list = list.child(self.render_highlighted_row(row, track_id, theme));
             }
         }
-        render_page_container().child(list)
+        render_page_container()
+            .relative()
+            .child(list)
+            .child(self.tracks_size.probe())
     }
 
     fn render_footer(&self, data: &AlbumData, theme: &DerivedTheme, cx: &App) -> Div {
@@ -127,14 +131,28 @@ impl Render for AlbumView {
                 })
                 .into_any_element()
             }
-            LoadState::Ready(data) => render_page_root(&theme)
-                .child(self.render_header(data, &theme, window, cx))
-                .child(self.render_tracks(data, &theme, cx))
-                .when(!data.tracks.is_empty(), |this| {
-                    this.child(self.render_footer(data, &theme, cx))
-                })
-                .child(render_page_container().children(data.sections.iter().cloned()))
-                .into_any_element(),
+            LoadState::Ready(data) => {
+                let header_height = self.header_size.get().map(|size| f32::from(size.height));
+                let is_collapsed =
+                    header_height.is_some_and(|height| is_scrolled_under(&self.scroll.0, height));
+                render_page_root(&theme)
+                    .relative()
+                    .child(self.render_header(data, &theme, window, cx))
+                    .child(self.render_tracks(data, &theme, cx))
+                    .when(!data.tracks.is_empty(), |this| {
+                        this.child(self.render_footer(data, &theme, cx))
+                    })
+                    .child(render_page_container().children(data.sections.iter().cloned()))
+                    .when_some(header_height.filter(|_| is_collapsed), |this, height| {
+                        this.child(self.render_sticky_header(data, height, &theme, cx))
+                    })
+                    .children(
+                        header_height.map(|height| {
+                            render_collapse_probe(&self.scroll.0, height, is_collapsed)
+                        }),
+                    )
+                    .into_any_element()
+            }
         }
     }
 }

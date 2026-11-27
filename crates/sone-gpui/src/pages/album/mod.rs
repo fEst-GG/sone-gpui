@@ -1,5 +1,6 @@
 mod focus;
 mod header;
+mod sticky_header;
 mod view;
 
 use std::cell::Cell;
@@ -12,6 +13,7 @@ use tidal_client::tidal_api::{FavoriteKind, TidalTrack};
 use super::card_row::{CardRow, RowSpec};
 use super::json::JsonExt;
 use super::loading::{request, LoadState, PageError};
+use super::measure::MeasuredSize;
 use super::play::{parse_tracks, play_shuffled, play_tracks};
 use super::{api, PageScroll};
 use crate::collection::HeartTarget;
@@ -31,6 +33,8 @@ pub struct AlbumView {
     player: Entity<Player>,
     state: LoadState<AlbumData>,
     scroll: PageScroll,
+    header_size: MeasuredSize,
+    tracks_size: MeasuredSize,
     focus_track_id: Option<u64>,
     highlighted_track_id: Option<u64>,
     is_scroll_pending: Rc<Cell<bool>>,
@@ -56,6 +60,8 @@ impl AlbumView {
             player,
             state: LoadState::Loading,
             scroll,
+            header_size: MeasuredSize::default(),
+            tracks_size: MeasuredSize::default(),
             focus_track_id,
             highlighted_track_id: None,
             is_scroll_pending: Rc::new(Cell::new(false)),

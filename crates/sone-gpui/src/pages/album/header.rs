@@ -187,6 +187,7 @@ impl AlbumView {
             buttons.into_any_element(),
             theme,
         )
+        .with_measured_size(self.header_size.clone())
         .banner(render_cover_banner(
             banner,
             BannerVariant::Dark,

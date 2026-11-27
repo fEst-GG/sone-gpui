@@ -53,35 +53,44 @@ pub fn render_collapse_probe(
 #[derive(IntoElement)]
 pub struct StickyHeader {
     theme: DerivedTheme,
-    cover: AnyElement,
+    cover: Option<AnyElement>,
     title: SharedString,
     controls: AnyElement,
     rows: Vec<AnyElement>,
     scroll_offset: Pixels,
     content_height: Pixels,
+    is_in_scrolled_page: bool,
 }
 
 impl StickyHeader {
     pub fn new(
-        cover: AnyElement,
+        cover: impl Into<Option<AnyElement>>,
         title: impl Into<SharedString>,
         controls: AnyElement,
         theme: &DerivedTheme,
     ) -> Self {
         Self {
             theme: *theme,
-            cover,
+            cover: cover.into(),
             title: title.into(),
             controls,
             rows: Vec::new(),
             scroll_offset: px(0.),
             content_height: px(0.),
+            is_in_scrolled_page: false,
         }
     }
 
     pub fn backdrop(mut self, scroll_offset: Pixels, content_height: Pixels) -> Self {
         self.scroll_offset = scroll_offset;
         self.content_height = content_height;
+        self
+    }
+
+    pub fn with_scrolled_page(mut self, scroll_handle: &ScrollHandle) -> Self {
+        self.scroll_offset = scroll_handle.offset().y;
+        self.content_height = scroll_handle.bounds().size.height + scroll_handle.max_offset().y;
+        self.is_in_scrolled_page = true;
         self
     }
 
@@ -109,31 +118,33 @@ impl RenderOnce for StickyHeader {
             .flex()
             .items_center()
             .gap_4()
-            .child(
+            .children(self.cover.map(|cover| {
                 div()
                     .size(px(COVER_SIZE))
                     .flex_shrink_0()
                     .rounded_md()
                     .overflow_hidden()
-                    .child(self.cover),
-            )
+                    .child(cover)
+            }))
             .child(title)
             .child(div().flex_shrink_0().child(self.controls));
-        div()
+        let bar = div()
             .debug_selector(|| "sticky-header".into())
             .absolute()
-            .top_0()
             .left_0()
-            .right(px(SCROLLBAR_WIDTH))
             .overflow_hidden()
             .block_mouse_except_scroll()
-            .shadow_md()
-            .child(render_list_gradient(
-                &theme,
-                self.scroll_offset,
-                self.content_height,
-            ))
-            .child(summary)
-            .children(self.rows)
+            .shadow_md();
+        let bar = match self.is_in_scrolled_page {
+            true => bar.top(-self.scroll_offset).right_0(),
+            false => bar.top_0().right(px(SCROLLBAR_WIDTH)),
+        };
+        bar.child(render_list_gradient(
+            &theme,
+            self.scroll_offset,
+            self.content_height,
+        ))
+        .child(summary)
+        .children(self.rows)
     }
 }

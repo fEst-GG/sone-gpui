@@ -46,6 +46,8 @@ fn open_album_page(
     cx
 }
 
+mod sticky;
+
 #[gpui_kit::test]
 fn adding_an_album_from_its_header_reaches_the_library(cx: &mut TestAppContext) {
     let server = connect_library(cx, |_| {});
