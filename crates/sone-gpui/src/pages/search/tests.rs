@@ -9,6 +9,8 @@ use crate::pages::test_support::{
 };
 use crate::pages::PageScroll;
 
+mod sticky;
+
 #[test]
 fn a_response_with_only_empty_lists_has_no_results() {
     let empty = json!({ "tracks": [], "albums": [], "artists": [], "playlists": [], "videos": [] });

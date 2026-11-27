@@ -1,3 +1,4 @@
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::{SearchResults, SearchView, PREVIEW_TRACKS, TAB_ORDER};
@@ -8,6 +9,7 @@ use crate::library::track_rows::{
 };
 use crate::navigation::SearchTab;
 use crate::pages::detail::render_secondary_go_back;
+use crate::pages::detail_header::{is_scrolled_under, render_collapse_probe};
 use crate::pages::load_error::render_load_error;
 use crate::pages::loading::LoadState;
 use crate::pages::page::{mobile_row_inset, render_page_container, render_page_root};
@@ -23,15 +25,15 @@ fn render_empty_state(title: &'static str, hint: &'static str) -> EmptyState {
 }
 
 impl SearchView {
-    fn render_tabs(&self, cx: &mut Context<Self>) -> Div {
+    pub(super) fn render_tabs(&self, selector_prefix: &'static str, cx: &mut Context<Self>) -> Div {
         div()
-            .pb_6()
             .flex()
             .items_center()
             .gap_2()
             .children(TAB_ORDER.iter().map(|(tab, label)| {
                 let tab = *tab;
                 Tab::new(label.to_string(), *label)
+                    .selector(format!("{selector_prefix}-{label}"))
                     .active(self.tab == tab)
                     .on_click(cx.listener(move |this, _, _, cx| this.set_tab(tab, cx)))
             }))
@@ -67,9 +69,11 @@ impl SearchView {
             .is_some_and(|source| source.is_from("search", &self.query));
         let columns = TrackColumns::PLAYLIST;
         let mut list = div()
+            .relative()
             .flex()
             .flex_col()
             .px(mobile_row_inset(cx))
+            .child(self.tracks_size.probe())
             .child(render_track_header(columns, theme, cx));
         for (index, track) in results.tracks.iter().take(limit).enumerate() {
             let is_active = is_this_source && current_id == Some(track.id);
@@ -226,12 +230,30 @@ impl Render for SearchView {
         } else {
             render_empty_state("No results found", "Try a different search term").into_any_element()
         };
-        root.child(
-            render_page_container()
-                .px_6()
-                .py_6()
-                .child(div().child(self.render_tabs(cx)).child(body)),
-        )
-        .into_any_element()
+        let header_height = self.header_size.get().map(|size| f32::from(size.height));
+        let is_collapsed =
+            header_height.is_some_and(|height| is_scrolled_under(&self.scroll.0, height));
+        root.relative()
+            .child(
+                render_page_container().px_6().pb_6().child(
+                    div()
+                        .child(
+                            div()
+                                .relative()
+                                .py_6()
+                                .child(self.render_tabs("search-tab", cx))
+                                .child(self.header_size.probe()),
+                        )
+                        .child(body),
+                ),
+            )
+            .when_some(header_height.filter(|_| is_collapsed), |this, height| {
+                this.child(self.render_sticky_header(height, &theme, cx))
+            })
+            .children(
+                header_height
+                    .map(|height| render_collapse_probe(&self.scroll.0, height, is_collapsed)),
+            )
+            .into_any_element()
     }
 }

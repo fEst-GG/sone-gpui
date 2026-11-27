@@ -1,4 +1,5 @@
 mod hits;
+mod sticky_header;
 mod view;
 
 use gpui_kit::*;
@@ -8,6 +9,7 @@ use tidal_client::tidal_api::TidalTrack;
 use super::item_grid::{GridColumns, ItemGrid};
 use super::json::JsonExt;
 use super::loading::{request, LoadState, PageError};
+use super::measure::MeasuredSize;
 use super::play::{parse_tracks, play_tracks};
 use super::{api, PageScroll};
 use crate::header::suggestions::{read_hit, DirectHit};
@@ -52,7 +54,9 @@ pub struct SearchView {
     tab: SearchTab,
     player: Entity<Player>,
     state: LoadState<SearchResults>,
-    _scroll: PageScroll,
+    scroll: PageScroll,
+    header_size: MeasuredSize,
+    tracks_size: MeasuredSize,
     _task: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
@@ -81,7 +85,9 @@ impl SearchView {
             tab: tab.unwrap_or(SearchTab::All),
             player,
             state: LoadState::Loading,
-            _scroll: scroll,
+            scroll,
+            header_size: MeasuredSize::default(),
+            tracks_size: MeasuredSize::default(),
             _task: task,
             _subscriptions: Vec::new(),
         }

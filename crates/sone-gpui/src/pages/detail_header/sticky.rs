@@ -67,12 +67,19 @@ pub fn render_collapse_probe(
     .size_full()
 }
 
+enum Summary {
+    Titled {
+        cover: Option<AnyElement>,
+        title: SharedString,
+        controls: AnyElement,
+    },
+    Plain(AnyElement),
+}
+
 #[derive(IntoElement)]
 pub struct StickyHeader {
     theme: DerivedTheme,
-    cover: Option<AnyElement>,
-    title: SharedString,
-    controls: AnyElement,
+    summary: Summary,
     rows: Vec<AnyElement>,
     scroll_offset: Pixels,
     content_height: Pixels,
@@ -87,11 +94,24 @@ impl StickyHeader {
         controls: AnyElement,
         theme: &DerivedTheme,
     ) -> Self {
+        Self::from_summary(
+            Summary::Titled {
+                cover: cover.into(),
+                title: title.into(),
+                controls,
+            },
+            theme,
+        )
+    }
+
+    pub fn plain(content: AnyElement, theme: &DerivedTheme) -> Self {
+        Self::from_summary(Summary::Plain(content), theme)
+    }
+
+    fn from_summary(summary: Summary, theme: &DerivedTheme) -> Self {
         Self {
             theme: *theme,
-            cover: cover.into(),
-            title: title.into(),
-            controls,
+            summary,
             rows: Vec::new(),
             scroll_offset: px(0.),
             content_height: px(0.),
@@ -138,31 +158,40 @@ impl StickyHeader {
 impl RenderOnce for StickyHeader {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = self.theme;
-        let title = div()
-            .debug_selector(|| "sticky-title".into())
-            .flex_1()
-            .min_w_0()
-            .truncate()
-            .text_size(px(16.))
-            .font_weight(TypeRole::TitleMedium.emphasized_weight())
-            .text_color(theme.text_primary)
-            .child(self.title);
         let summary = render_page_container()
             .h(px(STICKY_ROW_HEIGHT))
             .px(self.side_padding.unwrap_or_else(|| page_side_padding(cx)))
             .flex()
             .items_center()
-            .gap_4()
-            .children(self.cover.map(|cover| {
-                div()
-                    .size(px(COVER_SIZE))
-                    .flex_shrink_0()
-                    .rounded_md()
-                    .overflow_hidden()
-                    .child(cover)
-            }))
-            .child(title)
-            .child(div().flex_shrink_0().child(self.controls));
+            .gap_4();
+        let summary = match self.summary {
+            Summary::Titled {
+                cover,
+                title,
+                controls,
+            } => summary
+                .children(cover.map(|cover| {
+                    div()
+                        .size(px(COVER_SIZE))
+                        .flex_shrink_0()
+                        .rounded_md()
+                        .overflow_hidden()
+                        .child(cover)
+                }))
+                .child(
+                    div()
+                        .debug_selector(|| "sticky-title".into())
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(px(16.))
+                        .font_weight(TypeRole::TitleMedium.emphasized_weight())
+                        .text_color(theme.text_primary)
+                        .child(title),
+                )
+                .child(div().flex_shrink_0().child(controls)),
+            Summary::Plain(content) => summary.child(content),
+        };
         let bar = div()
             .debug_selector(|| "sticky-header".into())
             .absolute()
