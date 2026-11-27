@@ -1,12 +1,14 @@
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
-use super::{ArtistTracksView, LOAD_MORE_DISTANCE, SKELETON_ROWS};
+use super::{ArtistTracksView, LOAD_MORE_DISTANCE, SKELETON_ROWS, TITLE};
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::empty_state::{EmptySize, EmptyState};
 use crate::library::track_rows::{
     render_track_header, render_track_row, RowContent, RowPlayback, TrackColumns,
 };
 use crate::pages::controls::render_source_buttons;
+use crate::pages::detail_header::{is_scrolled_under, render_collapse_probe};
 use crate::pages::loading::LoadState;
 use crate::pages::page::{
     animate_pulse, render_page_container, render_page_root, render_skeleton_bar,
@@ -105,7 +107,10 @@ impl Render for ArtistTracksView {
                     .selector("artist-tracks-empty"),
             );
         } else {
-            list = list.child(render_track_header(columns, &theme, cx));
+            list = list
+                .relative()
+                .child(self.tracks_size.probe())
+                .child(render_track_header(columns, &theme, cx));
             for (index, track) in self.tracks.iter().enumerate() {
                 let is_active = is_this_source && current_id == Some(track.id);
                 let track_id = track.id;
@@ -130,39 +135,57 @@ impl Render for ArtistTracksView {
                 }
             }
         }
-        root.child(
-            render_page_container()
-                .child(
-                    div()
-                        .px_8()
-                        .pt_6()
-                        .pb_4()
-                        .child(
-                            div()
-                                .mb_1()
-                                .text_size(px(32.))
-                                .line_height(px(40.))
-                                .font_weight(TypeRole::HeadlineLarge.emphasized_weight())
-                                .text_color(theme.text_primary)
-                                .child("Popular tracks"),
-                        )
-                        .child(
-                            div()
-                                .text_size(px(14.))
-                                .text_color(theme.text_muted)
-                                .child(self.artist_name.clone()),
-                        ),
-                )
-                .child(div().px_8().py_4().child(render_source_buttons(
-                    "artist-tracks",
-                    ("artist-tracks", &source_id),
-                    &self.player,
-                    cx,
-                    |this: &mut Self, cx| this.play(None, false, cx),
-                    |this: &mut Self, cx| this.play(None, true, cx),
-                )))
-                .child(list),
-        )
-        .into_any_element()
+        let header_height = self.header_size.get().map(|size| f32::from(size.height));
+        let is_collapsed =
+            header_height.is_some_and(|height| is_scrolled_under(&self.scroll.0, height));
+        root.relative()
+            .child(
+                render_page_container()
+                    .child(
+                        div()
+                            .relative()
+                            .child(
+                                div()
+                                    .px_8()
+                                    .pt_6()
+                                    .pb_4()
+                                    .child(
+                                        div()
+                                            .mb_1()
+                                            .text_size(px(32.))
+                                            .line_height(px(40.))
+                                            .font_weight(
+                                                TypeRole::HeadlineLarge.emphasized_weight(),
+                                            )
+                                            .text_color(theme.text_primary)
+                                            .child(TITLE),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_size(px(14.))
+                                            .text_color(theme.text_muted)
+                                            .child(self.artist_name.clone()),
+                                    ),
+                            )
+                            .child(div().px_8().py_4().child(render_source_buttons(
+                                "artist-tracks",
+                                ("artist-tracks", &source_id),
+                                &self.player,
+                                cx,
+                                |this: &mut Self, cx| this.play(None, false, cx),
+                                |this: &mut Self, cx| this.play(None, true, cx),
+                            )))
+                            .child(self.header_size.probe()),
+                    )
+                    .child(list),
+            )
+            .when_some(header_height.filter(|_| is_collapsed), |this, height| {
+                this.child(self.render_sticky_header(height, &theme, cx))
+            })
+            .children(
+                header_height
+                    .map(|height| render_collapse_probe(&self.scroll.0, height, is_collapsed)),
+            )
+            .into_any_element()
     }
 }

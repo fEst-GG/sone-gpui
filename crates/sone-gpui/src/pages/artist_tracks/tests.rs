@@ -6,6 +6,8 @@ use crate::pages::loading::LoadState;
 use crate::pages::test_support::{open_page, open_player, read_bounds};
 use crate::pages::PageScroll;
 
+mod sticky;
+
 fn open_tracks(
     cx: &mut TestAppContext,
 ) -> (

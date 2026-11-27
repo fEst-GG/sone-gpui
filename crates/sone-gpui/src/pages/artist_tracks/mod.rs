@@ -4,6 +4,7 @@ use tidal_client::tidal_api::TidalTrack;
 
 use super::api;
 use super::loading::{request, LoadState, PageError};
+use super::measure::MeasuredSize;
 use super::play::{parse_tracks, play_shuffled, play_tracks};
 use super::view_all::parse_artist_page_items;
 use super::PageScroll;
@@ -13,6 +14,7 @@ use crate::playback::{PlaybackSource, Player};
 const PAGE_SIZE: u32 = 50;
 const LOAD_MORE_DISTANCE: f32 = 200.;
 const SKELETON_ROWS: usize = 10;
+const TITLE: &str = "Popular tracks";
 
 pub struct ArtistTracksView {
     artist_id: u64,
@@ -24,6 +26,8 @@ pub struct ArtistTracksView {
     next_offset: u32,
     is_loading_more: bool,
     scroll: PageScroll,
+    header_size: MeasuredSize,
+    tracks_size: MeasuredSize,
     _tasks: Vec<Task<()>>,
 }
 
@@ -57,6 +61,8 @@ impl ArtistTracksView {
             next_offset: 0,
             is_loading_more: false,
             scroll,
+            header_size: MeasuredSize::default(),
+            tracks_size: MeasuredSize::default(),
             _tasks: Vec::new(),
         };
         view.fetch(0, cx);
@@ -122,6 +128,7 @@ impl ArtistTracksView {
     }
 }
 
+mod sticky_header;
 mod view;
 
 #[cfg(test)]
