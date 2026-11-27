@@ -7,6 +7,8 @@ use super::api;
 use super::item_grid::ItemGrid;
 use super::json::JsonExt;
 use super::loading::{request, CurrentUser, LoadState, PageError};
+use super::measure::MeasuredSize;
+use super::PageScroll;
 use crate::library::filter_input::{FilterChanged, FilterInput};
 use crate::navigation::{
     LibraryFilter, LibrarySort, PlaylistFolder, SortChanged, SortDropdown, ViewSelected,
@@ -45,6 +47,7 @@ fn resolve_view_labels(
 
 mod items;
 mod skeleton;
+mod sticky_header;
 
 use self::items::FolderPageItems;
 pub use self::items::{matches_filter, parse_folder_page_items};
@@ -63,6 +66,8 @@ pub struct LibraryAllView {
     sort: LibrarySort,
     grid: Entity<ItemGrid>,
     player: Entity<Player>,
+    scroll: PageScroll,
+    header_size: MeasuredSize,
     _task: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
@@ -74,6 +79,7 @@ impl LibraryAllView {
         filter: LibraryFilter,
         folder: Option<PlaylistFolder>,
         player: Entity<Player>,
+        scroll: PageScroll,
         cx: &mut Context<Self>,
     ) -> Self {
         let grid = cx.new(|_| {
@@ -115,6 +121,8 @@ impl LibraryAllView {
             sort: LibrarySort::default_for(filter),
             grid,
             player,
+            scroll,
+            header_size: MeasuredSize::default(),
             _task: None,
             _subscriptions: vec![subscription, filter_subscription, sort_subscription],
         }

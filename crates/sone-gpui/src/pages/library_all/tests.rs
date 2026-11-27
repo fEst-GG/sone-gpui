@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use fake_tidal::Fault;
-use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext};
+use gpui_kit::{AppContext, Entity, ScrollHandle, TestAppContext, VisualTestContext};
 use serde_json::json;
 
 use super::LibraryAllView;
@@ -9,11 +9,22 @@ use crate::collection::test_support::{connect_library, wait_until};
 use crate::navigation::LibraryFilter;
 use crate::pages::loading::LoadState;
 use crate::pages::test_support::{assert_error_centered, is_shown, open_page, open_player};
+use crate::pages::PageScroll;
+
+mod sticky;
 
 #[gpui_kit::test]
 fn a_library_page_loads_behind_a_placeholder_header_filter_and_grid(cx: &mut TestAppContext) {
     let player = open_player(cx);
-    let view = cx.new(|cx| LibraryAllView::new(LibraryFilter::Albums, None, player, cx));
+    let view = cx.new(|cx| {
+        LibraryAllView::new(
+            LibraryFilter::Albums,
+            None,
+            player,
+            PageScroll(ScrollHandle::new()),
+            cx,
+        )
+    });
     let cx = open_page(cx, view.clone().into());
     view.update(cx, |view, cx| {
         view.state = LoadState::Loading;
@@ -30,7 +41,15 @@ fn a_library_page_loads_behind_a_placeholder_header_filter_and_grid(cx: &mut Tes
 #[gpui_kit::test]
 fn a_loaded_library_page_shows_its_sort_control_and_empty_text(cx: &mut TestAppContext) {
     let player = open_player(cx);
-    let view = cx.new(|cx| LibraryAllView::new(LibraryFilter::Albums, None, player, cx));
+    let view = cx.new(|cx| {
+        LibraryAllView::new(
+            LibraryFilter::Albums,
+            None,
+            player,
+            PageScroll(ScrollHandle::new()),
+            cx,
+        )
+    });
     let cx = open_page(cx, view.clone().into());
     view.update(cx, |view, cx| {
         view.apply(0, Ok(json!({ "items": [], "totalNumberOfItems": 0 })), cx)
@@ -46,7 +65,8 @@ fn open_view(
     filter: LibraryFilter,
 ) -> (Entity<LibraryAllView>, &mut VisualTestContext) {
     let player = open_player(cx);
-    let view = cx.new(|cx| LibraryAllView::new(filter, None, player, cx));
+    let view =
+        cx.new(|cx| LibraryAllView::new(filter, None, player, PageScroll(ScrollHandle::new()), cx));
     let cx = open_page(cx, view.clone().into());
     (view, cx)
 }
@@ -139,7 +159,15 @@ fn a_playlist_page_with_a_cursor_and_no_readable_entries_is_followed_by_the_next
 #[gpui_kit::test]
 fn the_sort_menu_of_a_library_page_stays_inside_the_window(cx: &mut TestAppContext) {
     let player = open_player(cx);
-    let view = cx.new(|cx| LibraryAllView::new(LibraryFilter::Albums, None, player, cx));
+    let view = cx.new(|cx| {
+        LibraryAllView::new(
+            LibraryFilter::Albums,
+            None,
+            player,
+            PageScroll(ScrollHandle::new()),
+            cx,
+        )
+    });
     let cx = open_page(cx, view.clone().into());
     view.update(cx, |view, cx| {
         view.apply(0, Ok(json!({ "items": [], "totalNumberOfItems": 0 })), cx)
@@ -157,7 +185,15 @@ fn the_sort_menu_of_a_library_page_stays_inside_the_window(cx: &mut TestAppConte
 
 fn open_sort_menu(cx: &mut TestAppContext) -> &mut gpui_kit::VisualTestContext {
     let player = open_player(cx);
-    let view = cx.new(|cx| LibraryAllView::new(LibraryFilter::Albums, None, player, cx));
+    let view = cx.new(|cx| {
+        LibraryAllView::new(
+            LibraryFilter::Albums,
+            None,
+            player,
+            PageScroll(ScrollHandle::new()),
+            cx,
+        )
+    });
     let cx = open_page(cx, view.clone().into());
     view.update(cx, |view, cx| {
         view.apply(0, Ok(json!({ "items": [], "totalNumberOfItems": 0 })), cx)
@@ -201,7 +237,15 @@ fn a_click_outside_or_a_choice_closes_the_sort_menu(cx: &mut TestAppContext) {
 fn a_failed_library_page_centers_its_error_below_the_header(cx: &mut TestAppContext) {
     connect_library(cx, |_| {});
     let player = open_player(cx);
-    let view = cx.new(|cx| LibraryAllView::new(LibraryFilter::Albums, None, player, cx));
+    let view = cx.new(|cx| {
+        LibraryAllView::new(
+            LibraryFilter::Albums,
+            None,
+            player,
+            PageScroll(ScrollHandle::new()),
+            cx,
+        )
+    });
     let cx = open_page(cx, view.clone().into());
     view.update(cx, |view, cx| {
         view.state = LoadState::Failed("offline".to_string().into());

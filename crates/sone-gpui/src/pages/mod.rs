@@ -189,7 +189,7 @@ pub fn build_page(
         AppView::LibraryViewAll(filter) => {
             let filter = *filter;
             Some(mount(
-                cx.new(|cx| library_all::LibraryAllView::new(filter, None, player, cx)),
+                cx.new(|cx| library_all::LibraryAllView::new(filter, None, player, scroll, cx)),
                 cx,
             ))
         }
@@ -201,6 +201,7 @@ pub fn build_page(
                         crate::navigation::LibraryFilter::Playlists,
                         Some(folder),
                         player,
+                        scroll,
                         cx,
                     )
                 }),

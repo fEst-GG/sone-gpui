@@ -7,7 +7,7 @@ use tidal_client::tidal_api::FavoriteKind;
 use super::{build_layout, click, draw_frames, make_second_view, visit, Layout};
 use crate::collection::test_support::{connect_library, open_library, wait_until};
 use crate::collection::Library;
-use crate::navigation::{AppView, PlaylistSummary};
+use crate::navigation::{AppView, LibraryFilter, PlaylistSummary};
 
 const TRACK_COUNT: u64 = 150;
 const SCROLL_DISTANCE: f32 = 5000.;
@@ -83,6 +83,14 @@ fn serve_mix(cx: &mut TestAppContext) -> (FakeTidal, AppView) {
     (server, view)
 }
 
+fn serve_library_albums(cx: &mut TestAppContext) -> (FakeTidal, AppView) {
+    let server = connect_library(cx, |_| {});
+    for id in 1..=TRACK_COUNT {
+        server.state().like("albums", id);
+    }
+    (server, AppView::LibraryViewAll(LibraryFilter::Albums))
+}
+
 fn read_offset(layout: &Entity<Layout>, cx: &VisualTestContext) -> f32 {
     layout.read_with(cx, |layout, cx| {
         -f32::from(layout.current_scroll_handle(cx).offset().y)
@@ -151,6 +159,12 @@ fn going_back_to_an_album_restores_its_scroll_position(cx: &mut TestAppContext) 
 #[gpui_kit::test]
 fn going_back_to_a_mix_restores_its_scroll_position(cx: &mut TestAppContext) {
     let (_server, view) = serve_mix(cx);
+    check_restored_offset(view, cx);
+}
+
+#[gpui_kit::test]
+fn going_back_to_a_library_page_restores_its_scroll_position(cx: &mut TestAppContext) {
+    let (_server, view) = serve_library_albums(cx);
     check_restored_offset(view, cx);
 }
 
