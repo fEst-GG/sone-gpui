@@ -1,7 +1,7 @@
 use gpui_kit::{px, size, TestAppContext, VisualTestContext};
 
 use super::{forty_tracks, load_album, open_focused_album};
-use crate::pages::test_support::{is_inside, scroll_page_by as scroll_by};
+use crate::pages::test_support::{is_inside, scroll_page_at, scroll_page_by as scroll_by};
 use crate::window_layout::AdaptiveLayout;
 
 fn open_long_album(cx: &mut TestAppContext) -> &mut VisualTestContext {
@@ -76,4 +76,16 @@ fn the_sticky_controls_fit_each_layout_class(cx: &mut TestAppContext) {
             "{width}: column header"
         );
     }
+}
+
+#[gpui_kit::test]
+fn a_wheel_over_the_sticky_header_scrolls_the_page(cx: &mut TestAppContext) {
+    let (view, handle, cx) = open_focused_album(cx, 999);
+    load_album(&view, forty_tracks(), cx);
+    scroll_by(cx, 600.);
+    let bar = cx.debug_bounds("sticky-header").expect("the sticky header");
+
+    scroll_page_at(cx, bar.center(), 100.);
+
+    assert_eq!(handle.offset().y, px(-700.));
 }

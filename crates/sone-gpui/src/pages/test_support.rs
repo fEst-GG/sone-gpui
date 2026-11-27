@@ -5,7 +5,7 @@ use std::time::Duration;
 use gpui_kit::base::Root;
 use gpui_kit::{
     div, point, px, size, AnyView, AppContext, Bounds, Context, Entity, InteractiveElement,
-    IntoElement, Modifiers, MouseButton, MouseDownEvent, ParentElement, Pixels, Render,
+    IntoElement, Modifiers, MouseButton, MouseDownEvent, ParentElement, Pixels, Point, Render,
     ScrollDelta, ScrollEvent, ScrollHandle, StatefulInteractiveElement, Styled, TestAppContext,
     VisualTestContext, Window,
 };
@@ -97,8 +97,12 @@ pub(crate) fn open_scrolling_page(
 }
 
 pub(crate) fn scroll_page_by(cx: &mut VisualTestContext, distance: f32) {
+    scroll_page_at(cx, point(px(600.), px(300.)), distance);
+}
+
+pub(crate) fn scroll_page_at(cx: &mut VisualTestContext, position: Point<Pixels>, distance: f32) {
     cx.simulate_event(ScrollEvent {
-        position: point(px(600.), px(300.)),
+        position,
         delta: ScrollDelta::Pixels(point(px(0.), px(-distance))),
         ..Default::default()
     });
