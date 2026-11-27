@@ -10,7 +10,7 @@ use crate::navigation::{format_playlist_count, resolve_creator_name};
 use crate::pages::banner::{render_cover_banner, BannerVariant};
 use crate::pages::controls::render_source_buttons;
 use crate::pages::detail::render_cover_box;
-use crate::pages::detail_header::{DetailHeader, HeaderMetrics};
+use crate::pages::detail_header::{ControlSet, DetailHeader, HeaderMetrics};
 
 const LONG_DESCRIPTION_LENGTH: usize = 120;
 
@@ -22,21 +22,8 @@ impl PlaylistView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let metrics = HeaderMetrics::PLAYLIST.resolve(cx);
-        let cover = self
-            .playlist
-            .image
-            .as_deref()
-            .and_then(|id| to_tidal_image_url(id, 640));
-        let buttons = render_source_buttons(
-            "playlist",
-            ("playlist", &self.playlist.uuid),
-            &self.player,
-            cx,
-            |this: &mut Self, cx| this.play_first(cx),
-            |this: &mut Self, cx| this.play_shuffled(cx),
-        )
-        .relative()
-        .top(px(1.));
+        let cover = self.cover_url();
+        let buttons = self.render_buttons("playlist", cx).relative().top(px(1.));
         let art = render_cover_box(
             TidalImage::new(cover.clone(), ImageKind::Playlist)
                 .rounded(px(8.))
@@ -63,9 +50,25 @@ impl PlaylistView {
                 window,
                 cx,
             ))
-            .actions(self.render_actions(theme, cx))
+            .actions(self.render_actions(ControlSet::All, theme, cx))
             .details(self.render_details(theme))
             .into_any_element()
+    }
+
+    pub(super) fn cover_url(&self) -> Option<SharedString> {
+        let image = self.playlist.image.as_deref();
+        image.and_then(|id| to_tidal_image_url(id, 640))
+    }
+
+    pub(super) fn render_buttons(&self, prefix: &'static str, cx: &mut Context<Self>) -> Div {
+        render_source_buttons(
+            prefix,
+            ("playlist", &self.playlist.uuid),
+            &self.player,
+            cx,
+            |this: &mut Self, cx| this.play_first(cx),
+            |this: &mut Self, cx| this.play_shuffled(cx),
+        )
     }
 
     fn render_details(&self, theme: &DerivedTheme) -> Vec<AnyElement> {

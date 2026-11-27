@@ -8,7 +8,7 @@ use super::PlaylistView;
 use crate::appearance::{render_scrollbar, DerivedTheme, TypeRole, SCROLLBAR_WIDTH};
 use crate::library::filter_input::FILTER_HEIGHT;
 use crate::library::track_list::{COLUMN_HEADER_HEIGHT, HEADER_HEIGHT, ROW_HEIGHT};
-use crate::pages::detail_header::HeaderMetrics;
+use crate::pages::detail_header::{is_scrolled_under, render_collapse_probe, HeaderMetrics};
 use crate::pages::page::render_list_backdrop;
 use crate::pages::skeleton::{render_detail_skeleton, DetailKind};
 
@@ -48,12 +48,14 @@ impl PlaylistView {
     fn render_item(
         &self,
         item: usize,
+        is_collapsed: bool,
         theme: &DerivedTheme,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         match item {
             0 => self.render_header(theme, window, cx),
+            1 if is_collapsed => div().into_any_element(),
             1 => self.render_filter(cx),
             2 => self.render_column_header(theme, cx),
             item => {
@@ -85,7 +87,10 @@ impl Render for PlaylistView {
         let view = cx.entity();
         let sizes = self.item_sizes(cx);
         let content_height = sizes.iter().map(|size| size.height).sum();
-        let scroll_offset = self.scroll_handle.base_handle().offset().y;
+        let scroll_handle = self.scroll_handle.base_handle().clone();
+        let scroll_offset = scroll_handle.offset().y;
+        let pinned_top = f32::from(sizes[0].height);
+        let is_collapsed = is_scrolled_under(&scroll_handle, pinned_top);
         div()
             .relative()
             .size_full()
@@ -107,7 +112,13 @@ impl Render for PlaylistView {
                                     .map(|item| {
                                         div()
                                             .pr(px(SCROLLBAR_WIDTH))
-                                            .child(this.render_item(item, &theme, window, cx))
+                                            .child(this.render_item(
+                                                item,
+                                                is_collapsed,
+                                                &theme,
+                                                window,
+                                                cx,
+                                            ))
                                             .into_any_element()
                                     })
                                     .collect()
@@ -117,6 +128,20 @@ impl Render for PlaylistView {
                         .size_full(),
                     ),
             )
+            .when(is_collapsed, |this| {
+                this.child(self.render_sticky_header(
+                    &sizes,
+                    scroll_offset,
+                    content_height,
+                    &theme,
+                    cx,
+                ))
+            })
+            .child(render_collapse_probe(
+                &scroll_handle,
+                pinned_top,
+                is_collapsed,
+            ))
             .child(self.smooth_scroll.render_listener())
             .child(render_scrollbar(&self.scroll_handle, &theme))
             .when_some(self.error.clone(), |this, error| {

@@ -8,6 +8,7 @@ mod recommendations;
 mod recommended;
 mod rows;
 mod sort;
+mod sticky_header;
 
 use gpui_kit::component::VirtualListScrollHandle;
 use gpui_kit::*;

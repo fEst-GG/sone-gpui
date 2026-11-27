@@ -89,6 +89,7 @@ fn check_restored_offset(view: AppView, cx: &mut TestAppContext) {
     draw_frames(cx);
 
     assert_eq!(read_offset(&layout, cx), SCROLL_DISTANCE);
+    assert!(cx.debug_bounds("sticky-header").is_some());
 }
 
 #[gpui_kit::test]

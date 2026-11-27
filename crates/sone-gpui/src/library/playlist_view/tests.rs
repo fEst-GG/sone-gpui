@@ -1,6 +1,7 @@
 mod header;
 mod loading;
 mod playback;
+mod sticky;
 
 use std::cell::RefCell;
 use std::rc::Rc;
