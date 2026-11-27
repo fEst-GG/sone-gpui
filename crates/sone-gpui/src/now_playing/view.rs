@@ -12,7 +12,7 @@ use super::state::{Drawer, DrawerTab};
 use super::suggested::SuggestedView;
 use crate::appearance::DerivedTheme;
 use crate::navigation::ViewSelected;
-use crate::pages::measure::MeasuredSize;
+use crate::pages::measure::{MeasuredSize, MeasuredWidth};
 use crate::pages::CurrentUser;
 use crate::playback::Player;
 use crate::window_layout::AdaptiveLayout;
@@ -26,6 +26,8 @@ pub struct DrawerView {
     pub(super) player: Entity<Player>,
     pub(super) drawer: Entity<Drawer>,
     pub(super) column: MeasuredSize,
+    pub(super) tab_row: MeasuredWidth,
+    pub(super) labeled_tabs: MeasuredWidth,
     tab_content: Option<(DrawerTab, AnyView, Subscription)>,
     shows_cover_column: bool,
     _drawer_observation: Subscription,
@@ -55,6 +57,8 @@ impl DrawerView {
             player,
             drawer,
             column: MeasuredSize::default(),
+            tab_row: MeasuredWidth::default(),
+            labeled_tabs: MeasuredWidth::default(),
             tab_content: None,
         }
     }

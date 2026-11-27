@@ -3,7 +3,7 @@ use std::rc::Rc;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
-use crate::appearance::{DerivedTheme, TypeRole};
+use crate::appearance::{new_tooltip, DerivedTheme, TypeRole};
 
 type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
@@ -14,6 +14,7 @@ pub struct Tab {
     icon: Option<&'static str>,
     selector: Option<String>,
     is_active: bool,
+    is_icon_only: bool,
     on_click: Option<ClickHandler>,
 }
 
@@ -25,6 +26,7 @@ impl Tab {
             icon: None,
             selector: None,
             is_active: false,
+            is_icon_only: false,
             on_click: None,
         }
     }
@@ -41,6 +43,11 @@ impl Tab {
 
     pub fn active(mut self, is_active: bool) -> Self {
         self.is_active = is_active;
+        self
+    }
+
+    pub fn with_icon_only(mut self, is_icon_only: bool) -> Self {
+        self.is_icon_only = is_icon_only;
         self
     }
 
@@ -62,6 +69,9 @@ impl RenderOnce for Tab {
             (theme.hl_med, theme.text_secondary)
         };
         let hover_background = theme.bg_inset;
+        let is_icon_only = self.is_icon_only && self.icon.is_some();
+        let label = self.label;
+        let tooltip = label.clone();
         div()
             .id(self.id)
             .flex()
@@ -95,6 +105,12 @@ impl RenderOnce for Tab {
                         .text_color(text),
                 )
             })
-            .child(self.label)
+            .map(|this| match is_icon_only {
+                true => this
+                    .tooltip(move |window, cx| new_tooltip(tooltip.clone()).build(window, cx))
+                    .gap_0()
+                    .child(div().w_0().overflow_hidden().child(label)),
+                false => this.child(label),
+            })
     }
 }

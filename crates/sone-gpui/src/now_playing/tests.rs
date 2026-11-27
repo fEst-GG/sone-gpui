@@ -8,6 +8,7 @@ use crate::collection::test_support::wait_until;
 use crate::menu::{MediaTarget, MenuAnchor, MenuHost, MenuTarget};
 use crate::navigation::AppView;
 use crate::window_chrome::TitleBarMode;
+use crate::window_layout::AdaptiveLayout;
 
 const QUEUE_BUTTON: [&str; 2] = [
     "drawer-button-Play queue-active",
@@ -241,6 +242,38 @@ fn the_cover_fills_the_column_and_the_tabs_stay_on_one_line_when_narrow(cx: &mut
     let credits = cx.debug_bounds("drawer-tab-Credits").unwrap();
     assert_eq!(credits.origin.y, queue.origin.y);
     assert!(cx.debug_bounds("drawer-close").is_some());
+}
+
+#[gpui_kit::test]
+fn the_tabs_fit_a_narrow_drawer_with_only_the_active_label(cx: &mut TestAppContext) {
+    let (_fixture, cx) = open_layout(cx, &[1]);
+    open_drawer(cx);
+    apply_window_size(cx, 1800., 800.);
+    let labeled_lyrics = cx.debug_bounds("drawer-tab-Lyrics").unwrap();
+
+    for width in [1800., 1200., 580.] {
+        apply_window_size(cx, width, 800.);
+        let row = cx.debug_bounds("drawer-tabs").unwrap();
+        let credits = cx.debug_bounds("drawer-tab-Credits").unwrap();
+        assert!(
+            credits.right() <= row.right(),
+            "{width}: {credits:?} {row:?}"
+        );
+    }
+    let queue = cx.debug_bounds("drawer-tab-Play queue").unwrap();
+    let lyrics = cx.debug_bounds("drawer-tab-Lyrics").unwrap();
+    assert!(lyrics.size.width < labeled_lyrics.size.width);
+    assert!(queue.size.width > lyrics.size.width);
+    assert_eq!(lyrics.size.height, queue.size.height);
+}
+
+fn apply_window_size(cx: &mut VisualTestContext, width: f32, height: f32) {
+    let viewport = size(px(width), px(height));
+    cx.update(|_, cx| {
+        AdaptiveLayout::global(cx).update(cx, |layout, cx| layout.apply_viewport_size(viewport, cx))
+    });
+    cx.simulate_resize(viewport);
+    draw(cx);
 }
 
 fn drawer_top(mode: TitleBarMode, cx: &mut TestAppContext) -> Pixels {

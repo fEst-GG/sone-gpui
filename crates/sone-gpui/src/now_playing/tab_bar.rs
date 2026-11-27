@@ -14,6 +14,11 @@ impl DrawerView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let active_tab = self.drawer.read(cx).tab();
+        let is_narrow = self
+            .tab_row
+            .get()
+            .zip(self.labeled_tabs.get())
+            .is_some_and(|(row, labeled_tabs)| row < labeled_tabs);
         div()
             .flex()
             .items_center()
@@ -24,16 +29,27 @@ impl DrawerView {
             .child(
                 div()
                     .id("drawer-tabs")
+                    .debug_selector(|| "drawer-tabs".into())
+                    .relative()
                     .flex()
                     .flex_1()
                     .min_w_0()
                     .items_center()
-                    .gap_1()
                     .overflow_x_scroll()
-                    .children(
-                        DrawerTab::ALL
-                            .into_iter()
-                            .map(|tab| render_tab(tab, tab == active_tab, cx)),
+                    .child(self.tab_row.probe())
+                    .child(
+                        div()
+                            .relative()
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .gap_1()
+                            .when(!is_narrow, |this| this.child(self.labeled_tabs.probe()))
+                            .children(DrawerTab::ALL.into_iter().map(|tab| {
+                                let is_active = tab == active_tab;
+                                render_tab(tab, is_active, cx)
+                                    .with_icon_only(is_narrow && !is_active)
+                            })),
                     ),
             )
             .child(
@@ -66,7 +82,7 @@ impl DrawerView {
     }
 }
 
-fn render_tab(tab: DrawerTab, is_active: bool, cx: &mut Context<DrawerView>) -> impl IntoElement {
+fn render_tab(tab: DrawerTab, is_active: bool, cx: &mut Context<DrawerView>) -> Tab {
     let id = format!("drawer-tab-{}", tab.label());
     Tab::new(SharedString::from(id.clone()), tab.label())
         .icon(tab.icon())
