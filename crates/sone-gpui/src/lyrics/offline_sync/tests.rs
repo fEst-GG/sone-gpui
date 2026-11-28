@@ -11,7 +11,7 @@ use sone_store::{
     Account, LibraryStore, ListedTrack, OfflineCollection, OfflineMedia, PartialFile, TrackList,
 };
 
-use super::{process_next, Retries, RunState, SyncResult, BASE_BACKOFF};
+use super::{process_next, Retries, RunState, SyncResult, TimerOutcome, BASE_BACKOFF};
 use crate::lyrics::test_support::FakePlainProvider;
 
 struct FakeSwitchProvider {
@@ -220,12 +220,12 @@ async fn nothing_found_is_stored_as_empty_and_asked_again_only_for_newly_enabled
 fn a_new_account_forgets_the_pending_delays() {
     let mut retries = Retries::default();
     let now = Instant::now();
-    retries.follow_account(Some(1));
+    retries.follow(Some(1), 1);
     retries.record_failure(5, now);
-    retries.follow_account(Some(1));
+    retries.follow(Some(1), 1);
     assert!(!retries.is_due(5, now));
 
-    retries.follow_account(Some(2));
+    retries.follow(Some(2), 1);
 
     assert!(retries.is_due(5, now));
     assert_eq!(retries.next_due_in(now), None);
@@ -255,8 +255,41 @@ fn a_pause_keeps_the_requested_rerun_until_its_timer_fires() {
     assert!(!run.finish(Some(until)));
     assert!(!run.request(now + Duration::from_secs(1)));
     assert!(run.schedule(until));
-    assert!(run.fire(until));
+    assert_eq!(run.fire(until, until), TimerOutcome::Run);
     assert!(run.request(until));
+}
+
+#[test]
+fn an_earlier_retry_timer_does_not_end_the_pause_and_waits_for_its_end() {
+    let now = Instant::now();
+    let early = now + Duration::from_secs(10);
+    let until = now + BASE_BACKOFF;
+    let mut run = RunState::default();
+    assert!(run.request(now));
+    run.finish(Some(until));
+    assert!(run.schedule(early));
+
+    assert_eq!(run.fire(early, early), TimerOutcome::Wait(until));
+    assert!(!run.request(early));
+    assert_eq!(run.fire(early, until), TimerOutcome::Ignored);
+    assert_eq!(run.fire(until, until), TimerOutcome::Run);
+    assert!(run.request(until));
+}
+
+#[tokio::test]
+async fn turning_a_source_off_retries_tracks_that_waited_for_the_old_sources() {
+    let store = make_store_with_ready_track(5);
+    let (provider, switch) = make_provider(ProviderGroup::Official, true, Some(make_plain()));
+    let chain = LyricsChain::new(vec![provider]);
+    let retries: Mutex<Retries> = Mutex::default();
+    let now = Instant::now();
+    let step = process_next(&store, &chain, &retries, make_extras_only(), now).await;
+    assert_eq!(step, SyncResult::Failure);
+
+    let step = process_next(&store, &chain, &retries, LyricsSources::default(), now).await;
+
+    assert_eq!(step, SyncResult::Failure);
+    assert_eq!(switch.calls.load(Ordering::SeqCst), 2);
 }
 
 #[test]
@@ -271,9 +304,9 @@ fn an_earlier_backoff_replaces_a_later_timer_and_the_stale_timer_ignores_itself(
     assert!(run.schedule(early));
     assert!(!run.schedule(early));
 
-    assert!(!run.fire(late));
-    assert!(run.fire(early));
-    assert!(!run.fire(early));
+    assert_eq!(run.fire(late, now), TimerOutcome::Ignored);
+    assert_eq!(run.fire(early, early), TimerOutcome::Run);
+    assert_eq!(run.fire(early, early), TimerOutcome::Ignored);
     assert!(run.schedule(late));
 }
 

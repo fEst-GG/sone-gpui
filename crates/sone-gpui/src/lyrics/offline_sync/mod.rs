@@ -22,14 +22,16 @@ const SOURCE_KEYS: [&str; 2] = ["extra_lyrics_sources", "unofficial_lyrics_sourc
 #[derive(Default)]
 pub(super) struct Retries {
     account_id: Option<u64>,
+    source_mask: Option<u8>,
     failures: HashMap<u64, (u32, Instant)>,
 }
 
 impl Retries {
-    fn follow_account(&mut self, account_id: Option<u64>) {
-        if self.account_id != account_id {
+    fn follow(&mut self, account_id: Option<u64>, source_mask: u8) {
+        if self.account_id != account_id || self.source_mask != Some(source_mask) {
             self.failures.clear();
             self.account_id = account_id;
+            self.source_mask = Some(source_mask);
         }
     }
 
@@ -72,6 +74,13 @@ pub(super) enum SyncResult {
     Idle(Option<Duration>),
 }
 
+#[derive(Debug, PartialEq, Eq)]
+enum TimerOutcome {
+    Ignored,
+    Run,
+    Wait(Instant),
+}
+
 #[derive(Default)]
 struct RunState {
     is_running: bool,
@@ -111,13 +120,17 @@ impl RunState {
         true
     }
 
-    fn fire(&mut self, deadline: Instant) -> bool {
+    fn fire(&mut self, deadline: Instant, now: Instant) -> TimerOutcome {
         if self.timer_deadline != Some(deadline) {
-            return false;
+            return TimerOutcome::Ignored;
+        }
+        if let Some(until) = self.paused_until.filter(|until| now < *until) {
+            self.timer_deadline = Some(until);
+            return TimerOutcome::Wait(until);
         }
         self.timer_deadline = None;
         self.paused_until = None;
-        true
+        TimerOutcome::Run
     }
 }
 
@@ -190,17 +203,26 @@ pub fn sync_offline_lyrics(cx: &mut App) {
             }
             timer
         });
-        let Some(deadline) = deadline else {
+        let Some(mut deadline) = deadline else {
             return;
         };
-        cx.background_executor()
-            .timer(deadline.saturating_duration_since(Instant::now()))
-            .await;
-        cx.update(|cx| {
-            if cx.default_global::<OfflineLyricsSync>().run.fire(deadline) {
-                sync_offline_lyrics(cx);
+        loop {
+            cx.background_executor()
+                .timer(deadline.saturating_duration_since(Instant::now()))
+                .await;
+            let outcome = cx.update(|cx| {
+                let run = &mut cx.default_global::<OfflineLyricsSync>().run;
+                run.fire(deadline, Instant::now())
+            });
+            match outcome {
+                TimerOutcome::Ignored => return,
+                TimerOutcome::Wait(next) => deadline = next,
+                TimerOutcome::Run => {
+                    cx.update(sync_offline_lyrics);
+                    return;
+                }
             }
-        });
+        }
     })
     .detach();
 }
@@ -219,7 +241,7 @@ pub(super) async fn process_next(
         .map(|account| account.user_id);
     let track_id = {
         let mut retries = retries.lock().unwrap_or_else(|e| e.into_inner());
-        retries.follow_account(account_id);
+        retries.follow(account_id, sources.mask());
         let Ok(missing_ids) = store.offline_tracks_without_lyrics(sources.mask()) else {
             return SyncResult::Idle(None);
         };
