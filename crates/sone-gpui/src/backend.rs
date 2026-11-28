@@ -112,14 +112,12 @@ impl AppState {
             http.clone(),
             PrivilegesOptions::default(),
         );
-        let extra_lyrics: Vec<Arc<dyn LyricsProvider>> = match cfg!(test) {
-            true => Vec::new(),
-            false => vec![Arc::new(LrclibProvider::new(http.clone()))],
-        };
-        let lyrics = Arc::new(LyricsChain::new(
-            Arc::new(TidalLyricsProvider::new(tidal_client.clone())),
-            extra_lyrics,
-        ));
+        let mut lyric_providers: Vec<Arc<dyn LyricsProvider>> =
+            vec![Arc::new(TidalLyricsProvider::new(tidal_client.clone()))];
+        if !cfg!(test) {
+            lyric_providers.push(Arc::new(LrclibProvider::new(http.clone())));
+        }
+        let lyrics = Arc::new(LyricsChain::new(lyric_providers));
         Self {
             runtime,
             _owned_runtime: owned_runtime,

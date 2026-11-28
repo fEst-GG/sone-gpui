@@ -12,7 +12,8 @@ use gpui_kit::*;
 
 use crate::appearance::{DerivedTheme, ScrollGutter};
 use crate::lyrics::{
-    find_active_line, read_cached_lyrics, request_lyrics, LrcLine, Lyrics, PositionClock,
+    find_active_line, find_active_word, read_cached_lyrics, request_lyrics, LrcLine, Lyrics,
+    LyricsQuality, PositionClock,
 };
 use crate::navigation::ViewSelected;
 use crate::pages::measure::MeasuredSize;
@@ -37,6 +38,7 @@ pub struct LyricsView {
     content: Content,
     clock: PositionClock,
     active: Option<usize>,
+    active_word: Option<usize>,
     animations: Vec<LineAnimation>,
     layout: Option<LyricsLayout>,
     viewport: Size<Pixels>,
@@ -68,6 +70,7 @@ impl LyricsView {
             content: Content::Loading,
             clock: PositionClock::new(position_secs, is_running, Instant::now()),
             active: None,
+            active_word: None,
             animations: Vec::new(),
             layout: None,
             viewport: Size::default(),
@@ -130,6 +133,7 @@ impl LyricsView {
         };
         self.clock = PositionClock::new(position_secs, is_running, Instant::now());
         self.active = None;
+        self.active_word = None;
         self.animations.clear();
         self.layout = None;
         self.scroll.reset();
@@ -141,29 +145,54 @@ impl LyricsView {
             return;
         }
         self.content = Content::Loading;
-        let request = request_lyrics(&track, cx);
+        let mut updates = request_lyrics(&track, cx);
         self.request = Some(cx.spawn(async move |this, cx| {
-            let lyrics = request.await.ok().and_then(Result::ok);
-            this.update(cx, |this, cx| {
-                if this.track_id != Some(id) {
+            while let Some(lyrics) = updates.recv().await {
+                let is_current = this.update(cx, |this, cx| {
+                    let is_current = this.track_id == Some(id);
+                    if is_current {
+                        this.show(lyrics, cx);
+                    }
+                    is_current
+                });
+                if !is_current.unwrap_or(false) {
                     return;
                 }
-                match lyrics {
-                    Some(lyrics) => this.show(lyrics, cx),
-                    None => this.content = Content::Missing,
+            }
+            this.update(cx, |this, cx| {
+                if this.track_id == Some(id) && matches!(this.content, Content::Loading) {
+                    this.content = Content::Missing;
+                    cx.notify();
                 }
-                cx.notify();
             })
             .ok();
         }));
     }
 
     fn show(&mut self, lyrics: Lyrics, cx: &mut Context<Self>) {
-        self.animations.clear();
-        self.content = match lyrics.is_empty() {
-            true => Content::Missing,
-            false => Content::Ready(lyrics),
+        let current = match &self.content {
+            Content::Ready(current) => current.quality(),
+            _ => None,
         };
+        if lyrics.quality().is_none() || lyrics.quality() <= current {
+            if current.is_none() && lyrics.is_empty() {
+                self.content = Content::Missing;
+                cx.notify();
+            }
+            return;
+        }
+        if current == Some(LyricsQuality::Plain) {
+            self.scroll_handle.set_offset(point(px(0.), px(0.)));
+            self.scroll.reset();
+        }
+        self.content = Content::Ready(lyrics);
+        self.animations.clear();
+        self.layout = None;
+        if current.is_some() {
+            self.active = None;
+            self.active_word = None;
+            self.update_active(true, Instant::now(), cx);
+        }
         cx.notify();
     }
 
@@ -190,10 +219,18 @@ impl LyricsView {
             false => self.clock.position_secs(now),
         };
         let active = find_active_line(self.lines(), position_secs);
+        let active_word = active
+            .and_then(|index| self.lines().get(index))
+            .and_then(|line| find_active_word(&line.words, position_secs));
         if active == self.active {
+            if active_word != self.active_word {
+                self.active_word = active_word;
+                cx.notify();
+            }
             return;
         }
         self.active = active;
+        self.active_word = active_word;
         self.is_scroll_wanted = true;
         cx.notify();
     }

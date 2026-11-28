@@ -8,7 +8,8 @@ use gpui_kit::*;
 use super::tiers::Tier;
 use crate::appearance::{ease_in_out, DerivedTheme};
 use crate::lyrics::{
-    find_active_line, read_cached_lyrics, request_lyrics, LrcLine, Lyrics, PositionClock,
+    find_active_line, find_active_word, read_cached_lyrics, request_lyrics, LrcLine, Lyrics,
+    PositionClock,
 };
 use crate::now_playing::{LineAnimation, Look, Transition};
 use crate::playback::{Player, PositionChanged, Seeked};
@@ -32,6 +33,7 @@ pub struct MaximizedLyrics {
     content: Content,
     clock: PositionClock,
     active: Option<usize>,
+    active_word: Option<usize>,
     animations: Vec<LineAnimation>,
     layout: Option<RowLayout>,
     scroll_top: Transition,
@@ -54,6 +56,7 @@ impl MaximizedLyrics {
             content: Content::Loading,
             clock: PositionClock::new(position_secs, is_running, Instant::now()),
             active: None,
+            active_word: None,
             animations: Vec::new(),
             layout: None,
             scroll_top: Transition::new(0., SCROLL_DURATION, ease_in_out),
@@ -110,6 +113,7 @@ impl MaximizedLyrics {
         let now = Instant::now();
         self.clock = PositionClock::new(position_secs, is_running, now);
         self.active = None;
+        self.active_word = None;
         self.animations.clear();
         self.layout = None;
         self.scroll_top = Transition::new(0., SCROLL_DURATION, ease_in_out);
@@ -119,29 +123,44 @@ impl MaximizedLyrics {
             return;
         }
         self.content = Content::Loading;
-        let request = request_lyrics(&track, cx);
+        let mut updates = request_lyrics(&track, cx);
         self.request = Some(cx.spawn(async move |this, cx| {
-            let lyrics = request.await.ok().and_then(Result::ok);
-            this.update(cx, |this, cx| {
-                if this.track_id != Some(id) {
+            while let Some(lyrics) = updates.recv().await {
+                let is_current = this.update(cx, |this, cx| {
+                    let is_current = this.track_id == Some(id);
+                    if is_current {
+                        this.show(lyrics, cx);
+                    }
+                    is_current
+                });
+                if !is_current.unwrap_or(false) {
                     return;
                 }
-                match lyrics {
-                    Some(lyrics) => this.show(lyrics, cx),
-                    None => this.content = Content::Missing,
+            }
+            this.update(cx, |this, cx| {
+                if this.track_id == Some(id) && matches!(this.content, Content::Loading) {
+                    this.content = Content::Missing;
+                    cx.notify();
                 }
-                cx.notify();
             })
             .ok();
         }));
     }
 
     fn show(&mut self, lyrics: Lyrics, cx: &mut Context<Self>) {
-        self.animations.clear();
-        self.content = match lyrics.lines.is_empty() {
-            true => Content::Missing,
-            false => Content::Ready(lyrics),
+        let current = match &self.content {
+            Content::Ready(current) => current.quality(),
+            _ => None,
         };
+        if lyrics.quality() <= current || lyrics.lines.is_empty() {
+            return;
+        }
+        self.content = Content::Ready(lyrics);
+        self.animations.clear();
+        self.layout = None;
+        self.active = None;
+        self.active_word = None;
+        self.refresh_active(Instant::now(), cx);
         cx.notify();
     }
 
@@ -162,19 +181,41 @@ impl MaximizedLyrics {
         if !self.player.read(cx).is_position_running() {
             return;
         }
+        self.refresh_active(now, cx);
+    }
+
+    fn refresh_active(&mut self, now: Instant, cx: &mut Context<Self>) {
         let position_secs = match self.duration_secs > 0. {
             true => self.clock.position_secs(now).min(self.duration_secs),
             false => self.clock.position_secs(now),
         };
         let active = find_active_line(self.lines(), position_secs);
+        let active_word = active
+            .and_then(|index| self.lines().get(index))
+            .and_then(|line| find_active_word(&line.words, position_secs));
         if active == self.active {
+            if active_word != self.active_word {
+                self.active_word = active_word;
+                cx.notify();
+            }
             return;
         }
         self.active = active;
+        self.active_word = active_word;
         if let (Some(index), Some(layout)) = (active, &self.layout) {
             self.scroll_top.retarget(layout.scroll_top_for(index), now);
         }
         cx.notify();
+    }
+
+    #[cfg(test)]
+    pub(super) fn active_line(&self) -> Option<usize> {
+        self.active
+    }
+
+    #[cfg(test)]
+    pub(super) fn active_word(&self) -> Option<usize> {
+        self.active_word
     }
 
     pub(super) fn look_of(&self, index: usize, theme: &DerivedTheme) -> Look {

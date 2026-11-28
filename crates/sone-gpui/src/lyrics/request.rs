@@ -1,16 +1,22 @@
-use std::future::Future;
-
 use gpui_kit::App;
-use sone_services::lyrics::{Lyrics, LyricsChain, LyricsError, TrackQuery};
+use sone_services::lyrics::{Lyrics, LyricsChain, LyricsQuality, LyricsSources, TrackQuery};
 use sone_store::LibraryStore;
 use tidal_client::tidal_api::TidalTrack;
+use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 
 use super::stored::read_stored;
 use crate::backend::AppState;
 use crate::settings::AppSettings;
 
-pub(super) fn uses_extras(cx: &App) -> bool {
-    AppSettings::try_global(cx).is_none_or(|settings| settings.read(cx).get().extra_lyrics_sources)
+pub fn read_sources(cx: &App) -> LyricsSources {
+    let Some(settings) = AppSettings::try_global(cx) else {
+        return LyricsSources::default();
+    };
+    let settings = settings.read(cx).get();
+    LyricsSources {
+        uses_extras: settings.extra_lyrics_sources,
+        uses_unofficial: settings.unofficial_lyrics_sources,
+    }
 }
 
 pub fn make_query(track: &TidalTrack) -> TrackQuery {
@@ -31,33 +37,51 @@ pub fn make_query(track: &TidalTrack) -> TrackQuery {
 }
 
 pub fn read_cached_lyrics(track_id: u64, cx: &App) -> Option<Lyrics> {
-    AppState::global(cx)
+    let lyrics = AppState::global(cx)
         .lyrics
-        .read_cached(track_id, uses_extras(cx))
+        .read_cached(track_id, read_sources(cx))?;
+    (!lyrics.is_empty()).then_some(lyrics)
 }
 
-pub fn request_lyrics(
-    track: &TidalTrack,
-    cx: &App,
-) -> impl Future<Output = Result<Result<Lyrics, LyricsError>, String>> {
+pub fn request_lyrics(track: &TidalTrack, cx: &App) -> UnboundedReceiver<Lyrics> {
+    let (sender, receiver) = unbounded_channel();
     let state = AppState::global(cx);
     let chain = state.lyrics.clone();
     let store = state.collection.store().clone();
-    let (query, uses_extras) = (make_query(track), uses_extras(cx));
-    state.spawn(async move { find_lyrics(&store, &chain, &query, uses_extras).await })
+    let (query, sources) = (make_query(track), read_sources(cx));
+    drop(state.spawn_detached(async move {
+        find_lyrics(&store, &chain, &query, sources, &sender).await
+    }));
+    receiver
 }
 
 async fn find_lyrics(
     store: &LibraryStore,
     chain: &LyricsChain,
     query: &TrackQuery,
-    uses_extras: bool,
-) -> Result<Lyrics, LyricsError> {
-    let stored = store.offline_lyrics(query.track_id).ok().flatten();
-    if let Some(stored) = stored.filter(|stored| !stored.is_empty()) {
-        return Ok(read_stored(stored));
+    sources: LyricsSources,
+    sender: &UnboundedSender<Lyrics>,
+) {
+    let stored = store
+        .offline_lyrics(query.track_id)
+        .ok()
+        .flatten()
+        .filter(|stored| stored.is_usable_with(sources.mask()))
+        .map(read_stored);
+    let floor = stored.as_ref().and_then(Lyrics::quality);
+    if let Some(stored) = stored {
+        let _ = sender.send(stored);
     }
-    chain.fetch(query, uses_extras).await
+    if floor == Some(LyricsQuality::Word) {
+        return;
+    }
+    chain
+        .fetch(query, sources, |lyrics| {
+            if lyrics.quality() > floor {
+                let _ = sender.send(lyrics.clone());
+            }
+        })
+        .await;
 }
 
 #[cfg(test)]
@@ -66,11 +90,15 @@ mod tests {
 
     use serde_json::json;
     use sone_services::async_trait;
-    use sone_services::lyrics::{Lyrics, LyricsChain, LyricsError, LyricsProvider, TrackQuery};
+    use sone_services::lyrics::{
+        Lyrics, LyricsChain, LyricsError, LyricsProvider, LyricsSources, ProviderGroup, TrackQuery,
+    };
     use sone_store::{LibraryStore, ListedTrack, OfflineCollection, StoredLyrics, TrackList};
     use tidal_client::tidal_api::TidalTrack;
+    use tokio::sync::mpsc::unbounded_channel;
 
     use super::{find_lyrics, make_query};
+    use crate::lyrics::test_support::FakePlainProvider;
 
     fn make_track(extra: serde_json::Value) -> TidalTrack {
         let mut value = json!({"id": 5, "title": "Song", "duration": 200});
@@ -106,7 +134,7 @@ mod tests {
         assert_eq!(make_query(&make_track(json!({}))).artist, "");
     }
 
-    fn make_store_with_stored_lyrics() -> LibraryStore {
+    fn make_store_with_stored_lyrics(stored: &StoredLyrics) -> LibraryStore {
         let store = LibraryStore::open_in_memory().unwrap();
         let collection = OfflineCollection::Album(7);
         store.enable_offline(&collection, 1).unwrap();
@@ -122,13 +150,18 @@ mod tests {
         };
         store.replace_track_list(&collection, &list, 1).unwrap();
         store.reconcile_offline_tracks(true, 1).unwrap();
-        let stored = StoredLyrics {
+        store.save_offline_lyrics(5, stored, 1).unwrap();
+        store
+    }
+
+    fn make_stored_synced(group: ProviderGroup) -> StoredLyrics {
+        StoredLyrics {
             provider: Some("LRCLIB".into()),
             synced_text: Some("[00:01.000] stored".into()),
+            source_bit: group.bit(),
+            asked_mask: 7,
             ..StoredLyrics::default()
-        };
-        store.save_offline_lyrics(5, &stored, 1).unwrap();
-        store
+        }
     }
 
     struct FakeFailingProvider;
@@ -139,36 +172,88 @@ mod tests {
             "failing"
         }
 
+        fn group(&self) -> ProviderGroup {
+            ProviderGroup::Official
+        }
+
         async fn fetch(&self, _: &TrackQuery) -> Result<Option<Lyrics>, LyricsError> {
             Err(LyricsError("offline".into()))
         }
     }
 
-    #[tokio::test]
-    async fn stored_lyrics_are_shown_when_every_provider_is_unreachable() {
-        let store = make_store_with_stored_lyrics();
-        let chain = LyricsChain::new(Arc::new(FakeFailingProvider), Vec::new());
-        let track = make_track(json!({}));
+    async fn collect(
+        store: &LibraryStore,
+        chain: &LyricsChain,
+        sources: LyricsSources,
+    ) -> Vec<Lyrics> {
+        let (sender, mut receiver) = unbounded_channel();
+        let query = make_query(&make_track(json!({})));
+        find_lyrics(store, chain, &query, sources, &sender).await;
+        drop(sender);
+        let mut updates = Vec::new();
+        while let Some(lyrics) = receiver.recv().await {
+            updates.push(lyrics);
+        }
+        updates
+    }
 
-        let lyrics = find_lyrics(&store, &chain, &make_query(&track), true)
-            .await
-            .unwrap();
-
-        assert_eq!(lyrics.provider.as_deref(), Some("LRCLIB"));
-        assert_eq!(lyrics.lines[0].text, "stored");
+    fn all() -> LyricsSources {
+        LyricsSources {
+            uses_extras: true,
+            uses_unofficial: true,
+        }
     }
 
     #[tokio::test]
-    async fn without_stored_lyrics_the_chain_decides_and_empty_stored_lyrics_do_not_count() {
-        let store = make_store_with_stored_lyrics();
-        store
-            .save_offline_lyrics(5, &StoredLyrics::default(), 2)
-            .unwrap();
-        let chain = LyricsChain::new(Arc::new(FakeFailingProvider), Vec::new());
-        let track = make_track(json!({}));
+    async fn stored_lyrics_are_shown_when_every_provider_is_unreachable() {
+        let store = make_store_with_stored_lyrics(&make_stored_synced(ProviderGroup::Extra));
+        let chain = LyricsChain::new(vec![Arc::new(FakeFailingProvider)]);
 
-        let result = find_lyrics(&store, &chain, &make_query(&track), true).await;
+        let updates = collect(&store, &chain, all()).await;
 
-        assert_eq!(result, Err(LyricsError("offline".into())));
+        assert_eq!(updates.len(), 1);
+        assert_eq!(updates[0].provider.as_deref(), Some("LRCLIB"));
+        assert_eq!(updates[0].lines[0].text, "stored");
+    }
+
+    #[tokio::test]
+    async fn stored_lyrics_of_a_disabled_source_are_not_shown() {
+        let store = make_store_with_stored_lyrics(&make_stored_synced(ProviderGroup::Extra));
+        let chain = LyricsChain::new(vec![Arc::new(FakeFailingProvider)]);
+
+        let updates = collect(&store, &chain, LyricsSources::default()).await;
+
+        assert!(updates.is_empty());
+    }
+
+    #[tokio::test]
+    async fn an_empty_stored_answer_does_not_hide_what_the_chain_finds() {
+        let empty = StoredLyrics {
+            asked_mask: 1,
+            ..StoredLyrics::default()
+        };
+        let store = make_store_with_stored_lyrics(&empty);
+        let chain = LyricsChain::new(vec![Arc::new(FakePlainProvider)]);
+
+        let updates = collect(&store, &chain, all()).await;
+
+        assert_eq!(updates.len(), 1);
+        assert_eq!(updates[0].text.as_deref(), Some("words"));
+    }
+
+    #[tokio::test]
+    async fn stored_plain_lyrics_are_replaced_by_a_better_answer_but_not_by_an_equal_one() {
+        let plain = StoredLyrics {
+            text: Some("old".into()),
+            asked_mask: 1,
+            ..StoredLyrics::default()
+        };
+        let store = make_store_with_stored_lyrics(&plain);
+        let chain = LyricsChain::new(vec![Arc::new(FakePlainProvider)]);
+        assert_eq!(collect(&store, &chain, all()).await.len(), 1);
+
+        let synced = make_stored_synced(ProviderGroup::Official);
+        let store = make_store_with_stored_lyrics(&synced);
+        assert_eq!(collect(&store, &chain, all()).await.len(), 1);
     }
 }

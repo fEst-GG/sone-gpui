@@ -64,7 +64,6 @@ impl Downloads {
             downloads
         });
         cx.set_global(GlobalDownloads(downloads));
-        sync_offline_lyrics(cx);
     }
 
     pub fn global(cx: &App) -> Entity<Self> {

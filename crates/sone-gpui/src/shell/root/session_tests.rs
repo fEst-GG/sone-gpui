@@ -135,7 +135,7 @@ fn a_rejected_session_closes_the_player_surfaces_and_forgets_the_lyrics(cx: &mut
         MaximizedPlayer::global(cx).update(cx, |state, cx| state.set_open(true, cx));
         seed_cached_lyrics(cx)
     });
-    wait_until(cx, |_| chain.read_cached(1, true).is_some());
+    wait_until(cx, |_| chain.read_cached(1, Default::default()).is_some());
 
     root.update(cx, |root, cx| root.reject_session(cx));
     wait_until(cx, |cx| {
@@ -146,7 +146,7 @@ fn a_rejected_session_closes_the_player_surfaces_and_forgets_the_lyrics(cx: &mut
         assert!(!Drawer::global(cx).read(cx).is_open());
         assert!(!MaximizedPlayer::global(cx).read(cx).is_open());
     });
-    assert!(chain.read_cached(1, true).is_none());
+    assert!(chain.read_cached(1, Default::default()).is_none());
 }
 
 #[gpui_kit::test]

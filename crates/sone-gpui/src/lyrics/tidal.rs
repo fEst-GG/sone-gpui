@@ -1,7 +1,9 @@
 use serde_json::Value;
 use sone_core::SoneError;
 use sone_services::async_trait;
-use sone_services::lyrics::{parse_lrc, Lyrics, LyricsError, LyricsProvider, TrackQuery};
+use sone_services::lyrics::{
+    parse_lrc, Lyrics, LyricsError, LyricsProvider, ProviderGroup, TrackQuery,
+};
 use tidal_client::tidal_api::TidalClient;
 
 pub struct TidalLyricsProvider {
@@ -20,6 +22,10 @@ impl LyricsProvider for TidalLyricsProvider {
         "TIDAL"
     }
 
+    fn group(&self) -> ProviderGroup {
+        ProviderGroup::Official
+    }
+
     async fn fetch(&self, query: &TrackQuery) -> Result<Option<Lyrics>, LyricsError> {
         let answer = match self.client.get_track_lyrics(query.track_id).await {
             Ok(answer) => answer,
@@ -35,6 +41,7 @@ fn read_lyrics(value: &Value) -> Lyrics {
     let read_text = |key: &str| value.get(key).and_then(Value::as_str);
     Lyrics {
         provider: read_text("lyricsProvider").map(str::to_string),
+        group: ProviderGroup::Official,
         text: read_text("lyrics").map(str::to_string),
         lines: read_text("subtitles").map(parse_lrc).unwrap_or_default(),
         is_right_to_left: value
@@ -47,7 +54,7 @@ fn read_lyrics(value: &Value) -> Lyrics {
 #[cfg(test)]
 mod tests {
     use serde_json::json;
-    use sone_services::lyrics::{LrcLine, Lyrics};
+    use sone_services::lyrics::{LrcLine, Lyrics, ProviderGroup};
 
     use super::read_lyrics;
 
@@ -63,11 +70,9 @@ mod tests {
             lyrics,
             Lyrics {
                 provider: Some("Musixmatch".into()),
+                group: ProviderGroup::Official,
                 text: Some("one\ntwo".into()),
-                lines: vec![LrcLine {
-                    time_secs: 1.,
-                    text: "one".into()
-                }],
+                lines: vec![LrcLine::new(1., "one")],
                 is_right_to_left: true,
             }
         );

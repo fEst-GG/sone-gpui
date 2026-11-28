@@ -8,6 +8,8 @@ fn make_lyrics() -> StoredLyrics {
         text: Some("one".into()),
         synced_text: Some("[00:01.000] one".into()),
         is_right_to_left: true,
+        source_bit: 2,
+        asked_mask: 3,
     }
 }
 
@@ -62,14 +64,40 @@ fn only_ready_tracks_without_a_stored_answer_are_listed_and_an_empty_answer_coun
     make_ready_track(&store, 5);
     enable(&store, &OfflineCollection::Album(8), &[6]);
     reconcile(&store);
-    assert_eq!(store.offline_tracks_without_lyrics().unwrap(), [5]);
+    assert_eq!(store.offline_tracks_without_lyrics(1).unwrap(), [5]);
 
-    store
-        .save_offline_lyrics(5, &StoredLyrics::default(), NOW_SECS)
-        .unwrap();
-    assert!(store.offline_tracks_without_lyrics().unwrap().is_empty());
+    let empty = StoredLyrics {
+        asked_mask: 3,
+        ..StoredLyrics::default()
+    };
+    store.save_offline_lyrics(5, &empty, NOW_SECS).unwrap();
+    assert!(store.offline_tracks_without_lyrics(1).unwrap().is_empty());
     assert!(StoredLyrics::default().is_empty());
     assert!(!make_lyrics().is_empty());
+}
+
+#[test]
+fn an_empty_answer_blocks_a_new_lookup_only_when_it_asked_every_enabled_source() {
+    let store = open_store();
+    make_ready_track(&store, 5);
+    let empty = StoredLyrics {
+        asked_mask: 1,
+        ..StoredLyrics::default()
+    };
+    store.save_offline_lyrics(5, &empty, NOW_SECS).unwrap();
+
+    assert!(store.offline_tracks_without_lyrics(1).unwrap().is_empty());
+    assert_eq!(store.offline_tracks_without_lyrics(3).unwrap(), [5]);
+    assert_eq!(store.offline_tracks_without_lyrics(7).unwrap(), [5]);
+}
+
+#[test]
+fn stored_lyrics_are_usable_only_while_their_source_is_enabled() {
+    let lyrics = make_lyrics();
+    assert!(lyrics.is_usable_with(3));
+    assert!(lyrics.is_usable_with(2));
+    assert!(!lyrics.is_usable_with(1));
+    assert!(!StoredLyrics::default().is_usable_with(7));
 }
 
 #[test]

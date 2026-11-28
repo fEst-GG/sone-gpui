@@ -7,7 +7,7 @@ use sone_net::proxy_http::ProxiedHttp;
 
 use super::lrc::parse_lrc;
 use super::matching::{clean_title, pick_best, Candidate};
-use super::{Lyrics, LyricsError, LyricsProvider, TrackQuery};
+use super::{Lyrics, LyricsError, LyricsProvider, ProviderGroup, TrackQuery};
 
 const BASE_URL: &str = "https://lrclib.net";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(8);
@@ -47,6 +47,7 @@ impl Record {
         }
         let lyrics = Lyrics {
             provider: Some("LRCLIB".into()),
+            group: ProviderGroup::Extra,
             text: self.plain_lyrics.filter(|text| !text.trim().is_empty()),
             lines: self
                 .synced_lyrics
@@ -148,6 +149,10 @@ impl LrclibProvider {
 impl LyricsProvider for LrclibProvider {
     fn name(&self) -> &str {
         "LRCLIB"
+    }
+
+    fn group(&self) -> ProviderGroup {
+        ProviderGroup::Extra
     }
 
     async fn fetch(&self, query: &TrackQuery) -> Result<Option<Lyrics>, LyricsError> {

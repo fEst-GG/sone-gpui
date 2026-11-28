@@ -97,12 +97,8 @@ pub(super) fn make_query(title: &str, artist: &str, duration_secs: u32) -> Track
 pub(super) fn make_synced(provider: &str) -> Lyrics {
     Lyrics {
         provider: Some(provider.into()),
-        text: None,
-        lines: vec![LrcLine {
-            time_secs: 1.,
-            text: "line".into(),
-        }],
-        is_right_to_left: false,
+        lines: vec![LrcLine::new(1., "line")],
+        ..Lyrics::default()
     }
 }
 
@@ -110,7 +106,25 @@ pub(super) fn make_plain(provider: &str) -> Lyrics {
     Lyrics {
         provider: Some(provider.into()),
         text: Some("plain text".into()),
-        lines: Vec::new(),
-        is_right_to_left: false,
+        ..Lyrics::default()
+    }
+}
+
+pub(super) fn make_words(provider: &str) -> Lyrics {
+    let mut line = LrcLine::new(1., "one two");
+    line.words = vec![
+        super::LrcWord {
+            time_secs: 1.,
+            text: "one ".into(),
+        },
+        super::LrcWord {
+            time_secs: 1.5,
+            text: "two".into(),
+        },
+    ];
+    Lyrics {
+        provider: Some(provider.into()),
+        lines: vec![line],
+        ..Lyrics::default()
     }
 }

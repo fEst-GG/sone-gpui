@@ -70,7 +70,7 @@ fn refreshing_clears_the_caches_and_asks_the_page_to_reload(cx: &mut TestAppCont
         .write("https://example/a.jpg", b"image", 1)
         .unwrap();
     let chain = cx.update(|_, cx| seed_cached_lyrics(cx));
-    wait_until(cx, |_| chain.read_cached(1, true).is_some());
+    wait_until(cx, |_| chain.read_cached(1, Default::default()).is_some());
     let requests = Rc::new(Cell::new(0));
     let counter = requests.clone();
     cx.update(|_, cx| {
@@ -85,7 +85,7 @@ fn refreshing_clears_the_caches_and_asks_the_page_to_reload(cx: &mut TestAppCont
 
     wait_until(cx, |_| requests.get() == 1);
     assert!(image_cache.read("https://example/a.jpg", 2).is_none());
-    assert!(chain.read_cached(1, true).is_none());
+    assert!(chain.read_cached(1, Default::default()).is_none());
 }
 
 #[gpui_kit::test]

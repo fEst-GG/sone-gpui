@@ -7,6 +7,7 @@ use super::layout::{LyricsLayout, BOTTOM_SPACER, PROVIDER_PADDING};
 use super::style::{LineAnimation, Look, LINE_GAP, ROW_HEIGHT};
 use super::{states, Content, LyricsView};
 use crate::appearance::{render_scrollbar, DerivedTheme, TypeRole, SCROLLBAR_WIDTH};
+use crate::lyrics::{read_word_progress, split_rows, WordPiece, WordProgress};
 
 fn choose_look(active: Option<usize>, index: usize, theme: &DerivedTheme) -> Look {
     match active {
@@ -127,8 +128,21 @@ impl LyricsView {
             for (index, rows) in layout.rows.iter().enumerate() {
                 let look = self.animations[index].look_at(now);
                 let is_active = self.active == Some(index);
-                column =
-                    column.child(self.render_line(index, rows, look, is_active, is_rtl, theme, cx));
+                let split = lyrics
+                    .lines
+                    .get(index)
+                    .filter(|_| is_active)
+                    .and_then(|line| split_rows(line, rows));
+                column = column.child(self.render_line(
+                    index,
+                    rows,
+                    split.as_deref(),
+                    look,
+                    is_active,
+                    is_rtl,
+                    theme,
+                    cx,
+                ));
             }
             column = column.child(div().h(px(BOTTOM_SPACER)).w_full()).children(
                 states::render_provider(lyrics, theme)
@@ -180,6 +194,7 @@ impl LyricsView {
         &self,
         index: usize,
         rows: &[SharedString],
+        split: Option<&[Vec<WordPiece>]>,
         look: Look,
         is_active: bool,
         is_rtl: bool,
@@ -192,7 +207,9 @@ impl LyricsView {
         };
         let group = SharedString::from(format!("lyrics-line-{index}"));
         let hover_color = theme.text_secondary;
+        let active_word = self.active_word;
         let rows = rows.iter().enumerate().map(|(row_index, row)| {
+            let pieces = split.and_then(|split| split.get(row_index));
             let text = div()
                 .debug_selector(|| format!("lyrics-row-{index}-{row_index}"))
                 .h(px(ROW_HEIGHT))
@@ -205,7 +222,21 @@ impl LyricsView {
                 .when(!is_active, |this| {
                     this.group_hover(group.clone(), move |style| style.text_color(hover_color))
                 })
-                .child(row.clone());
+                .when_some(pieces, |this, pieces| {
+                    this.flex().flex_row().children(pieces.iter().map(|piece| {
+                        let color = match read_word_progress(piece.word, active_word) {
+                            WordProgress::Past => look.color,
+                            WordProgress::Current => theme.accent,
+                            WordProgress::Upcoming => theme.text_secondary,
+                        };
+                        div()
+                            .debug_selector(|| format!("lyrics-word-{index}-{}", piece.word))
+                            .whitespace_nowrap()
+                            .text_color(color)
+                            .child(piece.text.clone())
+                    }))
+                })
+                .when(pieces.is_none(), |this| this.child(row.clone()));
             text
         });
         div()

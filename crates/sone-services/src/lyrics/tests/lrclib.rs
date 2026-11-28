@@ -1,7 +1,10 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use super::super::{LrclibProvider, LyricsChain, LyricsProvider};
+use super::super::{
+    LrclibProvider, Lyrics, LyricsChain, LyricsError, LyricsProvider, LyricsSources, ProviderGroup,
+    TrackQuery,
+};
 use super::{make_http, make_query, FakeServer, Reply};
 use async_trait::async_trait;
 
@@ -100,18 +103,19 @@ async fn server_errors_garbage_and_timeouts_are_errors() {
     assert!(provider.fetch(&query).await.is_err());
 }
 
-struct NullProvider;
+struct NullProvider(ProviderGroup);
 
 #[async_trait]
 impl LyricsProvider for NullProvider {
     fn name(&self) -> &str {
-        "silent"
+        "null"
     }
 
-    async fn fetch(
-        &self,
-        _: &super::super::TrackQuery,
-    ) -> Result<Option<super::super::Lyrics>, super::super::LyricsError> {
+    fn group(&self) -> ProviderGroup {
+        self.0
+    }
+
+    async fn fetch(&self, _: &TrackQuery) -> Result<Option<Lyrics>, LyricsError> {
         Ok(None)
     }
 }
@@ -119,12 +123,20 @@ impl LyricsProvider for NullProvider {
 #[tokio::test]
 async fn the_chain_reaches_lrclib_only_with_extras_on() {
     let server = FakeServer::start(|_| Reply::json(200, SYNCED)).await;
-    let chain = LyricsChain::new(Arc::new(NullProvider), vec![Arc::new(provider(&server))]);
+    let chain = LyricsChain::new(vec![
+        Arc::new(NullProvider(ProviderGroup::Official)),
+        Arc::new(provider(&server)),
+    ]);
     let query = make_query("Song", "Artist", 200);
+    let off = LyricsSources::default();
+    let on = LyricsSources {
+        uses_extras: true,
+        ..off
+    };
 
-    assert!(chain.fetch(&query, false).await.unwrap().is_empty());
+    assert!(chain.fetch(&query, off, |_| {}).await.lyrics.is_empty());
     assert!(server.paths().is_empty());
 
-    let lyrics = chain.fetch(&query, true).await.unwrap();
+    let lyrics = chain.fetch(&query, on, |_| {}).await.lyrics;
     assert_eq!(lyrics.provider.as_deref(), Some("LRCLIB"));
 }

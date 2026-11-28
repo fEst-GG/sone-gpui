@@ -192,6 +192,11 @@ BEGIN
     DELETE FROM offline_lyrics WHERE track_id = OLD.track_id;
 END;
 ",
+    "
+ALTER TABLE offline_lyrics ADD COLUMN source_bit INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE offline_lyrics ADD COLUMN asked_mask INTEGER NOT NULL DEFAULT 1;
+UPDATE offline_lyrics SET source_bit = 2, asked_mask = 3 WHERE provider = 'LRCLIB';
+",
 ];
 
 pub(crate) fn migrate(connection: &mut Connection) -> Result<(), StoreError> {
@@ -340,13 +345,41 @@ mod tests {
         let track = store.offline_track(5).unwrap().unwrap();
         assert_eq!(track.state, OfflineState::Ready);
         assert_eq!(store.offline_lyrics(5).unwrap(), None);
-        assert_eq!(store.offline_tracks_without_lyrics().unwrap(), [5]);
+        assert_eq!(store.offline_tracks_without_lyrics(1).unwrap(), [5]);
         let lyrics = StoredLyrics {
             text: Some("words".into()),
             ..StoredLyrics::default()
         };
         assert!(store.save_offline_lyrics(5, &lyrics, 1).unwrap());
         assert_eq!(store.offline_lyrics(5).unwrap(), Some(lyrics));
+    }
+
+    #[test]
+    fn lyrics_stored_before_source_tracking_are_attributed_to_their_provider() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("library.sqlite");
+        let mut connection = Connection::open(&path).unwrap();
+        migrate_to(&mut connection, MIGRATIONS.len() - 1).unwrap();
+        connection
+            .execute_batch(
+                "INSERT INTO account VALUES (1, 7, 'DE', 55);
+                 INSERT INTO offline_tracks (track_id, queue_position, state, queued_at_secs)
+                    VALUES (5, 1, 'ready', 11), (6, 2, 'ready', 11), (7, 3, 'ready', 11);
+                 INSERT INTO offline_lyrics (track_id, provider, text, stored_at_secs)
+                    VALUES (5, 'LRCLIB', 'a', 1), (6, 'Musixmatch', 'b', 1);
+                 INSERT INTO offline_lyrics (track_id, stored_at_secs) VALUES (7, 1);",
+            )
+            .unwrap();
+        drop(connection);
+
+        let store = LibraryStore::open(&path).unwrap();
+
+        let lrclib = store.offline_lyrics(5).unwrap().unwrap();
+        assert_eq!((lrclib.source_bit, lrclib.asked_mask), (2, 3));
+        let tidal = store.offline_lyrics(6).unwrap().unwrap();
+        assert_eq!((tidal.source_bit, tidal.asked_mask), (1, 1));
+        assert_eq!(store.offline_tracks_without_lyrics(3).unwrap(), [7]);
+        assert!(store.offline_tracks_without_lyrics(1).unwrap().is_empty());
     }
 
     #[test]

@@ -58,10 +58,10 @@ fn make_body(lines: &[(f32, &str)], plain: Option<&str>, is_right_to_left: bool)
 fn open_lyrics(
     cx: &mut TestAppContext,
     body: String,
-    prepare: impl FnOnce(&FakeTidal),
+    prepare: impl FnOnce(&mut TestAppContext, &FakeTidal),
 ) -> (Harness, &mut VisualTestContext) {
     let server = connect_library(cx, |_| {});
-    prepare(&server);
+    prepare(cx, &server);
     cx.update(|cx| {
         gpui_kit::init(cx);
         apply_theme(DEFAULT_THEME, cx);
@@ -127,7 +127,7 @@ const LINES: [(f32, &str); 3] = [(1., "First line"), (5., "Second line"), (9., "
 #[gpui_kit::test]
 fn a_skeleton_shows_until_the_lyrics_arrive_and_then_lines_and_provider(cx: &mut TestAppContext) {
     let mut held = None;
-    let (_harness, cx) = open_lyrics(cx, make_body(&LINES, None, false), |server| {
+    let (_harness, cx) = open_lyrics(cx, make_body(&LINES, None, false), |_, server| {
         held = Some(server.hold_next("GET", "/tracks/1/lyrics"));
     });
     draw(cx);
@@ -143,7 +143,7 @@ fn a_skeleton_shows_until_the_lyrics_arrive_and_then_lines_and_provider(cx: &mut
 
 #[gpui_kit::test]
 fn lyrics_without_synced_lines_show_the_empty_message(cx: &mut TestAppContext) {
-    let (_harness, cx) = open_lyrics(cx, make_body(&[], Some("plain text"), false), |_| {});
+    let (_harness, cx) = open_lyrics(cx, make_body(&[], Some("plain text"), false), |_, _| {});
     wait_until(cx, |cx| {
         draw(cx);
         cx.debug_bounds("max-lyrics-missing").is_some()
@@ -153,7 +153,7 @@ fn lyrics_without_synced_lines_show_the_empty_message(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn the_active_line_scrolls_to_the_middle_of_the_panel(cx: &mut TestAppContext) {
-    let (harness, cx) = open_lyrics(cx, make_body(&LINES, None, false), |_| {});
+    let (harness, cx) = open_lyrics(cx, make_body(&LINES, None, false), |_, _| {});
     wait_for_lines(cx);
     play_at(&harness, 5., cx);
     wait_until(cx, |cx| {
@@ -167,7 +167,7 @@ fn the_active_line_scrolls_to_the_middle_of_the_panel(cx: &mut TestAppContext) {
 fn lines_are_dimmer_before_and_after_the_active_one_and_the_active_is_full(
     cx: &mut TestAppContext,
 ) {
-    let (harness, cx) = open_lyrics(cx, make_body(&LINES, None, false), |_| {});
+    let (harness, cx) = open_lyrics(cx, make_body(&LINES, None, false), |_, _| {});
     wait_for_lines(cx);
     play_at(&harness, 5., cx);
     let theme = cx.update(|_, cx| *DerivedTheme::global(cx));
@@ -183,9 +183,78 @@ fn lines_are_dimmer_before_and_after_the_active_one_and_the_active_is_full(
 
 #[gpui_kit::test]
 fn right_to_left_lyrics_are_aligned_to_the_right_edge(cx: &mut TestAppContext) {
-    let (_harness, cx) = open_lyrics(cx, make_body(&LINES, None, true), |_| {});
+    let (_harness, cx) = open_lyrics(cx, make_body(&LINES, None, true), |_, _| {});
     wait_for_lines(cx);
     let (width, _) = Tier::for_width(WIDTH).config().lyrics_size(WIDTH, HEIGHT);
     let row = cx.debug_bounds("max-lyrics-row-0-0").unwrap();
     assert!((row.right() - px(width)).abs() < px(1.));
+}
+
+#[gpui_kit::test]
+fn the_active_line_shows_its_words_and_the_current_word_follows_the_position(
+    cx: &mut TestAppContext,
+) {
+    let subtitles = "[00:01.00] <00:01.00>one <00:02.00>two\n[00:05.00] <00:05.00>x <00:06.00>y";
+    let body = json!({"lyricsProvider": "Musixmatch", "subtitles": subtitles}).to_string();
+    let (harness, cx) = open_lyrics(cx, body, |_, _| {});
+    wait_for_lines(cx);
+
+    play_at(&harness, 2.5, cx);
+    draw(cx);
+
+    assert!(cx.debug_bounds("max-lyrics-word-0-0").is_some());
+    assert!(cx.debug_bounds("max-lyrics-word-0-1").is_some());
+    assert!(cx.debug_bounds("max-lyrics-word-1-0").is_none());
+    let word = harness
+        .lyrics
+        .read_with(cx, |lyrics, _| lyrics.active_word());
+    assert_eq!(word, Some(1));
+}
+
+#[gpui_kit::test]
+fn a_better_answer_replaces_the_lines_on_screen(cx: &mut TestAppContext) {
+    use crate::lyrics::test_support::seed_upgrade_chain;
+    use sone_services::lyrics::{LrcLine, LrcWord, Lyrics};
+
+    let mut line = LrcLine::new(1., "one two");
+    line.words = vec![
+        LrcWord {
+            time_secs: 1.,
+            text: "one ".into(),
+        },
+        LrcWord {
+            time_secs: 2.,
+            text: "two".into(),
+        },
+    ];
+    let words = Lyrics {
+        provider: Some("Word Source".into()),
+        lines: vec![line],
+        ..Lyrics::default()
+    };
+    let lines = Lyrics {
+        provider: Some("Line Source".into()),
+        lines: vec![LrcLine::new(1., "one two")],
+        ..Lyrics::default()
+    };
+    let mut gate = None;
+    let (harness, cx) = open_lyrics(cx, "{}".into(), |cx, _| {
+        gate = Some(cx.update(|cx| seed_upgrade_chain(lines, words, cx)));
+    });
+    wait_for_lines(cx);
+    play_at(&harness, 1.5, cx);
+    draw(cx);
+    assert!(cx.debug_bounds("max-lyrics-row-0-0").is_some());
+    assert!(cx.debug_bounds("max-lyrics-word-0-0").is_none());
+
+    gate.unwrap().notify_one();
+    wait_until(cx, |cx| {
+        draw(cx);
+        cx.debug_bounds("max-lyrics-word-0-0").is_some()
+    });
+
+    let active = harness
+        .lyrics
+        .read_with(cx, |lyrics, _| lyrics.active_line());
+    assert_eq!(active, Some(0));
 }

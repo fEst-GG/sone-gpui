@@ -7,6 +7,7 @@ use super::layout::{mask_alpha, RowLayout};
 use super::{Content, MaximizedLyrics, SCROLL_DURATION};
 use crate::appearance::{ease_in_out, DerivedTheme, TypeRole};
 use crate::empty_state::{EmptySize, EmptyState};
+use crate::lyrics::{read_word_progress, split_rows, WordProgress};
 use crate::motion::SKELETON_MAX_FPS;
 use crate::now_playing::{LineAnimation, Transition};
 
@@ -15,6 +16,7 @@ const SKELETON_DELAY: f32 = 0.08;
 const SKELETON_HEIGHT_EM: f32 = 0.75;
 const SKELETON_GAP_RATIO: f32 = 0.25;
 const PROVIDER_ALPHA: f32 = 0.2;
+const UPCOMING_WORD_ALPHA: f32 = 0.55;
 const PROVIDER_SIZE: f32 = 11.;
 const PROVIDER_TOP_MARGIN: f32 = 16.;
 
@@ -115,6 +117,12 @@ impl MaximizedLyrics {
             };
             let line_top = layout.top_of(index);
             let size = layout.line_size;
+            let split = lyrics
+                .lines
+                .get(index)
+                .filter(|_| self.active == Some(index))
+                .and_then(|line| split_rows(line, rows));
+            let active_word = self.active_word;
             column = column.children(rows.iter().enumerate().map(|(row, text)| {
                 let center = height / 2. + line_top + (row as f32 + 0.5) * line_height - scroll_top;
                 let alpha = mask_alpha(center / height);
@@ -130,7 +138,32 @@ impl MaximizedLyrics {
                         a: color.a * alpha,
                         ..color
                     })
-                    .child(text.clone())
+                    .when_some(
+                        split.as_ref().and_then(|split| split.get(row)),
+                        |this, pieces| {
+                            this.flex().flex_row().children(pieces.iter().map(|piece| {
+                                let word_color = match read_word_progress(piece.word, active_word) {
+                                    WordProgress::Past => color,
+                                    WordProgress::Current => theme.accent,
+                                    WordProgress::Upcoming => Rgba {
+                                        a: color.a * UPCOMING_WORD_ALPHA,
+                                        ..color
+                                    },
+                                };
+                                div()
+                                    .debug_selector(|| {
+                                        format!("max-lyrics-word-{index}-{}", piece.word)
+                                    })
+                                    .whitespace_nowrap()
+                                    .text_color(Rgba {
+                                        a: word_color.a * alpha,
+                                        ..word_color
+                                    })
+                                    .child(piece.text.clone())
+                            }))
+                        },
+                    )
+                    .when(split.is_none(), |this| this.child(text.clone()))
             }));
         }
         if let Some(provider) = lyrics.provider.clone() {

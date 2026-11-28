@@ -213,6 +213,7 @@ fn main() {
             cx.set_global(SignalPathSource(refresh_signal_path));
             MaximizedPlayer::init(player.clone(), cx);
             AppSettings::init(player.clone(), cx);
+            lyrics::sync_offline_lyrics(cx);
             MainWindow::init(player.clone(), title_bar_mode, is_signed_in, cx);
             MiniPlayer::init(player.clone(), cx);
             MenuHost::init(player.clone(), cx);
