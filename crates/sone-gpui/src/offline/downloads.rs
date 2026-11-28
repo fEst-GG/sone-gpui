@@ -8,6 +8,7 @@ use sone_sync::CollectionError;
 
 use crate::backend::AppState;
 use crate::collection::Library;
+use crate::lyrics::sync_offline_lyrics;
 
 struct GlobalDownloads(Entity<Downloads>);
 
@@ -63,15 +64,19 @@ impl Downloads {
             downloads
         });
         cx.set_global(GlobalDownloads(downloads));
+        sync_offline_lyrics(cx);
     }
 
     pub fn global(cx: &App) -> Entity<Self> {
         cx.global::<GlobalDownloads>().0.clone()
     }
 
-    fn handle_event(&mut self, event: OfflineEvent, cx: &mut Context<Self>) {
+    pub(super) fn handle_event(&mut self, event: OfflineEvent, cx: &mut Context<Self>) {
         match event {
-            OfflineEvent::Changed => self.reload(cx),
+            OfflineEvent::Changed => {
+                self.reload(cx);
+                sync_offline_lyrics(cx);
+            }
             OfflineEvent::Progress { track_id, percent } => {
                 self.progress.insert(track_id, percent);
                 cx.notify();

@@ -6,7 +6,7 @@ use sone_services::lyrics::{Lyrics, LyricsChain, LyricsError, LyricsProvider, Tr
 
 use crate::backend::AppState;
 
-struct FakePlainProvider;
+pub struct FakePlainProvider;
 
 #[async_trait]
 impl LyricsProvider for FakePlainProvider {
@@ -22,9 +22,14 @@ impl LyricsProvider for FakePlainProvider {
     }
 }
 
-pub fn seed_cached_lyrics(cx: &mut App) -> Arc<LyricsChain> {
+pub fn seed_chain(cx: &mut App) -> Arc<LyricsChain> {
     let chain = Arc::new(LyricsChain::new(Arc::new(FakePlainProvider), Vec::new()));
     cx.update_global::<AppState, _>(|state, _| state.lyrics = chain.clone());
+    chain
+}
+
+pub fn seed_cached_lyrics(cx: &mut App) -> Arc<LyricsChain> {
+    let chain = seed_chain(cx);
     let query = TrackQuery {
         track_id: 1,
         title: "t".into(),

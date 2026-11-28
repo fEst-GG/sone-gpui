@@ -20,7 +20,7 @@ use crate::lyrics::TidalLyricsProvider;
 use crate::playback::AudioCommandQueue;
 use crate::privileges::ClientHost;
 use crate::settings::{SettingsChange, SettingsFile};
-use sone_services::lyrics::{LrclibProvider, LyricsChain};
+use sone_services::lyrics::{LrclibProvider, LyricsChain, LyricsProvider};
 
 pub struct AppState {
     runtime: Handle,
@@ -112,9 +112,13 @@ impl AppState {
             http.clone(),
             PrivilegesOptions::default(),
         );
+        let extra_lyrics: Vec<Arc<dyn LyricsProvider>> = match cfg!(test) {
+            true => Vec::new(),
+            false => vec![Arc::new(LrclibProvider::new(http.clone()))],
+        };
         let lyrics = Arc::new(LyricsChain::new(
             Arc::new(TidalLyricsProvider::new(tidal_client.clone())),
-            vec![Arc::new(LrclibProvider::new(http.clone()))],
+            extra_lyrics,
         ));
         Self {
             runtime,

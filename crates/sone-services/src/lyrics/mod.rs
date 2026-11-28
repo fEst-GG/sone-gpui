@@ -10,7 +10,7 @@ use std::fmt;
 use async_trait::async_trait;
 
 pub use chain::LyricsChain;
-pub use lrc::{find_active_line, parse_lrc, LrcLine};
+pub use lrc::{find_active_line, format_lrc, parse_lrc, LrcLine};
 pub use lrclib::LrclibProvider;
 
 #[derive(Debug, Clone, PartialEq, Default)]

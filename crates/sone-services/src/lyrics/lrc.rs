@@ -108,6 +108,20 @@ pub fn parse_lrc(subtitles: &str) -> Vec<LrcLine> {
     lines
 }
 
+pub fn format_lrc(lines: &[LrcLine]) -> String {
+    let format_line = |line: &LrcLine| {
+        let millis = (line.time_secs * 1000.).round() as u32;
+        format!(
+            "[{:02}:{:02}.{:03}] {}",
+            millis / 60_000,
+            millis / 1000 % 60,
+            millis % 1000,
+            line.text
+        )
+    };
+    lines.iter().map(format_line).collect::<Vec<_>>().join("\n")
+}
+
 pub fn find_active_line(lines: &[LrcLine], position_secs: f32) -> Option<usize> {
     lines
         .iter()
@@ -116,7 +130,7 @@ pub fn find_active_line(lines: &[LrcLine], position_secs: f32) -> Option<usize> 
 
 #[cfg(test)]
 mod tests {
-    use super::{find_active_line, parse_lrc, LrcLine};
+    use super::{find_active_line, format_lrc, parse_lrc, LrcLine};
 
     fn line(time_secs: f32, text: &str) -> LrcLine {
         LrcLine {
@@ -165,6 +179,13 @@ mod tests {
             "[ti:Song]\n[ar:Artist]\n[length:03:10]\n[00:01.00] <00:01.00>one <00:01.50>two\n[00:03.00] <not a tag>",
         );
         assert_eq!(lines, [line(1., "one two"), line(3., "<not a tag>")]);
+    }
+
+    #[test]
+    fn formatted_lines_parse_back_to_the_same_lines() {
+        let lines = vec![line(0., "a"), line(61.25, "b"), line(3599.999, "c")];
+        assert_eq!(parse_lrc(&format_lrc(&lines)), lines);
+        assert_eq!(format_lrc(&[]), "");
     }
 
     #[test]

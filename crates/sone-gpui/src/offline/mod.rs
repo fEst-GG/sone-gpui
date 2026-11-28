@@ -1,4 +1,6 @@
 mod downloads;
+#[cfg(test)]
+mod lyrics_sync_tests;
 mod media;
 mod mobile_status;
 mod row_badge;
