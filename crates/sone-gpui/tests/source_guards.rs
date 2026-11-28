@@ -812,3 +812,18 @@ fn the_mirrored_hyper_util_version_is_still_what_we_checked() {
          release, update the mirror, then update this guard."
     );
 }
+
+#[test]
+fn a_launch_forwarded_to_the_running_instance_moves_no_offline_files() {
+    let body = without_comments(&fs::read_to_string("src/main.rs").expect("read main.rs"));
+    let forward_offset = body
+        .find("forward_open_uri(")
+        .expect("deep link forward present");
+    let migration_offset = body
+        .find("prepare_directory(")
+        .expect("offline migration present");
+    assert!(
+        forward_offset < migration_offset,
+        "forward the launch to the running instance before migrating the offline folder"
+    );
+}
