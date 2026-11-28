@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use gpui_kit::*;
 use tidal_client::embedded_config;
-use tidal_client::tidal_api::AuthTokens;
+use tidal_client::tidal_api::{AuthTokens, DevicePoll};
 
 use super::{flatten, Login, SignedIn, Step};
 use crate::auth::session::{
@@ -13,6 +13,7 @@ use crate::backend::AppState;
 use sone_core::SoneError;
 
 const MIN_POLL_INTERVAL_SECS: u64 = 5;
+const SLOW_DOWN_STEP: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Copy)]
 pub(super) enum SessionOrigin {
@@ -67,7 +68,9 @@ impl Login {
                 .as_deref()
                 .map(ensure_url)
                 .unwrap_or_else(|| verification_uri.clone());
-            let interval = Duration::from_secs(response.interval.max(MIN_POLL_INTERVAL_SECS));
+            let mut interval = Duration::from_secs(response.interval.max(MIN_POLL_INTERVAL_SECS));
+            let lifetime = Duration::from_secs(response.expires_in);
+            let mut elapsed = Duration::ZERO;
             let device_code = response.device_code;
             this.update(cx, |this, cx| {
                 this.step = Step::DevicePending {
@@ -82,6 +85,16 @@ impl Login {
 
             loop {
                 cx.background_executor().timer(interval).await;
+                elapsed += interval;
+                if elapsed >= lifetime {
+                    this.update(cx, |this, cx| {
+                        this.poll_task = None;
+                        this.step = Step::DeviceExpired;
+                        cx.notify();
+                    })
+                    .ok();
+                    return;
+                }
                 let poll = cx.read_global(|state: &AppState, _| {
                     let client = state.tidal_client.clone();
                     let device_code = device_code.clone();
@@ -93,8 +106,12 @@ impl Login {
                         continue;
                     }
                     poll => match flatten(poll) {
-                        Ok(None) => continue,
-                        Ok(Some(tokens)) => {
+                        Ok(DevicePoll::Pending) => continue,
+                        Ok(DevicePoll::SlowDown) => {
+                            interval += SLOW_DOWN_STEP;
+                            continue;
+                        }
+                        Ok(DevicePoll::Authorized(tokens)) => {
                             this.update(cx, |this, cx| {
                                 this.finish(tokens, SessionOrigin::DeviceLogin, cx)
                             })
@@ -109,6 +126,15 @@ impl Login {
                 }
             }
         }));
+    }
+
+    pub(super) fn restart_login_code(&mut self, cx: &mut Context<Self>) {
+        let Some(credentials) = self.credentials.take() else {
+            self.step = Step::Idle;
+            cx.notify();
+            return;
+        };
+        self.start_login_code(credentials, cx);
     }
 
     pub(super) fn finish(

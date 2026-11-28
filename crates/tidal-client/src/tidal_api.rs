@@ -1296,8 +1296,14 @@ pub struct DeviceAuthResponse {
     pub user_code: String,
     pub verification_uri: String,
     pub verification_uri_complete: Option<String>,
-    pub(crate) expires_in: u64,
+    pub expires_in: u64,
     pub interval: u64,
+}
+
+pub enum DevicePoll {
+    Pending,
+    SlowDown,
+    Authorized(AuthTokens),
 }
 
 /// Invoked with freshly refreshed tokens so the caller can persist them.
@@ -1580,10 +1586,7 @@ impl TidalClient {
         serde_json::from_str::<DeviceAuthResponse>(&body).map_err(describe_credential_error)
     }
 
-    pub async fn poll_device_token(
-        &self,
-        device_code: &str,
-    ) -> Result<Option<AuthTokens>, SoneError> {
+    pub async fn poll_device_token(&self, device_code: &str) -> Result<DevicePoll, SoneError> {
         let credentials = self.credentials();
         if credentials.client_id.is_empty() {
             return Err(SoneError::NotConfigured("Client ID".into()));
@@ -1608,11 +1611,13 @@ impl TidalClient {
         let status = response.status();
         let body = response.text().await.unwrap_or_default();
 
-        // 400 with "authorization_pending" or "slow_down" means user hasn't authorized yet
-        if status.as_u16() == 400
-            && (body.contains("authorization_pending") || body.contains("slow_down"))
-        {
-            return Ok(None); // Still waiting -- caller should retry
+        if status.as_u16() == 400 {
+            if body.contains("slow_down") {
+                return Ok(DevicePoll::SlowDown);
+            }
+            if body.contains("authorization_pending") {
+                return Ok(DevicePoll::Pending);
+            }
         }
 
         if !status.is_success() {
@@ -1628,7 +1633,7 @@ impl TidalClient {
         };
 
         self.set_tokens(Some(tokens.clone()));
-        Ok(Some(tokens))
+        Ok(DevicePoll::Authorized(tokens))
     }
 
     pub async fn exchange_pkce_code(

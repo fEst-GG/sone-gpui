@@ -14,6 +14,7 @@ use crate::appearance::{apply_theme, DEFAULT_THEME};
 use crate::backend::AppState;
 use crate::collection::test_support::{connect_library, wait_until};
 
+mod device;
 mod pkce;
 
 struct Fixture {

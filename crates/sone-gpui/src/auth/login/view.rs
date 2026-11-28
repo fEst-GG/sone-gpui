@@ -105,6 +105,29 @@ impl Login {
     }
 }
 
+impl Login {
+    fn render_device_expired(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> Div {
+        div()
+            .flex()
+            .flex_col()
+            .gap_5()
+            .child(
+                div()
+                    .id("login-code-expired")
+                    .debug_selector(|| "login-code-expired".into())
+                    .text_size(px(14.))
+                    .font_weight(TypeRole::BodyMedium.weight())
+                    .text_color(theme.text_muted)
+                    .child("Code expired"),
+            )
+            .child(
+                render_primary_button("get-new-code", "Get a new code", theme)
+                    .on_click(cx.listener(|this, _, _, cx| this.restart_login_code(cx))),
+            )
+            .child(render_cancel(theme, cx))
+    }
+}
+
 impl Render for Login {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
@@ -123,6 +146,7 @@ impl Render for Login {
             } => {
                 self.render_device_pending(user_code.clone(), verification_uri.clone(), &theme, cx)
             }
+            Step::DeviceExpired => self.render_device_expired(&theme, cx),
             Step::TokenExchange => {
                 render_status_row("Loading your library...", px(32.), &theme).py_8()
             }

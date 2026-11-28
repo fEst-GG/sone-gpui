@@ -31,6 +31,7 @@ enum Step {
         user_code: SharedString,
         verification_uri: SharedString,
     },
+    DeviceExpired,
     PkcePending,
     CodeExchange,
     Importing,
