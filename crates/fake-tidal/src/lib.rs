@@ -1,3 +1,4 @@
+mod clients;
 mod collection;
 mod fault;
 mod images;
@@ -7,6 +8,7 @@ mod request;
 mod server;
 mod socket;
 
+pub use clients::{FakeClient, OFFLINE_DEVICE_LIMIT};
 pub use collection::{FakeFolder, FakePlaylist, FakeState};
 pub use fault::Fault;
 pub use images::make_image_bytes;

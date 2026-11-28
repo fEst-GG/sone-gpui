@@ -4,6 +4,7 @@ use std::hash::{Hash, Hasher};
 
 use serde_json::{json, Value};
 
+use crate::clients::FakeClient;
 use crate::media::{FakeAlbum, FakeMedia};
 use crate::request::FakeRequest;
 
@@ -104,6 +105,8 @@ pub struct FakeState {
     pub origin: String,
     pub session_id: Option<String>,
     pub socket_url: String,
+    pub clients: Vec<FakeClient>,
+    pub session_client_id: u64,
 }
 
 impl Default for FakeState {
@@ -128,6 +131,12 @@ impl Default for FakeState {
             origin: String::new(),
             session_id: Some("own-session".into()),
             socket_url: String::new(),
+            clients: vec![FakeClient {
+                id: 501,
+                name: "1_1_SONE".into(),
+                ..FakeClient::default()
+            }],
+            session_client_id: 501,
         }
     }
 }
@@ -204,8 +213,12 @@ impl FakeState {
                 "userId": self.user_id,
                 "countryCode": "DE",
                 "sessionId": self.session_id,
+                "client": self.describe_session_client(),
             })),
             ("POST", ["v1", "rt", "connect"]) => Reply::json(json!({ "url": self.socket_url })),
+            (method, ["v1", "users", _, "clients", rest @ ..]) => {
+                self.apply_clients(method, rest, request)
+            }
             ("GET", ["v1", "users", _, "favorites", "ids"]) => self.list_favorite_ids(),
             ("GET", ["v1", "users", _, "favorites", kind]) => self.list_favorites(kind, request),
             ("POST", ["v1", "users", _, "favorites", kind]) => self.add_favorites(kind, request),

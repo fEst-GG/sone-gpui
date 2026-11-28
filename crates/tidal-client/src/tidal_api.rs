@@ -7,6 +7,7 @@ mod conditional;
 mod favorites;
 mod folders;
 mod manifest;
+mod offline_devices;
 mod playlist_items;
 mod streaming_privileges;
 #[cfg(test)]
@@ -17,6 +18,7 @@ pub use conditional::Conditional;
 pub use favorites::{FavoriteEntry, FavoriteKind, FavoritesPage};
 pub(crate) use manifest::has_content_protection;
 pub use manifest::TrackManifest;
+pub use offline_devices::TidalDevice;
 pub use playlist_items::{PlaylistItem, PlaylistItemsPage};
 pub use transport::BaseUrls;
 
@@ -1736,6 +1738,8 @@ impl TidalClient {
             country_code: Option<String>,
             #[serde(default)]
             session_id: Option<String>,
+            #[serde(default)]
+            client: Option<Value>,
         }
 
         let data: SessionResponse =
@@ -1743,6 +1747,10 @@ impl TidalClient {
         if data.session_id.is_some() {
             self.set_session_id(data.session_id);
         }
+        let device = data
+            .client
+            .and_then(|client| serde_json::from_value::<TidalDevice>(client).ok());
+        self.set_session_device(device);
 
         // Store the user's country code for all subsequent API calls
         if let Some(cc) = data.country_code {

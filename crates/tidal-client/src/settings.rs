@@ -139,6 +139,8 @@ pub struct Settings {
     pub unofficial_lyrics_sources: bool,
     #[serde(default)]
     pub client_unique_key: String,
+    #[serde(default = "defaults::yes")]
+    pub offline_device_registration: bool,
 }
 
 impl Default for Settings {
@@ -174,6 +176,7 @@ impl Default for Settings {
             extra_lyrics_sources: true,
             unofficial_lyrics_sources: false,
             client_unique_key: String::new(),
+            offline_device_registration: true,
         }
     }
 }
@@ -251,6 +254,13 @@ pub fn persist_auth_tokens(path: &Path, crypto: &Crypto, tokens: &AuthTokens) {
 #[cfg(test)]
 mod tests {
     use super::{generate_client_unique_key, Settings};
+
+    #[test]
+    fn offline_device_registration_defaults_on_for_old_configs() {
+        assert!(Settings::default().offline_device_registration);
+        let upgraded_settings: Settings = serde_json::from_str("{}").unwrap();
+        assert!(upgraded_settings.offline_device_registration);
+    }
 
     #[test]
     fn a_client_unique_key_is_a_random_version_4_uuid_after_the_app_name() {

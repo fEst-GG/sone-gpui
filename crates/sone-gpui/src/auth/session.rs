@@ -9,6 +9,7 @@ use tidal_client::settings::{self, AuthMethod, Settings};
 use tidal_client::tidal_api::{AuthTokens, TidalClient};
 
 use crate::backend::AppState;
+use crate::offline_device::{self, OfflineDevice};
 use crate::settings::SettingsFile;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -109,11 +110,19 @@ async fn clear_session(client: &TidalClient, file: &SettingsFile) -> Result<(), 
 }
 
 pub fn sign_out(cx: &mut App) -> impl Future<Output = Result<(), String>> {
+    let registration_lock = OfflineDevice::try_global(cx)
+        .map(|device| device.read(cx))
+        .filter(|device| !device.is_blocked())
+        .map(OfflineDevice::registration_lock);
+    OfflineDevice::reset_session(cx);
     let state = AppState::global(cx);
     let client = state.tidal_client.clone();
     let collection = state.collection.clone();
     let file = state.settings_file.clone();
     let clear_task = state.spawn(async move {
+        if let Some(registration_lock) = registration_lock {
+            offline_device::deregister(&client, &registration_lock).await;
+        }
         let session_result = clear_session(&client, &file).await;
         if let Err(e) = collection.sign_out().await {
             log::error!("[auth] the library was not cleared: {e}");
@@ -124,6 +133,7 @@ pub fn sign_out(cx: &mut App) -> impl Future<Output = Result<(), String>> {
 }
 
 pub fn clear_library(cx: &mut App) -> impl Future<Output = Result<(), String>> {
+    OfflineDevice::reset_session(cx);
     let collection = AppState::global(cx).collection.clone();
     let clear_task = AppState::global(cx)
         .spawn(async move { collection.sign_out().await.map_err(|e| e.to_string()) });

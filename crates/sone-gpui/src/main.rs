@@ -28,6 +28,7 @@ mod motion;
 mod navigation;
 mod now_playing;
 mod offline;
+mod offline_device;
 mod opengl;
 mod overlay;
 mod pages;
@@ -79,6 +80,7 @@ use menu::MenuHost;
 use mini_player::MiniPlayer;
 use now_playing::Drawer;
 use offline::{Downloads, OfflineOpener};
+use offline_device::OfflineDevice;
 use overlay::Overlay;
 use playback::Player;
 use privileges::{OtherDevice, Privileges};
@@ -181,6 +183,11 @@ fn main() {
             Drawer::init(cx);
             Library::init(cx);
             Downloads::init(cx);
+            OfflineDevice::init(
+                settings.offline_device_registration,
+                offline_device::is_blocked_by_environment(),
+                cx,
+            );
             audio_player.set_media_opener(Arc::new(OfflineOpener::new(
                 AppState::global(cx).offline.clone(),
             )));

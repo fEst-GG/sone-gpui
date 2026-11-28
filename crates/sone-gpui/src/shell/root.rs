@@ -19,6 +19,7 @@ use crate::menu::MenuHost;
 use crate::mini_player::MiniPlayer;
 use crate::navigation::FeedUnseen;
 use crate::now_playing::Drawer;
+use crate::offline_device::OfflineDevice;
 use crate::pages::CurrentUser;
 use crate::playback::Player;
 use crate::proxy_notice::{NetworkSettingsRequested, ProxyNotice};
@@ -379,6 +380,7 @@ impl Render for RootView {
             .child(render_pointer_exit_listener())
             .child(Toaster::global(cx))
             .child(MenuHost::global(cx))
+            .children(OfflineDevice::try_global(cx))
             .into_any_element()
     }
 }

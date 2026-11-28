@@ -7,7 +7,7 @@ use reqwest::header::HeaderValue;
 use sone_core::sub_status::is_playbackinfo_sub_status;
 use sone_core::{now_secs, SoneError};
 
-use super::{AuthTokens, TidalClient, TokenPersist};
+use super::{AuthTokens, TidalClient, TidalDevice, TokenPersist};
 
 const REFRESH_MARGIN_SECS: u64 = 60;
 const EARLY_REFRESH_RETRY: Duration = Duration::from_secs(10);
@@ -56,6 +56,7 @@ pub(super) struct Session {
     credentials: RwLock<Credentials>,
     country_code: RwLock<String>,
     session_id: RwLock<Option<String>>,
+    device: RwLock<Option<TidalDevice>>,
     client_unique_key: RwLock<String>,
 }
 
@@ -69,6 +70,7 @@ impl Session {
             credentials: RwLock::default(),
             country_code: RwLock::new("US".into()),
             session_id: RwLock::default(),
+            device: RwLock::default(),
             client_unique_key: RwLock::default(),
         })
     }
@@ -134,6 +136,14 @@ impl TidalClient {
         write(&self.session.session_id, session_id);
     }
 
+    pub fn session_device(&self) -> Option<TidalDevice> {
+        read(&self.session.device)
+    }
+
+    pub(super) fn set_session_device(&self, device: Option<TidalDevice>) {
+        write(&self.session.device, device);
+    }
+
     pub fn client_unique_key(&self) -> String {
         read(&self.session.client_unique_key)
     }
@@ -148,6 +158,7 @@ impl TidalClient {
     pub fn set_tokens(&self, tokens: Option<AuthTokens>) {
         if tokens.is_none() {
             self.set_session_id(None);
+            self.set_session_device(None);
         }
         self.session.edit_tokens(|session_tokens| {
             session_tokens.generation += 1;

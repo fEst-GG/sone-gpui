@@ -8,6 +8,7 @@ use super::controls::{
 };
 use crate::appearance::DerivedTheme;
 use crate::main_window::MainWindow;
+use crate::offline_device::{DeviceSection, OfflineDevice};
 use crate::settings::AppSettings;
 use crate::window_chrome::TitleBarMode;
 
@@ -51,16 +52,24 @@ fn parse_mode(id: &str) -> Option<TitleBarMode> {
 
 pub struct GeneralTab {
     settings: Entity<AppSettings>,
-    _subscription: Subscription,
+    offline_device: Option<Entity<OfflineDevice>>,
+    _subscriptions: Vec<Subscription>,
 }
 
 impl GeneralTab {
     pub fn new(cx: &mut Context<Self>) -> Self {
         let settings = AppSettings::global(cx);
-        let subscription = cx.observe(&settings, |_, _, cx| cx.notify());
+        let offline_device = OfflineDevice::try_global(cx);
+        let mut subscriptions = vec![cx.observe(&settings, |_, _, cx| cx.notify())];
+        subscriptions.extend(
+            offline_device
+                .as_ref()
+                .map(|device| cx.observe(device, |_, _, cx| cx.notify())),
+        );
         Self {
             settings,
-            _subscription: subscription,
+            offline_device,
+            _subscriptions: subscriptions,
         }
     }
 }
@@ -107,5 +116,6 @@ impl Render for GeneralTab {
                         ),
                 ),
             )
+            .children(self.offline_device.clone().map(DeviceSection::new))
     }
 }

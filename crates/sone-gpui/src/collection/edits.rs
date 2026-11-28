@@ -3,11 +3,14 @@ use std::future::Future;
 use gpui_kit::*;
 use serde_json::Value;
 use sone_core::ErrorKind;
+use sone_store::OfflineCollection;
 use sone_sync::{Collection, CollectionError, CollectionKind};
 use tidal_client::tidal_api::FavoriteKind;
 
 use super::{describe_failure, Library};
 use crate::backend::AppState;
+use crate::offline::Downloads;
+use crate::offline_device::OfflineDevice;
 use crate::toast::{ToastKind, Toaster};
 
 impl Library {
@@ -19,6 +22,16 @@ impl Library {
         is_favorite: bool,
         cx: &mut Context<Self>,
     ) -> Task<Result<(), ErrorKind>> {
+        let is_loved_track_download = is_favorite
+            && kind == FavoriteKind::Track
+            && Downloads::try_global(cx).is_some_and(|downloads| {
+                downloads
+                    .read(cx)
+                    .is_enabled(&OfflineCollection::LovedTracks)
+            });
+        if is_loved_track_download {
+            OfflineDevice::register(cx);
+        }
         let ids = self.favorite_ids.entry(kind).or_default();
         if is_favorite {
             ids.insert(id.to_string());

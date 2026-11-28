@@ -9,6 +9,7 @@ use sone_sync::CollectionError;
 use crate::backend::AppState;
 use crate::collection::Library;
 use crate::lyrics::sync_offline_lyrics;
+use crate::offline_device::OfflineDevice;
 
 struct GlobalDownloads(Entity<Downloads>);
 
@@ -68,6 +69,11 @@ impl Downloads {
 
     pub fn global(cx: &App) -> Entity<Self> {
         cx.global::<GlobalDownloads>().0.clone()
+    }
+
+    pub fn try_global(cx: &App) -> Option<Entity<Self>> {
+        cx.try_global::<GlobalDownloads>()
+            .map(|global| global.0.clone())
     }
 
     pub(super) fn handle_event(&mut self, event: OfflineEvent, cx: &mut Context<Self>) {
@@ -181,6 +187,9 @@ impl Downloads {
         is_enabled: bool,
         cx: &mut Context<Self>,
     ) -> Task<Result<(), ErrorKind>> {
+        if is_enabled {
+            OfflineDevice::register(cx);
+        }
         self.run_edit(
             move |library| {
                 let sync = library.collection();
