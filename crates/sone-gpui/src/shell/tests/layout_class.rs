@@ -78,7 +78,7 @@ pub(super) fn open_playing_layout_with_tracks(
     (layout, cx)
 }
 
-struct ServerGuard(#[allow(dead_code)] fake_tidal::FakeTidal);
+pub(super) struct ServerGuard(pub(super) fake_tidal::FakeTidal);
 
 impl gpui_kit::Global for ServerGuard {}
 

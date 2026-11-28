@@ -21,12 +21,13 @@ impl Sidebar {
         let is_active = std::mem::discriminant(&self.current_view) == std::mem::discriminant(&view);
         let hover_bg = theme.border_subtle;
         let hover_text = theme.text_primary;
+        let is_row = self.is_compact() && !self.is_rail();
         let should_show_unseen_dot =
             view == AppView::Feed && self.feed_unseen.read(cx).has_unseen();
         div()
             .id(id)
+            .debug_selector(|| id.into())
             .tooltip(move |window, cx| new_tooltip(label).build(window, cx))
-            .w_full()
             .flex()
             .items_center()
             .gap_3()
@@ -34,7 +35,13 @@ impl Sidebar {
             .py(px(10.))
             .rounded_md()
             .cursor_pointer()
-            .when(self.is_rail(), |this| this.justify_center().px_0())
+            .map(|this| match is_row {
+                true => this.flex_1().py(px(6.)),
+                false => this.w_full(),
+            })
+            .when(self.is_rail() || is_row, |this| {
+                this.justify_center().px_0()
+            })
             .map(|this| {
                 if is_active {
                     this.text_color(theme.text_primary).bg(theme.hl_med)
@@ -46,6 +53,9 @@ impl Sidebar {
             .child(
                 div()
                     .relative()
+                    .when(is_active, |this| {
+                        this.debug_selector(|| format!("nav-active-{}", label.to_lowercase()))
+                    })
                     .child(svg().path(icon).size(px(20.)).text_color(if is_active {
                         theme.text_primary
                     } else {
@@ -66,7 +76,7 @@ impl Sidebar {
                         )
                     }),
             )
-            .when(!self.is_rail(), |this| {
+            .when(!self.is_rail() && !is_row, |this| {
                 this.child(
                     div()
                         .text_size(px(14.))
@@ -115,6 +125,89 @@ impl Sidebar {
     }
 }
 
+impl Sidebar {
+    fn render_nav(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> Div {
+        let is_row = self.is_compact() && !self.is_rail();
+        div()
+            .px_2()
+            .pt_3()
+            .flex()
+            .map(|this| match is_row {
+                true => this.flex_row().pb_1(),
+                false => this.flex_col(),
+            })
+            .gap(px(2.))
+            .child(self.render_nav_button(
+                "nav-home",
+                "icons/house.svg",
+                "Home",
+                AppView::Home,
+                theme,
+                cx,
+            ))
+            .child(self.render_nav_button(
+                "nav-explore",
+                "icons/compass.svg",
+                "Explore",
+                AppView::Explore,
+                theme,
+                cx,
+            ))
+            .child(self.render_nav_button(
+                "nav-feed",
+                "icons/bell.svg",
+                "Feed",
+                AppView::Feed,
+                theme,
+                cx,
+            ))
+    }
+
+    fn render_body(
+        &self,
+        theme: &DerivedTheme,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let nav = self.render_nav(theme, cx);
+        let status = render_sidebar_status(self.is_rail(), self.is_compact(), theme, cx);
+        if self.is_compact() {
+            return div()
+                .id("sidebar-column")
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scroll()
+                .child(
+                    div()
+                        .min_h_full()
+                        .flex()
+                        .flex_col()
+                        .child(nav)
+                        .child(self.panel.clone())
+                        .children(status),
+                )
+                .into_any_element();
+        }
+        div()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .child(nav)
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_hidden()
+                    .when(!self.is_fullscreen(), |this| {
+                        this.child(render_cached(self.panel.clone(), window).size_full())
+                    }),
+            )
+            .children(status)
+            .into_any_element()
+    }
+}
+
 impl Render for Sidebar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         #[cfg(test)]
@@ -132,48 +225,7 @@ impl Render for Sidebar {
             .bg(theme.bg_sidebar)
             .border_r_1()
             .border_color(theme.border_subtle)
-            .child(
-                div()
-                    .px_2()
-                    .pt_3()
-                    .flex()
-                    .flex_col()
-                    .gap(px(2.))
-                    .child(self.render_nav_button(
-                        "nav-home",
-                        "icons/house.svg",
-                        "Home",
-                        AppView::Home,
-                        &theme,
-                        cx,
-                    ))
-                    .child(self.render_nav_button(
-                        "nav-explore",
-                        "icons/compass.svg",
-                        "Explore",
-                        AppView::Explore,
-                        &theme,
-                        cx,
-                    ))
-                    .child(self.render_nav_button(
-                        "nav-feed",
-                        "icons/bell.svg",
-                        "Feed",
-                        AppView::Feed,
-                        &theme,
-                        cx,
-                    )),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_hidden()
-                    .when(!self.is_fullscreen(), |this| {
-                        this.child(render_cached(self.panel.clone(), window).size_full())
-                    }),
-            )
-            .children(render_sidebar_status(self.is_rail(), &theme, cx))
+            .child(self.render_body(&theme, window, cx))
             .on_drag_move(cx.listener(|this, event: &DragMoveEvent<EdgeDrag>, _, cx| {
                 this.drag_to(f32::from(event.event.position.x - event.bounds.left()), cx);
             }))

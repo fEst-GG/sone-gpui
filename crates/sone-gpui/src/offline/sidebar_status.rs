@@ -19,6 +19,7 @@ pub(super) struct QueueStatus {
 
 pub fn render_sidebar_status(
     is_collapsed: bool,
+    is_compact: bool,
     theme: &DerivedTheme,
     cx: &App,
 ) -> Option<impl IntoElement> {
@@ -35,18 +36,29 @@ pub fn render_sidebar_status(
         }
     });
     let queue = (!downloads.is_empty()).then(|| describe_queue(downloads));
+    let is_merged = is_compact && !is_collapsed;
     Some(
         div()
             .debug_selector(|| "offline-status".into())
             .px_2()
             .py_2()
             .flex()
-            .flex_col()
+            .map(|this| match is_merged {
+                true => this.flex_row().items_center(),
+                false => this.flex_col(),
+            })
             .gap_1()
             .border_t_1()
             .border_color(theme.border_subtle)
-            .children(notice.map(|text| render_notice(text, is_collapsed, theme)))
-            .children(queue.map(|queue| render_queue(queue, is_collapsed, theme))),
+            .children(notice.map(|text| {
+                let is_icon_only = is_collapsed || (is_merged && queue.is_some());
+                render_notice(text, is_icon_only, theme)
+                    .when(is_merged && is_icon_only, |this| this.px(px(6.)))
+            }))
+            .children(queue.map(|queue| {
+                render_queue(queue, is_collapsed, theme)
+                    .when(is_merged, |this| this.flex_1().min_w_0())
+            })),
     )
 }
 

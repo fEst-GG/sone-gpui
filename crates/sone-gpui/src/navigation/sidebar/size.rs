@@ -96,11 +96,26 @@ impl Sidebar {
     fn sync_panel(&self, cx: &mut Context<Self>) {
         let can_collapse = !self.is_library_page();
         let (mode, can_resize) = (self.shown_mode(), can_collapse && !self.is_adapted());
+        let is_compact = self.is_compact();
         self.panel.update(cx, |panel, cx| {
+            panel.set_compact(is_compact, cx);
             panel.set_resizable(can_resize, cx);
             panel.set_collapsible(can_collapse, cx);
             panel.set_mode(mode, cx)
         });
+    }
+
+    pub(super) fn is_compact(&self) -> bool {
+        self.is_short && !self.layout.uses_mobile_shell() && !self.is_fullscreen()
+    }
+
+    pub(super) fn set_short(&mut self, is_short: bool, cx: &mut Context<Self>) {
+        if self.is_short == is_short {
+            return;
+        }
+        self.is_short = is_short;
+        self.sync_panel(cx);
+        cx.notify();
     }
 
     pub(super) fn set_layout(&mut self, layout: LayoutClass, cx: &mut Context<Self>) {

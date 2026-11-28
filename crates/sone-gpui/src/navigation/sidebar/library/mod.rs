@@ -50,6 +50,7 @@ pub struct LibraryPanel {
     mode: SidebarMode,
     can_resize: bool,
     can_collapse: bool,
+    is_compact: bool,
     query: LibraryQuery,
     folder_path: Vec<PlaylistFolder>,
     sort: ListSort,
@@ -87,6 +88,7 @@ impl LibraryPanel {
             mode,
             can_resize: true,
             can_collapse: true,
+            is_compact: false,
             query: LibraryQuery::default(),
             folder_path: Vec::new(),
             sort: ListSort::default(),
@@ -128,6 +130,14 @@ impl LibraryPanel {
 
     pub fn set_collapsible(&mut self, can_collapse: bool, cx: &mut Context<Self>) {
         self.can_collapse = can_collapse;
+        cx.notify();
+    }
+
+    pub fn set_compact(&mut self, is_compact: bool, cx: &mut Context<Self>) {
+        if self.is_compact == is_compact {
+            return;
+        }
+        self.is_compact = is_compact;
         cx.notify();
     }
 

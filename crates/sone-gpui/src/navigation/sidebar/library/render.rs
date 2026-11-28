@@ -8,6 +8,8 @@ use crate::chip::Chip;
 use crate::menu::{MenuAnchor, MenuHost, MenuTarget};
 use crate::navigation::{AppView, LibraryFilter, ViewSelected};
 
+const MIN_COMPACT_LIST_HEIGHT: f32 = 120.;
+
 pub(in crate::navigation::sidebar) fn open_menu_on_press(
     target: MenuTarget,
 ) -> impl Fn(&MouseDownEvent, &mut Window, &mut App) {
@@ -38,7 +40,7 @@ impl LibraryPanel {
             .selector(id)
     }
 
-    fn render_chips(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> Div {
+    fn render_chips(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> Stateful<Div> {
         let hover_bg = theme.bg_inset;
         let query = &self.query;
         let clear = div()
@@ -91,12 +93,16 @@ impl LibraryPanel {
                     this.change_query(LibraryQuery::toggle_downloaded, cx)
                 }));
         div()
+            .id("library-chips")
             .px_2()
             .pb_2()
             .flex()
-            .flex_wrap()
             .items_center()
             .gap(px(6.))
+            .map(|this| match self.is_compact {
+                true => this.overflow_x_scroll().restrict_scroll_to_axis(),
+                false => this.flex_wrap(),
+            })
             .when(query.has_chips(), |this| this.child(clear))
             .children(kinds)
             .children(owners)
@@ -124,10 +130,12 @@ impl Render for LibraryPanel {
         let theme = *DerivedTheme::global(cx);
         self.refresh_folder_path(cx);
         div()
-            .size_full()
             .flex()
             .flex_col()
-            .min_h_0()
+            .map(|this| match self.is_compact {
+                true => this.w_full().flex_grow(1.).flex_shrink_0(),
+                false => this.size_full().min_h_0(),
+            })
             .child(self.render_header(&theme, cx))
             .when(!self.is_collapsed(), |this| {
                 this.when(self.current_folder().is_none(), |this| {
@@ -138,11 +146,17 @@ impl Render for LibraryPanel {
             .child(
                 div()
                     .relative()
-                    .flex_1()
-                    .min_h_0()
+                    .map(|this| match self.is_compact {
+                        true => this
+                            .flex_grow(1.)
+                            .flex_shrink_0()
+                            .flex_basis(px(MIN_COMPACT_LIST_HEIGHT)),
+                        false => this.flex_1().min_h_0(),
+                    })
                     .child(
                         div()
                             .id("library-list")
+                            .debug_selector(|| "library-list".into())
                             .size_full()
                             .overflow_y_scroll()
                             .track_scroll(&self.scroll_handle)
