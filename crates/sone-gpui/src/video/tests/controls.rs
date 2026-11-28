@@ -1,0 +1,108 @@
+use std::rc::Rc;
+
+use fake_tidal::Fault;
+use gpui_kit::TestAppContext;
+use serde_json::json;
+use tidal_client::tidal_api::FavoriteKind;
+
+use super::{
+    find_video_player, is_stop, list_calls, make_track, open_video, open_view, read_status,
+    serve_clear_video, VIDEO_ID,
+};
+use crate::collection::test_support::wait_until;
+use crate::collection::Library;
+use crate::playback::{PlayEvent, PlayStart};
+use crate::shortcuts::{dismiss_topmost, run, ActionId};
+use crate::video::{VideoPlayer, VideoStatus};
+
+#[gpui_kit::test]
+fn escape_and_play_pause_act_on_an_open_video(cx: &mut TestAppContext) {
+    let (server, player, cx) = open_view(cx);
+    serve_clear_video(&server);
+    open_video(cx, VideoStatus::Playing);
+    let video_player = find_video_player(cx);
+    video_player.update(cx, |video_player, cx| video_player.set_maximized(true, cx));
+
+    cx.update(dismiss_topmost);
+    assert!(video_player.read_with(cx, |video_player, _| !video_player.is_maximized()));
+    cx.update(|window, cx| run(ActionId::PlayPause, &player, window, cx));
+    assert_eq!(read_status(cx), Some(VideoStatus::Paused));
+    assert!(player.read_with(cx, |player, _| player.is_stopped()));
+    cx.update(dismiss_topmost);
+
+    assert_eq!(read_status(cx), None);
+}
+
+#[gpui_kit::test]
+fn a_promo_card_opens_the_video_it_names(cx: &mut TestAppContext) {
+    let (server, _, cx) = open_view(cx);
+    let video = json!({ "id": VIDEO_ID, "title": "Promo clip", "duration": 210 });
+    server.fail_next(
+        "GET",
+        &format!("/videos/{VIDEO_ID}?"),
+        Fault::Status(200, video.to_string()),
+    );
+    serve_clear_video(&server);
+    let promo = json!({ "type": "MAGAZINE", "data": {
+        "type": "VIDEO", "artifactId": VIDEO_ID.to_string(), "header": "Promo",
+    }});
+
+    cx.update(|_, cx| VideoPlayer::open_item(&promo, cx));
+    wait_until(cx, |cx| read_status(cx) == Some(VideoStatus::Playing));
+
+    let video_details = find_video_player(cx).read_with(cx, |video_player, _| {
+        video_player
+            .session()
+            .map(|session| (session.video().title.clone(), session.duration_secs()))
+    });
+    assert_eq!(video_details, Some(("Promo clip".into(), 210.)));
+}
+
+#[gpui_kit::test]
+fn a_like_and_a_stop_of_the_stopped_track_leave_the_open_video_alone(cx: &mut TestAppContext) {
+    let (server, player, cx) = open_view(cx);
+    serve_clear_video(&server);
+    open_video(cx, VideoStatus::Playing);
+    let stop_count = list_calls(cx).iter().filter(|call| is_stop(call)).count();
+
+    cx.update(|window, cx| run(ActionId::ToggleLike, &player, window, cx));
+    player.update(cx, |player, cx| player.stop(cx));
+    cx.run_until_parked();
+
+    let is_liked = cx.update(|_, cx| {
+        Library::global(cx)
+            .read(cx)
+            .is_favorite(FavoriteKind::Video, &VIDEO_ID.to_string())
+    });
+    assert!(is_liked);
+    assert_eq!(
+        list_calls(cx).iter().filter(|call| is_stop(call)).count(),
+        stop_count
+    );
+    assert_eq!(read_status(cx), Some(VideoStatus::Playing));
+}
+
+#[gpui_kit::test]
+fn a_track_started_during_a_promo_lookup_cancels_it(cx: &mut TestAppContext) {
+    let (server, player, cx) = open_view(cx);
+    let _held_video = server.hold_next("GET", &format!("/videos/{VIDEO_ID}?"));
+    let promo = json!({ "type": "VIDEO", "artifactId": VIDEO_ID.to_string() });
+    cx.update(|_, cx| VideoPlayer::open_item(&promo, cx));
+    let video_player = find_video_player(cx);
+    let has_lookup = |cx: &mut gpui_kit::VisualTestContext| {
+        video_player.read_with(cx, |video_player, _| video_player.lookup_task.is_some())
+    };
+    assert!(has_lookup(cx));
+
+    player.update(cx, |_, cx| {
+        cx.emit(PlayEvent::Started(Rc::new(PlayStart {
+            track: make_track(1, "track"),
+            source: None,
+            is_local: false,
+            stream_info: None,
+            is_chosen_by_user: true,
+        })))
+    });
+
+    assert!(!has_lookup(cx));
+}

@@ -49,6 +49,7 @@ pub(super) fn open_fixture(cx: &mut TestAppContext, playing: &[u64]) -> Fixture 
     }
     cx.update(|cx| {
         MaximizedPlayer::init(player.clone(), cx);
+        crate::video::VideoPlayer::init(player.clone(), cx);
         MiniPlayer::init(player.clone(), cx);
         MainWindow::init(player.clone(), TitleBarMode::Native, true, cx);
         MainWindow::show(cx);

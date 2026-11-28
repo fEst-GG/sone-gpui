@@ -12,6 +12,7 @@ use super::play::{self, parse_tracks, play_media};
 use crate::appearance::DerivedTheme;
 use crate::navigation::ViewSelected;
 use crate::playback::{PlaybackSource, Player};
+use crate::video::VideoPlayer;
 
 const GRID_GAP: f32 = 20.;
 const COLUMN_BREAKPOINTS: [(f32, usize); 5] =
@@ -150,7 +151,8 @@ impl ItemGrid {
                     cx,
                 );
             }
-            ItemAction::PlayVideo | ItemAction::None => {}
+            ItemAction::PlayVideo => VideoPlayer::open_item(item, cx),
+            ItemAction::None => {}
         }
     }
 

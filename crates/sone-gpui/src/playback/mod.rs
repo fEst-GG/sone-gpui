@@ -64,6 +64,14 @@ pub struct Seeked {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PositionChanged;
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct PipelineFailed {
+    pub payload: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PipelineFinished;
+
 pub struct Player {
     model: QueueModel,
     random: SystemRandom,
@@ -107,6 +115,8 @@ pub struct Player {
 impl EventEmitter<Seeked> for Player {}
 impl EventEmitter<PositionChanged> for Player {}
 impl EventEmitter<PlayEvent> for Player {}
+impl EventEmitter<PipelineFailed> for Player {}
+impl EventEmitter<PipelineFinished> for Player {}
 
 impl Player {
     pub fn new(

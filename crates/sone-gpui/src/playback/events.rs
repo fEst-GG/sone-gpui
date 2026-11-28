@@ -4,7 +4,7 @@ use sone_core::SoneError;
 use super::failure::DEVICE_BUSY;
 use super::model::AdvanceOptions;
 use super::notices::{describe_audio_error, show_audio_notice};
-use super::{AudioEvent, Player};
+use super::{AudioEvent, PipelineFailed, PipelineFinished, Player};
 use crate::signal_path::SignalPathPanel;
 use crate::toast::{ToastKind, Toaster};
 
@@ -104,6 +104,11 @@ impl Player {
             return;
         }
         if self.is_stopped {
+            match name.as_str() {
+                "audio-error" => cx.emit(PipelineFailed { payload }),
+                "track-finished" => cx.emit(PipelineFinished),
+                _ => {}
+            }
             return;
         }
         if self.is_starting {

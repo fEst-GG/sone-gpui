@@ -127,9 +127,11 @@ fn a_rejected_session_closes_the_player_surfaces_and_forgets_the_lyrics(cx: &mut
     });
     let chain = cx.update(|_, cx| {
         MaximizedPlayer::init(player.clone(), cx);
+        crate::video::VideoPlayer::init(player.clone(), cx);
         MiniPlayer::init(player.clone(), cx);
         Drawer::global(cx).update(cx, |drawer, cx| drawer.toggle(cx));
         MaximizedPlayer::global(cx).update(cx, |state, cx| state.set_open(true, cx));
+        crate::video::VideoPlayer::open_global(make_tracks(&[9]).remove(0), cx);
         seed_cached_lyrics(cx)
     });
     wait_until(cx, |_| chain.read_cached(1, Default::default()).is_some());
@@ -142,6 +144,7 @@ fn a_rejected_session_closes_the_player_surfaces_and_forgets_the_lyrics(cx: &mut
     cx.update(|_, cx| {
         assert!(!Drawer::global(cx).read(cx).is_open());
         assert!(!MaximizedPlayer::global(cx).read(cx).is_open());
+        assert!(!crate::video::VideoPlayer::global(cx).read(cx).is_open());
     });
     assert!(chain.read_cached(1, Default::default()).is_none());
 }
@@ -161,6 +164,7 @@ fn a_rejected_session_keeps_the_mini_player(cx: &mut TestAppContext) {
     });
     cx.update(|_, cx| {
         MaximizedPlayer::init(player.clone(), cx);
+        crate::video::VideoPlayer::init(player.clone(), cx);
         MiniPlayer::init(player.clone(), cx);
         MiniPlayer::global(cx).update(cx, |mini, cx| mini.open(cx));
     });

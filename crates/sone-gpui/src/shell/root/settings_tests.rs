@@ -153,6 +153,7 @@ fn the_sheet_sits_above_the_drawer_the_maximized_player_and_the_signal_path(
     });
     cx.update(|_, cx| {
         MaximizedPlayer::init(player.clone(), cx);
+        crate::video::VideoPlayer::init(player.clone(), cx);
         Drawer::global(cx).update(cx, |drawer, cx| drawer.set_open(true, cx));
         MaximizedPlayer::global(cx).update(cx, |state, cx| state.set_open(true, cx));
         SignalPathPanel::global(cx).update(cx, |panel, cx| panel.open(cx));

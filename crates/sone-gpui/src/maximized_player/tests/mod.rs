@@ -53,7 +53,10 @@ fn open_root_in<'a>(
         let tracks = make_tracks(playing);
         player.update(cx, |player, cx| player.play_queue(tracks, 0, source, cx));
     }
-    cx.update(|cx| MaximizedPlayer::init(player.clone(), cx));
+    cx.update(|cx| {
+        MaximizedPlayer::init(player.clone(), cx);
+        crate::video::VideoPlayer::init(player.clone(), cx);
+    });
     let state = cx.update(|cx| MaximizedPlayer::global(cx));
     let root_player = player.clone();
     let (_, cx) = cx.add_window_view(|window, cx| {

@@ -8,6 +8,7 @@ use crate::collection::toggle_favorite;
 use crate::library::track_list::{format_artist_names, render_page_column, PAGE_MAX_WIDTH};
 use crate::menu::{MediaTarget, MenuAnchor, MenuHost, MenuTarget};
 use crate::pages::page::page_side_padding;
+use crate::video::VideoPlayer;
 
 const CARD_PADDING: f32 = 12.;
 const CARD_GAP: f32 = 20.;
@@ -74,6 +75,7 @@ impl FavoritesView {
         let group = SharedString::from(format!("video-{}", video.id));
         let video_id = video.id.to_string();
         let menu_video = video.clone();
+        let card_video = video.clone();
         let image_url = video
             .image_id
             .as_deref()
@@ -88,6 +90,7 @@ impl FavoritesView {
             .bg(theme.bg_elevated)
             .cursor_pointer()
             .hover(move |style| style.bg(hover_bg))
+            .on_click(move |_, _, cx| VideoPlayer::open_global(card_video.clone(), cx))
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(move |_, event: &MouseDownEvent, window, cx| {

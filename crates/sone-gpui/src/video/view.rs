@@ -1,0 +1,212 @@
+use gpui_kit::base::slider::{SliderEvent, SliderState};
+use gpui_kit::prelude::FluentBuilder;
+use gpui_kit::*;
+
+use super::controls::{render_play_button, render_seek_bar, render_status};
+use super::{VideoPlayer, VideoSession, VideoStatus};
+use crate::appearance::{DerivedTheme, TypeRole};
+use crate::icon_button::{IconButton, IconTone};
+use crate::library::format_artist_names;
+use crate::playback::Player;
+use crate::player_bar::VolumeSlider;
+
+const PANEL_MARGIN: f32 = 48.;
+const PANEL_MAX_WIDTH: f32 = 1280.;
+const PANEL_CONTROLS_HEIGHT: f32 = 104.;
+const VOLUME_WIDTH: f32 = 96.;
+const ASPECT_RATIO: f32 = 16. / 9.;
+
+pub struct VideoView {
+    video_player: Entity<VideoPlayer>,
+    seek_slider: Entity<SliderState>,
+    volume: Entity<VolumeSlider>,
+    drag_ratio: Option<f32>,
+    _subscriptions: [Subscription; 2],
+}
+
+impl VideoView {
+    pub fn new(player: Entity<Player>, cx: &mut Context<Self>) -> Self {
+        let video_player = VideoPlayer::global(cx);
+        let seek_slider = cx.new(|_| SliderState::new().min(0.).max(1.).step(0.001));
+        let subscriptions = [
+            cx.observe(&video_player, |_, _, cx| cx.notify()),
+            cx.subscribe(&seek_slider, |this, _, event: &SliderEvent, cx| {
+                let is_seekable = this.video_player.read(cx).session().is_some_and(|session| {
+                    matches!(session.status(), VideoStatus::Playing | VideoStatus::Paused)
+                });
+                if !is_seekable {
+                    return;
+                }
+                match event {
+                    SliderEvent::Change(value) => this.drag_ratio = Some(value.end()),
+                    SliderEvent::Release(value) => {
+                        this.drag_ratio = None;
+                        let ratio = value.end();
+                        this.video_player.update(cx, |video_player, cx| {
+                            let duration = video_player
+                                .session()
+                                .map_or(0., VideoSession::duration_secs);
+                            video_player.seek(ratio * duration, cx);
+                        });
+                    }
+                }
+                cx.notify();
+            }),
+        ];
+        Self {
+            video_player,
+            seek_slider,
+            volume: cx.new(|cx| VolumeSlider::new(player, VOLUME_WIDTH, cx)),
+            drag_ratio: None,
+            _subscriptions: subscriptions,
+        }
+    }
+
+    fn render_controls(
+        &self,
+        session: &VideoSession,
+        is_maximized: bool,
+        theme: &DerivedTheme,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let duration = session.duration_secs();
+        let position = self
+            .drag_ratio
+            .map_or(session.position_secs(), |ratio| ratio * duration);
+        let video = session.video();
+        let maximize_icon = match is_maximized {
+            true => "icons/minimize.svg",
+            false => "icons/maximize.svg",
+        };
+        div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .px_4()
+            .pt_2()
+            .pb_3()
+            .child(render_seek_bar(
+                &self.seek_slider,
+                position,
+                duration,
+                theme,
+            ))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .child(
+                        render_play_button(session.status(), theme).on_click(cx.listener(
+                            |this, _, _, cx| {
+                                this.video_player
+                                    .update(cx, |video_player, cx| video_player.toggle_play(cx));
+                            },
+                        )),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .child(
+                                div()
+                                    .text_size(px(15.))
+                                    .font_weight(TypeRole::TitleSmall.emphasized_weight())
+                                    .text_color(theme.text_primary)
+                                    .truncate()
+                                    .child(video.title.clone()),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(13.))
+                                    .text_color(theme.text_muted)
+                                    .truncate()
+                                    .child(format_artist_names(video)),
+                            ),
+                    )
+                    .child(self.volume.clone())
+                    .child(
+                        IconButton::new("video-maximize", maximize_icon)
+                            .selector("video-maximize")
+                            .tone(IconTone::Secondary)
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.video_player.update(cx, |video_player, cx| {
+                                    video_player.set_maximized(!is_maximized, cx);
+                                });
+                            })),
+                    )
+                    .child(
+                        IconButton::new("video-close", "icons/x.svg")
+                            .selector("video-close")
+                            .tone(IconTone::Secondary)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.video_player
+                                    .update(cx, |video_player, cx| video_player.close(cx));
+                            })),
+                    ),
+            )
+    }
+}
+
+fn measure_panel_width(viewport: Size<Pixels>) -> f32 {
+    let width = f32::from(viewport.width) - 2. * PANEL_MARGIN;
+    let height = f32::from(viewport.height) - 2. * PANEL_MARGIN - PANEL_CONTROLS_HEIGHT;
+    width.min(height * ASPECT_RATIO).clamp(0., PANEL_MAX_WIDTH)
+}
+
+impl Render for VideoView {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let video_player = self.video_player.read(cx);
+        let Some(session) = video_player.session().cloned() else {
+            return div().absolute().into_any_element();
+        };
+        let is_maximized = video_player.is_maximized();
+        let surface = video_player.surface().clone();
+        let theme = *DerivedTheme::global(cx);
+        let stage = div()
+            .relative()
+            .overflow_hidden()
+            .bg(black())
+            .child(surface)
+            .children(render_status(session.status(), session.message()));
+        let controls = self.render_controls(&session, is_maximized, &theme, cx);
+        let body = match is_maximized {
+            true => div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .child(stage.flex_1().min_h_0())
+                .child(controls.bg(theme.bg_elevated)),
+            false => {
+                let width = measure_panel_width(window.viewport_size());
+                div()
+                    .debug_selector(|| "video-panel".into())
+                    .w(px(width))
+                    .rounded_lg()
+                    .overflow_hidden()
+                    .shadow_lg()
+                    .bg(theme.bg_elevated)
+                    .child(stage.w_full().h(px(width / ASPECT_RATIO)))
+                    .child(controls)
+            }
+        };
+        div()
+            .id("video-player")
+            .debug_selector(|| "video-player".into())
+            .absolute()
+            .inset_0()
+            .occlude()
+            .flex()
+            .items_center()
+            .justify_center()
+            .map(|this| match is_maximized {
+                true => this.bg(black()),
+                false => this.bg(black().opacity(0.7)),
+            })
+            .child(body)
+            .into_any_element()
+    }
+}

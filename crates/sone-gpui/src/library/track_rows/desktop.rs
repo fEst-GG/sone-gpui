@@ -16,6 +16,7 @@ use crate::navigation::{AppView, ViewSelected};
 use crate::offline::render_row_badge;
 use crate::pages::links::render_artist_links;
 use crate::playlist_drop::{make_draggable, PlaylistDrag};
+use crate::video::VideoPlayer;
 
 fn render_album_link<V: EventEmitter<ViewSelected> + 'static>(
     index: usize,
@@ -66,6 +67,7 @@ pub(super) fn render_desktop_row<V: EventEmitter<ViewSelected> + 'static>(
     let track = &target.track;
     let badge = render_row_badge(track.id, &theme, cx);
     let menu_target = target.clone();
+    let video = is_video.then(|| track.clone());
     let drag = PlaylistDrag::for_track(track);
     let hover_bg = theme.hl_faint;
     let RowPlayback {
@@ -102,7 +104,9 @@ pub(super) fn render_desktop_row<V: EventEmitter<ViewSelected> + 'static>(
                 .cursor_pointer()
                 .hover(move |style| style.bg(hover_bg))
                 .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
-                    if !is_active {
+                    if let Some(video) = &video {
+                        VideoPlayer::open_global(video.clone(), cx);
+                    } else if !is_active {
                         on_play(this, index, window, cx);
                     } else if event.click_count() == 1 {
                         player.update(cx, |player, cx| player.toggle_play(cx));

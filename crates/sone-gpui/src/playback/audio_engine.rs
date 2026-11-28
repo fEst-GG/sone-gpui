@@ -4,6 +4,7 @@ use std::sync::{mpsc, Arc, Mutex};
 use sone_audio::audio::AudioPlayer;
 use sone_audio::pipeline_probe::PipelineProbe;
 use sone_audio::signal_path::SignalPathTracker;
+use sone_audio::video::VideoSink;
 use sone_audio::EventSink;
 use sone_net::ProxySettings;
 use tidal_client::tidal_api::StreamInfo;
@@ -49,6 +50,9 @@ impl EventSink for ChannelEventSink {
 #[derive(Debug, Clone, PartialEq)]
 pub enum AudioCall {
     Play {
+        uri: String,
+    },
+    PlayVideo {
         uri: String,
     },
     Stop,
@@ -311,6 +315,25 @@ impl AudioCommandQueue {
             }
             None => self.send(move |audio_player| job.run(audio_player)),
         }
+    }
+
+    pub fn play_video(
+        &self,
+        uri: String,
+        sink: Arc<dyn VideoSink>,
+        reply: oneshot::Sender<Result<(), String>>,
+    ) {
+        if self.record(AudioCall::PlayVideo { uri: uri.clone() }) {
+            let _ = reply.send(Ok(()));
+            return;
+        }
+        self.send(move |audio_player| {
+            let result = audio_player
+                .set_normalization_gain(1.)
+                .and_then(|()| audio_player.play_video(&uri, sink));
+            let _ = reply.send(result.clone());
+            result
+        });
     }
 
     pub fn query_position(&self, reply: oneshot::Sender<Result<f32, String>>) {

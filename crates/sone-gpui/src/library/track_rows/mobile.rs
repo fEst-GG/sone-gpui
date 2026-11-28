@@ -15,6 +15,7 @@ use crate::motion::render_bounce_bars;
 use crate::navigation::ViewSelected;
 use crate::offline::render_row_badge;
 use crate::pages::links::render_artist_links;
+use crate::video::VideoPlayer;
 
 pub(super) fn render_mobile_row<V: EventEmitter<ViewSelected> + 'static>(
     props: RowProps,
@@ -41,6 +42,7 @@ pub(super) fn render_mobile_row<V: EventEmitter<ViewSelected> + 'static>(
         is_playing_here,
     } = playback;
     let menu_target = target.clone();
+    let video = is_video.then(|| track.clone());
     let cover = div()
         .relative()
         .size_full()
@@ -116,7 +118,9 @@ pub(super) fn render_mobile_row<V: EventEmitter<ViewSelected> + 'static>(
         .with_inert(!is_playable);
     let row = match is_playable {
         true => row.on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
-            if !is_active {
+            if let Some(video) = &video {
+                VideoPlayer::open_global(video.clone(), cx);
+            } else if !is_active {
                 on_play(this, index, window, cx);
             } else if event.click_count() == 1 {
                 player.update(cx, |player, cx| player.toggle_play(cx));

@@ -16,6 +16,7 @@ use super::play::{self, parse_tracks, play_media};
 use crate::appearance::DerivedTheme;
 use crate::navigation::{AppView, ViewSelected};
 use crate::playback::{PlaybackSource, Player};
+use crate::video::VideoPlayer;
 
 mod header;
 
@@ -82,7 +83,8 @@ impl CardRow {
             ItemAction::Open(view) => cx.emit(ViewSelected(view)),
             ItemAction::OpenUrl(url) => cx.open_url(&url),
             ItemAction::PlayTrack => self.play_track(item, cx),
-            ItemAction::PlayVideo | ItemAction::None => {}
+            ItemAction::PlayVideo => VideoPlayer::open_item(item, cx),
+            ItemAction::None => {}
         }
     }
 

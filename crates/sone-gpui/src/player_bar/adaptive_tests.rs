@@ -71,7 +71,10 @@ fn open_at(
 ) -> (FakeTidal, Entity<Player>, &mut VisualTestContext) {
     let server = connect_library(cx, |_| {});
     let (player, _, cx) = build_player_bar(cx);
-    cx.update(|_, cx| MaximizedPlayer::init(player.clone(), cx));
+    cx.update(|_, cx| {
+        MaximizedPlayer::init(player.clone(), cx);
+        crate::video::VideoPlayer::init(player.clone(), cx);
+    });
     play_lossless_track(&player, cx);
     resize(cx, width);
     (server, player, cx)

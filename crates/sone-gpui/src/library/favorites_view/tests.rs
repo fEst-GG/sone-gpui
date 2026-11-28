@@ -240,6 +240,28 @@ fn the_videos_tab_shows_the_favorite_videos(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_video_card_opens_its_video(cx: &mut TestAppContext) {
+    open_library(cx, |store| {
+        store_favorites(store, FavoriteKind::Video, &[(9, "Clip", "2026-01-01")]);
+    });
+    mark_synced(cx);
+    let (_, cx) = open_view(cx);
+    click(cx, "favorites-Videos");
+
+    click(cx, "video-card-9");
+
+    let opened_id = cx.update(|_, cx| {
+        let video_player = crate::video::VideoPlayer::global(cx);
+        let id = video_player
+            .read(cx)
+            .session()
+            .map(|session| session.video().id);
+        id
+    });
+    assert_eq!(opened_id, Some(9));
+}
+
+#[gpui_kit::test]
 fn an_empty_collection_says_so(cx: &mut TestAppContext) {
     open_library(cx, |_| {});
     mark_synced(cx);

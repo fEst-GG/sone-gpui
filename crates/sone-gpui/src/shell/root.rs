@@ -27,6 +27,7 @@ use crate::reports::PlayReports;
 use crate::settings_sheet::{RefreshRequested, SettingsHost, SettingsSheet, SheetClosed, TabId};
 use crate::signal_path::SignalPathView;
 use crate::toast::Toaster;
+use crate::video::{VideoPlayer, VideoView};
 use crate::window_chrome::{render_resize_edges, render_title_bar, TitleBarMode};
 use crate::window_layout::AdaptiveLayout;
 
@@ -40,6 +41,7 @@ pub struct RootView {
     screen: Screen,
     player: Entity<Player>,
     maximized: Entity<MaximizedView>,
+    video: Entity<VideoView>,
     signal_path: Entity<SignalPathView>,
     proxy_notice: Entity<ProxyNotice>,
     settings_sheet: Option<(Entity<SettingsSheet>, Subscription)>,
@@ -84,6 +86,7 @@ impl RootView {
             },
         );
         let maximized = cx.new(|cx| MaximizedView::new(player.clone(), window, cx));
+        let video = cx.new(|cx| VideoView::new(player.clone(), cx));
         let signal_path = cx.new(|cx| SignalPathView::new(player.clone(), cx));
         let proxy_notice = cx.new(|cx| ProxyNotice::new(is_signed_in, cx));
         let proxy_notice_subscription =
@@ -97,6 +100,7 @@ impl RootView {
             window_handle: window.window_handle(),
             screen: Screen::Login(cx.new(|_| Login::new())),
             maximized,
+            video,
             signal_path,
             proxy_notice,
             settings_sheet: None,
@@ -326,6 +330,7 @@ impl RootView {
         clear_images(cx);
         Drawer::global(cx).update(cx, |drawer, cx| drawer.close(cx));
         MaximizedPlayer::global(cx).update(cx, |state, cx| state.set_open(false, cx));
+        VideoPlayer::global(cx).update(cx, |video, cx| video.close(cx));
         SettingsHost::global(cx).update(cx, |host, cx| host.close(cx));
         self.dismiss_menus(cx);
         FeedUnseen::global(cx).update(cx, |feed_unseen, cx| feed_unseen.reset(cx));
@@ -375,6 +380,7 @@ impl Render for RootView {
             root = root.children(render_resize_edges(window));
         }
         root.child(self.maximized.clone())
+            .child(self.video.clone())
             .child(self.signal_path.clone())
             .children(self.settings_sheet.as_ref().map(|(sheet, _)| sheet.clone()))
             .child(render_pointer_exit_listener())

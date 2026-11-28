@@ -90,6 +90,7 @@ impl Player {
     }
 
     pub fn stop(&mut self, cx: &mut Context<Self>) {
+        let was_stopped = self.is_stopped;
         self.report_stopped(cx);
         self.is_start_chosen = true;
         self.play_generation += 1;
@@ -109,8 +110,18 @@ impl Player {
         self.stream_info = None;
         self.pending_stream_info = None;
         self.schedule_position_save(cx);
-        AppState::global(cx).audio_commands.stop();
+        if !was_stopped {
+            AppState::global(cx).audio_commands.stop();
+        }
         cx.notify();
+    }
+
+    pub fn suspend(&mut self, cx: &mut Context<Self>) {
+        if self.is_stopped {
+            return;
+        }
+        self.restored_position_secs = Some(self.position_secs);
+        self.stop(cx);
     }
 
     pub(super) fn begin_pending(&mut self, pending: PendingPlay, cx: &mut Context<Self>) {

@@ -4,9 +4,10 @@ use gpui_kit::{
     VisualTestContext,
 };
 
-use super::{open_server_playlist, redraw};
+use super::{open_playlist, open_server_playlist, redraw};
 use crate::collection::test_support::{connect_library, PLAYBACK_MANIFEST_QUERY};
 use crate::playback::Player;
+use crate::video::VideoPlayer;
 
 fn play_first_row<'a>(
     cx: &'a mut TestAppContext,
@@ -93,4 +94,28 @@ fn the_play_button_of_a_paused_playlist_resumes_it(cx: &mut TestAppContext) {
     redraw(cx);
 
     assert_eq!(read_playback(&player, cx), (Some(1), true));
+}
+
+#[gpui_kit::test]
+fn a_click_on_a_video_row_opens_the_video_and_leaves_the_queue(cx: &mut TestAppContext) {
+    let (view, cx) = open_playlist(cx);
+    view.update(cx, |view, cx| {
+        view.tracks[0].item_type = Some("video".into());
+        cx.notify();
+    });
+    redraw(cx);
+    let player = view.read_with(cx, |view, _| view.player.clone());
+
+    click_row(cx, "track-row-0", 1);
+
+    let opened_id = cx.update(|_, cx| {
+        let video_player = VideoPlayer::global(cx);
+        let id = video_player
+            .read(cx)
+            .session()
+            .map(|session| session.video().id);
+        id
+    });
+    assert_eq!(opened_id, Some(0));
+    assert_eq!(read_playback(&player, cx), (None, false));
 }

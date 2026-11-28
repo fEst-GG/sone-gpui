@@ -8,6 +8,7 @@ pub struct MaximizedPlayer {
     player: Entity<Player>,
     is_open: bool,
     is_lyrics_shown: bool,
+    is_video_playing: bool,
     _player_observation: Subscription,
 }
 
@@ -28,6 +29,7 @@ impl MaximizedPlayer {
             player,
             is_open: false,
             is_lyrics_shown: false,
+            is_video_playing: false,
         });
         cx.set_global(GlobalMaximizedPlayer(state));
     }
@@ -55,9 +57,15 @@ impl MaximizedPlayer {
         cx.notify();
     }
 
+    pub fn set_video_playing(&mut self, is_video_playing: bool, cx: &mut Context<Self>) {
+        self.is_video_playing = is_video_playing;
+        self.update_idle_inhibition(cx);
+    }
+
     fn update_idle_inhibition(&self, cx: &mut Context<Self>) {
         let is_playing = self.player.read(cx).is_playing();
-        IdleInhibition::set(is_playing, is_playing && self.is_open, cx);
+        let is_screen_needed = (is_playing && self.is_open) || self.is_video_playing;
+        IdleInhibition::set(is_playing || self.is_video_playing, is_screen_needed, cx);
     }
 
     pub fn toggle_lyrics(&mut self, cx: &mut Context<Self>) {

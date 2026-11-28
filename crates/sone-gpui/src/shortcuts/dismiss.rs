@@ -6,6 +6,7 @@ use crate::now_playing::Drawer;
 use crate::settings_sheet::SettingsHost;
 use crate::shortcuts_modal::ShortcutsModal;
 use crate::signal_path::SignalPathPanel;
+use crate::video::VideoPlayer;
 
 pub fn dismiss_topmost(window: &mut Window, cx: &mut App) {
     if cx.has_active_drag() {
@@ -28,6 +29,13 @@ pub fn dismiss_topmost(window: &mut Window, cx: &mut App) {
     let signal_path = SignalPathPanel::global(cx);
     if signal_path.read(cx).is_open() {
         signal_path.update(cx, |panel, cx| panel.close(cx));
+        return;
+    }
+    if let Some(video) = VideoPlayer::try_global(cx).filter(|video| video.read(cx).is_open()) {
+        video.update(cx, |video, cx| match video.is_maximized() {
+            true => video.set_maximized(false, cx),
+            false => video.close(cx),
+        });
         return;
     }
     let maximized = MaximizedPlayer::global(cx);

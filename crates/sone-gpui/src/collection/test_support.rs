@@ -52,6 +52,7 @@ fn install(state: AppState, cx: &mut App, fill: impl FnOnce(&LibraryStore)) {
     ShortcutsModal::init(cx);
     DeepLinks::init(cx);
     MaximizedPlayer::init(player.clone(), cx);
+    crate::video::VideoPlayer::init(player.clone(), cx);
     MiniPlayer::init(player.clone(), cx);
     MenuHost::init(player, cx);
 }

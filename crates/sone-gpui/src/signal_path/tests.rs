@@ -59,7 +59,10 @@ fn open_root(cx: &mut TestAppContext) -> (Fixture, &mut VisualTestContext) {
         name: "Road".into(),
     };
     player.update(cx, |player, cx| player.play_queue(tracks, 0, source, cx));
-    cx.update(|cx| MaximizedPlayer::init(player.clone(), cx));
+    cx.update(|cx| {
+        MaximizedPlayer::init(player.clone(), cx);
+        crate::video::VideoPlayer::init(player.clone(), cx);
+    });
     let panel = cx.update(|cx| SignalPathPanel::global(cx));
     let (_, cx) = cx.add_window_view(|window, cx| {
         let root = cx.new(|cx| RootView::new(true, TitleBarMode::Native, player, window, cx));
