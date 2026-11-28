@@ -29,6 +29,7 @@ impl DisplayName {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MenuEntry {
     Settings,
+    TvMode,
     Shortcuts,
     About,
 }
@@ -37,6 +38,7 @@ impl MenuEntry {
     pub fn label(self) -> &'static str {
         match self {
             MenuEntry::Settings => "Settings",
+            MenuEntry::TvMode => "TV mode",
             MenuEntry::Shortcuts => "Shortcuts",
             MenuEntry::About => "About",
         }
@@ -45,6 +47,7 @@ impl MenuEntry {
     fn icon(self) -> &'static str {
         match self {
             MenuEntry::Settings => "icons/settings.svg",
+            MenuEntry::TvMode => "icons/tv.svg",
             MenuEntry::Shortcuts => "icons/keyboard.svg",
             MenuEntry::About => "icons/info.svg",
         }
@@ -193,6 +196,7 @@ impl UserMenu {
             .children(self.render_output_rows(cx))
             .child(render_menu_divider(theme))
             .child(self.render_entry(MenuEntry::Settings, cx))
+            .child(self.render_entry(MenuEntry::TvMode, cx))
             .child(render_menu_divider(theme))
             .child(self.render_entry(MenuEntry::Shortcuts, cx))
             .child(render_menu_divider(theme))

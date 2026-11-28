@@ -5,7 +5,7 @@ mod stream;
 mod surface;
 mod tasks;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 mod view;
 
 use std::sync::Arc;

@@ -42,6 +42,8 @@ use gpui_kit::*;
 use crate::navigation::{AppView, ViewReplaced, ViewSelected};
 use crate::playback::Player;
 
+pub(crate) use card_row::{play_row_track, resolve_section_hint};
+pub(crate) use home::HomeFeedCache;
 pub use loading::CurrentUser;
 
 pub fn reset_caches(cx: &mut App) {

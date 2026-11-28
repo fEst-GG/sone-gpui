@@ -17,6 +17,7 @@ use crate::redraw::render_cached;
 use crate::settings_sheet::{SettingsHost, TabId};
 use crate::shortcuts::{self, ActionId};
 use crate::shortcuts_modal::ShortcutsModal;
+use crate::tv::TvMode;
 use crate::window_layout::{AdaptiveLayout, LayoutClass};
 
 mod deep_link;
@@ -155,6 +156,7 @@ impl Layout {
     pub(super) fn open_entry_view(&mut self, entry: MenuEntry, cx: &mut Context<Self>) {
         match entry {
             MenuEntry::Settings => self.open_settings(TabId::Playback, cx),
+            MenuEntry::TvMode => TvMode::global(cx).update(cx, |mode, cx| mode.set_on(true, cx)),
             MenuEntry::Shortcuts => {
                 ShortcutsModal::global(cx).update(cx, |modal, cx| modal.open(cx))
             }

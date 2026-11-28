@@ -50,6 +50,7 @@ fn install(state: AppState, cx: &mut App, fill: impl FnOnce(&LibraryStore)) {
     SignalPathPanel::init(cx);
     SettingsHost::init(cx);
     ShortcutsModal::init(cx);
+    crate::tv::TvMode::init(false, cx);
     DeepLinks::init(cx);
     MaximizedPlayer::init(player.clone(), cx);
     crate::video::VideoPlayer::init(player.clone(), cx);

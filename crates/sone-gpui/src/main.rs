@@ -58,6 +58,7 @@ mod tab;
 mod test_scope;
 mod toast;
 mod tray;
+mod tv;
 mod video;
 mod window_chrome;
 mod window_layout;
@@ -104,6 +105,10 @@ fn main() {
         std::env::set_var("SOUP_FORCE_HTTP1", "1");
     }
     let deep_link = deep_link::find_in_args(std::env::args().skip(1));
+    let is_tv_requested = tv::requests_tv_mode(
+        std::env::args().skip(1),
+        std::env::var("SONE_TV_MODE").ok().as_deref(),
+    );
     if single_instance::forward_launch(&single_instance::SessionBus, deep_link.as_deref()) {
         return;
     }
@@ -225,6 +230,7 @@ fn main() {
             SignalPathPanel::init(cx);
             SettingsHost::init(cx);
             ShortcutsModal::init(cx);
+            tv::TvMode::init(is_tv_requested, cx);
             DeepLinks::init(cx);
             if let Some(url) = deep_link {
                 DeepLinks::global(cx).update(cx, |deep_links, cx| deep_links.receive(url, cx));

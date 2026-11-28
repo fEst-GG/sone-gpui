@@ -42,7 +42,7 @@ fn serve_video(server: &FakeTidal, manifest: Value) {
     );
 }
 
-fn serve_clear_video(server: &FakeTidal) {
+pub(crate) fn serve_clear_video(server: &FakeTidal) {
     serve_video(
         server,
         json!({ "urls": [HLS_URL], "encryptionType": "NONE" }),
@@ -60,7 +60,7 @@ fn open_view(cx: &mut TestAppContext) -> (FakeTidal, Entity<Player>, &mut Visual
     (server, player, cx)
 }
 
-fn find_video_player(cx: &mut VisualTestContext) -> Entity<VideoPlayer> {
+pub(crate) fn find_video_player(cx: &mut VisualTestContext) -> Entity<VideoPlayer> {
     cx.update(|_, cx| VideoPlayer::global(cx))
 }
 
@@ -70,7 +70,7 @@ fn read_status(cx: &mut VisualTestContext) -> Option<VideoStatus> {
     })
 }
 
-fn open_video(cx: &mut VisualTestContext, status: VideoStatus) {
+pub(crate) fn open_video(cx: &mut VisualTestContext, status: VideoStatus) {
     cx.update(|_, cx| VideoPlayer::open_global(make_track(VIDEO_ID, "video"), cx));
     wait_until(cx, |cx| read_status(cx) == Some(status));
 }

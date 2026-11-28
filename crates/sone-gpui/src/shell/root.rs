@@ -27,6 +27,7 @@ use crate::reports::PlayReports;
 use crate::settings_sheet::{RefreshRequested, SettingsHost, SettingsSheet, SheetClosed, TabId};
 use crate::signal_path::SignalPathView;
 use crate::toast::Toaster;
+use crate::tv::{TvMode, TvShell};
 use crate::video::{VideoPlayer, VideoView};
 use crate::window_chrome::{render_resize_edges, render_title_bar, TitleBarMode};
 use crate::window_layout::AdaptiveLayout;
@@ -45,6 +46,7 @@ pub struct RootView {
     signal_path: Entity<SignalPathView>,
     proxy_notice: Entity<ProxyNotice>,
     settings_sheet: Option<(Entity<SettingsSheet>, Subscription)>,
+    tv_shell: Option<Entity<TvShell>>,
     mini_view: Option<AnyView>,
     is_signing_out: bool,
     title_bar_mode: TitleBarMode,
@@ -54,6 +56,7 @@ pub struct RootView {
     _refresh_subscription: Subscription,
     _proxy_notice_subscription: Subscription,
     _deep_link_subscription: Subscription,
+    _tv_subscription: Subscription,
     _window_subscriptions: Vec<Subscription>,
     _login_subscription: Option<Subscription>,
     _logout_subscription: Option<Subscription>,
@@ -96,6 +99,7 @@ impl RootView {
         let deep_link_subscription = cx.observe(&DeepLinks::global(cx), |this, _, cx| {
             this.open_pending_deep_link(cx)
         });
+        let tv_subscription = cx.observe(&TvMode::global(cx), |this, _, cx| this.sync_tv_shell(cx));
         let mut root = Self {
             window_handle: window.window_handle(),
             screen: Screen::Login(cx.new(|_| Login::new())),
@@ -104,6 +108,7 @@ impl RootView {
             signal_path,
             proxy_notice,
             settings_sheet: None,
+            tv_shell: None,
             mini_view: None,
             player,
             is_signing_out: false,
@@ -114,6 +119,7 @@ impl RootView {
             _refresh_subscription: refresh_subscription,
             _proxy_notice_subscription: proxy_notice_subscription,
             _deep_link_subscription: deep_link_subscription,
+            _tv_subscription: tv_subscription,
             _window_subscriptions: Self::observe_window(window, cx),
             _login_subscription: None,
             _logout_subscription: None,
@@ -223,6 +229,7 @@ impl RootView {
         self._login_subscription = None;
         self.open_pending_deep_link(cx);
         self.verify_session(true, cx);
+        self.sync_tv_shell(cx);
         cx.notify();
     }
 
@@ -233,6 +240,7 @@ impl RootView {
         let layout = layout.clone();
         let url = DeepLinks::global(cx).update(cx, |deep_links, _| deep_links.take_pending());
         if let Some(url) = url {
+            TvMode::global(cx).update(cx, |mode, cx| mode.set_on(false, cx));
             layout.update(cx, |layout, cx| layout.open_deep_link(&url, cx));
         }
     }
@@ -348,6 +356,7 @@ impl RootView {
         self.screen = Screen::Login(login);
         self.proxy_notice
             .update(cx, |notice, cx| notice.set_offers_settings(false, cx));
+        self.sync_tv_shell(cx);
         cx.notify();
     }
 }
@@ -361,7 +370,10 @@ impl Render for RootView {
         let theme = *DerivedTheme::global(cx);
         let content = match &self.screen {
             Screen::Login(login) => login.clone().into_any_element(),
-            Screen::Library(layout) => layout.clone().into_any_element(),
+            Screen::Library(layout) => match &self.tv_shell {
+                Some(tv_shell) => tv_shell.clone().into_any_element(),
+                None => layout.clone().into_any_element(),
+            },
         };
         let mut root = div()
             .relative()
@@ -390,6 +402,8 @@ impl Render for RootView {
             .into_any_element()
     }
 }
+
+mod tv_mode;
 
 #[cfg(test)]
 mod session_tests;
