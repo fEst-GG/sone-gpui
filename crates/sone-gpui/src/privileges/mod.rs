@@ -58,8 +58,8 @@ impl Privileges {
         let is_online = !library.read(cx).is_unreachable();
         AppState::global(cx).privileges.set_online(is_online);
         let subscriptions = [
-            cx.subscribe(&player, |_, _, event: &PlayEvent, cx| {
-                Self::handle_event(event, cx)
+            cx.subscribe(&player, |this, _, event: &PlayEvent, cx| {
+                this.handle_event(event, cx)
             }),
             cx.observe(&library, |this, library, cx| {
                 let is_online = !library.read(cx).is_unreachable();
@@ -77,10 +77,11 @@ impl Privileges {
         }
     }
 
-    fn handle_event(event: &PlayEvent, cx: &mut App) {
+    fn handle_event(&self, event: &PlayEvent, cx: &mut Context<Self>) {
         let privileges = AppState::global(cx).privileges.clone();
+        let is_playing = self.player.read(cx).is_playing();
         match event {
-            PlayEvent::Started(start) if start.is_chosen_by_user => {
+            PlayEvent::Started(start) if start.is_chosen_by_user && is_playing => {
                 privileges.notify_user_action();
                 Self::clear_other_device(cx);
             }
@@ -100,7 +101,10 @@ impl Privileges {
         OtherDevice::global(cx).update(cx, |device, cx| device.clear(cx));
     }
 
-    fn handle_takeover(&mut self, notice: TakeoverNotice, cx: &mut Context<Self>) {
+    pub(super) fn handle_takeover(&mut self, notice: TakeoverNotice, cx: &mut Context<Self>) {
+        if notice.epoch != AppState::global(cx).privileges.epoch() {
+            return;
+        }
         let session = OtherSession::from(notice);
         let name = session.device_name().to_string();
         OtherDevice::global(cx).update(cx, |device, cx| device.show(session, cx));

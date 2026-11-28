@@ -4,6 +4,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use crate::appearance::{DerivedTheme, TypeRole};
+use crate::privileges::{OtherDevice, OTHER_DEVICE_BAR_HEIGHT};
 
 const TOAST_DURATION: Duration = Duration::from_secs(3);
 const ENTER_DURATION: Duration = Duration::from_millis(250);
@@ -30,10 +31,10 @@ struct Toast {
     _dismiss_task: Task<()>,
 }
 
-#[derive(Default)]
 pub struct Toaster {
     toasts: Vec<Toast>,
     next_id: usize,
+    _other_device_observation: Option<Subscription>,
 }
 
 struct GlobalToaster(Entity<Toaster>);
@@ -42,7 +43,12 @@ impl Global for GlobalToaster {}
 
 impl Toaster {
     pub fn init(cx: &mut App) {
-        let toaster = cx.new(|_| Self::default());
+        let toaster = cx.new(|cx| Self {
+            toasts: Vec::new(),
+            next_id: 0,
+            _other_device_observation: OtherDevice::try_global(cx)
+                .map(|device| cx.observe(&device, |_, _, cx| cx.notify())),
+        });
         cx.set_global(GlobalToaster(toaster));
     }
 
@@ -240,9 +246,13 @@ impl Render for Toaster {
             .rev()
             .map(|toast| self.render_toast(toast, &theme, cx).into_any_element())
             .collect();
+        let has_other_device =
+            OtherDevice::try_global(cx).is_some_and(|device| device.read(cx).session().is_some());
+        let bottom = BOTTOM_OFFSET + f32::from(has_other_device) * OTHER_DEVICE_BAR_HEIGHT;
         div()
+            .debug_selector(|| "toasts".into())
             .absolute()
-            .bottom(px(BOTTOM_OFFSET))
+            .bottom(px(bottom))
             .left_0()
             .right_0()
             .flex()

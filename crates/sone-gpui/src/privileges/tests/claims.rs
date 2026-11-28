@@ -52,6 +52,8 @@ fn a_track_that_starts_by_itself_does_not_claim_them(cx: &mut TestAppContext) {
 fn a_downloaded_track_claims_them_like_a_streamed_one(cx: &mut TestAppContext) {
     let (fixture, cx) = open(cx);
     sign_in(&fixture, cx);
+    play(&fixture, &[1], cx);
+    wait_until(cx, |_| read_sent_types(&fixture) == [r#""USER_ACTION""#]);
     let track = make_tracks(&[1]).remove(0);
 
     fixture.player.update(cx, |_, cx| {
@@ -65,5 +67,5 @@ fn a_downloaded_track_claims_them_like_a_streamed_one(cx: &mut TestAppContext) {
         cx.emit(PlayEvent::Resumed { position_secs: 0. });
     });
 
-    assert_eq!(count_settled_messages(&fixture, cx), 2);
+    assert_eq!(count_settled_messages(&fixture, cx), 3);
 }

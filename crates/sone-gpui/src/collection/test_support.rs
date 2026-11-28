@@ -39,9 +39,9 @@ fn install(state: AppState, cx: &mut App, fill: impl FnOnce(&LibraryStore)) {
     apply_theme(DEFAULT_THEME, cx);
     cx.set_global(state);
     cx.set_global(ArtworkCache::default());
+    OtherDevice::init(cx);
     Toaster::init(cx);
     Drawer::init(cx);
-    OtherDevice::init(cx);
     Library::init(cx);
     Downloads::init(cx);
     let (_, events) = tokio::sync::mpsc::unbounded_channel();

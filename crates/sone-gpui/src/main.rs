@@ -167,9 +167,9 @@ fn main() {
             restore_country(&state);
             state.offline.set_quality_ceiling(&settings.max_quality);
             cx.set_global(state);
+            OtherDevice::init(cx);
             Toaster::init(cx);
             Drawer::init(cx);
-            OtherDevice::init(cx);
             Library::init(cx);
             Downloads::init(cx);
             audio_player.set_media_opener(Arc::new(OfflineOpener::new(

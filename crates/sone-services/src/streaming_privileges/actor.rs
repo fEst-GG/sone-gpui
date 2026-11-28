@@ -1,4 +1,5 @@
 use std::future::Future;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -35,6 +36,8 @@ struct Context {
     state: State,
     attempt: u32,
     plan_changes: watch::Receiver<u64>,
+    epoch: Arc<AtomicU64>,
+    session_epoch: u64,
 }
 
 pub(super) async fn run(
@@ -42,6 +45,7 @@ pub(super) async fn run(
     http: ProxiedHttp,
     options: PrivilegesOptions,
     commands: UnboundedReceiver<Command>,
+    epoch: Arc<AtomicU64>,
 ) {
     let mut context = Context {
         host,
@@ -56,6 +60,8 @@ pub(super) async fn run(
             pending_action_ms: None,
         },
         attempt: 0,
+        epoch,
+        session_epoch: 0,
     };
     loop {
         if !context.state.is_wanted() {
@@ -133,6 +139,7 @@ impl Context {
     }
 
     async fn run_session(&mut self) -> Outcome {
+        self.session_epoch = self.epoch.load(Ordering::SeqCst);
         self.plan_changes.mark_unchanged();
         self.state.stage = Stage::AddressRequest;
         let host = self.host.clone();
@@ -252,6 +259,7 @@ impl Context {
                     self.host.on_revoked(TakeoverNotice {
                         device,
                         started_at_ms,
+                        epoch: self.session_epoch,
                     });
                 }
                 false

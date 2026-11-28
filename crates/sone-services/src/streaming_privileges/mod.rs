@@ -5,6 +5,7 @@ mod state;
 #[cfg(test)]
 mod tests;
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -25,6 +26,7 @@ pub enum UrlError {
 pub struct TakeoverNotice {
     pub device: Option<String>,
     pub started_at_ms: Option<u64>,
+    pub epoch: u64,
 }
 
 #[async_trait]
@@ -65,6 +67,7 @@ pub(crate) enum Command {
 #[derive(Clone)]
 pub struct StreamingPrivileges {
     commands: UnboundedSender<Command>,
+    epoch: Arc<AtomicU64>,
 }
 
 impl StreamingPrivileges {
@@ -75,8 +78,13 @@ impl StreamingPrivileges {
         options: PrivilegesOptions,
     ) -> Self {
         let (commands, receiver) = unbounded_channel();
-        runtime.spawn(actor::run(host, http, options, receiver));
-        Self { commands }
+        let epoch = Arc::new(AtomicU64::new(0));
+        runtime.spawn(actor::run(host, http, options, receiver, epoch.clone()));
+        Self { commands, epoch }
+    }
+
+    pub fn epoch(&self) -> u64 {
+        self.epoch.load(Ordering::SeqCst)
     }
 
     pub fn connect(&self) {
@@ -84,6 +92,7 @@ impl StreamingPrivileges {
     }
 
     pub fn disconnect(&self) {
+        self.epoch.fetch_add(1, Ordering::SeqCst);
         self.send(Command::Disconnect);
     }
 

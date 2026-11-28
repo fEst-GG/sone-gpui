@@ -107,8 +107,23 @@ async fn a_takeover_reaches_the_host_with_its_start_time() {
         TakeoverNotice {
             device: Some("Phone".into()),
             started_at_ms: Some(1),
+            epoch: 0,
         }
     );
+}
+
+#[tokio::test]
+async fn a_takeover_from_before_a_disconnect_carries_the_old_epoch() {
+    let mut fixture = Fixture::start().await;
+    fixture.privileges.connect();
+    await_within(fixture.socket.wait_for_connections(1)).await;
+    fixture.socket.send(&make_takeover("other", "Phone"));
+    let notice = fixture.next_notice().await;
+
+    fixture.privileges.disconnect();
+
+    assert_eq!(notice.epoch, 0);
+    assert_eq!(fixture.privileges.epoch(), 1);
 }
 
 #[tokio::test]
