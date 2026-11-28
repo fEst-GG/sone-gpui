@@ -1,6 +1,7 @@
 mod chain;
 mod lrclib;
 mod matching;
+mod netease;
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;

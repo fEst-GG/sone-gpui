@@ -1,9 +1,12 @@
 mod chain;
+mod http;
 mod lrc;
 mod lrclib;
 mod matching;
+mod netease;
 #[cfg(test)]
 mod tests;
+mod yrc;
 
 use std::fmt;
 
@@ -12,6 +15,7 @@ use async_trait::async_trait;
 pub use chain::{LyricsChain, LyricsOutcome};
 pub use lrc::{find_active_line, find_active_word, format_lrc, parse_lrc, LrcLine, LrcWord};
 pub use lrclib::LrclibProvider;
+pub use netease::NeteaseProvider;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ProviderGroup {

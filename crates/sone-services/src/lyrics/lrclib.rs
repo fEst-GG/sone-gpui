@@ -1,21 +1,16 @@
 use std::time::Duration;
 
 use async_trait::async_trait;
-use reqwest::StatusCode;
 use serde::Deserialize;
 use sone_net::proxy_http::ProxiedHttp;
 
+use super::http::fetch_json;
 use super::lrc::parse_lrc;
 use super::matching::{clean_title, pick_best, Candidate};
 use super::{Lyrics, LyricsError, LyricsProvider, ProviderGroup, TrackQuery};
 
 const BASE_URL: &str = "https://lrclib.net";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(8);
-const USER_AGENT: &str = concat!(
-    "SONE/",
-    env!("CARGO_PKG_VERSION"),
-    " (https://github.com/fEst-GG/sone-gpui)"
-);
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -85,34 +80,14 @@ impl LrclibProvider {
         self
     }
 
-    async fn get_json<T: for<'de> Deserialize<'de>>(
+    async fn get_records<T: for<'de> serde::Deserialize<'de>>(
         &self,
         client: &reqwest::Client,
         path: &str,
         params: &[(&str, String)],
     ) -> Result<Option<T>, LyricsError> {
-        let response = client
-            .get(format!("{}{path}", self.base_url))
-            .header(reqwest::header::USER_AGENT, USER_AGENT)
-            .query(params)
-            .timeout(self.timeout)
-            .send()
-            .await
-            .map_err(|error| LyricsError(format!("LRCLIB request failed: {error}")))?;
-        match response.status() {
-            StatusCode::NOT_FOUND => return Ok(None),
-            status if !status.is_success() => {
-                return Err(LyricsError(format!("LRCLIB answered {status}")))
-            }
-            _ => {}
-        }
-        let body = response
-            .bytes()
-            .await
-            .map_err(|error| LyricsError(format!("LRCLIB body failed: {error}")))?;
-        serde_json::from_slice(&body)
-            .map(Some)
-            .map_err(|error| LyricsError(format!("LRCLIB answer is not lyrics: {error}")))
+        let url = format!("{}{path}", self.base_url);
+        fetch_json(client, "LRCLIB", &url, params, self.timeout).await
     }
 
     async fn search(
@@ -126,7 +101,7 @@ impl LrclibProvider {
             ("artist_name", query.artist.clone()),
         ];
         let Some(records) = self
-            .get_json::<Vec<Record>>(client, "/api/search", &params)
+            .get_records::<Vec<Record>>(client, "/api/search", &params)
             .await?
         else {
             return Ok(None);
@@ -172,7 +147,7 @@ impl LyricsProvider for LrclibProvider {
             params.push(("duration", query.duration_secs.to_string()));
         }
         let record = match self
-            .get_json::<Record>(&client, "/api/get", &params)
+            .get_records::<Record>(&client, "/api/get", &params)
             .await?
         {
             Some(record) => Some(record),
