@@ -814,16 +814,23 @@ fn the_mirrored_hyper_util_version_is_still_what_we_checked() {
 }
 
 #[test]
-fn a_launch_forwarded_to_the_running_instance_moves_no_offline_files() {
+fn a_launch_forwarded_to_the_running_instance_touches_no_shared_state() {
     let body = without_comments(&fs::read_to_string("src/main.rs").expect("read main.rs"));
     let forward_offset = body
-        .find("forward_open_uri(")
-        .expect("deep link forward present");
-    let migration_offset = body
-        .find("prepare_directory(")
-        .expect("offline migration present");
-    assert!(
-        forward_offset < migration_offset,
-        "forward the launch to the running instance before migrating the offline folder"
-    );
+        .find("forward_launch(")
+        .expect("launch forward present");
+    for shared_state in [
+        "create_dir_all(",
+        "LogSettings::new(",
+        "Crypto::new(",
+        "settings::load(",
+        "open_library_store(",
+        "prepare_directory(",
+    ] {
+        let offset = body.find(shared_state).expect(shared_state);
+        assert!(
+            forward_offset < offset,
+            "forward every launch to the running instance before `{shared_state}`"
+        );
+    }
 }

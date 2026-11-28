@@ -51,6 +51,7 @@ mod shell;
 mod shortcuts;
 mod shortcuts_modal;
 mod signal_path;
+mod single_instance;
 mod smooth_scroll;
 mod tab;
 #[cfg(test)]
@@ -102,10 +103,8 @@ fn main() {
         std::env::set_var("SOUP_FORCE_HTTP1", "1");
     }
     let deep_link = deep_link::find_in_args(std::env::args().skip(1));
-    if let Some(url) = &deep_link {
-        if sone_services::mpris::forward_open_uri(url) {
-            return;
-        }
+    if single_instance::forward_launch(&single_instance::SessionBus, deep_link.as_deref()) {
+        return;
     }
     let config_dir = dirs::config_dir()
         .unwrap_or_else(|| PathBuf::from("."))

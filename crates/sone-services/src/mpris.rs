@@ -74,20 +74,34 @@ fn resolve_bus_names() -> (&'static str, &'static str) {
     }
 }
 
+const FORWARD_TIMEOUT: Duration = Duration::from_secs(2);
+
 pub fn forward_open_uri(uri: &str) -> bool {
+    call_running_instance("org.mpris.MediaPlayer2.Player", "OpenUri", &(uri,))
+}
+
+pub fn forward_raise() -> bool {
+    call_running_instance("org.mpris.MediaPlayer2", "Raise", &())
+}
+
+fn call_running_instance<B>(interface: &str, method: &str, body: &B) -> bool
+where
+    B: serde::Serialize + zbus::zvariant::DynamicType,
+{
     let (bus_name, _) = resolve_bus_names();
     let destination = format!("org.mpris.MediaPlayer2.{bus_name}");
     zbus::block_on(async {
-        let Ok(connection) = zbus::Connection::session().await else {
+        let builder = zbus::connection::Builder::session().method_timeout(FORWARD_TIMEOUT);
+        let Ok(connection) = builder.build().await else {
             return false;
         };
         connection
             .call_method(
                 Some(destination.as_str()),
                 "/org/mpris/MediaPlayer2",
-                Some("org.mpris.MediaPlayer2.Player"),
-                "OpenUri",
-                &(uri,),
+                Some(interface),
+                method,
+                body,
             )
             .await
             .is_ok()
