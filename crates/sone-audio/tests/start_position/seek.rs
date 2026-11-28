@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
@@ -6,7 +8,7 @@ use sone_audio::EventSink;
 
 use super::{
     has_rendered_a_second, make_player, make_player_with, make_sources, media, poll_positions,
-    render_tracer, POLL_TIMEOUT, START_SECS, TEST_LOCK, TOLERANCE_SECS,
+    render_tracer, sources, POLL_TIMEOUT, START_SECS, TEST_LOCK, TOLERANCE_SECS, TRACK_SECS,
 };
 
 const SEEK_SECS: f32 = 4.;
@@ -74,6 +76,48 @@ fn a_settled_restored_start_seeks_like_any_other() {
             "{}: the position is {position_secs:.3}s after playing on from {SEEK_SECS}s",
             source.name
         );
+    }
+}
+
+#[test]
+fn a_seek_on_a_stream_whose_urls_expired_reports_the_error() {
+    let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = tempfile::tempdir().expect("tempdir");
+    let events = Arc::new(EventLog::default());
+    let player = make_player_with(events.clone());
+    let mut files = HashMap::from([(
+        "/track.flac".to_string(),
+        media::encode_ramp_flac(dir.path(), TRACK_SECS),
+    )]);
+    let dash = media::encode_dash(dir.path(), TRACK_SECS / 2);
+    if let Some(dash) = &dash {
+        files.extend(dash.files.clone());
+    }
+    let is_expired = Arc::new(AtomicBool::new(false));
+    let base_url = format!(
+        "http://127.0.0.1:{}",
+        sources::serve_until(files, Arc::clone(&is_expired))
+    );
+    let mut uris = vec![("progressive", format!("{base_url}/track.flac"))];
+    if let Some(dash) = &dash {
+        uris.push(("dash", media::make_dash_uri(dash, &base_url)));
+    }
+    for (name, uri) in uris {
+        is_expired.store(false, Ordering::Release);
+        let error_count = events.count("audio-error");
+        render_tracer::clear();
+        player.play_url(&uri, Some(START_SECS)).expect("play");
+        player.resume().expect("resume");
+        poll_positions(&player, has_rendered_a_second);
+        player.pause().expect("pause");
+        is_expired.store(true, Ordering::Release);
+
+        player.seek(SEEK_SECS).expect("seek");
+        player.resume().expect("resume");
+
+        let is_reported = events.wait_for("audio-error", error_count + 1);
+        player.stop().expect("stop");
+        assert!(is_reported, "{name}: the expired stream failed silently");
     }
 }
 

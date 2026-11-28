@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use gpui_kit::Context;
 use sone_core::SoneError;
 
@@ -9,6 +11,7 @@ use crate::signal_path::SignalPathPanel;
 use crate::toast::{ToastKind, Toaster};
 
 const SIGNAL_PATH_EVENT: &str = "signal-path-changed";
+const STREAM_RENEWAL_AGE: Duration = Duration::from_secs(60);
 
 impl Player {
     #[cfg(test)]
@@ -41,6 +44,7 @@ impl Player {
             return;
         }
         self.is_starting = false;
+        self.stream_start_time = Some(cx.background_executor().now());
         self.model.clear_checkpoint();
         self.stream_info = self.pending_stream_info.take();
         self.report_started(cx);
@@ -65,12 +69,32 @@ impl Player {
         if !is_local || self.is_stopped || self.current_track().is_none() {
             return false;
         }
+        self.restart_at(position_secs, false, cx);
+        true
+    }
+
+    fn renew_stream(&mut self, cx: &mut Context<Self>) -> bool {
+        let now = cx.background_executor().now();
+        let may_have_expired = self
+            .stream_start_time
+            .is_some_and(|start_time| now - start_time >= STREAM_RENEWAL_AGE);
+        if !may_have_expired {
+            return false;
+        }
+        log::info!(
+            "[playback] renewing the stream at {:.1}s",
+            self.position_secs
+        );
+        self.restart_at(self.position_secs, true, cx);
+        true
+    }
+
+    fn restart_at(&mut self, position_secs: f32, allows_local: bool, cx: &mut Context<Self>) {
         let is_playing = self.is_playing;
         self.should_keep_play = true;
         self.resume_position_secs = (position_secs > 0.).then_some(position_secs);
-        self.start_current(false, cx);
+        self.start_current(allows_local, cx);
         self.is_playing = is_playing;
-        true
     }
 
     pub(super) fn handle_audio_event(&mut self, event: AudioEvent, cx: &mut Context<Self>) {
@@ -126,7 +150,9 @@ impl Player {
             "audio-error" => {
                 log::error!("[playback] audio error: {payload}");
                 let is_file_error = payload.contains(r#""playback_error""#);
-                if !is_file_error || !self.replay_from_network(self.position_secs, cx) {
+                let is_restarted = is_file_error
+                    && (self.replay_from_network(self.position_secs, cx) || self.renew_stream(cx));
+                if !is_restarted {
                     Toaster::show(describe_audio_error(&payload), ToastKind::Error, cx);
                     self.stop(cx);
                 }

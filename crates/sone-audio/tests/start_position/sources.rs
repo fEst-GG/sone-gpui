@@ -1,17 +1,23 @@
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use sone_audio::local_media::{MediaOpener, MediaReader};
 
 pub fn serve(files: HashMap<String, Vec<u8>>) -> u16 {
+    serve_until(files, Arc::default())
+}
+
+pub fn serve_until(files: HashMap<String, Vec<u8>>, is_expired: Arc<AtomicBool>) -> u16 {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback");
     let port = listener.local_addr().expect("local addr").port();
     let files = Arc::new(files);
     std::thread::spawn(move || {
         for stream in listener.incoming().flatten() {
             let files = Arc::clone(&files);
+            let is_expired = Arc::clone(&is_expired);
             std::thread::spawn(move || {
                 let mut reader = BufReader::new(&stream);
                 let mut line = String::new();
@@ -28,6 +34,12 @@ pub fn serve(files: HashMap<String, Vec<u8>>) -> u16 {
                     line.clear();
                 }
                 let mut stream = &stream;
+                if is_expired.load(Ordering::Acquire) {
+                    let _ = stream.write_all(
+                        b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                    );
+                    return;
+                }
                 let Some(body) = path.and_then(|path| files.get(&path)) else {
                     let _ = stream.write_all(
                         b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",

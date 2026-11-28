@@ -27,7 +27,7 @@ mod start;
 pub(crate) mod tests;
 mod volume;
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gpui_kit::*;
 use sone_audio::audio::AudioPlayer;
@@ -99,6 +99,7 @@ pub struct Player {
     is_start_chosen: bool,
     should_keep_play: bool,
     resume_position_secs: Option<f32>,
+    stream_start_time: Option<Instant>,
     save_ticks: u32,
     resume_task: Option<Task<()>>,
     held_qid: Option<u64>,
@@ -188,6 +189,7 @@ impl Player {
             is_start_chosen: true,
             should_keep_play: false,
             resume_position_secs: None,
+            stream_start_time: None,
             save_ticks: 0,
             resume_task: None,
             held_qid: None,
