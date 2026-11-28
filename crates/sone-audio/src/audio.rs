@@ -1,6 +1,7 @@
 use crate::close_flag::{CurrentCloseFlag, PipelineCloseFlag};
 use crate::local_media::{is_local_uri, LocalMedia, MediaOpener};
 use crate::signal_path::SignalPathTracker;
+use crate::video::{is_video_pad, link_video_pad, VideoSink};
 use crate::EventSink;
 use gst::prelude::*;
 use gstreamer as gst;
@@ -1953,6 +1954,7 @@ enum AudioCommand {
         /// `Some` is a rebuild that has to resume where the torn-down pipeline
         /// was, which is how a mid-track route change stays inaudible.
         start_secs: Option<f32>,
+        video_sink: Option<Arc<dyn VideoSink>>,
         reply: Reply<Result<(), String>>,
     },
     Pause {
@@ -2168,6 +2170,7 @@ impl AudioPlayer {
             // state is `has_uri`. Without it a route change mid-track has nothing
             // to re-issue, and this whole path is a no-op.
             let mut current_uri: Option<String> = None;
+            let mut current_video_sink: Option<Arc<dyn VideoSink>> = None;
             // Bumped by every `SetProxySettings`. The executor snapshots it before
             // it starts prerolling and re-reads it under the `next_bin` mutex
             // before storing, so a branch built under the previous route is
@@ -2205,6 +2208,7 @@ impl AudioPlayer {
                     AudioCommand::PlayUrl {
                         uri,
                         start_secs,
+                        video_sink,
                         reply,
                     } => {
                         let result = (|| -> Result<(), String> {
@@ -2322,6 +2326,13 @@ impl AudioPlayer {
                                             cannot be pointed at a proxy"
                                     .to_string());
                             }
+                            if video_sink.is_some()
+                                && matches!(route, sone_net::proxy::Route::Via { .. })
+                            {
+                                return Err("proxy blocked: the video demuxer fetches its \
+                                            segments past the proxy"
+                                    .to_string());
+                            }
                             // Stamp the pipeline both arms below are about to
                             // build with the generation this route came from.
                             pipeline_route_generation = route_generation.load(Ordering::Acquire);
@@ -2437,6 +2448,7 @@ impl AudioPlayer {
                                             supported_rates: supported_rates_for_pipeline,
                                             decoded_cell: Arc::clone(&decoded_cell_thread),
                                             output_cell: Arc::clone(&output_cell_thread),
+                                            video_sink: video_sink.clone(),
                                         })?;
 
                                     // Start pipeline directly — errors come via bus watcher
@@ -2748,7 +2760,17 @@ impl AudioPlayer {
                                 // uridecodebin(A) → branch_queue (dynamic). The branch
                                 // queue's src is already linked to concat sink_0.
                                 let branch_queue_weak = branch_queue.downgrade();
+                                let pipeline_weak = pipe.downgrade();
+                                let pad_video_sink = video_sink.clone();
                                 uridecodebin.connect_pad_added(move |_src, src_pad| {
+                                    if is_video_pad(src_pad) {
+                                        link_video_pad(
+                                            pad_video_sink.as_ref(),
+                                            &pipeline_weak,
+                                            src_pad,
+                                        );
+                                        return;
+                                    }
                                     let Some(branch_queue) = branch_queue_weak.upgrade() else {
                                         return;
                                     };
@@ -3001,6 +3023,7 @@ impl AudioPlayer {
                         // resume something that was never torn down.
                         if result.is_ok() {
                             current_uri = Some(uri);
+                            current_video_sink = video_sink;
                         }
                         reply.send(result).ok();
                     }
@@ -3072,6 +3095,7 @@ impl AudioPlayer {
                         // Cleared with `has_uri` below: nothing is playing, so a
                         // later route change has nothing to resume.
                         current_uri = None;
+                        current_video_sink = None;
                         let result = match backend.take() {
                             Some(PlaybackBackend::Normal { pipeline, .. }) => {
                                 if let Some(bus) = pipeline.bus() {
@@ -3543,6 +3567,7 @@ impl AudioPlayer {
                                 let _ = cmd_tx_worker.send(AudioCommand::PlayUrl {
                                     uri,
                                     start_secs: Some(position_secs),
+                                    video_sink: current_video_sink.clone(),
                                     reply: rebuilt_tx,
                                 });
                                 if resume_paused {
@@ -3880,6 +3905,15 @@ impl AudioPlayer {
         self.send_cmd(|reply| AudioCommand::PlayUrl {
             uri: uri.to_string(),
             start_secs,
+            video_sink: None,
+            reply,
+        })
+    }
+    pub fn play_video(&self, uri: &str, sink: Arc<dyn VideoSink>) -> Result<(), String> {
+        self.send_cmd(|reply| AudioCommand::PlayUrl {
+            uri: uri.to_string(),
+            start_secs: None,
+            video_sink: Some(sink),
             reply,
         })
     }
@@ -4013,6 +4047,7 @@ struct AppsinkPipelineConfig<'a> {
     supported_rates: &'a [u32],
     decoded_cell: Arc<Mutex<Option<crate::pipeline_probe::PadCaps>>>,
     output_cell: Arc<Mutex<Option<crate::pipeline_probe::PadCaps>>>,
+    video_sink: Option<Arc<dyn VideoSink>>,
 }
 
 #[cfg(target_os = "linux")]
@@ -4034,6 +4069,7 @@ fn build_appsink_pipeline(
         supported_rates,
         decoded_cell,
         output_cell,
+        video_sink,
     } = config;
     use gst_app::prelude::*;
 
@@ -4221,7 +4257,12 @@ fn build_appsink_pipeline(
     // pad_added runs on the GStreamer streaming thread; clone writer_gen up front
     // since `writer_gen` itself is moved into the appsink callback later.
     let pad_gen = Arc::clone(&writer_gen);
+    let pipeline_weak = pipe.downgrade();
     uridecodebin.connect_pad_added(move |_src, src_pad| {
+        if is_video_pad(src_pad) {
+            link_video_pad(video_sink.as_ref(), &pipeline_weak, src_pad);
+            return;
+        }
         let Some(convert) = convert_weak.upgrade() else {
             return;
         };

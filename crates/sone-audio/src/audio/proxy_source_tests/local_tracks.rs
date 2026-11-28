@@ -146,6 +146,7 @@ fn a_local_track_reaches_the_bit_perfect_writer_unchanged() {
         supported_rates: &[48_000],
         decoded_cell: Arc::default(),
         output_cell: Arc::default(),
+        video_sink: None,
     })
     .unwrap();
 
