@@ -36,7 +36,7 @@ impl PlayerBar {
         let source = player.source().cloned();
         let source_view = source
             .as_ref()
-            .and_then(|source| resolve_source_view(source, cx));
+            .and_then(|source| resolve_source_view(source, Some(track.id), cx));
         let album_view = track
             .album
             .as_ref()

@@ -104,9 +104,9 @@ pub fn resolve_source_view(source: &PlaybackSource) -> Option<AppView> {
     }
 }
 
-pub fn show_source(source: &PlaybackSource, cx: &mut App) {
+pub fn show_source(source: &PlaybackSource, track_id: u64, cx: &mut App) {
     if let Some(view) = resolve_source_view(source) {
-        show_view(view, cx);
+        show_view(view.with_track_focus(track_id), cx);
     }
 }
 

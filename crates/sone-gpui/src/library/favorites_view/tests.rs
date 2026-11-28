@@ -19,6 +19,7 @@ use super::{FavoritesTab, FavoritesView};
 use crate::backend::AppState;
 use crate::collection::test_support::{connect_library, open_library, sync_library, wait_until};
 use crate::collection::Library;
+use crate::pages::track_focus::TrackFocus;
 use crate::playback::Player;
 use crate::redraw::render_cached;
 use crate::window_layout::AdaptiveLayout;
@@ -277,4 +278,29 @@ fn the_empty_state_waits_for_the_tracks_to_be_read(cx: &mut TestAppContext) {
     window.run_until_parked();
 
     view.read_with(window, |view, _| assert!(view.tracks.is_parsed));
+}
+
+#[gpui_kit::test]
+fn a_focused_loved_track_is_highlighted_and_the_highlight_ends(cx: &mut TestAppContext) {
+    open_library(cx, store_tracks);
+    mark_synced(cx);
+    let (view, cx) = open_view(cx);
+
+    view.update(cx, |view, cx| {
+        view.focus = TrackFocus::new(Some(3));
+        view.update_matches(cx);
+    });
+    assert_eq!(
+        view.read_with(cx, |view, _| view.focus.highlighted_id()),
+        Some(3)
+    );
+
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(2100));
+    cx.run_until_parked();
+
+    assert_eq!(
+        view.read_with(cx, |view, _| view.focus.highlighted_id()),
+        None
+    );
 }

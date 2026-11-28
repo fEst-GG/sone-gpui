@@ -458,7 +458,8 @@ fn a_navigable_source_opens_and_another_one_is_plain_text(cx: &mut TestAppContex
         vec![AppView::Album {
             album_id: 7,
             title: "Road".into()
-        }]
+        }
+        .with_track_focus(1)]
     );
 
     play_track(&player, make_two_artist_track(), "search", cx);

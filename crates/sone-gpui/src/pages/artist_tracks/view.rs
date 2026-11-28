@@ -114,7 +114,7 @@ impl Render for ArtistTracksView {
             for (index, track) in self.tracks.iter().enumerate() {
                 let is_active = is_this_source && current_id == Some(track.id);
                 let track_id = track.id;
-                list = list.child(render_track_row(
+                let row = render_track_row(
                     RowContent::new(index, track),
                     columns,
                     RowPlayback {
@@ -125,6 +125,12 @@ impl Render for ArtistTracksView {
                     &theme,
                     cx,
                     move |this: &mut Self, _, _, cx| this.play(Some(track_id), false, cx),
+                );
+                list = list.child(self.focus.render_centered_row(
+                    row,
+                    track_id,
+                    &self.scroll.0,
+                    &theme,
                 ));
             }
             if self.is_loading_more {

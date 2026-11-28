@@ -65,9 +65,8 @@ pub enum AppView {
         album_id: u64,
         title: String,
     },
-    AlbumTrack {
-        album_id: u64,
-        title: String,
+    TrackFocus {
+        view: Box<AppView>,
         track_id: u64,
     },
     Artist {
@@ -136,19 +135,71 @@ pub struct ProfilePlaylistSummary {
 
 impl AppView {
     pub fn focus_track(album_id: u64, title: impl Into<String>, track_id: u64) -> Self {
-        AppView::AlbumTrack {
+        AppView::Album {
             album_id,
             title: title.into(),
-            track_id,
+        }
+        .with_track_focus(track_id)
+    }
+
+    pub fn with_track_focus(self, track_id: u64) -> Self {
+        match self.without_track_focus() {
+            view @ (AppView::Album { .. }
+            | AppView::Playlist { .. }
+            | AppView::Mix { .. }
+            | AppView::ArtistTracks { .. }
+            | AppView::Favorites) => AppView::TrackFocus {
+                view: Box::new(view),
+                track_id,
+            },
+            view => view,
         }
     }
 
     pub fn without_track_focus(self) -> Self {
         match self {
-            AppView::AlbumTrack {
-                album_id, title, ..
-            } => AppView::Album { album_id, title },
+            AppView::TrackFocus { view, .. } => *view,
             view => view,
+        }
+    }
+
+    pub fn track_focus_id(&self) -> Option<u64> {
+        match self {
+            AppView::TrackFocus { track_id, .. } => Some(*track_id),
+            _ => None,
+        }
+    }
+
+    pub fn is_same_page(&self, other: &AppView) -> bool {
+        match (self, other) {
+            (AppView::TrackFocus { view, .. }, other) => view.is_same_page(other),
+            (view, AppView::TrackFocus { view: other, .. }) => view.is_same_page(other),
+            (
+                AppView::Album { album_id, .. },
+                AppView::Album {
+                    album_id: other_id, ..
+                },
+            ) => album_id == other_id,
+            (
+                AppView::Playlist { playlist, .. },
+                AppView::Playlist {
+                    playlist: other, ..
+                },
+            ) => playlist.uuid == other.uuid,
+            (
+                AppView::Mix { mix_id, .. },
+                AppView::Mix {
+                    mix_id: other_id, ..
+                },
+            ) => mix_id == other_id,
+            (
+                AppView::ArtistTracks { artist_id, .. },
+                AppView::ArtistTracks {
+                    artist_id: other_id,
+                    ..
+                },
+            ) => artist_id == other_id,
+            (view, other) => view == other,
         }
     }
 
@@ -162,9 +213,8 @@ impl AppView {
             AppView::Playlist { playlist, .. } => playlist.title.clone().into(),
             AppView::PlaylistFolder(folder) => folder.name.clone().into(),
             AppView::LibraryViewAll(filter) => filter.label().into(),
-            AppView::Album { title, .. } | AppView::AlbumTrack { title, .. } => {
-                title.clone().into()
-            }
+            AppView::Album { title, .. } => title.clone().into(),
+            AppView::TrackFocus { view, .. } => view.title(),
             AppView::Artist { name, .. } => name.clone().into(),
             AppView::Search { query, .. } if query.is_empty() => "Search".into(),
             AppView::Search { query, .. } => format!("Results for \"{query}\"").into(),
@@ -187,3 +237,51 @@ impl AppView {
 pub struct ViewSelected(pub AppView);
 
 pub struct ViewReplaced(pub AppView);
+
+#[cfg(test)]
+mod tests {
+    use super::{AppView, PlaylistSummary};
+
+    fn playlist(title: &str) -> AppView {
+        AppView::Playlist {
+            playlist: PlaylistSummary {
+                uuid: "p".into(),
+                title: title.into(),
+                ..Default::default()
+            },
+            is_user_playlist: false,
+        }
+    }
+
+    #[test]
+    fn only_views_with_a_track_list_take_a_track_focus() {
+        assert_eq!(
+            AppView::Favorites.with_track_focus(4).track_focus_id(),
+            Some(4)
+        );
+        assert_eq!(
+            playlist("Road").with_track_focus(4).track_focus_id(),
+            Some(4)
+        );
+        let artist = AppView::Artist {
+            artist_id: 1,
+            name: "Artist".into(),
+        };
+        assert_eq!(artist.clone().with_track_focus(4), artist);
+    }
+
+    #[test]
+    fn removing_the_track_focus_returns_the_plain_view() {
+        let focused = playlist("Road").with_track_focus(4);
+        assert_eq!(focused.title(), "Road");
+        assert_eq!(focused.without_track_focus(), playlist("Road"));
+    }
+
+    #[test]
+    fn a_page_is_the_same_whatever_its_summary_or_track_focus() {
+        let focused = playlist("").with_track_focus(4);
+        assert!(focused.is_same_page(&playlist("Road")));
+        assert!(playlist("Road").is_same_page(&focused));
+        assert!(!focused.is_same_page(&AppView::Favorites));
+    }
+}

@@ -3,6 +3,7 @@ use sone_store::{OfflineCollection, TrackList};
 use sone_sync::{CollectionChanged, CollectionKind};
 use tidal_client::tidal_api::{PlaylistItemsPage, TidalTrack};
 
+use super::list::LEADING_ITEM_COUNT;
 use super::PlaylistView;
 use crate::backend::AppState;
 use crate::collection::{Library, PlaylistItemRemoved};
@@ -10,6 +11,7 @@ use crate::navigation::PlaylistSummary;
 use crate::pages::loading::PageError;
 
 const PAGE_SIZE: u32 = 100;
+const CENTERING_TRAILING_ROWS: usize = 20;
 
 pub(super) fn request_page(
     uuid: String,
@@ -115,6 +117,7 @@ impl PlaylistView {
         }
         self.error = None;
         self.is_from_store = false;
+        self.start_track_focus(is_done, cx);
         if is_done {
             self.is_loading = false;
             let store = Library::global(cx).read(cx).collection().clone();
@@ -153,10 +156,30 @@ impl PlaylistView {
                     None => this.error = Some(error),
                 }
                 this.arrange();
+                this.start_track_focus(true, cx);
                 cx.notify();
             })
             .ok();
         }));
+    }
+
+    pub(super) fn start_track_focus(&mut self, is_complete: bool, cx: &mut Context<Self>) {
+        let Some(track_id) = self.focus.requested_id() else {
+            return;
+        };
+        let position = self.tracks.iter().position(|track| track.id == track_id);
+        let has_rows_below =
+            position.is_some_and(|position| self.tracks.len() - position > CENTERING_TRAILING_ROWS);
+        let is_ready = is_complete || (has_rows_below && self.sort.is_none());
+        if !is_ready {
+            return;
+        }
+        let scroll = self.scroll_handle.base_handle();
+        if self.focus.start(position.is_some(), scroll, cx) {
+            let item = LEADING_ITEM_COUNT + position.unwrap_or_default();
+            self.scroll_handle
+                .scroll_to_item(item, ScrollStrategy::Center);
+        }
     }
 
     fn show_stored_list(&mut self, list: &TrackList) {

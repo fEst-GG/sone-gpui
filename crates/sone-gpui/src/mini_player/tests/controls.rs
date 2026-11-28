@@ -222,7 +222,11 @@ fn the_title_the_artist_and_the_source_open_their_pages_in_the_main_layout(
             name: "Artist 1".into()
         }
     );
-    assert!(matches!(&views[2], AppView::Playlist { playlist, .. } if playlist.uuid == "p"));
+    let AppView::TrackFocus { view, track_id } = &views[2] else {
+        panic!("the source did not focus the current track: {:?}", views[2]);
+    };
+    assert!(matches!(&**view, AppView::Playlist { playlist, .. } if playlist.uuid == "p"));
+    assert_eq!(*track_id, 1);
 }
 
 #[gpui_kit::test]

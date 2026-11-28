@@ -1,10 +1,6 @@
-mod focus;
 mod header;
 mod sticky_header;
 mod view;
-
-use std::cell::Cell;
-use std::rc::Rc;
 
 use gpui_kit::*;
 use serde_json::Value;
@@ -15,6 +11,7 @@ use super::json::JsonExt;
 use super::loading::{request, LoadState, PageError};
 use super::measure::MeasuredSize;
 use super::play::{parse_tracks, play_shuffled, play_tracks};
+use super::track_focus::TrackFocus;
 use super::{api, PageScroll};
 use crate::collection::HeartTarget;
 use crate::navigation::{AppView, ViewSelected};
@@ -36,10 +33,7 @@ pub struct AlbumView {
     header_size: MeasuredSize,
     tracks_size: MeasuredSize,
     leading_size: MeasuredSize,
-    focus_track_id: Option<u64>,
-    highlighted_track_id: Option<u64>,
-    is_scroll_pending: Rc<Cell<bool>>,
-    _highlight_task: Option<Task<()>>,
+    focus: TrackFocus,
     _task: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
@@ -64,10 +58,7 @@ impl AlbumView {
             header_size: MeasuredSize::default(),
             tracks_size: MeasuredSize::default(),
             leading_size: MeasuredSize::default(),
-            focus_track_id,
-            highlighted_track_id: None,
-            is_scroll_pending: Rc::new(Cell::new(false)),
-            _highlight_task: None,
+            focus: TrackFocus::new(focus_track_id),
             _task: Some(Self::request_page(album_id, cx)),
             _subscriptions: Vec::new(),
         }
@@ -101,6 +92,17 @@ impl AlbumView {
         };
         self.start_track_focus(cx);
         cx.notify();
+    }
+
+    fn start_track_focus(&mut self, cx: &mut Context<Self>) {
+        let LoadState::Ready(data) = &self.state else {
+            return;
+        };
+        let is_present = data
+            .tracks
+            .iter()
+            .any(|track| Some(track.id) == self.focus.requested_id());
+        self.focus.start(is_present, &self.scroll.0, cx);
     }
 
     fn read_page(&mut self, page: &Value, cx: &mut Context<Self>) -> AlbumData {

@@ -6,6 +6,7 @@ use super::api;
 use super::loading::{request, LoadState, PageError};
 use super::measure::MeasuredSize;
 use super::play::{parse_tracks, play_shuffled, play_tracks};
+use super::track_focus::TrackFocus;
 use super::view_all::parse_artist_page_items;
 use super::PageScroll;
 use crate::navigation::ViewSelected;
@@ -28,6 +29,7 @@ pub struct ArtistTracksView {
     scroll: PageScroll,
     header_size: MeasuredSize,
     tracks_size: MeasuredSize,
+    focus: TrackFocus,
     _tasks: Vec<Task<()>>,
 }
 
@@ -63,10 +65,16 @@ impl ArtistTracksView {
             scroll,
             header_size: MeasuredSize::default(),
             tracks_size: MeasuredSize::default(),
+            focus: TrackFocus::default(),
             _tasks: Vec::new(),
         };
         view.fetch(0, cx);
         view
+    }
+
+    pub fn with_track_focus(mut self, track_id: Option<u64>) -> Self {
+        self.focus = TrackFocus::new(track_id);
+        self
     }
 
     fn fetch(&mut self, offset: u32, cx: &mut Context<Self>) {
@@ -96,7 +104,21 @@ impl ArtistTracksView {
                 log::warn!("[artist-tracks] more tracks failed: {}", error.message)
             }
         }
+        self.start_track_focus(cx);
         cx.notify();
+    }
+
+    fn start_track_focus(&mut self, cx: &mut Context<Self>) {
+        let Some(track_id) = self.focus.requested_id() else {
+            return;
+        };
+        let is_present = self.tracks.iter().any(|track| track.id == track_id);
+        let is_waiting = !is_present && self.has_more && matches!(self.state, LoadState::Ready(()));
+        if is_waiting && self.scroll.0.offset().y == px(0.) {
+            self.load_more(cx);
+            return;
+        }
+        self.focus.start(is_present, &self.scroll.0, cx);
     }
 
     fn load_more(&mut self, cx: &mut Context<Self>) {

@@ -24,6 +24,7 @@ use crate::collection::{Library, PlaylistItemRemoved};
 use crate::library::filter_input::FILTER_HEIGHT;
 use crate::library::track_list::{COLUMN_HEADER_HEIGHT, HEADER_HEIGHT};
 use crate::navigation::{AppView, PlaylistSummary, ViewSelected};
+use crate::pages::track_focus::TrackFocus;
 use crate::playback::Player;
 use crate::shell::render_layout;
 use crate::toast::{ToastKind, Toaster};
@@ -347,4 +348,28 @@ fn the_filter_placeholder_is_shown_only_while_the_filter_is_empty(cx: &mut TestA
     cx.update(|window, cx| window.draw(cx).clear(cx));
 
     assert!(cx.debug_bounds("input-placeholder").is_none());
+}
+
+#[gpui_kit::test]
+fn a_focused_playlist_track_is_highlighted_and_the_highlight_ends(cx: &mut TestAppContext) {
+    let (view, cx) = open_playlist(cx);
+
+    view.update(cx, |view, cx| {
+        view.focus = TrackFocus::new(Some(150));
+        view.start_track_focus(true, cx);
+    });
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    assert_eq!(
+        view.read_with(cx, |view, _| view.focus.highlighted_id()),
+        Some(150)
+    );
+    assert!(view.read_with(cx, |view, _| view.scroll_handle().offset().y) < px(0.));
+
+    cx.executor().advance_clock(Duration::from_millis(2100));
+    cx.run_until_parked();
+
+    assert_eq!(
+        view.read_with(cx, |view, _| view.focus.highlighted_id()),
+        None
+    );
 }

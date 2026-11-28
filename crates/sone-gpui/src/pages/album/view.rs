@@ -79,7 +79,12 @@ impl AlbumView {
                     cx,
                     move |this: &mut Self, _, _, cx| this.play(Some(track_id), false, cx),
                 );
-                list = list.child(self.render_highlighted_row(row, track_id, theme));
+                list = list.child(self.focus.render_centered_row(
+                    row,
+                    track_id,
+                    &self.scroll.0,
+                    theme,
+                ));
             }
         }
         render_page_container()

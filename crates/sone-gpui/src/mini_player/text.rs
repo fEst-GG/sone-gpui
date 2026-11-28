@@ -80,8 +80,8 @@ impl MiniView {
             .mt(px(2.));
             match is_navigable(source) {
                 true => {
-                    let source = source.clone();
-                    style_as_link(line).on_click(move |_, _, cx| show_source(&source, cx))
+                    let (source, track_id) = (source.clone(), track.id);
+                    style_as_link(line).on_click(move |_, _, cx| show_source(&source, track_id, cx))
                 }
                 false => line,
             }

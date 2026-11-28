@@ -27,10 +27,12 @@ use crate::library::track_sort::TrackSort;
 use crate::navigation::ViewSelected;
 use crate::offline::Downloads;
 use crate::pages::measure::MeasuredSize;
+use crate::pages::track_focus::TrackFocus;
 use crate::playback::Player;
 use crate::smooth_scroll::SmoothScroll;
 use banner::Banner;
 use loved_tracks::{build_loved_source, find_first_playable_id, play_queue_at};
+use view::LEADING_ITEM_COUNT;
 
 pub use loved_tracks::play_loved_tracks;
 
@@ -92,6 +94,7 @@ pub struct FavoritesView {
     smooth_scroll: SmoothScroll,
     content_width: Rc<Cell<Pixels>>,
     header_size: MeasuredSize,
+    focus: TrackFocus,
     _sort_task: Option<Task<()>>,
     last_sort_save: Option<oneshot::Receiver<()>>,
     _subscriptions: [Subscription; 4],
@@ -147,6 +150,7 @@ impl FavoritesView {
             scroll_handle,
             content_width: Rc::default(),
             header_size: MeasuredSize::default(),
+            focus: TrackFocus::default(),
             _sort_task: None,
             last_sort_save: None,
             _subscriptions: subscriptions,
@@ -154,6 +158,11 @@ impl FavoritesView {
         view.restore_sort(cx);
         view.read_library(cx);
         view
+    }
+
+    pub fn with_track_focus(mut self, track_id: Option<u64>) -> Self {
+        self.focus = TrackFocus::new(track_id);
+        self
     }
 
     pub fn scroll_handle(&self) -> &ScrollHandle {
@@ -245,7 +254,31 @@ impl FavoritesView {
                 })
                 .collect();
         }
+        self.start_track_focus(cx);
         cx.notify();
+    }
+
+    fn start_track_focus(&mut self, cx: &mut Context<Self>) {
+        let Some(track_id) = self.focus.requested_id() else {
+            return;
+        };
+        let is_loading = Library::global(cx)
+            .read(cx)
+            .is_loading_favorites(FavoriteKind::Track);
+        if is_loading || !self.tracks.is_parsed {
+            return;
+        }
+        let row = self
+            .tracks
+            .matches
+            .iter()
+            .position(|track_match| self.tracks.tracks[track_match.position].id == track_id);
+        let scroll = self.scroll_handle.base_handle();
+        if self.focus.start(row.is_some(), scroll, cx) {
+            let item = LEADING_ITEM_COUNT + row.unwrap_or_default();
+            self.scroll_handle
+                .scroll_to_item(item, ScrollStrategy::Center);
+        }
     }
 
     fn select_tab(&mut self, tab: FavoritesTab, cx: &mut Context<Self>) {

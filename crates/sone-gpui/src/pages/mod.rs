@@ -34,6 +34,7 @@ mod search;
 mod sections;
 pub mod skeleton;
 pub mod text;
+pub(crate) mod track_focus;
 mod view_all;
 
 use gpui_kit::*;
@@ -78,6 +79,7 @@ fn mount<T: Render + EventEmitter<ViewSelected>>(
 
 pub fn build_page(
     view: &AppView,
+    focus_track_id: Option<u64>,
     player: &Entity<Player>,
     scroll: &PageScroll,
     cx: &mut Context<crate::shell::Layout>,
@@ -86,22 +88,14 @@ pub fn build_page(
     let scroll = scroll.clone();
     match view {
         AppView::NotFound => Some(mount(cx.new(|_| not_found::NotFound), cx)),
+        AppView::TrackFocus { view, track_id } => {
+            build_page(view, Some(*track_id), &player, &scroll, cx)
+        }
         AppView::Album { album_id, title } => {
             let (album_id, title) = (*album_id, title.clone());
             Some(mount(
-                cx.new(|cx| album::AlbumView::new(album_id, title, player, scroll, None, cx)),
-                cx,
-            ))
-        }
-        AppView::AlbumTrack {
-            album_id,
-            title,
-            track_id,
-        } => {
-            let (album_id, title, track_id) = (*album_id, title.clone(), *track_id);
-            Some(mount(
                 cx.new(|cx| {
-                    album::AlbumView::new(album_id, title, player, scroll, Some(track_id), cx)
+                    album::AlbumView::new(album_id, title, player, scroll, focus_track_id, cx)
                 }),
                 cx,
             ))
@@ -109,7 +103,10 @@ pub fn build_page(
         AppView::Mix { mix_id, info } => {
             let (mix_id, info) = (mix_id.clone(), info.clone());
             Some(mount(
-                cx.new(|cx| mix::MixView::new(mix_id, info, player, scroll, cx)),
+                cx.new(|cx| {
+                    mix::MixView::new(mix_id, info, player, scroll, cx)
+                        .with_track_focus(focus_track_id)
+                }),
                 cx,
             ))
         }
@@ -141,6 +138,7 @@ pub fn build_page(
             Some(mount(
                 cx.new(|cx| {
                     artist_tracks::ArtistTracksView::new(artist_id, artist_name, player, scroll, cx)
+                        .with_track_focus(focus_track_id)
                 }),
                 cx,
             ))

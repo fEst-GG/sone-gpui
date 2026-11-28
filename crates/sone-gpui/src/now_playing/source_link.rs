@@ -5,7 +5,19 @@ use crate::navigation::{AppView, MixInfo, PlaylistSummary};
 use crate::pages::CurrentUser;
 use crate::playback::PlaybackSource;
 
-pub fn resolve_source_view(source: &PlaybackSource, cx: &App) -> Option<AppView> {
+pub fn resolve_source_view(
+    source: &PlaybackSource,
+    focus_track_id: Option<u64>,
+    cx: &App,
+) -> Option<AppView> {
+    let view = resolve_page(source, cx)?;
+    Some(match focus_track_id {
+        Some(track_id) => view.with_track_focus(track_id),
+        None => view,
+    })
+}
+
+fn resolve_page(source: &PlaybackSource, cx: &App) -> Option<AppView> {
     let name = source.name.clone();
     match source.kind.as_str() {
         "album" => Some(AppView::Album {

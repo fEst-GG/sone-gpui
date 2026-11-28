@@ -6,6 +6,7 @@ mod other_device;
 mod scroll;
 mod short_sidebar;
 mod short_window;
+mod source_focus;
 mod tiny;
 mod view_cache;
 

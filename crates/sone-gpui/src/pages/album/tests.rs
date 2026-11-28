@@ -277,7 +277,7 @@ fn a_focused_track_is_highlighted_and_the_highlight_ends(cx: &mut TestAppContext
     let (view, _, cx) = open_focused_album(cx, 3);
     load_album(&view, forty_tracks(), cx);
     assert_eq!(
-        view.read_with(cx, |view, _| view.highlighted_track_id),
+        view.read_with(cx, |view, _| view.focus.highlighted_id()),
         Some(3)
     );
 
@@ -285,7 +285,7 @@ fn a_focused_track_is_highlighted_and_the_highlight_ends(cx: &mut TestAppContext
     cx.run_until_parked();
 
     assert_eq!(
-        view.read_with(cx, |view, _| view.highlighted_track_id),
+        view.read_with(cx, |view, _| view.focus.highlighted_id()),
         None
     );
 }
@@ -300,7 +300,7 @@ fn a_track_missing_from_the_album_leaves_it_at_the_top_without_a_highlight(
 
     assert_eq!(handle.offset().y, px(0.));
     assert_eq!(
-        view.read_with(cx, |view, _| view.highlighted_track_id),
+        view.read_with(cx, |view, _| view.focus.highlighted_id()),
         None
     );
 }
@@ -324,7 +324,7 @@ fn an_album_opened_without_a_focused_track_is_not_highlighted(cx: &mut TestAppCo
     load_album(&view, forty_tracks(), cx);
 
     assert_eq!(
-        view.read_with(cx, |view, _| view.highlighted_track_id),
+        view.read_with(cx, |view, _| view.focus.highlighted_id()),
         None
     );
     assert_eq!(handle.offset().y, px(0.));
@@ -332,7 +332,7 @@ fn an_album_opened_without_a_focused_track_is_not_highlighted(cx: &mut TestAppCo
 
 #[test]
 fn the_highlight_starts_as_the_translucent_theme_color_and_fades_out() {
-    use super::focus::fade_highlight;
+    use crate::pages::track_focus::fade_highlight;
     let base = gpui_kit::Rgba {
         r: 0.2,
         g: 0.4,

@@ -8,6 +8,7 @@ use super::links::ArtistRef;
 use super::loading::{request, LoadState, PageError};
 use super::measure::MeasuredSize;
 use super::play::{parse_tracks, play_shuffled, play_tracks};
+use super::track_focus::TrackFocus;
 use super::PageScroll;
 use crate::collection::HeartTarget;
 use crate::library::track_rows::collect_track_artist_refs;
@@ -33,6 +34,7 @@ pub struct MixView {
     scroll: PageScroll,
     header_size: MeasuredSize,
     tracks_size: MeasuredSize,
+    focus: TrackFocus,
     _task: Option<Task<()>>,
 }
 
@@ -55,8 +57,14 @@ impl MixView {
             scroll,
             header_size: MeasuredSize::default(),
             tracks_size: MeasuredSize::default(),
+            focus: TrackFocus::default(),
             _task: Some(task),
         }
+    }
+
+    pub fn with_track_focus(mut self, track_id: Option<u64>) -> Self {
+        self.focus = TrackFocus::new(track_id);
+        self
     }
 
     fn request_items(mix_id: String, cx: &mut Context<Self>) -> Task<()> {
@@ -88,7 +96,19 @@ impl MixView {
                 image: text("image"),
             }
         }));
+        self.start_track_focus(cx);
         cx.notify();
+    }
+
+    fn start_track_focus(&mut self, cx: &mut Context<Self>) {
+        let LoadState::Ready(data) = &self.state else {
+            return;
+        };
+        let is_present = data
+            .tracks
+            .iter()
+            .any(|track| Some(track.id) == self.focus.requested_id());
+        self.focus.start(is_present, &self.scroll.0, cx);
     }
 
     fn mix_type(&self) -> Option<&str> {

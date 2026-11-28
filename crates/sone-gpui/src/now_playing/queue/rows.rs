@@ -94,9 +94,10 @@ impl QueueView {
                 let player = self.player.read(cx);
                 let has_manual = !player.manual_queue().is_empty();
                 let source = player.source().cloned();
+                let track_id = player.current_track().map(|track| track.id);
                 let link = source
                     .as_ref()
-                    .and_then(|source| resolve_source_view(source, cx));
+                    .and_then(|source| resolve_source_view(source, track_id, cx));
                 let label = match has_manual {
                     true => render_label("Next in queue", theme),
                     false => {
@@ -108,9 +109,10 @@ impl QueueView {
             QueueItem::Divider => {
                 let player = self.player.read(cx);
                 let source = player.context_source().or_else(|| player.source()).cloned();
+                let track_id = player.current_track().map(|track| track.id);
                 let link = source
                     .as_ref()
-                    .and_then(|source| resolve_source_view(source, cx));
+                    .and_then(|source| resolve_source_view(source, track_id, cx));
                 render_divider(
                     render_source_label("queue-divider-source", source.as_ref(), link, theme, cx),
                     DIVIDER_HEIGHT,

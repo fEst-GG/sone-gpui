@@ -11,11 +11,11 @@ use crate::collection::test_support::{connect_library, open_library, wait_until}
 use crate::collection::Library;
 use crate::navigation::{AppView, LibraryFilter, PlaylistSummary};
 
-const TRACK_COUNT: u64 = 150;
-const SCROLL_DISTANCE: f32 = 5000.;
+pub(super) const TRACK_COUNT: u64 = 150;
+pub(super) const SCROLL_DISTANCE: f32 = 5000.;
 const ALL_ROWS_DISTANCE: f32 = 8000.;
 
-fn store_loved_tracks(store: &sone_store::LibraryStore) {
+pub(super) fn store_loved_tracks(store: &sone_store::LibraryStore) {
     let favorites: Vec<Favorite> = (1..=TRACK_COUNT)
         .map(|id| Favorite {
             id: id.to_string(),
@@ -33,7 +33,7 @@ fn store_loved_tracks(store: &sone_store::LibraryStore) {
         .unwrap();
 }
 
-fn serve_playlist(cx: &mut TestAppContext) -> (FakeTidal, AppView) {
+pub(super) fn serve_playlist(cx: &mut TestAppContext) -> (FakeTidal, AppView) {
     let server = connect_library(cx, |_| {});
     let items: Vec<u64> = (1..=TRACK_COUNT).collect();
     server.state().add_playlist("p", "Road", &items);
@@ -48,7 +48,7 @@ fn serve_playlist(cx: &mut TestAppContext) -> (FakeTidal, AppView) {
     (server, view)
 }
 
-fn serve_album(cx: &mut TestAppContext) -> (FakeTidal, AppView) {
+pub(super) fn serve_album(cx: &mut TestAppContext) -> (FakeTidal, AppView) {
     let server = connect_library(cx, |_| {});
     let tracks: Vec<_> = (1..=TRACK_COUNT)
         .map(|id| json!({ "id": id, "title": "Song", "duration": 180 }))
@@ -68,7 +68,7 @@ fn serve_album(cx: &mut TestAppContext) -> (FakeTidal, AppView) {
     (server, view)
 }
 
-fn serve_mix(cx: &mut TestAppContext) -> (FakeTidal, AppView) {
+pub(super) fn serve_mix(cx: &mut TestAppContext) -> (FakeTidal, AppView) {
     let server = connect_library(cx, |_| {});
     let tracks: Vec<_> = (1..=TRACK_COUNT)
         .map(|id| json!({ "id": id, "title": "Song", "duration": 180 }))
@@ -93,19 +93,19 @@ fn serve_library_albums(cx: &mut TestAppContext) -> (FakeTidal, AppView) {
     (server, AppView::LibraryViewAll(LibraryFilter::Albums))
 }
 
-fn read_offset(layout: &Entity<Layout>, cx: &VisualTestContext) -> f32 {
+pub(super) fn read_offset(layout: &Entity<Layout>, cx: &VisualTestContext) -> f32 {
     layout.read_with(cx, |layout, cx| {
         -f32::from(layout.current_scroll_handle(cx).offset().y)
     })
 }
 
-fn read_max_offset(layout: &Entity<Layout>, cx: &VisualTestContext) -> f32 {
+pub(super) fn read_max_offset(layout: &Entity<Layout>, cx: &VisualTestContext) -> f32 {
     layout.read_with(cx, |layout, cx| {
         f32::from(layout.current_scroll_handle(cx).max_offset().y)
     })
 }
 
-fn scroll(cx: &mut VisualTestContext, distance: f32) {
+pub(super) fn scroll(cx: &mut VisualTestContext, distance: f32) {
     cx.simulate_event(ScrollEvent {
         position: point(px(700.), px(400.)),
         delta: ScrollDelta::Pixels(point(px(0.), px(-distance))),
@@ -114,7 +114,7 @@ fn scroll(cx: &mut VisualTestContext, distance: f32) {
     draw_frames(cx);
 }
 
-fn wait_for_rows(layout: &Entity<Layout>, cx: &mut VisualTestContext) {
+pub(super) fn wait_for_rows(layout: &Entity<Layout>, cx: &mut VisualTestContext) {
     wait_until(cx, |cx| {
         draw_frames(cx);
         read_max_offset(layout, cx) > SCROLL_DISTANCE

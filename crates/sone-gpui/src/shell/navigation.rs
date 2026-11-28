@@ -13,7 +13,13 @@ use crate::pages;
 impl Layout {
     pub(crate) fn navigate(&mut self, view: AppView, cx: &mut Context<Self>) {
         self.close_player_overlays(cx);
-        if &view == self.history.current() {
+        if view.is_same_page(self.history.current()) {
+            if let Some(track_id) = view.track_focus_id() {
+                let focused = self.history.current().clone().with_track_focus(track_id);
+                self.history.replace_current(focused);
+                self.history.record_scroll_offset(0.);
+                self.show_current(cx);
+            }
             return;
         }
         self.remember_scroll_offset(cx);
@@ -76,7 +82,9 @@ impl Layout {
     pub(super) fn show_favorites(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.is_favorites_pending = false;
         let player = self.player.clone();
-        let favorites_view = cx.new(|cx| FavoritesView::new(player, window, cx));
+        let track_id = self.favorites_focus_track_id.take();
+        let favorites_view =
+            cx.new(|cx| FavoritesView::new(player, window, cx).with_track_focus(track_id));
         self._page_subscription = Some(cx.subscribe(
             &favorites_view,
             |this, _, ViewSelected(view), cx| {
@@ -110,12 +118,14 @@ impl Layout {
     }
 
     pub(super) fn show_current(&mut self, cx: &mut Context<Self>) {
-        let view = self.history.current().clone();
-        let history_view = view.clone().without_track_focus();
-        self.history.replace_current(history_view.clone());
+        let focused_view = self.history.current().clone();
+        let track_focus_id = focused_view.track_focus_id();
+        let view = focused_view.without_track_focus();
+        self.history.replace_current(view.clone());
         self._page_subscription = None;
         self.favorites_view = None;
         self.is_favorites_pending = view == AppView::Favorites;
+        self.favorites_focus_track_id = track_focus_id.filter(|_| self.is_favorites_pending);
         self.page = None;
         self.playlist_view = match &view {
             AppView::Playlist {
@@ -126,7 +136,8 @@ impl Layout {
                 let player = self.player.clone();
                 let playlist_view = cx.new(|cx| {
                     let mut playlist_view =
-                        PlaylistView::new(playlist, is_user_playlist, player, cx);
+                        PlaylistView::new(playlist, is_user_playlist, player, cx)
+                            .with_track_focus(track_focus_id);
                     playlist_view.load_tracks(cx);
                     playlist_view.load_recommendations(cx);
                     playlist_view
@@ -143,7 +154,7 @@ impl Layout {
         };
         if self.playlist_view.is_none() && !self.is_favorites_pending {
             let scroll = self.page_area.read(cx).page_scroll().clone();
-            self.page = pages::build_page(&view, &self.player, &scroll, cx);
+            self.page = pages::build_page(&view, track_focus_id, &self.player, &scroll, cx);
         }
         let playlist_content = self.playlist_view.as_ref().map(|playlist_view| {
             let scroll_handle = playlist_view.read(cx).scroll_handle().clone();
@@ -164,7 +175,7 @@ impl Layout {
             search_bar.update(cx, |search_bar, cx| search_bar.set_query(query, cx));
         }
         self.sidebar
-            .update(cx, |sidebar, cx| sidebar.set_current_view(history_view, cx));
+            .update(cx, |sidebar, cx| sidebar.set_current_view(view, cx));
         allocator::trim_soon(cx);
         cx.notify();
     }

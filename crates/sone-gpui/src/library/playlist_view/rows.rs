@@ -129,16 +129,17 @@ impl PlaylistView {
             target: self.build_menu_target(index, track),
             ..RowContent::new(index, track)
         };
+        let row = render_track_row(
+            content,
+            columns,
+            playback,
+            theme,
+            cx,
+            |this, index, _, cx| this.play_from(index, cx),
+        );
         render_page_column()
             .px(page_side_padding(cx))
-            .child(render_track_row(
-                content,
-                columns,
-                playback,
-                theme,
-                cx,
-                |this, index, _, cx| this.play_from(index, cx),
-            ))
+            .child(self.focus.render_row(row, track.id, theme))
             .into_any_element()
     }
 }

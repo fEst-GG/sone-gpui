@@ -16,6 +16,7 @@ use crate::pages::detail_header::{is_scrolled_under, render_collapse_probe, Head
 use crate::pages::page::page_side_padding;
 use crate::pages::page::render_list_backdrop;
 
+pub(super) const LEADING_ITEM_COUNT: usize = 3;
 const SKELETON_ROW_COUNT: usize = 10;
 const FOOTER_HEIGHT: f32 = 68.;
 const EMPTY_HEIGHT: f32 = 280.;
@@ -142,16 +143,17 @@ impl FavoritesView {
             target,
             on_add: None,
         };
+        let row = render_track_row(
+            content,
+            TrackColumns::FAVORITES,
+            playback,
+            theme,
+            cx,
+            move |this, _, _, cx| this.play_track(track_id, cx),
+        );
         render_page_column()
             .px(page_side_padding(cx))
-            .child(render_track_row(
-                content,
-                TrackColumns::FAVORITES,
-                playback,
-                theme,
-                cx,
-                move |this, _, _, cx| this.play_track(track_id, cx),
-            ))
+            .child(self.focus.render_row(row, track_id, theme))
             .into_any_element()
     }
 }
