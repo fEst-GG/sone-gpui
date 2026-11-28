@@ -39,7 +39,7 @@ impl FavoritesView {
             .is_loading_favorites(self.tab.kind());
         match self.tab {
             FavoritesTab::Tracks => self.push_tracks(&mut items, is_loading),
-            FavoritesTab::Videos => self.push_videos(&mut items, is_loading),
+            FavoritesTab::Videos => self.push_videos(&mut items, is_loading, cx),
         }
         items
     }
@@ -57,18 +57,18 @@ impl FavoritesView {
         });
     }
 
-    fn push_videos(&self, items: &mut Vec<ListItem>, is_loading: bool) {
+    fn push_videos(&self, items: &mut Vec<ListItem>, is_loading: bool, cx: &App) {
         if self.videos.matches.is_empty() {
             if self.videos.is_parsed && !is_loading {
                 items.push(ListItem::Empty);
             }
             return;
         }
-        let rows = self.videos.matches.chunks(self.video_column_count());
+        let rows = self.videos.matches.chunks(self.video_column_count(cx));
         items.extend(rows.map(|row| ListItem::VideoRow(row.to_vec())));
     }
 
-    fn item_height(&self, item: &ListItem, metrics: HeaderMetrics) -> f32 {
+    fn item_height(&self, item: &ListItem, metrics: HeaderMetrics, cx: &App) -> f32 {
         match item {
             // The stacked header height follows title wrapping, so its slot uses the measured size.
             ListItem::Header => match metrics.is_stacked() {
@@ -86,7 +86,7 @@ impl FavoritesView {
             },
             ListItem::Skeleton | ListItem::Track(_) => ROW_HEIGHT,
             ListItem::Footer(_) => FOOTER_HEIGHT,
-            ListItem::VideoRow(_) => self.video_row_height(),
+            ListItem::VideoRow(_) => self.video_row_height(cx),
             ListItem::Empty => EMPTY_HEIGHT,
         }
     }
@@ -178,11 +178,12 @@ impl Render for FavoritesView {
         let metrics = HeaderMetrics::LOVED_TRACKS.resolve(cx);
         let sizes: Vec<_> = items
             .iter()
-            .map(|item| size(px(0.), px(self.item_height(item, metrics))))
+            .map(|item| size(px(0.), px(self.item_height(item, metrics, cx))))
             .collect();
         let content_height = sizes.iter().map(|size| size.height).sum();
         let scroll_offset = self.scroll_handle.base_handle().offset().y;
-        let pinned_top = self.item_height(&ListItem::Header, metrics) - measure_filter_row(metrics);
+        let pinned_top =
+            self.item_height(&ListItem::Header, metrics, cx) - measure_filter_row(metrics);
         let is_collapsed = is_scrolled_under(self.scroll_handle.base_handle(), pinned_top);
         let content_width = self.content_width.clone();
         let view = cx.entity();

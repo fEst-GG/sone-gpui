@@ -1,7 +1,7 @@
 use gpui_kit::{point, px, size, Bounds, TestAppContext, VisualTestContext};
 use tidal_client::tidal_api::FavoriteKind;
 
-use super::{apply_window_size, mark_synced, open_view, settle, store_favorites};
+use super::{apply_window_size, click, mark_synced, open_view, settle, store_favorites};
 use crate::collection::test_support::open_library;
 
 const SHORT_PAGE_HEIGHT: f32 = 698. - 32. - 64. - 90.;
@@ -90,6 +90,25 @@ fn the_mobile_page_content_lines_up_at_the_side_padding(cx: &mut TestAppContext)
     let desktop_lefts =
         ["favorites-play", "favorites-Tracks"].map(|selector| read_bounds(cx, selector).origin.x);
     assert_eq!(desktop_lefts, [32.; 2]);
+}
+
+#[gpui_kit::test]
+fn the_mobile_video_cards_start_at_the_side_padding(cx: &mut TestAppContext) {
+    const MOBILE_SIDE_PADDING: f32 = 16.;
+    open_library(cx, |store| {
+        store_favorites(store, FavoriteKind::Video, &[(1, "Clip", "2026-01-01")]);
+    });
+    mark_synced(cx);
+    let (_, cx) = open_view(cx);
+    click(cx, "favorites-Videos");
+    apply_window_size(cx, 620., 680.);
+    cx.simulate_resize(size(px(620.), px(680.)));
+    settle(cx);
+
+    assert_eq!(
+        read_bounds(cx, "video-card-1").origin.x,
+        MOBILE_SIDE_PADDING
+    );
 }
 
 #[gpui_kit::test]

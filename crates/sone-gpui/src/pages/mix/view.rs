@@ -94,7 +94,7 @@ impl Render for MixView {
         let theme = *DerivedTheme::global(cx);
         match &self.state {
             LoadState::Loading => {
-                render_detail_skeleton(DetailKind::Mix, &theme).into_any_element()
+                render_detail_skeleton(DetailKind::Mix, &theme, cx).into_any_element()
             }
             LoadState::Failed(error) if error.is_not_found() => render_page_root(&theme)
                 .h_full()

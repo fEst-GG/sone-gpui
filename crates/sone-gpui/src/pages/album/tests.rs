@@ -2,8 +2,8 @@ use fake_tidal::Fault;
 use std::time::Duration;
 
 use gpui_kit::{
-    div, px, AnyView, AppContext, Context, InteractiveElement, IntoElement, ParentElement, Render,
-    ScrollHandle, StatefulInteractiveElement, Styled, TestAppContext, Window,
+    div, px, size, AnyView, AppContext, Context, InteractiveElement, IntoElement, ParentElement,
+    Render, ScrollHandle, StatefulInteractiveElement, Styled, TestAppContext, Window,
 };
 use serde_json::json;
 
@@ -15,6 +15,7 @@ use crate::pages::test_support::{
 };
 use crate::pages::PageScroll;
 use crate::toast::{ToastKind, Toaster};
+use crate::window_layout::AdaptiveLayout;
 
 fn open_album(cx: &mut TestAppContext) -> &mut gpui_kit::VisualTestContext {
     open_album_page(
@@ -112,6 +113,36 @@ fn an_album_loads_behind_a_control_bar_and_eight_track_rows(cx: &mut TestAppCont
     assert!(is_shown(cx, "skeleton-detail-row-7"));
     assert!(!is_shown(cx, "skeleton-detail-row-8"));
     assert!(!is_shown(cx, "skeleton-detail-filter"));
+}
+
+#[gpui_kit::test]
+fn the_detail_skeleton_uses_the_mobile_side_padding(cx: &mut TestAppContext) {
+    let player = open_player(cx);
+    let view = cx.new(|cx| {
+        AlbumView::new(
+            5,
+            "Discovery".into(),
+            player,
+            PageScroll(ScrollHandle::new()),
+            None,
+            cx,
+        )
+    });
+    let cx = open_page(cx, view.clone().into());
+    view.update(cx, |view, cx| {
+        view.state = LoadState::Loading;
+        cx.notify();
+    });
+    cx.update(|_, cx| {
+        AdaptiveLayout::global(cx).update(cx, |layout, cx| {
+            layout.apply_viewport_size(size(px(620.), px(680.)), cx)
+        })
+    });
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+
+    let row = cx.debug_bounds("skeleton-detail-row-0").unwrap();
+    let harness_padding = px(16.);
+    assert_eq!(row.left(), harness_padding + px(16.));
 }
 
 #[gpui_kit::test]

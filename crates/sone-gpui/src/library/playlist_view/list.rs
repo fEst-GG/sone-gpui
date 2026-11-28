@@ -78,7 +78,7 @@ impl Render for PlaylistView {
         let theme = *DerivedTheme::global(cx);
         if self.tracks.is_empty() {
             if self.is_loading {
-                return render_detail_skeleton(DetailKind::Playlist, &theme).into_any_element();
+                return render_detail_skeleton(DetailKind::Playlist, &theme, cx).into_any_element();
             }
             if let Some(error) = &self.error {
                 return self.render_failure(error, &theme, cx);

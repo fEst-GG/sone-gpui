@@ -2,7 +2,9 @@ use gpui_kit::*;
 
 use super::render_bar;
 use crate::appearance::DerivedTheme;
-use crate::pages::page::{animate_pulse, render_page_container, render_page_root};
+use crate::pages::page::{
+    animate_pulse, page_side_padding, render_page_container, render_page_root,
+};
 
 const TRACK_ROW_COUNT: usize = 8;
 
@@ -13,7 +15,7 @@ pub enum DetailKind {
     Mix,
 }
 
-fn render_header(kind: DetailKind, theme: &DerivedTheme) -> Div {
+fn render_header(kind: DetailKind, theme: &DerivedTheme, cx: &App) -> Div {
     let bar = |width: Length, height: f32| render_bar(theme, width, height, px(999.));
     let title = render_bar(theme, relative(0.55), 36., px(8.));
     let mut text = div()
@@ -52,7 +54,7 @@ fn render_header(kind: DetailKind, theme: &DerivedTheme) -> Div {
         );
     }
     div()
-        .px_8()
+        .px(page_side_padding(cx))
         .pt_8()
         .pb_8()
         .flex()
@@ -68,10 +70,10 @@ fn render_header(kind: DetailKind, theme: &DerivedTheme) -> Div {
         .child(text)
 }
 
-fn render_controls(theme: &DerivedTheme) -> Div {
+fn render_controls(theme: &DerivedTheme, cx: &App) -> Div {
     div()
         .debug_selector(|| "skeleton-detail-controls".into())
-        .px_8()
+        .px(page_side_padding(cx))
         .py_5()
         .flex()
         .items_center()
@@ -95,10 +97,10 @@ fn render_controls(theme: &DerivedTheme) -> Div {
         })))
 }
 
-fn render_rows(theme: &DerivedTheme) -> Div {
+fn render_rows(theme: &DerivedTheme, cx: &App) -> Div {
     let bar = |width: Length, height: f32| render_bar(theme, width, height, px(4.));
     div()
-        .px_8()
+        .px(page_side_padding(cx))
         .pb_8()
         .child(
             div()
@@ -139,19 +141,19 @@ fn render_rows(theme: &DerivedTheme) -> Div {
         }))
 }
 
-pub fn render_detail_skeleton(kind: DetailKind, theme: &DerivedTheme) -> Div {
+pub fn render_detail_skeleton(kind: DetailKind, theme: &DerivedTheme, cx: &App) -> Div {
     let filter = (kind == DetailKind::Playlist).then(|| {
         div()
             .debug_selector(|| "skeleton-detail-filter".into())
-            .px_8()
+            .px(page_side_padding(cx))
             .pb_4()
             .child(render_bar(theme, relative(1.), 36., px(6.)))
     });
     render_page_root(theme).child(
         render_page_container()
-            .child(render_header(kind, theme))
-            .child(render_controls(theme))
+            .child(render_header(kind, theme, cx))
+            .child(render_controls(theme, cx))
             .children(filter)
-            .child(render_rows(theme)),
+            .child(render_rows(theme, cx)),
     )
 }
