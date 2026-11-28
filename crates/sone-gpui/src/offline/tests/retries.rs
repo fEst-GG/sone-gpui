@@ -1,14 +1,16 @@
 use std::time::Duration;
 
-use gpui_kit::{TestAppContext, VisualTestContext};
+use fake_tidal::FakeTidal;
+use gpui_kit::{Entity, TestAppContext, VisualTestContext};
+use tokio::sync::mpsc::UnboundedSender;
 
 use super::failures::{
     confirm_start, disable_gapless, open_streaming_player, play, playback_requests, rate_limit,
     release_cooldown, toasts,
 };
-use super::gapless::{calls, current_id};
+use super::gapless::{calls, current_id, make_tracks};
 use crate::collection::test_support::{connect_library, wait_until};
-use crate::playback::{AudioCall, AudioEvent};
+use crate::playback::{AudioCall, AudioEvent, Player};
 
 fn wait_for_rate_limit_toast(cx: &mut VisualTestContext) {
     wait_until(cx, |cx| {
@@ -158,4 +160,67 @@ fn stopping_drops_a_pending_busy_device_retry(cx: &mut TestAppContext) {
         .filter(|call| matches!(call, AudioCall::Play { .. }))
         .count();
     assert_eq!(plays, 1);
+}
+
+fn step_to_next(
+    player: &Entity<Player>,
+    events: &UnboundedSender<AudioEvent>,
+    cx: &mut VisualTestContext,
+) -> Option<u64> {
+    player.update(cx, |player, cx| player.play_next(cx));
+    confirm_start(player, events, cx);
+    current_id(player, cx)
+}
+
+fn resume_after_wait(server: &FakeTidal, requests: usize, cx: &mut VisualTestContext) {
+    release_cooldown(cx);
+    cx.executor().advance_clock(Duration::from_secs(10));
+    wait_until(cx, |_| playback_requests(server) == requests);
+}
+
+#[gpui_kit::test]
+fn a_track_added_during_the_rate_limit_wait_plays_after_the_waiting_context_track(
+    cx: &mut TestAppContext,
+) {
+    let server = connect_library(cx, |_| {});
+    let (player, events, cx) = open_streaming_player(cx);
+    disable_gapless(&player, cx);
+    play(&player, &[1, 2, 3], cx);
+    confirm_start(&player, &events, cx);
+    rate_limit(&server, 2);
+    player.update(cx, |player, cx| player.play_next(cx));
+    wait_for_rate_limit_toast(cx);
+
+    player.update(cx, |player, cx| player.insert_next(make_tracks(&[9]), cx));
+    resume_after_wait(&server, 3, cx);
+    confirm_start(&player, &events, cx);
+
+    assert_eq!(current_id(&player, cx), Some(2));
+    assert_eq!(step_to_next(&player, &events, cx), Some(9));
+    assert_eq!(step_to_next(&player, &events, cx), Some(3));
+}
+
+#[gpui_kit::test]
+fn a_track_added_during_the_rate_limit_wait_plays_after_the_waiting_queued_track(
+    cx: &mut TestAppContext,
+) {
+    let server = connect_library(cx, |_| {});
+    let (player, events, cx) = open_streaming_player(cx);
+    disable_gapless(&player, cx);
+    play(&player, &[1, 2], cx);
+    confirm_start(&player, &events, cx);
+    player.update(cx, |player, cx| {
+        player.add_to_queue(make_tracks(&[7, 8]), cx)
+    });
+    rate_limit(&server, 2);
+    player.update(cx, |player, cx| player.play_next(cx));
+    wait_for_rate_limit_toast(cx);
+
+    player.update(cx, |player, cx| player.insert_next(make_tracks(&[9]), cx));
+    resume_after_wait(&server, 3, cx);
+    confirm_start(&player, &events, cx);
+
+    assert_eq!(current_id(&player, cx), Some(7));
+    assert_eq!(step_to_next(&player, &events, cx), Some(9));
+    assert_eq!(step_to_next(&player, &events, cx), Some(8));
 }

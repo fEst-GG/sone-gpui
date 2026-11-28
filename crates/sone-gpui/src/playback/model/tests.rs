@@ -87,7 +87,7 @@ fn the_manual_queue_drains_before_the_context() {
     let mut model = make_playing_model(&[1, 2, 3]);
     model.add_to_queue(make_tracks(&[90]), None);
     model.add_to_queue(make_tracks(&[91]), None);
-    model.play_next_in_queue(make_tracks(&[80, 81]), None);
+    model.play_next_in_queue(make_tracks(&[80, 81]), None, None);
     let order: Vec<_> = (0..5)
         .map(|_| advance_to(&mut model, AdvanceOptions::default()))
         .collect();

@@ -22,7 +22,8 @@ pub(super) struct PlayCheckpoint {
 #[allow(clippy::large_enum_variant)]
 pub enum Rollback {
     InPlace,
-    Restored,
+    RestoredManual,
+    RestoredContext,
     Reverted,
     Direct(QueueEntry),
 }
@@ -92,13 +93,17 @@ impl QueueModel {
             (self.source, self.context_source) = checkpoint.sources;
         }
         match checkpoint.origin {
-            PlayOrigin::Direct => return Rollback::Direct(failed.entry),
-            PlayOrigin::Manual => self.manual.insert(0, failed.entry),
+            PlayOrigin::Direct => Rollback::Direct(failed.entry),
+            PlayOrigin::Manual => {
+                self.manual.insert(0, failed.entry);
+                Rollback::RestoredManual
+            }
             PlayOrigin::Context { original_index } => {
                 if let (Some(index), Some(original)) = (original_index, self.original.as_mut()) {
                     original.insert(index.min(original.len()), failed.entry.clone());
                 }
                 self.context.insert(0, failed.entry);
+                Rollback::RestoredContext
             }
             PlayOrigin::StepBack { history_entry } => {
                 self.manual.retain(|entry| Some(entry.qid) != qid);
@@ -109,9 +114,8 @@ impl QueueModel {
                     self.drop_from_original(qid);
                 }
                 self.history.extend(history_entry);
-                return Rollback::Reverted;
+                Rollback::Reverted
             }
         }
-        Rollback::Restored
     }
 }

@@ -79,6 +79,10 @@ impl Player {
     fn resume_after_rate_limit(&mut self, error: &SoneError, cx: &mut Context<Self>) {
         let wait_secs = retry_after_secs(error).unwrap_or(DEFAULT_RETRY_AFTER_SECS) + 1;
         let rollback = self.roll_back_start(cx);
+        self.held_qid = match rollback {
+            Rollback::RestoredManual => self.model.manual().first().map(|entry| entry.qid),
+            _ => None,
+        };
         if matches!(rollback, Rollback::Reverted) {
             let message = format!("Too many requests — try again in {}s", wait_secs - 1);
             Toaster::show(message, ToastKind::Info, cx);
@@ -97,10 +101,17 @@ impl Player {
                 this.resume_task = None;
                 match rollback {
                     Rollback::InPlace => this.start_current(true, cx),
-                    Rollback::Restored | Rollback::Reverted => this.advance(
+                    Rollback::RestoredManual | Rollback::Reverted => this.advance(
                         AdvanceOptions {
                             is_explicit: true,
                             ..AdvanceOptions::default()
+                        },
+                        cx,
+                    ),
+                    Rollback::RestoredContext => this.advance(
+                        AdvanceOptions {
+                            is_explicit: true,
+                            is_context_first: true,
                         },
                         cx,
                     ),

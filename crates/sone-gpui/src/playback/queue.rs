@@ -53,7 +53,12 @@ impl Player {
     }
 
     pub fn insert_next(&mut self, tracks: Vec<TidalTrack>, cx: &mut Context<Self>) {
-        self.model.play_next_in_queue(tracks, None);
+        let held_qid = self
+            .resume_task
+            .is_some()
+            .then_some(self.held_qid)
+            .flatten();
+        self.model.play_next_in_queue(tracks, None, held_qid);
         self.start_if_silent(cx);
     }
 

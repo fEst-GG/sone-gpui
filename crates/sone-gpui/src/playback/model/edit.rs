@@ -57,10 +57,18 @@ impl QueueModel {
         self.manual.extend(entries);
     }
 
-    pub fn play_next_in_queue(&mut self, tracks: Vec<TidalTrack>, source: Option<PlaybackSource>) {
-        let mut entries = self.make_manual_entries(tracks, source);
-        entries.append(&mut self.manual);
-        self.manual = entries;
+    pub fn play_next_in_queue(
+        &mut self,
+        tracks: Vec<TidalTrack>,
+        source: Option<PlaybackSource>,
+        held_qid: Option<u64>,
+    ) {
+        let entries = self.make_manual_entries(tracks, source);
+        let index = match self.manual.first() {
+            Some(first) if Some(first.qid) == held_qid => 1,
+            _ => 0,
+        };
+        self.manual.splice(index..index, entries);
     }
 
     fn make_manual_entries(
