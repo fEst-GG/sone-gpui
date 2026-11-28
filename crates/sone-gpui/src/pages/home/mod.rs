@@ -1,8 +1,12 @@
+mod cache;
 mod shortcuts;
 mod skeleton;
 mod tabs;
 
-use std::collections::HashMap;
+use cache::serialize_sections;
+#[cfg(test)]
+use cache::Feed;
+pub use cache::{HomeFeedCache, HomeTab};
 
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -20,29 +24,6 @@ use crate::navigation::ViewSelected;
 use crate::playback::Player;
 
 const LOAD_MORE_DISTANCE: f32 = 200.;
-const DEFAULT_SLUG: &str = "static";
-
-#[derive(Clone, PartialEq)]
-pub struct HomeTab {
-    pub name: String,
-    pub slug: String,
-}
-
-#[derive(Default)]
-pub struct HomeFeedCache {
-    tabs: Vec<HomeTab>,
-    feeds: HashMap<String, Feed>,
-    last_slug: Option<String>,
-}
-
-impl Global for HomeFeedCache {}
-
-#[derive(Default)]
-struct Feed {
-    sections: Vec<Box<str>>,
-    cursor: Option<String>,
-    has_paginated: bool,
-}
 
 pub struct Home {
     player: Entity<Player>,
@@ -60,37 +41,9 @@ pub struct Home {
 
 impl EventEmitter<ViewSelected> for Home {}
 
-fn serialize_sections(page: &Value) -> impl Iterator<Item = Box<str>> + '_ {
-    page.list("sections")
-        .iter()
-        .map(|section| section.to_string().into())
-}
-
-fn parse_sections(sections: &[Box<str>]) -> Vec<Value> {
-    sections
-        .iter()
-        .filter_map(|section| serde_json::from_str(section).ok())
-        .collect()
-}
-
-fn parse_tabs(value: &Value) -> Vec<HomeTab> {
-    value
-        .list("tabs")
-        .iter()
-        .map(|tab| HomeTab {
-            name: tab.text("name").unwrap_or_default().to_string(),
-            slug: tab.text("tabType").unwrap_or_default().to_lowercase(),
-        })
-        .collect()
-}
-
 impl Home {
     pub fn new(player: Entity<Player>, scroll: PageScroll, cx: &mut Context<Self>) -> Self {
-        let cache = cx.try_global::<HomeFeedCache>();
-        let active_slug = cache
-            .and_then(|cache| cache.last_slug.clone())
-            .or_else(|| cache.and_then(|cache| cache.tabs.first().map(|tab| tab.slug.clone())))
-            .unwrap_or_else(|| DEFAULT_SLUG.to_string());
+        let active_slug = HomeFeedCache::current_slug(cx);
         let mut home = Self {
             player,
             scroll,
@@ -144,17 +97,7 @@ impl Home {
         let is_active = slug == self.active_slug;
         match result {
             Ok(page) => {
-                let tabs = parse_tabs(&page);
-                let is_first_load = cx.global::<HomeFeedCache>().tabs.is_empty();
-                let cache = cx.global_mut::<HomeFeedCache>();
-                if !tabs.is_empty() {
-                    cache.tabs = tabs;
-                }
-                cache.feeds.entry(slug.clone()).or_insert_with(|| Feed {
-                    sections: serialize_sections(&page).collect(),
-                    cursor: page.text("cursor").map(str::to_string),
-                    has_paginated: false,
-                });
+                let is_first_load = cx.global_mut::<HomeFeedCache>().insert_page(&slug, &page);
                 if is_active {
                     self.state = LoadState::Ready(());
                     self.rebuild_sections(cx);
@@ -258,10 +201,9 @@ impl Home {
     fn rebuild_sections(&mut self, cx: &mut Context<Self>) {
         self.sections.clear();
         self._subscriptions.clear();
-        let Some(feed) = cx.global::<HomeFeedCache>().feeds.get(&self.active_slug) else {
+        let Some(sections) = cx.global::<HomeFeedCache>().sections(&self.active_slug) else {
             return;
         };
-        let sections = parse_sections(&feed.sections);
         let shortcut = sections
             .iter()
             .find(|section| section.text("sectionType") == Some("SHORTCUT_LIST"));

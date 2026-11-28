@@ -42,17 +42,42 @@ pub struct CardRow {
 
 impl EventEmitter<ViewSelected> for CardRow {}
 
+pub fn resolve_section_hint(section_type: Option<&str>, items: &[Value]) -> Option<String> {
+    let is_mixed = items
+        .iter()
+        .map(item::item_type)
+        .filter(|kind| !kind.is_empty())
+        .collect::<std::collections::HashSet<_>>()
+        .len()
+        > 1;
+    section_type.filter(|_| !is_mixed).map(str::to_string)
+}
+
+pub fn play_row_track(
+    player: &Entity<Player>,
+    title: &str,
+    items: &[Value],
+    hint: Option<&str>,
+    item: &Value,
+    cx: &mut App,
+) {
+    let track_items: Vec<Value> = items
+        .iter()
+        .filter(|candidate| item::kind(candidate, hint) == ItemKind::Track)
+        .cloned()
+        .collect();
+    let start_id = item.get("id").and_then(Value::as_u64);
+    let source = PlaybackSource {
+        kind: "home-section".into(),
+        id: title.to_string(),
+        name: title.to_string(),
+    };
+    play::play_tracks(player, parse_tracks(&track_items), start_id, source, cx);
+}
+
 impl CardRow {
     pub fn new(id: impl Into<SharedString>, spec: RowSpec, player: Entity<Player>) -> Self {
-        let is_mixed = spec
-            .items
-            .iter()
-            .map(item::item_type)
-            .filter(|kind| !kind.is_empty())
-            .collect::<std::collections::HashSet<_>>()
-            .len()
-            > 1;
-        let section_type_hint = spec.section_type.clone().filter(|_| !is_mixed);
+        let section_type_hint = resolve_section_hint(spec.section_type.as_deref(), &spec.items);
         Self {
             id: id.into(),
             spec,
@@ -90,24 +115,12 @@ impl CardRow {
 
     fn play_track(&mut self, item: &Value, cx: &mut Context<Self>) {
         let hint = self.section_type_hint.as_deref();
-        let track_items: Vec<Value> = self
-            .spec
-            .items
-            .iter()
-            .filter(|candidate| item::kind(candidate, hint) == ItemKind::Track)
-            .cloned()
-            .collect();
-        let start_id = item.get("id").and_then(Value::as_u64);
-        let source = PlaybackSource {
-            kind: "home-section".into(),
-            id: self.spec.title.clone(),
-            name: self.spec.title.clone(),
-        };
-        play::play_tracks(
+        play_row_track(
             &self.player,
-            parse_tracks(&track_items),
-            start_id,
-            source,
+            &self.spec.title,
+            &self.spec.items,
+            hint,
+            item,
             cx,
         );
     }
