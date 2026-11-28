@@ -1,4 +1,3 @@
-use std::sync::mpsc;
 use std::sync::Arc;
 
 use super::{IdleWindow, WaylandHandles};
@@ -50,22 +49,17 @@ impl Dispatch<ZwpIdleInhibitorV1, ()> for State {
     }
 }
 
-/// All fields are Send (wayland-client sys objects are Send+Sync). Only the
-/// initial pointer acquisition + create_inhibitor must run on the host's main thread.
 pub struct WaylandInhibitor {
     _conn: Connection,
     inhibitor: ZwpIdleInhibitorV1,
 }
 
 impl WaylandInhibitor {
-    /// Build an inhibitor for the given window. MUST be called from the host's main
-    /// thread (the handles are only valid there). Returns None if not on Wayland, the
-    /// surface isn't realized, or the compositor lacks idle-inhibit.
-    fn build(window: &dyn IdleWindow) -> Option<Self> {
+    fn build(handles: WaylandHandles) -> Option<Self> {
         let WaylandHandles {
             display: display_ptr,
             surface: surface_ptr,
-        } = window.wayland_handles()?;
+        } = handles;
         if display_ptr.is_null() || surface_ptr.is_null() {
             log::warn!("wl_display/wl_surface unavailable (not realized or not Wayland)");
             return None;
@@ -100,20 +94,12 @@ impl WaylandInhibitor {
         })
     }
 
-    /// Public entry: hops to the host's main thread to build the inhibitor.
-    pub fn start(window: &Arc<dyn IdleWindow>) -> Option<Self> {
-        let (tx, rx) = mpsc::channel::<Option<WaylandInhibitor>>();
-        let win = Arc::clone(window);
-        let task = Box::new(move || {
-            let _ = tx.send(WaylandInhibitor::build(&*win));
-        });
-        if !window.run_on_main_thread(task) {
-            return None;
-        }
-        match rx.recv_timeout(std::time::Duration::from_secs(5)) {
+    pub async fn start(window: &Arc<dyn IdleWindow>) -> Option<Self> {
+        let handles = window.wayland_handles().await?;
+        match tokio::task::spawn_blocking(move || Self::build(handles)).await {
             Ok(inhibitor) => inhibitor,
             Err(e) => {
-                log::warn!("Wayland inhibitor build timed out or disconnected: {e}");
+                log::warn!("Wayland inhibitor build failed: {e}");
                 None
             }
         }
@@ -122,5 +108,40 @@ impl WaylandInhibitor {
     pub fn stop(self) {
         self.inhibitor.destroy();
         log::info!("Wayland idle inhibitor destroyed");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::ffi::c_void;
+    use std::future::{ready, Future};
+    use std::pin::Pin;
+    use std::ptr::null_mut;
+    use std::sync::Arc;
+
+    use super::{IdleWindow, WaylandHandles, WaylandInhibitor};
+
+    struct FakeWindow(Option<(*mut c_void, *mut c_void)>);
+
+    unsafe impl Send for FakeWindow {}
+    unsafe impl Sync for FakeWindow {}
+
+    impl IdleWindow for FakeWindow {
+        fn wayland_handles(
+            &self,
+        ) -> Pin<Box<dyn Future<Output = Option<WaylandHandles>> + Send + '_>> {
+            Box::pin(ready(
+                self.0
+                    .map(|(display, surface)| WaylandHandles { display, surface }),
+            ))
+        }
+    }
+
+    #[tokio::test]
+    async fn no_inhibitor_without_a_native_surface() {
+        let missing: Arc<dyn IdleWindow> = Arc::new(FakeWindow(None));
+        assert!(WaylandInhibitor::start(&missing).await.is_none());
+        let null: Arc<dyn IdleWindow> = Arc::new(FakeWindow(Some((null_mut(), null_mut()))));
+        assert!(WaylandInhibitor::start(&null).await.is_none());
     }
 }

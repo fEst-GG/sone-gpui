@@ -1,23 +1,62 @@
 use std::future::Future;
+use std::pin::Pin;
 use std::sync::Arc;
 
-use gpui_kit::{App, Global};
+use gpui_kit::{App, Global, Window};
+use raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle};
 use sone_services::idle_inhibit::{IdleInhibitor, IdleWindow, WaylandHandles};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 use tokio::sync::oneshot;
 
 use crate::backend::AppState;
+use crate::main_window::MainWindow;
 
-pub struct NullIdleWindow;
+type HandlesRequest = oneshot::Sender<Option<WaylandHandles>>;
 
-impl IdleWindow for NullIdleWindow {
-    fn run_on_main_thread(&self, _task: Box<dyn FnOnce() + Send>) -> bool {
-        false
+struct MainIdleWindow {
+    requests: UnboundedSender<HandlesRequest>,
+}
+
+impl IdleWindow for MainIdleWindow {
+    fn wayland_handles(&self) -> Pin<Box<dyn Future<Output = Option<WaylandHandles>> + Send + '_>> {
+        Box::pin(async move {
+            let (sender, receiver) = oneshot::channel();
+            self.requests.send(sender).ok()?;
+            receiver.await.ok().flatten()
+        })
     }
+}
 
-    fn wayland_handles(&self) -> Option<WaylandHandles> {
-        None
-    }
+fn read_wayland_handles(window: &Window) -> Option<WaylandHandles> {
+    let RawWindowHandle::Wayland(surface) = HasWindowHandle::window_handle(window).ok()?.as_raw()
+    else {
+        return None;
+    };
+    let RawDisplayHandle::Wayland(display) =
+        HasDisplayHandle::display_handle(window).ok()?.as_raw()
+    else {
+        return None;
+    };
+    Some(WaylandHandles {
+        display: display.display.as_ptr(),
+        surface: surface.surface.as_ptr(),
+    })
+}
+
+fn serve_handles(mut requests: UnboundedReceiver<HandlesRequest>, cx: &mut App) {
+    cx.spawn(async move |cx| {
+        while let Some(reply) = requests.recv().await {
+            let handles = cx.update(|cx| {
+                let handle = MainWindow::handle(cx)?;
+                handle
+                    .update(cx, |_, window, _| read_wayland_handles(window))
+                    .ok()
+                    .flatten()
+            });
+            let _ = reply.send(handles);
+        }
+    })
+    .detach();
 }
 
 enum Command {
@@ -34,7 +73,10 @@ pub struct IdleInhibition {
 impl Global for IdleInhibition {}
 
 impl IdleInhibition {
-    pub fn init(window: Arc<dyn IdleWindow>, cx: &mut App) {
+    pub fn init(cx: &mut App) {
+        let (requests, request_receiver) = unbounded_channel();
+        serve_handles(request_receiver, cx);
+        let window: Arc<dyn IdleWindow> = Arc::new(MainIdleWindow { requests });
         let (sender, receiver) = unbounded_channel();
         drop(AppState::global(cx).spawn_detached(run_commands(receiver, window)));
         cx.set_global(Self {
@@ -112,14 +154,18 @@ async fn run_commands(mut commands: UnboundedReceiver<Command>, window: Arc<dyn 
 
 #[cfg(test)]
 mod tests {
+    use gpui_kit::TestAppContext;
     use sone_services::idle_inhibit::IdleWindow;
 
-    use super::NullIdleWindow;
+    use super::*;
 
-    #[test]
-    fn a_null_window_offers_no_native_surface_and_runs_nothing() {
-        let window = NullIdleWindow;
-        assert!(window.wayland_handles().is_none());
-        assert!(!window.run_on_main_thread(Box::new(|| panic!("must not run"))));
+    #[gpui_kit::test]
+    async fn a_window_without_a_native_surface_offers_no_handles(cx: &mut TestAppContext) {
+        let window = cx.update(|cx| {
+            let (requests, request_receiver) = unbounded_channel();
+            serve_handles(request_receiver, cx);
+            MainIdleWindow { requests }
+        });
+        assert!(window.wayland_handles().await.is_none());
     }
 }

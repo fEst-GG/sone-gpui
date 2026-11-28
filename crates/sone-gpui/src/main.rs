@@ -70,7 +70,7 @@ use assets::AppAssets;
 use backend::AppState;
 use collection::Library;
 use deep_link::DeepLinks;
-use idle_inhibition::{IdleInhibition, NullIdleWindow};
+use idle_inhibition::IdleInhibition;
 use main_window::MainWindow;
 use maximized_player::MaximizedPlayer;
 use media_session::MediaSession;
@@ -210,7 +210,7 @@ fn main() {
                 player.restore(cx);
             });
             cx.set_global(GaplessSupport(sone_audio::audio::gapless_supported()));
-            IdleInhibition::init(Arc::new(NullIdleWindow), cx);
+            IdleInhibition::init(cx);
             SignalPathPanel::init(cx);
             SettingsHost::init(cx);
             ShortcutsModal::init(cx);

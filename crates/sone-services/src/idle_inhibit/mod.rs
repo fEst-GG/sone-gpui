@@ -1,15 +1,16 @@
 //! Cross-display-server idle/screen-blanking inhibition.
 //!
-//! Sleep lock and screen lock, each held separately. Screen: every applicable
-//! layer additively — Wayland native (zwp_idle_inhibit), X11 native
-//! (screensaver+DPMS), D-Bus (ScreenSaver/GNOME), and the XDG portal as a
-//! last-resort fallback.
+//! Sleep lock and screen lock, each held separately. Screen: Wayland native
+//! (zwp_idle_inhibit) with D-Bus (ScreenSaver/GNOME) only as its fallback, X11 native
+//! (screensaver+DPMS) alongside D-Bus, and the XDG portal as a last-resort fallback.
 
 mod dbus;
 mod wayland;
 mod x11;
 
 use std::ffi::c_void;
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::Arc;
 
 pub struct WaylandHandles {
@@ -17,11 +18,12 @@ pub struct WaylandHandles {
     pub surface: *mut c_void,
 }
 
-/// `wayland_handles` is called only inside a task passed to `run_on_main_thread`;
-/// the returned pointers are valid on that thread only.
+// The pointers are only used for libwayland proxy calls, which are thread-safe, and the
+// window outlives the inhibitor it anchors.
+unsafe impl Send for WaylandHandles {}
+
 pub trait IdleWindow: Send + Sync {
-    fn run_on_main_thread(&self, task: Box<dyn FnOnce() + Send>) -> bool;
-    fn wayland_handles(&self) -> Option<WaylandHandles>;
+    fn wayland_handles(&self) -> Pin<Box<dyn Future<Output = Option<WaylandHandles>> + Send + '_>>;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -50,6 +52,10 @@ impl DisplayServer {
             DisplayServer::Unknown
         }
     }
+}
+
+fn wants_dbus_screen(server: DisplayServer, is_wayland_held: bool) -> bool {
+    !(server == DisplayServer::Wayland && is_wayland_held)
 }
 
 /// Two independent locks: `sleep` keeps the computer from suspending, `screen`
@@ -113,7 +119,7 @@ impl IdleInhibitor {
 
         match server {
             DisplayServer::Wayland => {
-                self.wayland = wayland::WaylandInhibitor::start(window);
+                self.wayland = wayland::WaylandInhibitor::start(window).await;
             }
             DisplayServer::X11 => {
                 self.x11 = x11::X11Inhibitor::start();
@@ -121,9 +127,10 @@ impl IdleInhibitor {
             DisplayServer::Unknown => {}
         }
 
-        let dbus_screen = self.dbus.hold_screen().await;
-
         let native_screen = self.wayland.is_some() || self.x11.is_some();
+        let dbus_screen =
+            wants_dbus_screen(server, self.wayland.is_some()) && self.dbus.hold_screen().await;
+
         if !native_screen && !dbus_screen {
             log::warn!("no native/D-Bus screen inhibition succeeded; trying portal");
             self.dbus.hold_screen_portal().await;
@@ -154,7 +161,15 @@ impl IdleInhibitor {
 
 #[cfg(test)]
 mod tests {
-    use super::DisplayServer;
+    use super::{wants_dbus_screen, DisplayServer};
+
+    #[test]
+    fn dbus_is_skipped_only_when_the_wayland_inhibitor_is_held() {
+        assert!(!wants_dbus_screen(DisplayServer::Wayland, true));
+        assert!(wants_dbus_screen(DisplayServer::Wayland, false));
+        assert!(wants_dbus_screen(DisplayServer::X11, false));
+        assert!(wants_dbus_screen(DisplayServer::Unknown, false));
+    }
 
     #[test]
     fn wayland_wins_when_both_set() {
