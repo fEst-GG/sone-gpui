@@ -1,5 +1,6 @@
 use crate::close_flag::{CurrentCloseFlag, PipelineCloseFlag};
 use crate::local_media::{is_local_uri, LocalMedia, MediaOpener};
+use crate::replay::{sync_video_replay, PendingReplay, ReplayBuffer, VideoReplay};
 use crate::signal_path::SignalPathTracker;
 use crate::video::{is_video_pad, link_video_pad, VideoSink};
 use crate::EventSink;
@@ -1271,6 +1272,8 @@ fn spawn_alsa_writer(
     current_sample_rate: Arc<AtomicU32>,
     writer_gen: Arc<AtomicU64>,
     paused: Arc<AtomicBool>,
+    is_video_active: Arc<AtomicBool>,
+    is_seek_pending: Arc<AtomicBool>,
     stop: Arc<AtomicBool>,
     bit_perfect: bool,
     combined_vol: Arc<AtomicU32>,
@@ -1416,7 +1419,7 @@ fn spawn_alsa_writer(
                 }
             }
 
-            fn write_bytes(pcm: &alsa::PCM, data: &[u8], fmt: &PcmFormat, fw: &AtomicU64, silence_buf: &[u8], stop: &AtomicBool) -> Result<(), &'static str> {
+            fn write_bytes(pcm: &alsa::PCM, data: &[u8], fmt: &PcmFormat, fw: &AtomicU64, silence_buf: &[u8], stop: &AtomicBool, mut history: Option<&mut ReplayBuffer>) -> Result<(), &'static str> {
                 let frame_size = fmt.channels as usize * fmt.bytes_per_sample as usize;
                 if frame_size == 0 { return Ok(()); }
                 let mut offset = 0;
@@ -1431,6 +1434,7 @@ fn spawn_alsa_writer(
                     match result {
                         Ok(0) => break, // sub-frame remnant
                         Ok(frames) => {
+                            record_written(&mut history, pcm, &data[offset..offset + frames * frame_size]);
                             offset += frames * frame_size;
                             fw.fetch_add(frames as u64, Ordering::Relaxed);
                         }
@@ -1440,8 +1444,11 @@ fn spawn_alsa_writer(
                                 Recovery::Recovered => {
                                     let kick_frames = (fmt.sample_rate as usize * 50) / 1000;
                                     let kick_bytes = kick_frames * frame_size;
+                                    let kick = &silence_buf[..kick_bytes.min(silence_buf.len())];
                                     let io = pcm.io_bytes();
-                                    let _ = io.writei(&silence_buf[..kick_bytes.min(silence_buf.len())]);
+                                    if let Ok(frames) = io.writei(kick) {
+                                        record_written(&mut history, pcm, &kick[..frames * frame_size]);
+                                    }
                                 }
                                 Recovery::Stopped => return Err(WRITE_STOPPED),
                                 Recovery::Unrecoverable if errno == libc::ENODEV => {
@@ -1458,18 +1465,37 @@ fn spawn_alsa_writer(
                 Ok(())
             }
 
-            fn write_silence(pcm: &alsa::PCM, buf: &[u8], stop: &AtomicBool) -> Result<(), &'static str> {
+            fn record_written(history: &mut Option<&mut ReplayBuffer>, pcm: &alsa::PCM, bytes: &[u8]) {
+                let Some(history) = history.as_deref_mut() else { return };
+                if !history.has_capacity() {
+                    let ring_frames = pcm.hw_params_current().and_then(|hw| hw.get_buffer_size()).unwrap_or(0);
+                    let ring_bytes = usize::try_from(pcm.frames_to_bytes(ring_frames)).unwrap_or(0);
+                    history.set_capacity(2 * ring_bytes);
+                }
+                history.record(bytes);
+            }
+
+            fn write_silence(pcm: &alsa::PCM, buf: &[u8], stop: &AtomicBool, mut history: Option<&mut ReplayBuffer>) -> Result<(), &'static str> {
+                let record = |history: &mut Option<&mut ReplayBuffer>, frames: usize| {
+                    let len = usize::try_from(pcm.frames_to_bytes(frames as alsa::pcm::Frames)).unwrap_or(0);
+                    record_written(history, pcm, &buf[..len.min(buf.len())]);
+                };
                 let result = {
                     let io = pcm.io_bytes();
                     io.writei(buf)
                 }; // io dropped here
                 if stop.load(Ordering::Acquire) { return Err(WRITE_STOPPED); }
                 match result {
-                    Ok(_) => Ok(()),
+                    Ok(frames) => {
+                        record(&mut history, frames);
+                        Ok(())
+                    }
                     Err(e) => match alsa_recover(pcm, e.errno(), stop) {
                         Recovery::Recovered => {
                             let io = pcm.io_bytes();
-                            let _ = io.writei(buf);
+                            if let Ok(frames) = io.writei(buf) {
+                                record(&mut history, frames);
+                            }
                             Ok(())
                         }
                         Recovery::Stopped => Err(WRITE_STOPPED),
@@ -1551,12 +1577,83 @@ fn spawn_alsa_writer(
                 Ok((pcm, negotiated))
             }
 
+            struct DrainedCommands { has_shutdown: bool, has_flush: bool }
+
             #[must_use]
-            fn drain_writer_rx(rx: &crossbeam_channel::Receiver<WriterCommand>) -> bool {
+            fn drain_writer_rx(rx: &crossbeam_channel::Receiver<WriterCommand>, is_seek_pending: &AtomicBool) -> DrainedCommands {
+                let mut drained_commands = DrainedCommands { has_shutdown: false, has_flush: false };
                 while let Ok(cmd) = rx.try_recv() {
-                    if let WriterCommand::Shutdown = cmd { return true; }
+                    match cmd {
+                        WriterCommand::Shutdown => {
+                            drained_commands.has_shutdown = true;
+                            break;
+                        }
+                        WriterCommand::Flush => drained_commands.has_flush = true,
+                        _ => {}
+                    }
                 }
-                false
+                if drained_commands.has_flush {
+                    is_seek_pending.store(false, Ordering::Release);
+                }
+                drained_commands
+            }
+
+            fn take_back(pcm: &alsa::PCM, history: &mut ReplayBuffer) -> Vec<u8> {
+                let Ok(ring_frames) = pcm.hw_params_current().and_then(|hw| hw.get_buffer_size()) else {
+                    log::warn!("[alsa-writer] the ring size is unknown; the paused audio plays out");
+                    return Vec::new();
+                };
+                let queued_frames = pcm.delay().unwrap_or(0).clamp(0, ring_frames);
+                let len = usize::try_from(pcm.frames_to_bytes(queued_frames)).unwrap_or(0);
+                pcm.drop().ok();
+                pcm.prepare().ok();
+                let unplayed_bytes = history.take_tail(len);
+                if unplayed_bytes.len() < len {
+                    log::warn!("[alsa-writer] {len} queued bytes, {} recorded; resuming short", unplayed_bytes.len());
+                }
+                unplayed_bytes
+            }
+
+            fn write_replay(pcm: &alsa::PCM, unplayed_bytes: &[u8], fmt: &PcmFormat, silence_buf: &[u8], stop: &AtomicBool, history: &mut ReplayBuffer) -> Result<(), &'static str> {
+                pcm.drop().ok();
+                pcm.prepare().ok();
+                write_bytes(pcm, unplayed_bytes, fmt, &AtomicU64::new(0), silence_buf, stop, Some(history))
+            }
+
+            fn has_queued_audio(pcm: &alsa::PCM) -> bool {
+                let Ok(hw) = pcm.hw_params_current() else { return false };
+                let (Ok(ring_frames), Ok(period_frames)) = (hw.get_buffer_size(), hw.get_period_size()) else { return false };
+                pcm.state() == alsa::pcm::State::Running
+                    && pcm.avail().is_ok_and(|avail| avail < ring_frames - 2 * period_frames)
+            }
+
+            // A video's picture freezes the moment it pauses. Without a hardware pause the
+            // queued audio would keep playing into the pause, so it is taken back and written
+            // again on resume.
+            fn hold_pause(pcm: &alsa::PCM, paused: &AtomicBool, stop: &AtomicBool, silence_buf: &[u8], replay: &mut VideoReplay, generation: u64) -> Result<(), &'static str> {
+                let can_hw = pcm.state() == alsa::pcm::State::Running
+                    && pcm.hw_params_current().map(|p| p.can_pause()).unwrap_or(false);
+                if can_hw {
+                    pcm.pause(true).ok();
+                } else if replay.pending.as_ref().is_none_or(|pending| pending.generation != generation) {
+                    let bytes = take_back(pcm, &mut replay.history);
+                    replay.pending = Some(PendingReplay { generation, bytes });
+                }
+                while paused.load(Ordering::Acquire) && !stop.load(Ordering::Acquire) {
+                    if can_hw {
+                        std::thread::sleep(std::time::Duration::from_millis(50));
+                    } else {
+                        write_silence(pcm, silence_buf, stop, Some(&mut replay.history))?;
+                    }
+                }
+                if stop.load(Ordering::Acquire) { return Err(WRITE_STOPPED); }
+                if can_hw {
+                    pcm.pause(false).ok();
+                } else {
+                    pcm.drop().ok();
+                    pcm.prepare().ok();
+                }
+                Ok(())
             }
 
             log::info!(
@@ -1565,8 +1662,11 @@ fn spawn_alsa_writer(
                 f32::from_bits(combined_vol.load(Ordering::Relaxed))
             );
 
+            is_seek_pending.store(false, Ordering::Release);
+            let mut video_replay: Option<VideoReplay> = None;
             'main: loop {
                 if stop.load(Ordering::Acquire) { break 'main; }
+                sync_video_replay(&mut video_replay, is_video_active.load(Ordering::Acquire));
                 let received = rx.recv_timeout(period_duration);
                 // Before acting on it: a stopping writer must not reopen the
                 // device or touch state the next writer now owns.
@@ -1576,9 +1676,29 @@ fn spawn_alsa_writer(
                         if chunk.generation < writer_gen.load(Ordering::Acquire) {
                             continue; // discard stale data from old pipeline
                         }
+                        if is_seek_pending.load(Ordering::Acquire) {
+                            continue;
+                        }
 
                         // Pause: freeze output immediately, spin until resumed
-                        if paused.load(Ordering::Acquire) {
+                        if let Some(replay) = video_replay.as_mut().filter(|_| paused.load(Ordering::Acquire)) {
+                            match hold_pause(&pcm, &paused, &stop, &silence_buf, replay, chunk.generation) {
+                                Ok(()) => {}
+                                Err(WRITE_STOPPED) => break 'main,
+                                Err(_) => {
+                                    *decoded_cell.lock().unwrap() = None;
+                                    *output_cell.lock().unwrap() = None;
+                                    report_fault(&event_sink, &tearing_down, &stop, serde_json::json!({ "kind": "device_disconnected" }), true);
+                                    break 'main;
+                                }
+                            }
+                            if chunk.generation < writer_gen.load(Ordering::Acquire)
+                                || is_seek_pending.load(Ordering::Acquire)
+                            {
+                                replay.pending = None;
+                                continue;
+                            }
+                        } else if paused.load(Ordering::Acquire) {
                             let can_hw = pcm.state() == alsa::pcm::State::Running
                                 && pcm.hw_params_current().map(|p| p.can_pause()).unwrap_or(false);
                             if can_hw { pcm.pause(true).ok(); }
@@ -1589,7 +1709,7 @@ fn spawn_alsa_writer(
                                     std::thread::sleep(std::time::Duration::from_millis(50));
                                 } else {
                                     // SW pause: blocking writei paces the thread (~50ms per period)
-                                    match write_silence(&pcm, &silence_buf, &stop) {
+                                    match write_silence(&pcm, &silence_buf, &stop, None) {
                                         Ok(()) => {}
                                         Err(WRITE_STOPPED) => break 'main,
                                         Err(_) => {
@@ -1618,10 +1738,32 @@ fn spawn_alsa_writer(
                             }
                         }
 
+                        if let Some(replay) = video_replay.as_mut() {
+                            let unplayed_bytes = replay
+                                .pending
+                                .take()
+                                .filter(|pending| pending.generation == chunk.generation && chunk.format == current_fmt)
+                                .map(|pending| pending.bytes)
+                                .unwrap_or_default();
+                            if !unplayed_bytes.is_empty() {
+                                match write_replay(&pcm, &unplayed_bytes, &current_fmt, &silence_buf, &stop, &mut replay.history) {
+                                    Ok(()) => {}
+                                    Err(WRITE_STOPPED) => break 'main,
+                                    Err(kind) => {
+                                        report_fault(&event_sink, &tearing_down, &stop, serde_json::json!({ "kind": kind }), true);
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+
                         if chunk.format != current_fmt {
                             log::info!("[alsa-writer] format change: {current_fmt:?} -> {:?}", chunk.format);
                             sp.set_decoded(&chunk.format.gst_format, chunk.format.sample_rate, chunk.format.channels);
                             drop(pcm);
+                            if let Some(replay) = video_replay.as_mut() {
+                                *replay = VideoReplay::default();
+                            }
                             match reopen_alsa(&device, &chunk.format, &current_sample_rate, &mut silence_buf, bit_perfect) {
                                 Ok((new_pcm, negotiated)) => {
                                     pcm = new_pcm;
@@ -1653,7 +1795,7 @@ fn spawn_alsa_writer(
                         resolve_pending(&mut pending_promotion_from, &current_fmt);
                         let vol = f32::from_bits(combined_vol.load(Ordering::Relaxed));
                         apply_volume(&mut chunk.data, &current_fmt, vol);
-                        match write_bytes(&pcm, &chunk.data, &current_fmt, &frames_written, &silence_buf, &stop) {
+                        match write_bytes(&pcm, &chunk.data, &current_fmt, &frames_written, &silence_buf, &stop, video_replay.as_mut().map(|replay| &mut replay.history)) {
                             Ok(()) => {}
                             Err(WRITE_STOPPED) => break 'main,
                             Err(kind) => {
@@ -1669,6 +1811,9 @@ fn spawn_alsa_writer(
                             log::info!("[alsa-writer] format hint: {current_fmt:?} -> {new_fmt:?}");
                             let requested = new_fmt.clone();
                             drop(pcm);
+                            if let Some(replay) = video_replay.as_mut() {
+                                *replay = VideoReplay::default();
+                            }
                             match reopen_alsa(&device, &new_fmt, &current_sample_rate, &mut silence_buf, bit_perfect) {
                                 Ok((new_pcm, negotiated)) => {
                                     pcm = new_pcm;
@@ -1721,8 +1866,44 @@ fn spawn_alsa_writer(
                         if generation < writer_gen.load(Ordering::Acquire) {
                             continue; // stale EOS from old pipeline
                         }
-                        let got_shutdown = drain_writer_rx(&rx);
-                        match write_silence(&pcm, &silence_buf, &stop) {
+                        if let Some(replay) = video_replay.as_mut().filter(|_| paused.load(Ordering::Acquire)) {
+                            match hold_pause(&pcm, &paused, &stop, &silence_buf, replay, generation) {
+                                Ok(()) => {}
+                                Err(WRITE_STOPPED) => break 'main,
+                                Err(_) => {
+                                    *decoded_cell.lock().unwrap() = None;
+                                    *output_cell.lock().unwrap() = None;
+                                    report_fault(&event_sink, &tearing_down, &stop, serde_json::json!({ "kind": "device_disconnected" }), true);
+                                    break 'main;
+                                }
+                            }
+                            if generation < writer_gen.load(Ordering::Acquire) {
+                                replay.pending = None;
+                                continue;
+                            }
+                        }
+                        let drained_commands = drain_writer_rx(&rx, &is_seek_pending);
+                        let got_shutdown = drained_commands.has_shutdown;
+                        if let Some(replay) = video_replay.as_mut() {
+                            let is_seeking = drained_commands.has_flush || is_seek_pending.load(Ordering::Acquire);
+                            let unplayed_bytes = replay
+                                .pending
+                                .take()
+                                .filter(|pending| pending.generation == generation && !is_seeking)
+                                .map(|pending| pending.bytes)
+                                .unwrap_or_default();
+                            if !unplayed_bytes.is_empty() {
+                                match write_replay(&pcm, &unplayed_bytes, &current_fmt, &silence_buf, &stop, &mut replay.history) {
+                                    Ok(()) => {}
+                                    Err(WRITE_STOPPED) => break 'main,
+                                    Err(kind) => {
+                                        report_fault(&event_sink, &tearing_down, &stop, serde_json::json!({ "kind": kind }), true);
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                        match write_silence(&pcm, &silence_buf, &stop, video_replay.as_mut().map(|replay| &mut replay.history)) {
                             Ok(()) => {}
                             Err(WRITE_STOPPED) => break 'main,
                             Err(_) => {
@@ -1743,7 +1924,8 @@ fn spawn_alsa_writer(
                         // Idle silence loop — keep DAC clock alive between tracks
                         log::debug!("[alsa-writer] entering idle silence loop");
                         loop {
-                            match write_silence(&pcm, &silence_buf, &stop) {
+                            sync_video_replay(&mut video_replay, is_video_active.load(Ordering::Acquire));
+                            match write_silence(&pcm, &silence_buf, &stop, video_replay.as_mut().map(|replay| &mut replay.history)) {
                                 Ok(()) => {}
                                 Err(WRITE_STOPPED) => break 'main,
                                 Err(_) => {
@@ -1764,6 +1946,9 @@ fn spawn_alsa_writer(
                                         sp.set_decoded(&chunk.format.gst_format, chunk.format.sample_rate, chunk.format.channels);
                                         // reopen_alsa drops old PCM — buffer cleared implicitly
                                         drop(pcm);
+                                        if let Some(replay) = video_replay.as_mut() {
+                                            *replay = VideoReplay::default();
+                                        }
                                         match reopen_alsa(&device, &chunk.format, &current_sample_rate, &mut silence_buf, bit_perfect) {
                                             Ok((new_pcm, negotiated)) => {
                                                 pcm = new_pcm;
@@ -1799,7 +1984,7 @@ fn spawn_alsa_writer(
                                     resolve_pending(&mut pending_promotion_from, &current_fmt);
                                     let vol = f32::from_bits(combined_vol.load(Ordering::Relaxed));
                                     apply_volume(&mut chunk.data, &current_fmt, vol);
-                                    match write_bytes(&pcm, &chunk.data, &current_fmt, &frames_written, &silence_buf, &stop) {
+                                    match write_bytes(&pcm, &chunk.data, &current_fmt, &frames_written, &silence_buf, &stop, video_replay.as_mut().map(|replay| &mut replay.history)) {
                                         Ok(()) => {}
                                         Err(WRITE_STOPPED) => break 'main,
                                         Err(kind) => {
@@ -1811,7 +1996,11 @@ fn spawn_alsa_writer(
                                 }
                                 Ok(WriterCommand::Shutdown) => break 'main,
                                 Ok(WriterCommand::Flush) => {
-                                    let got_shutdown = drain_writer_rx(&rx);
+                                    is_seek_pending.store(false, Ordering::Release);
+                                    if let Some(replay) = video_replay.as_mut() {
+                                        replay.pending = None;
+                                    }
+                                    let got_shutdown = drain_writer_rx(&rx, &is_seek_pending).has_shutdown;
                                     pcm.drop().ok();
                                     if got_shutdown { break 'main; }
                                     pcm.prepare().ok();
@@ -1824,6 +2013,9 @@ fn spawn_alsa_writer(
                                         log::info!("[alsa-writer] format hint (idle): {current_fmt:?} -> {new_fmt:?}");
                                         let requested = new_fmt.clone();
                                         drop(pcm);
+                                        if let Some(replay) = video_replay.as_mut() {
+                                            *replay = VideoReplay::default();
+                                        }
                                         match reopen_alsa(&device, &new_fmt, &current_sample_rate, &mut silence_buf, bit_perfect) {
                                             Ok((new_pcm, negotiated)) => {
                                                 pcm = new_pcm;
@@ -1869,7 +2061,11 @@ fn spawn_alsa_writer(
                     }
 
                     Ok(WriterCommand::Flush) => {
-                        let got_shutdown = drain_writer_rx(&rx);
+                        is_seek_pending.store(false, Ordering::Release);
+                        if let Some(replay) = video_replay.as_mut() {
+                            replay.pending = None;
+                        }
+                        let got_shutdown = drain_writer_rx(&rx, &is_seek_pending).has_shutdown;
                         pcm.drop().ok();
                         if got_shutdown { break 'main; }
                         pcm.prepare().ok();
@@ -1883,7 +2079,24 @@ fn spawn_alsa_writer(
                     }
 
                     Err(crossbeam_channel::RecvTimeoutError::Timeout) => {
-                        match write_silence(&pcm, &silence_buf, &stop) {
+                        if let Some(replay) = video_replay.as_mut() {
+                            if paused.load(Ordering::Acquire) {
+                                match hold_pause(&pcm, &paused, &stop, &silence_buf, replay, writer_gen.load(Ordering::Acquire)) {
+                                    Ok(()) => continue,
+                                    Err(WRITE_STOPPED) => break 'main,
+                                    Err(_) => {
+                                        *decoded_cell.lock().unwrap() = None;
+                                        *output_cell.lock().unwrap() = None;
+                                        report_fault(&event_sink, &tearing_down, &stop, serde_json::json!({ "kind": "device_disconnected" }), true);
+                                        break 'main;
+                                    }
+                                }
+                            }
+                            if has_queued_audio(&pcm) {
+                                continue;
+                            }
+                        }
+                        match write_silence(&pcm, &silence_buf, &stop, video_replay.as_mut().map(|replay| &mut replay.history)) {
                             Ok(()) => {}
                             Err(WRITE_STOPPED) => break 'main,
                             Err(_) => {
@@ -1924,14 +2137,24 @@ fn direct_alsa_seek(
     pipeline: &gst::Pipeline,
     position_secs: f32,
     paused: &AtomicBool,
+    is_seek_pending: Option<&AtomicBool>,
     writer_tx: Option<&crossbeam_channel::Sender<WriterCommand>>,
     frames_written: &AtomicU64,
     sample_rate: &AtomicU32,
 ) -> Result<(), String> {
     let was_paused = paused.load(Ordering::Acquire);
+    let is_seek_pending = is_seek_pending.filter(|_| writer_tx.is_some());
+    if let Some(is_seek_pending) = is_seek_pending {
+        is_seek_pending.store(true, Ordering::Release);
+    }
     paused.store(false, Ordering::Release);
     if let Some(tx) = writer_tx {
-        let _ = tx.send_timeout(WriterCommand::Flush, WRITER_SHUTDOWN_TIMEOUT);
+        let is_sent = tx
+            .send_timeout(WriterCommand::Flush, WRITER_SHUTDOWN_TIMEOUT)
+            .is_ok();
+        if let Some(is_seek_pending) = is_seek_pending.filter(|_| !is_sent) {
+            is_seek_pending.store(false, Ordering::Release);
+        }
     }
     let pos = gst::ClockTime::from_nseconds((position_secs as f64 * 1_000_000_000.0) as u64);
     let seek_frames = (position_secs as f64 * sample_rate.load(Ordering::Relaxed) as f64) as u64;
@@ -2123,6 +2346,8 @@ impl AudioPlayer {
             let current_sample_rate = Arc::new(AtomicU32::new(48000));
             let writer_gen = Arc::new(AtomicU64::new(0));
             let paused = Arc::new(AtomicBool::new(false));
+            let is_video_active = Arc::new(AtomicBool::new(false));
+            let is_seek_pending = Arc::new(AtomicBool::new(false));
             let combined_vol = Arc::new(AtomicU32::new(1.0_f32.to_bits()));
 
             let eos = Arc::new(AtomicBool::new(false));
@@ -2285,6 +2510,7 @@ impl AudioPlayer {
                             current_branch = None;
 
                             tearing_down.begin_next_pipeline();
+                            is_video_active.store(video_sink.is_some(), Ordering::Release);
                             eos.store(false, Ordering::SeqCst);
                             has_uri.store(true, Ordering::SeqCst);
                             frames_written.store(0, Ordering::Relaxed);
@@ -2404,6 +2630,8 @@ impl AudioPlayer {
                                             Arc::clone(&current_sample_rate),
                                             Arc::clone(&writer_gen),
                                             Arc::clone(&paused),
+                                            Arc::clone(&is_video_active),
+                                            Arc::clone(&is_seek_pending),
                                             Arc::clone(&stop),
                                             bit_perfect,
                                             Arc::clone(&combined_vol),
@@ -3082,6 +3310,7 @@ impl AudioPlayer {
                     }
 
                     AudioCommand::Stop { reply } => {
+                        is_video_active.store(false, Ordering::Release);
                         tearing_down.close();
                         // 2b-A3 (detach matrix): Stop tears down the whole pipeline,
                         // so the next-bin + current-branch elements die with it. Just
@@ -3222,6 +3451,9 @@ impl AudioPlayer {
                                     pipeline,
                                     position_secs,
                                     &paused,
+                                    is_video_active
+                                        .load(Ordering::Acquire)
+                                        .then_some(&*is_seek_pending),
                                     writer_tx.as_ref(),
                                     &frames_written,
                                     &current_sample_rate,
@@ -3246,6 +3478,9 @@ impl AudioPlayer {
                                     pipeline,
                                     position_secs,
                                     &paused,
+                                    is_video_active
+                                        .load(Ordering::Acquire)
+                                        .then_some(&*is_seek_pending),
                                     writer_tx.as_ref(),
                                     &frames_written,
                                     &current_sample_rate,
@@ -5249,6 +5484,8 @@ mod proxy_source_tests {
             &initial_format,
             Arc::clone(&event_sink),
             current_flag.clone(),
+            Arc::default(),
+            Arc::default(),
             Arc::default(),
             Arc::default(),
             Arc::default(),

@@ -657,9 +657,27 @@ fn a_stopped_write_is_never_reported_as_a_device_fault() {
     );
     assert_eq!(
         body.matches("Err(WRITE_STOPPED) =>").count(),
-        6,
+        11,
         "every write call site must handle WRITE_STOPPED before reporting an error"
     );
+}
+
+/// Music in exclusive mode keeps the writer's original pause: only a video session
+/// takes paused audio back or records what the writer wrote.
+#[test]
+fn only_a_video_session_holds_or_records_in_the_exclusive_writer() {
+    let body = without_comments(&audio_rs_production_source());
+    for (needle, want) in [
+        ("fn hold_pause(pcm: &alsa::PCM, paused: &AtomicBool, stop: &AtomicBool, silence_buf: &[u8], replay: &mut VideoReplay,", 1),
+        ("Some(VideoReplay", 0),
+        ("let mut video_replay: Option<VideoReplay> = None;", 1),
+        ("sync_video_replay(&mut video_replay, is_video_active.load(Ordering::Acquire));", 2),
+        ("write_silence(&pcm, &silence_buf, &stop, None)", 1),
+        ("is_video_active.store(video_sink.is_some(), Ordering::Release);", 1),
+        ("is_video_active.store(false, Ordering::Release);", 1),
+    ] {
+        assert_eq!(body.matches(needle).count(), want, "`{needle}`");
+    }
 }
 
 /// Every worker-side writer stop goes through `shutdown_writer`, whose wait is

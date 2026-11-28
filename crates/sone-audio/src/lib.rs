@@ -2,6 +2,7 @@ pub mod audio;
 mod close_flag;
 pub mod local_media;
 pub mod pipeline_probe;
+mod replay;
 pub mod signal_path;
 pub mod video;
 
