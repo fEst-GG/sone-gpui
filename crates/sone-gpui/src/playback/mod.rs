@@ -212,6 +212,10 @@ impl Player {
         self.model.current_track()
     }
 
+    pub fn current_entry_id(&self) -> Option<u64> {
+        self.model.current().map(|entry| entry.qid)
+    }
+
     pub fn source(&self) -> Option<&PlaybackSource> {
         self.model.source().map(|list| &list.source)
     }

@@ -1,4 +1,4 @@
-use gpui_kit::Context;
+use gpui_kit::{App, Context};
 
 use super::AppSettings;
 use crate::backend::AppState;
@@ -91,5 +91,28 @@ impl AppSettings {
 
     pub fn set_overlay_port(&mut self, port: u16, cx: &mut Context<Self>) {
         self.persist_then(move |settings| settings.overlay_port = port, |_, _| {}, cx);
+    }
+
+    pub fn set_mcp_enabled(&mut self, is_enabled: bool, cx: &mut Context<Self>) {
+        self.persist_then(
+            move |settings| settings.mcp_enabled = is_enabled,
+            |_, _| {},
+            cx,
+        );
+    }
+
+    pub fn set_mcp_token(
+        &mut self,
+        token: &str,
+        on_failure: impl FnOnce(&mut App) + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        let token = token.to_string();
+        self.persist_or_else(
+            move |settings| settings.mcp_token = token,
+            |_, _| {},
+            move |_, cx| on_failure(cx),
+            cx,
+        );
     }
 }

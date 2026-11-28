@@ -150,7 +150,7 @@ pub fn add_tracks_to_playlist(
     title: String,
     track_ids: Vec<u64>,
     cx: &mut App,
-) -> Task<Result<(), ErrorKind>> {
+) -> Task<Result<Vec<u64>, ErrorKind>> {
     let edit = Library::global(cx).read(cx).run_edit(
         {
             let (uuid, track_ids) = (uuid.clone(), track_ids.clone());
@@ -168,7 +168,7 @@ pub fn add_tracks_to_playlist(
             push_recent(RecentKind::Playlists, &uuid, cx);
             show_added_toast(uuid, &title, &track_ids, &added_ids, cx);
         });
-        Ok(())
+        Ok(added_ids)
     })
 }
 

@@ -64,7 +64,7 @@ pub fn play_shuffled(
     player.update(cx, |player, cx| player.play_all(tracks, source, true, cx));
 }
 
-async fn fetch_first_tracks(
+pub(crate) async fn fetch_first_tracks(
     client: Client,
     target: MediaTarget,
 ) -> Result<Vec<TidalTrack>, String> {

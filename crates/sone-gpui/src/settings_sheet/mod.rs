@@ -3,6 +3,7 @@ mod discord;
 mod general;
 mod header;
 mod host;
+mod mcp;
 mod nav;
 mod network;
 mod overlay;
@@ -19,10 +20,10 @@ use crate::appearance::{has_overflow, render_scrollbar, DerivedTheme, SCROLLBAR_
 use crate::modal::Modal;
 use crate::playback::Player;
 use crate::smooth_scroll::SmoothScroll;
-use controls::render_section_header;
 use discord::DiscordTab;
 use general::GeneralTab;
 use header::render_header;
+use mcp::McpTab;
 use nav::{render_group_label, NavTab, GROUPS};
 use network::NetworkTab;
 use overlay::OverlayTab;
@@ -51,7 +52,7 @@ pub(super) enum TabView {
     Themes(Entity<ThemesTab>),
     Utilities(Entity<UtilitiesTab>),
     Overlay(Entity<OverlayTab>),
-    TitleOnly,
+    Mcp(Entity<McpTab>),
 }
 
 pub struct SettingsSheet {
@@ -97,7 +98,7 @@ impl SettingsSheet {
             TabId::Themes => TabView::Themes(cx.new(ThemesTab::new)),
             TabId::Utilities => TabView::Utilities(cx.new(UtilitiesTab::new)),
             TabId::Overlay => TabView::Overlay(cx.new(OverlayTab::new)),
-            _ => TabView::TitleOnly,
+            TabId::Mcp => TabView::Mcp(cx.new(McpTab::new)),
         }
     }
 
@@ -179,24 +180,19 @@ impl SettingsSheet {
                     .pl_6()
                     .pr(px(24. + gutter))
                     .py_6()
-                    .child(
-                        div().w_full().max_w(px(CONTENT_MAX_WIDTH)).mx_auto().child(
-                            match &self.tab_view {
-                                TabView::Playback(tab) => tab.clone().into_any_element(),
-                                TabView::General(tab) => tab.clone().into_any_element(),
-                                TabView::Scrobble(tab) => tab.clone().into_any_element(),
-                                TabView::Discord(tab) => tab.clone().into_any_element(),
-                                TabView::Network(tab) => tab.clone().into_any_element(),
-                                TabView::Themes(tab) => tab.clone().into_any_element(),
-                                TabView::Utilities(tab) => tab.clone().into_any_element(),
-                                TabView::Overlay(tab) => tab.clone().into_any_element(),
-                                TabView::TitleOnly => {
-                                    render_section_header(self.active_tab.label(), true, theme)
-                                        .into_any_element()
-                                }
-                            },
-                        ),
-                    ),
+                    .child(div().w_full().max_w(px(CONTENT_MAX_WIDTH)).mx_auto().child(
+                        match &self.tab_view {
+                            TabView::Playback(tab) => tab.clone().into_any_element(),
+                            TabView::General(tab) => tab.clone().into_any_element(),
+                            TabView::Scrobble(tab) => tab.clone().into_any_element(),
+                            TabView::Discord(tab) => tab.clone().into_any_element(),
+                            TabView::Network(tab) => tab.clone().into_any_element(),
+                            TabView::Themes(tab) => tab.clone().into_any_element(),
+                            TabView::Utilities(tab) => tab.clone().into_any_element(),
+                            TabView::Overlay(tab) => tab.clone().into_any_element(),
+                            TabView::Mcp(tab) => tab.clone().into_any_element(),
+                        },
+                    )),
             )
             .child(self.smooth_scroll.render_listener())
             .child(render_scrollbar(&self.content_scroll, theme))
@@ -211,14 +207,14 @@ impl Render for SettingsSheet {
         }
         let prompt = match &self.tab_view {
             TabView::Playback(tab) => tab.read(cx).render_prompt(tab),
+            TabView::Mcp(tab) => tab.read(cx).render_prompt(tab),
             TabView::General(_)
             | TabView::Scrobble(_)
             | TabView::Discord(_)
             | TabView::Network(_)
             | TabView::Themes(_)
             | TabView::Utilities(_)
-            | TabView::Overlay(_)
-            | TabView::TitleOnly => None,
+            | TabView::Overlay(_) => None,
         };
         let sheet = cx.entity();
         let focus_handle = self.focus_handle.clone();
