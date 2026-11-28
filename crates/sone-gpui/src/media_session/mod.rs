@@ -16,8 +16,10 @@ use crate::deep_link::DeepLinks;
 use crate::main_window::MainWindow;
 use crate::maximized_player::MaximizedPlayer;
 use crate::playback::{Player, Repeat, Seeked};
+use crate::video::VideoPlayer;
 use host::ChannelMprisHost;
 pub(crate) use metadata::build_metadata;
+use metadata::build_video_metadata;
 
 pub trait MprisSink: 'static {
     fn send(&self, command: MprisCommand);
@@ -43,9 +45,10 @@ struct PublishedState {
 pub struct MediaSession {
     sink: Box<dyn MprisSink>,
     player: Entity<Player>,
+    video: Entity<VideoPlayer>,
     published: Option<PublishedState>,
     _request_task: Task<()>,
-    _subscriptions: [Subscription; 4],
+    _subscriptions: [Subscription; 6],
 }
 
 struct ActiveSession(#[allow(dead_code)] Entity<MediaSession>);
@@ -80,8 +83,14 @@ impl MediaSession {
                     }
                 }
             });
+            let video = VideoPlayer::global(cx);
             let subscriptions = [
                 cx.observe(&player, |this, _, cx| this.publish(cx)),
+                cx.observe(&video, |this, _, cx| this.publish(cx)),
+                cx.subscribe(&video, |this, _, event: &Seeked, _| {
+                    let position_secs = f64::from(event.position_secs);
+                    this.sink.send(MprisCommand::Seeked { position_secs });
+                }),
                 cx.observe(&Library::global(cx), |this, _, cx| this.publish(cx)),
                 cx.observe(&MaximizedPlayer::global(cx), |this, _, cx| this.publish(cx)),
                 cx.subscribe(&player, |this, _, event: &Seeked, _| {
@@ -92,6 +101,7 @@ impl MediaSession {
             let mut session = Self {
                 sink,
                 player,
+                video,
                 published: None,
                 _request_task: request_task,
                 _subscriptions: subscriptions,
@@ -103,6 +113,22 @@ impl MediaSession {
 
     fn snapshot(&self, cx: &App) -> PublishedState {
         let player = self.player.read(cx);
+        let video = self.video.read(cx);
+        if let Some(session) = video.session() {
+            let id = session.video().id.to_string();
+            let is_favorite = Library::global(cx)
+                .read(cx)
+                .is_favorite(FavoriteKind::Video, &id);
+            return PublishedState {
+                metadata: Some(build_video_metadata(session.video(), is_favorite)),
+                is_playing: session.is_playing(),
+                is_stopped: false,
+                volume: player.volume(),
+                is_shuffled: player.is_shuffled(),
+                repeat: player.repeat(),
+                is_fullscreen: video.is_maximized(),
+            };
+        }
         PublishedState {
             metadata: player.current_track().map(|track| {
                 let id = track.id.to_string();
@@ -169,6 +195,10 @@ impl MediaSession {
     }
 
     fn handle_request(&mut self, request: MprisRequest, cx: &mut Context<Self>) {
+        let video = self.video.clone();
+        if video.read(cx).is_open() && control_video(&request, &video, cx) {
+            return;
+        }
         let player = self.player.clone();
         match request {
             MprisRequest::TogglePlay => player.update(cx, |player, cx| player.toggle_play(cx)),
@@ -224,6 +254,38 @@ impl MediaSession {
             }
         }
     }
+}
+
+fn control_video(request: &MprisRequest, video: &Entity<VideoPlayer>, cx: &mut App) -> bool {
+    video.update(cx, |video, cx| {
+        match request {
+            MprisRequest::TogglePlay => video.toggle_play(cx),
+            MprisRequest::Play if !video.is_playing() => video.toggle_play(cx),
+            MprisRequest::Pause if video.is_playing() => video.toggle_play(cx),
+            MprisRequest::Play | MprisRequest::Pause => {}
+            MprisRequest::Stop => video.close(cx),
+            MprisRequest::Seek { offset_secs } => {
+                let position_secs = video
+                    .session()
+                    .map_or(0., |session| session.position_secs());
+                video.seek(position_secs + *offset_secs as f32, cx);
+            }
+            MprisRequest::SetPosition {
+                track_id,
+                position_secs,
+            } => {
+                if video
+                    .session()
+                    .is_some_and(|session| session.video().id == *track_id)
+                {
+                    video.seek(*position_secs as f32, cx);
+                }
+            }
+            MprisRequest::SetFullscreen { fullscreen } => video.set_maximized(*fullscreen, cx),
+            _ => return false,
+        }
+        true
+    })
 }
 
 fn seek_or_skip(player: &mut Player, position_secs: f32, cx: &mut Context<Player>) {

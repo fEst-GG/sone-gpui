@@ -6,6 +6,7 @@ use crate::library::format_display_title;
 
 const UNKNOWN_ARTIST: &str = "Unknown Artist";
 const ART_SIZE: u32 = 320;
+const VIDEO_ART_SIZE: u32 = 640;
 
 fn list_names<'a>(artists: &[&'a TidalArtist]) -> Vec<&'a str> {
     artists.iter().map(|artist| artist.name.as_str()).collect()
@@ -62,11 +63,33 @@ pub(crate) fn build_metadata(track: &TidalTrack, is_favorite: bool) -> TrackMeta
     }
 }
 
+pub(crate) fn build_video_metadata(video: &TidalTrack, is_favorite: bool) -> TrackMetadata {
+    TrackMetadata {
+        track_id: video.id,
+        title: video.title.clone(),
+        artist: format_artist_credit(video),
+        album: String::new(),
+        art_url: video
+            .image_id
+            .as_deref()
+            .and_then(|image_id| to_tidal_image_url(image_id, VIDEO_ART_SIZE))
+            .map(|url| url.to_string())
+            .unwrap_or_default(),
+        duration_secs: f64::from(video.duration),
+        url: Some(format!("tidal://video/{}", video.id)),
+        album_artist: None,
+        track_number: None,
+        disc_number: None,
+        content_created: None,
+        user_rating: Some(if is_favorite { 1. } else { 0. }),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
 
-    use super::{build_metadata, format_artist_credit};
+    use super::{build_metadata, build_video_metadata, format_artist_credit};
 
     fn make_track(value: serde_json::Value) -> tidal_client::tidal_api::TidalTrack {
         serde_json::from_value(value).unwrap()
@@ -126,5 +149,28 @@ mod tests {
         assert_eq!(metadata.content_created.as_deref(), Some("2020-01-02"));
         assert_eq!(metadata.user_rating, Some(1.));
         assert_eq!(build_metadata(&track, false).user_rating, Some(0.));
+    }
+
+    #[test]
+    fn video_metadata_points_at_the_video_and_its_still() {
+        let video = make_track(json!({
+            "id": 77, "title": "Clip", "duration": 240, "imageId": "aa-bb",
+            "artists": [{ "id": 1, "name": "Main", "type": "MAIN" }],
+        }));
+        let metadata = build_video_metadata(&video, false);
+        assert_eq!(
+            (
+                metadata.title.as_str(),
+                metadata.artist.as_str(),
+                metadata.album.as_str()
+            ),
+            ("Clip", "Main", "")
+        );
+        assert_eq!(
+            metadata.art_url,
+            "https://resources.tidal.com/images/aa/bb/640x640.jpg"
+        );
+        assert_eq!(metadata.url.as_deref(), Some("tidal://video/77"));
+        assert_eq!(metadata.duration_secs, 240.);
     }
 }

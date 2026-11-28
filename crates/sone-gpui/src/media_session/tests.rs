@@ -14,6 +14,7 @@ use crate::main_window::MainWindow;
 use crate::maximized_player::MaximizedPlayer;
 use crate::mini_player::MiniPlayer;
 use crate::playback::{PlaybackSource, Player, Seeked};
+use crate::video::VideoPlayer;
 use crate::window_chrome::TitleBarMode;
 
 #[derive(Clone, Default)]
@@ -55,7 +56,10 @@ fn open_session(cx: &mut TestAppContext) -> Fixture {
     let player = cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx));
     let sink = RecordingSink::default();
     let (requests, receiver) = unbounded_channel();
-    cx.update(|cx| MaximizedPlayer::init(player.clone(), cx));
+    cx.update(|cx| {
+        MaximizedPlayer::init(player.clone(), cx);
+        VideoPlayer::init(player.clone(), cx);
+    });
     let session = cx
         .update(|cx| MediaSession::with_sink(Box::new(sink.clone()), receiver, player.clone(), cx));
     Fixture {
@@ -252,4 +256,44 @@ fn a_heart_toggle_republishes_the_metadata_with_the_rating(cx: &mut TestAppConte
         commands[1],
         MprisCommand::SetPlaybackStatus { is_playing: true }
     );
+}
+
+#[gpui_kit::test]
+fn an_open_video_is_what_mpris_shows_and_controls(cx: &mut TestAppContext) {
+    let setup = open_session(cx);
+    play(&setup, &[1], cx);
+    setup.sink.take();
+    let video: TidalTrack = serde_json::from_value(serde_json::json!({
+        "id": 9, "title": "Clip", "duration": 100, "itemType": "video",
+    }))
+    .unwrap();
+
+    cx.update(|cx| VideoPlayer::open_global(video, cx));
+    cx.run_until_parked();
+
+    assert!(setup
+        .sink
+        .take()
+        .iter()
+        .any(|command| title_of(command) == Some("Clip")));
+    let video_player = cx.update(|cx| VideoPlayer::global(cx));
+    setup
+        .requests
+        .send(MprisRequest::SetFullscreen { fullscreen: true })
+        .unwrap();
+    cx.run_until_parked();
+    assert!(video_player.read_with(cx, |video_player, _| video_player.is_maximized()));
+    setup.requests.send(MprisRequest::Stop).unwrap();
+    cx.run_until_parked();
+
+    assert!(!video_player.read_with(cx, |video_player, _| video_player.is_open()));
+    let current_id = setup
+        .player
+        .read_with(cx, |player, _| player.current_track().map(|track| track.id));
+    assert_eq!(current_id, Some(1));
+    assert!(setup
+        .sink
+        .take()
+        .iter()
+        .any(|command| title_of(command) == Some("Song 1")));
 }
