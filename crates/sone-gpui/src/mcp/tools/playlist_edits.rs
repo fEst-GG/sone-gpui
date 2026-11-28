@@ -9,7 +9,7 @@ use tidal_client::tidal_api::OnDupes;
 use sone_store::Playlist;
 
 use super::library::resolve_own_playlist;
-use super::{describe_error, fail, reject, require_user_id};
+use super::{describe_error, fail, fail_internally, reject, require_user_id};
 use crate::backend::AppState;
 use crate::collection::{describe_failure, Library, PlaylistItemRemoved, RecentKind};
 use crate::menu::{add_tracks_to_playlist, format_add_failure, truncate_label};
@@ -260,7 +260,7 @@ pub(super) fn remove_track_from_playlist(
         }
     });
     cx.spawn(async move |cx| {
-        let (item, title) = lookup.await.map_err(fail)??;
+        let (item, title) = lookup.await.map_err(fail_internally)??;
         let label = truncate_label(&title);
         let edit = cx.update(|cx| {
             let uuid = uuid.clone();

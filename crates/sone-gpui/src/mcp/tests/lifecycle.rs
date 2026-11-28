@@ -10,7 +10,7 @@ fn find_token(url: &str) -> String {
     url.split('/').nth(3).unwrap().to_string()
 }
 
-fn free_port() -> u16 {
+fn find_free_port() -> u16 {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     listener.local_addr().unwrap().port()
 }
@@ -72,7 +72,7 @@ fn disabling_closes_the_port(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn regenerating_retires_the_old_token_and_stores_the_new_one(cx: &mut TestAppContext) {
-    let (fixture, _server, cx) = connect_on(cx, free_port());
+    let (fixture, _server, cx) = connect_on(cx, find_free_port());
     let old_url = wait_for_url(&fixture, cx);
     let ping_request = json!({ "jsonrpc": "2.0", "id": 1, "method": "ping" });
 
@@ -102,8 +102,8 @@ fn regenerating_retires_the_old_token_and_stores_the_new_one(cx: &mut TestAppCon
 }
 
 #[gpui_kit::test]
-fn a_token_that_cannot_be_saved_is_rolled_back(cx: &mut TestAppContext) {
-    let (fixture, _server, cx) = connect_on(cx, free_port());
+fn a_token_that_cannot_be_saved_keeps_the_old_one_revoked(cx: &mut TestAppContext) {
+    let (fixture, _server, cx) = connect_on(cx, find_free_port());
     let old_url = wait_for_url(&fixture, cx);
     wait_until(cx, |cx| {
         fixture
@@ -123,18 +123,17 @@ fn a_token_that_cannot_be_saved_is_rolled_back(cx: &mut TestAppContext) {
             .read_with(cx, |host, _| host.regeneration_error().map(str::to_string))
     };
     wait_until(cx, |cx| read_error(cx).is_some());
-    assert_eq!(
-        read_error(cx).as_deref(),
-        Some("The new token could not be saved")
+    let error = read_error(cx).unwrap();
+    assert!(
+        error.starts_with("The new token could not be saved"),
+        "{error}"
     );
-    wait_until(cx, |cx| {
-        read_status(&fixture, cx)
-            == McpStatus::Running {
-                url: old_url.clone(),
-            }
-    });
+    assert!(error.contains("old token works again"), "{error}");
+    let new_url = wait_for_url(&fixture, cx);
+    assert_ne!(new_url, old_url);
     let ping_request = json!({ "jsonrpc": "2.0", "id": 1, "method": "ping" });
-    assert_eq!(post(&old_url, &ping_request, cx).0, 200);
+    assert_eq!(post(&new_url, &ping_request, cx).0, 200);
+    assert_eq!(post(&old_url, &ping_request, cx).0, 404);
 }
 
 #[gpui_kit::test]

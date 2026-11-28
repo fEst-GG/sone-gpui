@@ -2,7 +2,8 @@ use gpui_kit::{TestAppContext, VisualTestContext};
 use serde_json::json;
 
 use super::{
-    call, connect, describe_track, list_queue, play, read_failure, read_result, serve_page, Fixture,
+    call, connect, describe_track, list_queue, play, read_error_code, read_failure, read_result,
+    serve_page, Fixture, MIX_ID, NIGHT_UUID,
 };
 use crate::playback::ContentPrefs;
 
@@ -18,16 +19,20 @@ fn read_source_name(fixture: &Fixture, cx: &mut VisualTestContext) -> String {
 #[gpui_kit::test]
 fn a_source_outside_the_library_is_named_for_the_player(cx: &mut TestAppContext) {
     let (fixture, server, cx) = connect(cx);
-    server.state().add_playlist("x", "Night", &[1, 2]);
+    server.state().add_playlist(NIGHT_UUID, "Night", &[1, 2]);
     let items = [3].map(|id| json!({ "item": describe_track(id), "type": "track" }));
-    serve_page(&server, "/v1/mixes/m/items", json!({ "items": items }));
+    serve_page(
+        &server,
+        &format!("/v1/mixes/{MIX_ID}/items"),
+        json!({ "items": items }),
+    );
 
-    let playlist = json!({ "source_type": "playlist", "id": "x" });
+    let playlist = json!({ "source_type": "playlist", "id": NIGHT_UUID });
     let reply = call(&fixture, "play_source", playlist, cx);
     assert_eq!(read_result(&reply), json!({ "status": "playing" }));
     assert_eq!(read_source_name(&fixture, cx), "Night");
 
-    let mix = json!({ "source_type": "mix", "id": "m" });
+    let mix = json!({ "source_type": "mix", "id": MIX_ID });
     call(&fixture, "play_source", mix, cx);
     assert_eq!(read_source_name(&fixture, cx), "Mix");
 }
@@ -42,7 +47,11 @@ fn blocked_tracks_are_reported_and_leave_shuffle_alone(cx: &mut TestAppContext) 
     };
     serve_page(&server, "/v1/tracks/1", make_explicit_track(1));
     let items = [2, 3].map(|id| json!({ "item": make_explicit_track(id), "type": "track" }));
-    serve_page(&server, "/v1/mixes/m/items", json!({ "items": items }));
+    serve_page(
+        &server,
+        &format!("/v1/mixes/{MIX_ID}/items"),
+        json!({ "items": items }),
+    );
     let prefs = ContentPrefs {
         allow_explicit: false,
         allow_ai: true,
@@ -73,7 +82,7 @@ fn blocked_tracks_are_reported_and_leave_shuffle_alone(cx: &mut TestAppContext) 
     let shuffle_reply = call(
         &fixture,
         "shuffle_source",
-        json!({ "source_type": "mix", "id": "m" }),
+        json!({ "source_type": "mix", "id": MIX_ID }),
         cx,
     );
 
@@ -87,4 +96,45 @@ fn blocked_tracks_are_reported_and_leave_shuffle_alone(cx: &mut TestAppContext) 
         .player
         .read_with(cx, |player, _| player.is_shuffled()));
     assert_eq!(list_queue(&fixture, cx), (Some(5), vec![], vec![]));
+}
+
+#[gpui_kit::test]
+fn ids_that_could_leave_their_path_segment_never_reach_tidal(cx: &mut TestAppContext) {
+    let (fixture, server, cx) = connect(cx);
+    server.clear_requests();
+
+    for (name, arguments) in [
+        (
+            "get_playlist_tracks",
+            json!({ "playlist_uuid": "../sessions?x=" }),
+        ),
+        (
+            "play_source",
+            json!({ "source_type": "playlist", "id": "../sessions?x=" }),
+        ),
+        (
+            "shuffle_source",
+            json!({ "source_type": "mix", "id": "../users/1?x=" }),
+        ),
+        ("delete_playlist", json!({ "playlist_uuid": "../sessions" })),
+        (
+            "add_to_playlist",
+            json!({ "playlist_uuid": "a/b", "track_ids": [1] }),
+        ),
+    ] {
+        let reply = call(&fixture, name, arguments, cx);
+        assert_eq!(read_error_code(&reply), -32602, "{name}");
+    }
+
+    let paths: Vec<String> = server
+        .requests()
+        .iter()
+        .map(|request| request.path.clone())
+        .collect();
+    assert!(
+        paths
+            .iter()
+            .all(|path| !path.contains("sessions") && !path.contains("users/1")),
+        "{paths:?}"
+    );
 }

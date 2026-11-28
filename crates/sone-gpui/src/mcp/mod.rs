@@ -12,7 +12,9 @@ use crate::playback::Player;
 use crate::settings::AppSettings;
 use tools::run_tool;
 
-const UNSAVED_TOKEN_MESSAGE: &str = "The new token could not be saved";
+const UNSAVED_TOKEN_MESSAGE: &str =
+    "The new token could not be saved. It works until SONE restarts; \
+     after a restart the old token works again, so fix the settings file and regenerate.";
 
 pub struct McpHost {
     service: McpService,
@@ -76,7 +78,7 @@ impl McpHost {
                         break;
                     };
                     cx.spawn(async move |_| {
-                        let _ = reply.send(task.await);
+                        reply.send(task.await);
                     })
                     .detach();
                 }
@@ -165,7 +167,8 @@ impl McpHost {
         let host = cx.weak_entity();
         let on_failure = move |cx: &mut App| {
             cx.defer(move |cx| {
-                host.update(cx, |host, cx| host.drop_unsaved_token(cx)).ok();
+                host.update(cx, |host, cx| host.report_unsaved_token(cx))
+                    .ok();
             })
         };
         self.settings.update(cx, |settings, cx| {
@@ -173,12 +176,7 @@ impl McpHost {
         });
     }
 
-    fn drop_unsaved_token(&mut self, cx: &mut Context<Self>) {
-        let has_stored_token = !self.settings.read(cx).get().mcp_token.is_empty();
-        if has_stored_token {
-            self.pending_token = None;
-            self.apply_settings(cx);
-        }
+    fn report_unsaved_token(&mut self, cx: &mut Context<Self>) {
         self.regeneration_error = Some(UNSAVED_TOKEN_MESSAGE.into());
         cx.notify();
     }

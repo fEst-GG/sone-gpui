@@ -23,6 +23,10 @@ use crate::settings::AppSettings;
 use crate::toast::{ToastKind, Toaster};
 
 const READ_TIMEOUT: Duration = Duration::from_secs(10);
+pub(super) const ROAD_UUID: &str = "5f1c0e2a-7b3d-4c8e-9a6f-1d2e3f4a5b6c";
+pub(super) const OTHER_UUID: &str = "8a9b0c1d-2e3f-4a5b-8c6d-7e8f9a0b1c2d";
+pub(super) const NIGHT_UUID: &str = "c3d4e5f6-a7b8-4c9d-8e0f-1a2b3c4d5e6f";
+pub(super) const MIX_ID: &str = "0011e4b5e5b8a0b8f0e5c9a2d6e3a1";
 
 pub(super) struct Fixture {
     pub(super) player: Entity<Player>,

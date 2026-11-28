@@ -3,13 +3,16 @@ use gpui_kit::{TestAppContext, VisualTestContext};
 use serde_json::json;
 use tidal_client::tidal_api::FavoriteKind;
 
-use super::{call, connect, list_toasts, read_error_code, read_failure, read_result, serve_tracks};
+use super::{
+    call, connect, list_toasts, read_error_code, read_failure, read_result, serve_tracks,
+    OTHER_UUID, ROAD_UUID,
+};
 use crate::collection::test_support::wait_until;
 use crate::collection::Library;
 use crate::toast::ToastKind;
 
 fn sync_playlist(server: &fake_tidal::FakeTidal, items: &[u64], cx: &mut VisualTestContext) {
-    server.state().add_playlist("p", "Road", items);
+    server.state().add_playlist(ROAD_UUID, "Road", items);
     cx.update(|_, cx| Library::request_sync(sone_sync::SyncTrigger::Manual, cx));
     wait_until(cx, |cx| {
         cx.update(|_, cx| {
@@ -144,11 +147,11 @@ fn an_own_playlist_can_be_renamed_and_deleted(cx: &mut TestAppContext) {
     let rename_reply = call(
         &fixture,
         "update_playlist",
-        json!({ "playlist_uuid": "p", "name": "Trip" }),
+        json!({ "playlist_uuid": ROAD_UUID, "name": "Trip" }),
         cx,
     );
     assert_eq!(read_result(&rename_reply), json!({ "status": "updated" }));
-    assert_eq!(server.state().playlists["p"].title, "Trip");
+    assert_eq!(server.state().playlists[ROAD_UUID].title, "Trip");
     assert!(has_toast(
         cx,
         ToastKind::Success,
@@ -157,29 +160,29 @@ fn an_own_playlist_can_be_renamed_and_deleted(cx: &mut TestAppContext) {
     let unchanged_reply = call(
         &fixture,
         "update_playlist",
-        json!({ "playlist_uuid": "p" }),
+        json!({ "playlist_uuid": ROAD_UUID }),
         cx,
     );
     assert_eq!(read_error_code(&unchanged_reply), -32602);
     let foreign_reply = call(
         &fixture,
         "update_playlist",
-        json!({ "playlist_uuid": "q", "name": "X" }),
+        json!({ "playlist_uuid": OTHER_UUID, "name": "X" }),
         cx,
     );
     assert_eq!(
         read_failure(&foreign_reply),
-        "No playlist of yours has uuid q"
+        format!("No playlist of yours has uuid {OTHER_UUID}")
     );
 
     let delete_reply = call(
         &fixture,
         "delete_playlist",
-        json!({ "playlist_uuid": "p" }),
+        json!({ "playlist_uuid": ROAD_UUID }),
         cx,
     );
     assert_eq!(read_result(&delete_reply), json!({ "status": "deleted" }));
-    assert!(!server.state().playlists.contains_key("p"));
+    assert!(!server.state().playlists.contains_key(ROAD_UUID));
     assert!(has_toast(cx, ToastKind::Success, "Deleted \"Trip\""));
 }
 
@@ -190,30 +193,30 @@ fn tracks_are_added_without_duplicates_and_removed_by_index(cx: &mut TestAppCont
 
     let arguments = json!({ "playlist_name": "road", "track_ids": [2, 3] });
     let add_reply = call(&fixture, "add_to_playlist", arguments, cx);
-    let expectation = json!({ "uuid": "p", "added": 1, "skipped_duplicates": 1 });
+    let expectation = json!({ "uuid": ROAD_UUID, "added": 1, "skipped_duplicates": 1 });
     assert_eq!(read_result(&add_reply), expectation);
-    assert_eq!(server.state().playlists["p"].items, [1, 2, 3]);
+    assert_eq!(server.state().playlists[ROAD_UUID].items, [1, 2, 3]);
 
-    let arguments = json!({ "playlist_uuid": "p", "index": 1 });
+    let arguments = json!({ "playlist_uuid": ROAD_UUID, "index": 1 });
     let removal_reply = call(&fixture, "remove_track_from_playlist", arguments, cx);
     assert_eq!(read_result(&removal_reply), json!({ "status": "removed" }));
-    assert_eq!(server.state().playlists["p"].items, [1, 3]);
+    assert_eq!(server.state().playlists[ROAD_UUID].items, [1, 3]);
     assert!(has_toast(
         cx,
         ToastKind::Success,
         "Removed \"tracks 2\" from playlist"
     ));
 
-    let arguments = json!({ "playlist_uuid": "p", "index": 9 });
+    let arguments = json!({ "playlist_uuid": ROAD_UUID, "index": 9 });
     let missing_reply = call(&fixture, "remove_track_from_playlist", arguments, cx);
     assert_eq!(
         read_failure(&missing_reply),
-        "Playlist p has no track at index 9"
+        format!("Playlist {ROAD_UUID} has no track at index 9")
     );
     let empty_reply = call(
         &fixture,
         "add_to_playlist",
-        json!({ "playlist_uuid": "p", "track_ids": [] }),
+        json!({ "playlist_uuid": ROAD_UUID, "track_ids": [] }),
         cx,
     );
     assert_eq!(read_error_code(&empty_reply), -32602);
@@ -222,10 +225,10 @@ fn tracks_are_added_without_duplicates_and_removed_by_index(cx: &mut TestAppCont
 #[gpui_kit::test]
 fn playlists_of_other_users_are_left_alone(cx: &mut TestAppContext) {
     let (fixture, server, cx) = connect(cx);
-    server.state().add_playlist("q", "Theirs", &[1, 2]);
+    server.state().add_playlist(OTHER_UUID, "Theirs", &[1, 2]);
     server
         .state()
-        .edit_playlist("q", |playlist| playlist.creator_id = 2);
+        .edit_playlist(OTHER_UUID, |playlist| playlist.creator_id = 2);
     cx.update(|_, cx| Library::request_sync(sone_sync::SyncTrigger::Manual, cx));
     wait_until(cx, |cx| {
         cx.update(|_, cx| {
@@ -237,24 +240,24 @@ fn playlists_of_other_users_are_left_alone(cx: &mut TestAppContext) {
     });
 
     for (name, arguments) in [
-        ("delete_playlist", json!({ "playlist_uuid": "q" })),
+        ("delete_playlist", json!({ "playlist_uuid": OTHER_UUID })),
         (
             "remove_track_from_playlist",
-            json!({ "playlist_uuid": "q", "index": 0 }),
+            json!({ "playlist_uuid": OTHER_UUID, "index": 0 }),
         ),
         (
             "add_to_playlist",
-            json!({ "playlist_uuid": "q", "track_ids": [3] }),
+            json!({ "playlist_uuid": OTHER_UUID, "track_ids": [3] }),
         ),
         (
             "update_playlist",
-            json!({ "playlist_uuid": "q", "name": "Mine" }),
+            json!({ "playlist_uuid": OTHER_UUID, "name": "Mine" }),
         ),
     ] {
         let reply = call(&fixture, name, arguments, cx);
         assert_eq!(
             read_failure(&reply),
-            "No playlist of yours has uuid q",
+            format!("No playlist of yours has uuid {OTHER_UUID}"),
             "{name}"
         );
     }
@@ -265,7 +268,7 @@ fn playlists_of_other_users_are_left_alone(cx: &mut TestAppContext) {
         cx,
     );
     assert_eq!(read_failure(&by_name_reply), "Playlist not found: Theirs");
-    let playlist = server.state().playlists["q"].clone();
+    let playlist = server.state().playlists[OTHER_UUID].clone();
     assert_eq!(
         (playlist.title.as_str(), playlist.items),
         ("Theirs", vec![1, 2])

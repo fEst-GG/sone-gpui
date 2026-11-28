@@ -8,7 +8,10 @@ use sone_store::{Favorite, Playlist};
 use tidal_client::tidal_api::{FavoriteKind, TidalAlbumDetail, TidalArtist, TidalTrack};
 
 use super::catalog::TrackArguments;
-use super::{describe_error, fail, reject, require_user_id, spawn_request, NoArguments};
+use super::{
+    check_playlist_uuid, describe_error, fail, fail_internally, reject, require_user_id,
+    spawn_request, NoArguments,
+};
 use crate::backend::AppState;
 use crate::collection::Library;
 use crate::mcp::sanitize::{
@@ -47,8 +50,8 @@ fn read_favorites(
     cx.spawn(async move |_| {
         let favorites = request
             .await
-            .map_err(fail)?
-            .map_err(|e| fail(e.to_string()))?;
+            .map_err(fail_internally)?
+            .map_err(fail_internally)?;
         let items: Vec<Value> = favorites
             .iter()
             .skip(offset as usize)
@@ -124,14 +127,30 @@ fn find_by_name(name: Option<&str>, playlists: Vec<Playlist>) -> Result<Playlist
         .filter(|name| !name.is_empty())
         .ok_or_else(|| reject("playlist_uuid or playlist_name is required"))?;
     let needle = name.to_lowercase();
-    playlists
+    let mut matches: Vec<Playlist> = playlists
         .into_iter()
-        .find(|playlist| playlist.title.to_lowercase() == needle)
-        .ok_or_else(|| fail(format!("Playlist not found: {name}")))
+        .filter(|playlist| playlist.title.to_lowercase() == needle)
+        .collect();
+    match matches.len() {
+        0 => Err(fail(format!("Playlist not found: {name}"))),
+        1 => Ok(matches.remove(0)),
+        _ => {
+            let candidates: Vec<String> = matches
+                .iter()
+                .map(|playlist| format!("{} ({})", playlist.uuid, playlist.title))
+                .collect();
+            let candidates = candidates.join(", ");
+            let message = format!(
+                "Several playlists are named \"{name}\": {candidates}. Pass playlist_uuid instead."
+            );
+            Err(fail(message))
+        }
+    }
 }
 
-fn trim_uuid(uuid: Option<&str>) -> Option<&str> {
-    uuid.map(str::trim).filter(|uuid| !uuid.is_empty())
+fn trim_uuid(uuid: Option<&str>) -> Result<Option<&str>, ToolError> {
+    let uuid = uuid.map(str::trim).filter(|uuid| !uuid.is_empty());
+    uuid.map(check_playlist_uuid).transpose()
 }
 
 pub(super) fn resolve_playlist(
@@ -139,7 +158,7 @@ pub(super) fn resolve_playlist(
     name: Option<&str>,
     cx: &App,
 ) -> Result<String, ToolError> {
-    match trim_uuid(uuid) {
+    match trim_uuid(uuid)? {
         Some(uuid) => Ok(uuid.to_string()),
         None => find_by_name(name, list_library_playlists(cx)).map(|playlist| playlist.uuid),
     }
@@ -153,7 +172,7 @@ pub(super) fn resolve_own_playlist(
 ) -> Result<Playlist, ToolError> {
     let mut own_playlists = list_library_playlists(cx);
     own_playlists.retain(|playlist| playlist.creator_id == Some(user_id));
-    let Some(uuid) = trim_uuid(uuid) else {
+    let Some(uuid) = trim_uuid(uuid)? else {
         return find_by_name(name, own_playlists);
     };
     own_playlists

@@ -1,5 +1,6 @@
 use gpui_kit::*;
 use serde_json::Value;
+use sone_core::SoneError;
 use tidal_client::tidal_api::TidalTrack;
 
 use super::loading::Client;
@@ -67,9 +68,9 @@ pub fn play_shuffled(
 pub(crate) async fn fetch_first_tracks(
     client: Client,
     target: MediaTarget,
-) -> Result<Vec<TidalTrack>, String> {
+) -> Result<Vec<TidalTrack>, SoneError> {
     match target {
-        MediaTarget::LovedTracks => return Ok(Vec::new()),
+        MediaTarget::LovedTracks => Ok(Vec::new()),
         MediaTarget::Album(id) => client
             .get_album_tracks(id, 0, PAGE_SIZE)
             .await
@@ -81,7 +82,6 @@ pub(crate) async fn fetch_first_tracks(
         MediaTarget::Mix(id) => client.get_mix_items(&id).await.map(|mix| mix.tracks),
         MediaTarget::Artist(id) => client.get_artist_top_tracks(id, PAGE_SIZE).await,
     }
-    .map_err(|e| e.to_string())
 }
 
 pub fn play_media(target: MediaTarget, name: String, player: Entity<Player>, cx: &mut App) {
@@ -95,18 +95,19 @@ pub fn play_media(target: MediaTarget, name: String, player: Entity<Player>, cx:
     let state = AppState::global(cx);
     let client = state.tidal_client.clone();
     let tracks = state.spawn(fetch_first_tracks(client, target));
-    cx.spawn(
-        async move |cx| match tracks.await.and_then(|result| result) {
-            Ok(tracks) => cx.update(|cx| {
-                let source = PlaybackSource {
-                    kind: kind.into(),
-                    id: source_id,
-                    name,
-                };
-                play_tracks(&player, tracks, None, source, cx);
-            }),
-            Err(message) => log::warn!("[play] {source_id} could not start: {message}"),
-        },
-    )
+    cx.spawn(async move |cx| match tracks.await {
+        Ok(Ok(tracks)) => cx.update(|cx| {
+            let source = PlaybackSource {
+                kind: kind.into(),
+                id: source_id,
+                name,
+            };
+            play_tracks(&player, tracks, None, source, cx);
+        }),
+        Ok(Err(error)) => {
+            log::warn!("[play] {source_id} could not start: {}", error.log_safe())
+        }
+        Err(message) => log::warn!("[play] {source_id} could not start: {message}"),
+    })
     .detach();
 }

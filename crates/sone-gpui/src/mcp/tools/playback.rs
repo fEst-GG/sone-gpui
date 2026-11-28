@@ -1,13 +1,13 @@
 use gpui_kit::*;
 use serde::Deserialize;
 use serde_json::json;
-use sone_core::ErrorKind;
-use sone_services::mcp::ToolResult;
+use sone_core::{ErrorKind, SoneError};
+use sone_services::mcp::{ToolError, ToolResult};
 use tidal_client::tidal_api::{TidalClient, TidalTrack};
 use tokio::task::JoinSet;
 
 use super::library::find_playlist;
-use super::{fail, reject};
+use super::{check_mix_id, check_playlist_uuid, describe_error, fail, fail_internally, reject};
 use crate::backend::AppState;
 use crate::mcp::sanitize::find_artist_name;
 use crate::pages::play::{
@@ -16,7 +16,7 @@ use crate::pages::play::{
 use crate::playback::{PlaybackSource, Player};
 
 const MAX_TRACK_IDS: usize = 50;
-const MAX_PARALLEL_REQUESTS: usize = 8;
+const MAX_PARALLEL_REQUESTS: usize = 4;
 const NOTHING_STARTED_MESSAGE: &str =
     "Nothing could be played: the tracks are unavailable or blocked by the content settings";
 
@@ -35,7 +35,7 @@ pub(super) struct PlayTracksArguments {
     action: PlayAction,
 }
 
-async fn fetch_tracks(client: TidalClient, ids: Vec<u64>) -> Result<Vec<TidalTrack>, String> {
+async fn fetch_tracks(client: TidalClient, ids: Vec<u64>) -> Result<Vec<TidalTrack>, ToolError> {
     let mut tracks = Vec::with_capacity(ids.len());
     for chunk in ids.chunks(MAX_PARALLEL_REQUESTS) {
         let mut requests = JoinSet::new();
@@ -45,15 +45,16 @@ async fn fetch_tracks(client: TidalClient, ids: Vec<u64>) -> Result<Vec<TidalTra
         }
         let mut chunk_tracks = Vec::with_capacity(chunk.len());
         while let Some(join_result) = requests.join_next().await {
-            let (index, id, result) = join_result.map_err(|error| error.to_string())?;
+            let (index, id, result) = join_result.map_err(fail_internally)?;
             match result {
                 Ok(value) => {
-                    chunk_tracks.extend(serde_json::from_value(value).ok().map(|t| (index, t)))
+                    let track = serde_json::from_value::<TidalTrack>(value).ok();
+                    chunk_tracks.extend(track.map(|track| (index, track)));
                 }
                 Err(error) if error.kind() == ErrorKind::Rejected => {
-                    log::warn!("[mcp] track {id} could not load: {error}")
+                    log::warn!("[mcp] track {id} could not load: {}", error.log_safe())
                 }
-                Err(error) => return Err(error.to_string()),
+                Err(error) => return Err(describe_error(error)),
             }
         }
         chunk_tracks.sort_by_key(|(index, _)| *index);
@@ -66,7 +67,7 @@ async fn fetch_source(
     client: TidalClient,
     target: MediaTarget,
     unnamed_playlist_uuid: Option<String>,
-) -> Result<(Vec<TidalTrack>, Option<String>), String> {
+) -> Result<(Vec<TidalTrack>, Option<String>), SoneError> {
     let tracks = fetch_first_tracks(client.clone(), target).await?;
     let Some(uuid) = unnamed_playlist_uuid else {
         return Ok((tracks, None));
@@ -114,7 +115,7 @@ pub(super) fn play_tracks(
     let request = state.spawn(fetch_tracks(state.tidal_client.clone(), track_ids));
     let player = player.clone();
     cx.spawn(async move |cx| {
-        let tracks = request.await.map_err(fail)?.map_err(fail)?;
+        let tracks = request.await.map_err(fail_internally)??;
         let Some(first) = tracks.first() else {
             return Err(fail("None of the tracks could be loaded"));
         };
@@ -186,8 +187,14 @@ fn start_source(
     let SourceArguments { source_type, id } = arguments;
     let id = id.trim().to_string();
     let (kind, target) = match source_type {
-        SourceType::Playlist => ("playlist", MediaTarget::Playlist(id.clone())),
-        SourceType::Mix => ("mix", MediaTarget::Mix(id.clone())),
+        SourceType::Playlist => match check_playlist_uuid(&id) {
+            Ok(_) => ("playlist", MediaTarget::Playlist(id.clone())),
+            Err(error) => return Task::ready(Err(error)),
+        },
+        SourceType::Mix => match check_mix_id(&id) {
+            Ok(_) => ("mix", MediaTarget::Mix(id.clone())),
+            Err(error) => return Task::ready(Err(error)),
+        },
         SourceType::Album | SourceType::Artist => {
             let Ok(numeric_id) = id.parse::<u64>() else {
                 return Task::ready(Err(reject("id must be a numeric TIDAL ID")));
@@ -208,7 +215,10 @@ fn start_source(
     ));
     let player = player.clone();
     cx.spawn(async move |cx| {
-        let (tracks, remote_title) = request.await.map_err(fail)?.map_err(fail)?;
+        let (tracks, remote_title) = request
+            .await
+            .map_err(fail_internally)?
+            .map_err(describe_error)?;
         if tracks.is_empty() {
             return Err(fail(format!("Nothing to play in {kind} {id}")));
         }

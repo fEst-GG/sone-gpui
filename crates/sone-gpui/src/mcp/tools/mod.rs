@@ -12,7 +12,7 @@ use gpui_kit::*;
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use serde_json::Value;
-use sone_core::SoneError;
+use sone_core::{ErrorKind, SoneError};
 use sone_services::mcp::{ToolError, ToolResult};
 use tidal_client::tidal_api::TidalClient;
 
@@ -20,6 +20,7 @@ use crate::backend::AppState;
 use crate::playback::Player;
 
 const SIGNED_OUT_MESSAGE: &str = "SONE is not signed in to TIDAL";
+const INTERNAL_MESSAGE: &str = "SONE could not complete the request";
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -34,7 +35,57 @@ fn fail(message: impl Into<String>) -> ToolError {
 }
 
 fn describe_error(error: SoneError) -> ToolError {
-    fail(error.to_string())
+    let message = match (&error, error.kind()) {
+        (SoneError::InvalidId, _) => "The TIDAL id is not valid",
+        (
+            SoneError::Api {
+                status: 404 | 410, ..
+            },
+            _,
+        ) => "TIDAL has no such item",
+        (
+            SoneError::Api {
+                status: 401 | 403, ..
+            },
+            ErrorKind::Rejected,
+        ) => "TIDAL does not allow this request",
+        (SoneError::Api { status, .. }, ErrorKind::Rejected) => {
+            return fail(format!("TIDAL refused the request (status {status})"));
+        }
+        (_, ErrorKind::SessionExpired) => "Your TIDAL session expired. Sign in to SONE again.",
+        (_, ErrorKind::Network) => "Unable to reach TIDAL",
+        (_, ErrorKind::RateLimited) => "TIDAL is limiting requests; try again in a moment",
+        (_, ErrorKind::Server) => "TIDAL had a server error",
+        (_, ErrorKind::Rejected) => "TIDAL refused the request",
+        (_, ErrorKind::Conflict) => "The playlist was changed elsewhere; try again",
+        (_, ErrorKind::Interrupted) => "The request to TIDAL was interrupted",
+        (_, ErrorKind::Internal) => INTERNAL_MESSAGE,
+    };
+    fail(message)
+}
+
+fn fail_internally<E>(_: E) -> ToolError {
+    fail(INTERNAL_MESSAGE)
+}
+
+fn check_playlist_uuid(uuid: &str) -> Result<&str, ToolError> {
+    let is_uuid = uuid.len() == 36
+        && uuid.bytes().enumerate().all(|(index, byte)| match index {
+            8 | 13 | 18 | 23 => byte == b'-',
+            _ => byte.is_ascii_hexdigit(),
+        });
+    match is_uuid {
+        true => Ok(uuid),
+        false => Err(reject("playlist_uuid must be a TIDAL playlist UUID")),
+    }
+}
+
+fn check_mix_id(id: &str) -> Result<&str, ToolError> {
+    let is_mix_id = !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_hexdigit());
+    match is_mix_id {
+        true => Ok(id),
+        false => Err(reject("id must be a TIDAL mix ID")),
+    }
 }
 
 fn run_with_arguments<T: DeserializeOwned>(
@@ -98,7 +149,7 @@ where
 {
     let state = AppState::global(cx);
     let request = state.spawn(make_request(state.tidal_client.clone()));
-    cx.spawn(async move |_| request.await.map_err(fail)?)
+    cx.spawn(async move |_| request.await.map_err(fail_internally)?)
 }
 
 pub(super) fn run_tool(
