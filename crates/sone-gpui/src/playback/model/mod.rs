@@ -6,6 +6,9 @@ mod gapless;
 mod previous;
 mod radio;
 mod random;
+mod resort;
+#[cfg(test)]
+mod resort_tests;
 #[cfg(test)]
 mod rollback_tests;
 mod snapshot;

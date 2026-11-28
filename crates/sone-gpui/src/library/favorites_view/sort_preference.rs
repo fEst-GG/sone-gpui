@@ -1,7 +1,7 @@
 use gpui_kit::*;
 use tokio::sync::oneshot;
 
-use super::FavoritesView;
+use super::{FavoritesView, TRACKS_SOURCE_ID};
 use crate::collection::Library;
 use crate::library::track_sort::{SortColumn, TrackSort};
 
@@ -9,9 +9,21 @@ pub(super) const SORT_PREFERENCE: &str = "track-sort-favorites";
 
 impl FavoritesView {
     pub(super) fn sort_by(&mut self, column: SortColumn, cx: &mut Context<Self>) {
+        self.apply_sort(self.sort.toggle(column), cx);
+    }
+
+    pub(super) fn restore_order(&mut self, cx: &mut Context<Self>) {
+        self.apply_sort(TrackSort::default(), cx);
+    }
+
+    fn apply_sort(&mut self, sort: TrackSort, cx: &mut Context<Self>) {
         self._sort_task = None;
-        self.set_sort(self.sort.toggle(column), cx);
-        let value = self.sort.to_value();
+        self.set_sort(sort, cx);
+        let order = self.tracks.tracks.clone();
+        self.player.update(cx, |player, cx| {
+            player.follow_source_order("favorites", TRACKS_SOURCE_ID, &order, cx)
+        });
+        let value = sort.to_value();
         let collection = Library::global(cx).read(cx).collection().clone();
         let (save_signal, save) = oneshot::channel();
         let previous_save = self.last_sort_save.replace(save);

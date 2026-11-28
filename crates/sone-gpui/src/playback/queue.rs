@@ -97,6 +97,17 @@ impl Player {
         self.notify_queue_changed(cx);
     }
 
+    pub fn follow_source_order(
+        &mut self,
+        kind: &str,
+        source_id: &str,
+        order: &[TidalTrack],
+        cx: &mut Context<Self>,
+    ) {
+        self.model.follow_source_order(kind, source_id, order);
+        self.notify_queue_changed(cx);
+    }
+
     pub fn source_track_count(&self, kind: &str, source_id: &str) -> Option<usize> {
         self.model.source_track_count(kind, source_id)
     }

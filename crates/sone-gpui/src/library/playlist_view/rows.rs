@@ -2,8 +2,8 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::PlaylistView;
-use crate::appearance::{render_tracked_line, DerivedTheme, TypeRole};
-use crate::library::sort_label::render_sort_label;
+use crate::appearance::{DerivedTheme, TypeRole};
+use crate::library::sort_label::{render_order_label, render_sort_label};
 use crate::library::track_list::{
     render_cell, render_page_column, render_skeleton_row, render_track_grid, Column,
 };
@@ -26,6 +26,7 @@ impl PlaylistView {
             ..TrackColumns::PLAYLIST
         }
         .fit_to_layout(cx);
+        let order = render_order_label(theme, cx, |this: &mut Self, cx| this.restore_order(cx));
         let mut render_sort = |column, label| {
             render_sort_label(
                 column,
@@ -52,13 +53,7 @@ impl PlaylistView {
                     .text_size(px(12.))
                     .font_weight(TypeRole::LabelMedium.weight())
                     .text_color(theme.text_muted)
-                    .child(
-                        render_cell(Column::Number).child(
-                            div()
-                                .whitespace_nowrap()
-                                .child(render_tracked_line("#", 12., 0.1)),
-                        ),
-                    )
+                    .child(render_cell(Column::Number).child(order.whitespace_nowrap()))
                     .child(render_cell(Column::Title).child(title))
                     .when(columns.has_artist, |this| {
                         this.child(render_cell(Column::Artist).child(artist))

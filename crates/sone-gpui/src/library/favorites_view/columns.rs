@@ -1,8 +1,8 @@
 use gpui_kit::*;
 
 use super::FavoritesView;
-use crate::appearance::{render_tracked_line, DerivedTheme, TypeRole};
-use crate::library::sort_label::render_sort_label;
+use crate::appearance::{DerivedTheme, TypeRole};
+use crate::library::sort_label::{render_order_label, render_sort_label};
 use crate::library::track_list::{render_cell, render_page_column, render_track_grid, Column};
 use crate::library::track_rows::TrackColumns;
 use crate::library::track_sort::SortColumn;
@@ -25,6 +25,7 @@ impl FavoritesView {
             (Column::DateAdded, SortColumn::Date, "DATE ADDED"),
             (Column::Duration, SortColumn::Length, "TIME"),
         ];
+        let order = render_order_label(theme, cx, |this: &mut Self, cx| this.restore_order(cx));
         let cells: Vec<Div> = columns
             .into_iter()
             .filter(|(cell, ..)| match cell {
@@ -57,7 +58,7 @@ impl FavoritesView {
                     .text_size(px(12.))
                     .font_weight(TypeRole::LabelMedium.weight())
                     .text_color(theme.text_muted)
-                    .child(render_cell(Column::Number).child(render_tracked_line("#", 12., 0.1)))
+                    .child(render_cell(Column::Number).child(order))
                     .children(cells)
                     .child(render_cell(Column::Actions)),
             )

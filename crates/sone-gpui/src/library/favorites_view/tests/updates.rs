@@ -13,6 +13,7 @@ use super::{
 use crate::backend::AppState;
 use crate::collection::test_support::{connect_library, open_library, wait_until};
 use crate::collection::Library;
+use crate::library::favorites_view::loved_tracks::build_loved_source;
 use crate::library::track_sort::SortColumn;
 
 #[gpui_kit::test]
@@ -48,6 +49,35 @@ fn a_sort_chosen_before_the_stored_one_is_read_stays(cx: &mut TestAppContext) {
     window_cx.run_until_parked();
 
     assert_eq!(list_ids(&view, window_cx), [2, 1, 3]);
+}
+
+#[gpui_kit::test]
+fn sorting_loved_tracks_reorders_the_queue_and_the_order_header_restores_it(
+    cx: &mut TestAppContext,
+) {
+    open_library(cx, store_tracks);
+    mark_synced(cx);
+    let (view, cx) = open_view(cx);
+    let (player, tracks) = view.read_with(cx, |view, _| {
+        (view.player.clone(), view.tracks.tracks.clone())
+    });
+    player.update(cx, |player, cx| {
+        player.play_queue(tracks, 0, build_loved_source(), cx)
+    });
+    let upcoming_ids = |cx: &mut VisualTestContext| -> Vec<u64> {
+        player.read_with(cx, |player, _| {
+            let upcoming_entries = player.context_queue().iter();
+            upcoming_entries.map(|entry| entry.track.id).collect()
+        })
+    };
+    assert_eq!(upcoming_ids(cx), [3, 1]);
+
+    click(cx, "sort-Name");
+    assert_eq!(upcoming_ids(cx), [1, 3]);
+
+    click(cx, "sort-Order");
+    assert_eq!(list_ids(&view, cx), [2, 3, 1]);
+    assert_eq!(upcoming_ids(cx), [3, 1]);
 }
 
 #[gpui_kit::test]

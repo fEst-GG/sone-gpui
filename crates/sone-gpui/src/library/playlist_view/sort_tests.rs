@@ -34,6 +34,77 @@ fn a_column_click_sorts_the_playlist_and_a_second_one_flips_it(cx: &mut TestAppC
     assert_eq!(list_track_ids(&view, cx), [9, 100, 10]);
 }
 
+fn upcoming_ids(player: &Entity<Player>, cx: &mut VisualTestContext) -> Vec<u64> {
+    player.read_with(cx, |player, _| {
+        let upcoming_entries = player.context_queue().iter();
+        upcoming_entries.map(|entry| entry.track.id).collect()
+    })
+}
+
+fn queued_ids(player: &Entity<Player>, cx: &mut VisualTestContext) -> Vec<u64> {
+    player.read_with(cx, |player, _| {
+        let queued_entries = player.manual_queue().iter();
+        queued_entries.map(|entry| entry.track.id).collect()
+    })
+}
+
+#[gpui_kit::test]
+fn the_order_header_restores_the_playlist_order_and_keeps_it(cx: &mut TestAppContext) {
+    let server = connect_library(cx, |_| {});
+    server.state().add_playlist("p", "Road", &[10, 9, 100]);
+    let (view, window_cx) = open_server_playlist(cx, &server, true);
+    click_sort(window_cx, "sort-Name");
+    assert_eq!(list_track_ids(&view, window_cx), [10, 100, 9]);
+
+    click_sort(window_cx, "sort-Order");
+    assert_eq!(list_track_ids(&view, window_cx), [10, 9, 100]);
+    assert_eq!(list_server_indices(&view, window_cx), [0, 1, 2]);
+    assert_eq!(view.read_with(window_cx, |view, _| view.sort), None);
+
+    let (view, cx) = open_server_playlist(cx, &server, true);
+    cx.run_until_parked();
+    assert_eq!(list_track_ids(&view, cx), [10, 9, 100]);
+    assert_eq!(view.read_with(cx, |view, _| view.sort), None);
+}
+
+#[gpui_kit::test]
+fn sorting_the_playing_playlist_reorders_the_rest_of_the_queue(cx: &mut TestAppContext) {
+    let server = connect_library(cx, |_| {});
+    server.state().add_playlist("p", "Road", &[10, 9, 100, 5]);
+    let (view, cx) = open_server_playlist(cx, &server, true);
+    let player = view.read_with(cx, |view, _| view.player.clone());
+    view.update(cx, |view, cx| view.play_first(cx));
+    assert_eq!(upcoming_ids(&player, cx), [9, 100, 5]);
+
+    click_sort(cx, "sort-Name");
+    assert_eq!(upcoming_ids(&player, cx), [100, 5, 9]);
+
+    click_sort(cx, "sort-Name");
+    assert_eq!(upcoming_ids(&player, cx), [9, 5, 100]);
+
+    click_sort(cx, "sort-Order");
+    assert_eq!(upcoming_ids(&player, cx), [9, 100, 5]);
+    let current = player.read_with(cx, |player, _| player.current_track().map(|track| track.id));
+    assert_eq!(current, Some(10));
+}
+
+#[gpui_kit::test]
+fn sorting_leaves_the_manually_queued_tracks_where_they_are(cx: &mut TestAppContext) {
+    let server = connect_library(cx, |_| {});
+    server.state().add_playlist("p", "Road", &[10, 9, 100, 5]);
+    let (view, cx) = open_server_playlist(cx, &server, true);
+    let player = view.read_with(cx, |view, _| view.player.clone());
+    view.update(cx, |view, cx| view.play_first(cx));
+    let queued_tracks: Vec<_> = make_tracks().into_iter().skip(1).take(2).collect();
+    let manual_ids: Vec<u64> = queued_tracks.iter().map(|track| track.id).collect();
+    player.update(cx, |player, cx| player.add_to_queue(queued_tracks, cx));
+
+    click_sort(cx, "sort-Name");
+
+    assert_eq!(queued_ids(&player, cx), manual_ids);
+    assert_eq!(upcoming_ids(&player, cx), [100, 5, 9]);
+}
+
 #[gpui_kit::test]
 fn the_playlist_sorting_is_kept_per_playlist(cx: &mut TestAppContext) {
     let server = connect_library(cx, |_| {});

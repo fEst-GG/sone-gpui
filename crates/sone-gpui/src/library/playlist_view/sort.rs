@@ -1,4 +1,5 @@
 use gpui_kit::*;
+use serde_json::Value;
 
 use super::PlaylistView;
 use crate::collection::Library;
@@ -24,9 +25,22 @@ impl PlaylistView {
 
     pub(super) fn sort_by(&mut self, column: SortColumn, cx: &mut Context<Self>) {
         let sort = self.sort.unwrap_or_default().toggle(column);
-        self.set_sort(Some(sort), cx);
+        self.apply_sort(Some(sort), cx);
+    }
+
+    pub(super) fn restore_order(&mut self, cx: &mut Context<Self>) {
+        self.apply_sort(None, cx);
+    }
+
+    fn apply_sort(&mut self, sort: Option<TrackSort>, cx: &mut Context<Self>) {
+        self.set_sort(sort, cx);
+        let uuid = self.playlist.uuid.clone();
+        let tracks = self.tracks.clone();
+        self.player.update(cx, |player, cx| {
+            player.follow_source_order("playlist", &uuid, &tracks, cx)
+        });
         let key = self.sort_preference();
-        let value = sort.to_value();
+        let value = sort.map_or(Value::Null, TrackSort::to_value);
         let collection = Library::global(cx).read(cx).collection().clone();
         cx.background_executor()
             .spawn(async move {
