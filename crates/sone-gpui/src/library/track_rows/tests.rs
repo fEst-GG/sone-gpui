@@ -9,6 +9,7 @@ use tidal_client::tidal_api::TidalTrack;
 use super::{render_track_header, render_track_row, RowContent, RowPlayback, TrackColumns};
 use crate::appearance::DerivedTheme;
 use crate::navigation::ViewSelected;
+use crate::pages::measure::ContentWidth;
 use crate::pages::test_support::{open_page, open_player};
 use crate::playback::Player;
 use crate::window_layout::AdaptiveLayout;
@@ -160,11 +161,12 @@ fn desktop_row_controls_stay_inside_the_row_at_every_desktop_width(cx: &mut Test
     let player = open_player(cx);
     let tracks = make_tracks(&[1, 2]);
     let cases = [
-        (1100., 280.),
-        (960., 240.),
-        (900., 240.),
-        (840., 60.),
-        (760., 60.),
+        (1100., 820.),
+        (1240., 680.),
+        (960., 720.),
+        (900., 660.),
+        (840., 780.),
+        (760., 414.),
     ];
     let page = cx.new(|_| RowsPage {
         player,
@@ -174,11 +176,12 @@ fn desktop_row_controls_stay_inside_the_row_at_every_desktop_width(cx: &mut Test
     });
     let cx = open_page(cx, page.clone().into());
     let mut outside = Vec::new();
-    for (window_width, sidebar_width) in cases {
+    for (window_width, content_width) in cases {
         page.update(cx, |page, cx| {
-            page.content_width = Some(window_width - sidebar_width);
+            page.content_width = Some(content_width);
             cx.notify();
         });
+        cx.update(|window, cx| ContentWidth::set(window, content_width, cx));
         resize_to(cx, window_width, 600.);
         let row = cx.debug_bounds("track-row-0").expect("row");
         let header = cx.debug_bounds("track-header").expect("header");

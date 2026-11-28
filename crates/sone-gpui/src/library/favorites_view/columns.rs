@@ -30,6 +30,7 @@ impl FavoritesView {
             .filter(|(cell, ..)| match cell {
                 Column::Album => fitted_columns.has_album,
                 Column::DateAdded => fitted_columns.has_date_added,
+                Column::Duration => fitted_columns.has_duration,
                 _ => true,
             })
             .map(|(cell, column, label)| {

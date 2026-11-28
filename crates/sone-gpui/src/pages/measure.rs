@@ -138,3 +138,54 @@ mod tests {
         }
     }
 }
+
+#[derive(Default)]
+struct GlobalContentWidth {
+    window_id: Option<WindowId>,
+    width: f32,
+}
+
+impl Global for GlobalContentWidth {}
+
+pub struct ContentWidth;
+
+impl ContentWidth {
+    pub fn get(cx: &App) -> Option<f32> {
+        cx.try_global::<GlobalContentWidth>()
+            .map(|global| global.width)
+            .filter(|width| *width > 0.)
+    }
+
+    pub fn set(window: &Window, width: f32, cx: &mut App) -> bool {
+        let window_id = window.window_handle().window_id();
+        let owner = cx.default_global::<GlobalContentWidth>().window_id;
+        let is_owner_open = owner.is_some_and(|owner| {
+            owner != window_id
+                && cx
+                    .windows()
+                    .iter()
+                    .any(|handle| handle.window_id() == owner)
+        });
+        if is_owner_open {
+            return false;
+        }
+        let global = cx.default_global::<GlobalContentWidth>();
+        global.window_id = Some(window_id);
+        let is_changed = (global.width - width).abs() > 0.5;
+        global.width = width;
+        is_changed
+    }
+
+    pub fn probe() -> impl IntoElement {
+        canvas(
+            |bounds, window, cx| {
+                if Self::set(window, f32::from(bounds.size.width), cx) {
+                    cx.defer(|cx| cx.refresh_windows());
+                }
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .size_full()
+    }
+}

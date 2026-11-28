@@ -208,6 +208,7 @@ impl ArtistView {
             has_artist: false,
             has_album: true,
             has_date_added: false,
+            has_duration: true,
             is_album_numbered: false,
             row_height: Some(60.),
         };

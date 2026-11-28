@@ -7,14 +7,20 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use tidal_client::tidal_api::TidalTrack;
 
-use super::track_list::{render_cell, render_track_grid, track_cover_id, AddHandler, Column};
-use crate::appearance::{render_tracked_line, DerivedTheme, TypeRole};
+use super::track_list::{
+    render_cell, render_track_grid, track_cover_id, AddHandler, Column, ACTIONS_WIDTH,
+    ARTIST_MIN_WIDTH, DATE_MIN_WIDTH, DURATION_WIDTH, GRID_GAP, GRID_PADDING, NUMBER_WIDTH,
+    PAGE_MAX_WIDTH, TITLE_MIN_WIDTH,
+};
+use crate::appearance::{render_tracked_line, DerivedTheme, TypeRole, SCROLLBAR_WIDTH};
 use crate::menu::TrackTarget;
 use crate::navigation::ViewSelected;
 use crate::offline::Downloads;
 use crate::pages::links::ArtistRef;
+use crate::pages::measure::ContentWidth;
+use crate::pages::page::page_side_padding;
 use crate::playback::{is_video, ContentPrefs, Player};
-use crate::window_layout::{AdaptiveLayout, LayoutClass};
+use crate::window_layout::AdaptiveLayout;
 
 const UNPLAYABLE_OPACITY: f32 = 0.4;
 
@@ -24,6 +30,7 @@ pub struct TrackColumns {
     pub has_artist: bool,
     pub has_album: bool,
     pub has_date_added: bool,
+    pub has_duration: bool,
     pub is_album_numbered: bool,
     pub row_height: Option<f32>,
 }
@@ -34,6 +41,7 @@ impl TrackColumns {
         has_artist: true,
         has_album: true,
         has_date_added: false,
+        has_duration: true,
         is_album_numbered: false,
         row_height: Some(60.),
     };
@@ -42,6 +50,7 @@ impl TrackColumns {
         has_artist: true,
         has_album: true,
         has_date_added: true,
+        has_duration: true,
         is_album_numbered: false,
         row_height: Some(60.),
     };
@@ -50,6 +59,7 @@ impl TrackColumns {
         has_artist: true,
         has_album: false,
         has_date_added: false,
+        has_duration: true,
         is_album_numbered: true,
         row_height: None,
     };
@@ -57,14 +67,42 @@ impl TrackColumns {
 
 impl TrackColumns {
     pub fn fit_to_layout(self, cx: &App) -> Self {
-        match AdaptiveLayout::current_class(cx) >= LayoutClass::Wide {
-            true => self,
-            false => Self {
-                has_album: false,
-                has_date_added: false,
-                ..self
-            },
+        let Some(content_width) = ContentWidth::get(cx) else {
+            return self;
+        };
+        let available_width = (content_width - SCROLLBAR_WIDTH).min(PAGE_MAX_WIDTH)
+            - 2. * f32::from(page_side_padding(cx))
+            - GRID_PADDING;
+        let mut columns = self;
+        for drop_next in [
+            |columns: &mut Self| columns.has_album = false,
+            |columns: &mut Self| columns.has_date_added = false,
+            |columns: &mut Self| columns.has_artist = false,
+            |columns: &mut Self| columns.has_duration = false,
+        ] {
+            if columns.min_width() <= available_width {
+                break;
+            }
+            drop_next(&mut columns);
         }
+        columns
+    }
+
+    fn min_width(self) -> f32 {
+        let optional_widths = [
+            (self.has_artist, ARTIST_MIN_WIDTH),
+            (self.has_album, ARTIST_MIN_WIDTH),
+            (self.has_date_added, DATE_MIN_WIDTH),
+            (self.has_duration, DURATION_WIDTH),
+        ];
+        let cell_widths = optional_widths
+            .into_iter()
+            .filter(|(is_shown, _)| *is_shown)
+            .map(|(_, width)| width)
+            .chain([NUMBER_WIDTH, TITLE_MIN_WIDTH, ACTIONS_WIDTH]);
+        let (count, width) =
+            cell_widths.fold((0, 0.), |(count, sum), width| (count + 1, sum + width));
+        width + GRID_GAP * (count - 1) as f32
     }
 }
 
@@ -115,7 +153,9 @@ pub fn render_track_header(columns: TrackColumns, theme: &DerivedTheme, cx: &App
         .when(columns.has_date_added, |this| {
             this.child(render_cell(Column::DateAdded).child(render_label("DATE ADDED")))
         })
-        .child(render_cell(Column::Duration).child(render_label("TIME")))
+        .when(columns.has_duration, |this| {
+            this.child(render_cell(Column::Duration).child(render_label("TIME")))
+        })
         .child(render_cell(Column::Actions))
 }
 

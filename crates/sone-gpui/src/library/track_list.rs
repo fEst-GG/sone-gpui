@@ -17,6 +17,14 @@ pub(crate) const PAGE_MAX_WIDTH: f32 = 1520.;
 pub(crate) const HEADER_HEIGHT: f32 = 381.;
 pub(crate) const COLUMN_HEADER_HEIGHT: f32 = 51.;
 pub(crate) const ROW_HEIGHT: f32 = 60.;
+pub(crate) const NUMBER_WIDTH: f32 = 36.;
+pub(crate) const TITLE_MIN_WIDTH: f32 = 140.;
+pub(crate) const ARTIST_MIN_WIDTH: f32 = 90.;
+pub(crate) const DATE_MIN_WIDTH: f32 = 80.;
+pub(crate) const DURATION_WIDTH: f32 = 72.;
+pub(crate) const ACTIONS_WIDTH: f32 = 100.;
+pub(crate) const GRID_GAP: f32 = 16.;
+pub(crate) const GRID_PADDING: f32 = 32.;
 pub(crate) const UNKNOWN_ARTIST: &str = "Unknown Artist";
 
 #[derive(Clone, Copy)]
@@ -33,17 +41,31 @@ pub(crate) enum Column {
 pub(crate) fn render_cell(kind: Column) -> Div {
     let cell = div().flex().items_center().min_w_0();
     match kind {
-        Column::Number => cell.w(px(36.)).flex_shrink_0().justify_end(),
-        Column::Title => cell.flex_grow(4.).flex_basis(px(0.)).min_w(px(140.)),
-        Column::Artist | Column::Album => cell.flex_grow(2.).flex_basis(px(0.)).min_w(px(90.)),
-        Column::DateAdded => cell.flex_grow(1.).flex_basis(px(0.)).min_w(px(80.)),
-        Column::Duration => cell.w(px(72.)).flex_shrink_0().justify_end(),
-        Column::Actions => cell.w(px(100.)).flex_shrink_0().justify_end(),
+        Column::Number => cell.w(px(NUMBER_WIDTH)).flex_shrink_0().justify_end(),
+        Column::Title => cell
+            .flex_grow(4.)
+            .flex_basis(px(0.))
+            .min_w(px(TITLE_MIN_WIDTH)),
+        Column::Artist | Column::Album => cell
+            .flex_grow(2.)
+            .flex_basis(px(0.))
+            .min_w(px(ARTIST_MIN_WIDTH)),
+        Column::DateAdded => cell
+            .flex_grow(1.)
+            .flex_basis(px(0.))
+            .min_w(px(DATE_MIN_WIDTH)),
+        Column::Duration => cell.w(px(DURATION_WIDTH)).flex_shrink_0().justify_end(),
+        Column::Actions => cell.w(px(ACTIONS_WIDTH)).flex_shrink_0().justify_end(),
     }
 }
 
 pub(crate) fn render_track_grid() -> Div {
-    div().w_full().flex().items_center().gap_4().px_4()
+    div()
+        .w_full()
+        .flex()
+        .items_center()
+        .gap(px(GRID_GAP))
+        .px(px(GRID_PADDING / 2.))
 }
 
 pub(crate) fn render_page_column() -> Div {
@@ -213,7 +235,13 @@ pub(crate) fn render_skeleton_row(
                 faint_color,
             )))
         })
-        .child(render_cell(Column::Duration).child(render_bar(px(32.).into(), 14., faint_color)))
+        .when(columns.has_duration, |this| {
+            this.child(render_cell(Column::Duration).child(render_bar(
+                px(32.).into(),
+                14.,
+                faint_color,
+            )))
+        })
         .child(render_cell(Column::Actions))
         .into_any_element()
 }

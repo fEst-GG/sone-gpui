@@ -261,14 +261,16 @@ pub(super) fn render_desktop_row<V: EventEmitter<ViewSelected> + 'static>(
                 ),
             )
         })
-        .child(
-            render_cell(Column::Duration)
-                .debug_selector(|| format!("track-duration-{index}"))
-                .text_size(px(14.))
-                .font_weight(TypeRole::BodyMedium.weight())
-                .text_color(theme.text_muted)
-                .child(format_duration(track.duration)),
-        )
+        .when(columns.has_duration, |this| {
+            this.child(
+                render_cell(Column::Duration)
+                    .debug_selector(|| format!("track-duration-{index}"))
+                    .text_size(px(14.))
+                    .font_weight(TypeRole::BodyMedium.weight())
+                    .text_color(theme.text_muted)
+                    .child(format_duration(track.duration)),
+            )
+        })
         .child(render_cell(Column::Actions).child(render_track_actions(
             group,
             index,

@@ -5,6 +5,7 @@ use gpui_kit::*;
 use crate::appearance::{render_scrollbar, DerivedTheme, ScrollGutter};
 use crate::collection::Library;
 use crate::offline::Downloads;
+use crate::pages::measure::ContentWidth;
 use crate::pages::{CurrentUser, PageScroll};
 use crate::playback::Player;
 use crate::smooth_scroll::SmoothScroll;
@@ -125,12 +126,17 @@ impl Render for PageArea {
         crate::redraw::record_render(cx);
         self.advance_restore(window);
         let theme = *DerivedTheme::global(cx);
-        match &self.content {
+        let content = match &self.content {
             Some(PageContent::Scrolled(page)) => self
                 .render_scrolled(page.clone(), &theme, cx)
                 .into_any_element(),
             Some(PageContent::SelfScrolled { view, .. }) => view.clone().into_any_element(),
             None => div().into_any_element(),
-        }
+        };
+        div()
+            .relative()
+            .size_full()
+            .child(content)
+            .child(ContentWidth::probe())
     }
 }

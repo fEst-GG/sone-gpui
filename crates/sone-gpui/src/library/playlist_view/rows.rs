@@ -70,7 +70,9 @@ impl PlaylistView {
                                 .child(render_sort(SortColumn::Date, "DATE ADDED")),
                         )
                     })
-                    .child(render_cell(Column::Duration).child(duration))
+                    .when(columns.has_duration, |this| {
+                        this.child(render_cell(Column::Duration).child(duration))
+                    })
                     .child(render_cell(Column::Actions)),
             )
             .into_any_element()
