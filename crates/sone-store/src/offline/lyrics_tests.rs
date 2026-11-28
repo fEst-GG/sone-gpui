@@ -138,3 +138,17 @@ fn the_stored_item_of_a_track_comes_from_its_collection_or_the_favorites() {
     );
     assert_eq!(store.offline_track_item(6).unwrap(), None);
 }
+
+#[test]
+fn stored_lyrics_of_a_disabled_source_are_listed_for_a_new_lookup() {
+    let store = open_store();
+    make_ready_track(&store, 5);
+    store
+        .save_offline_lyrics(5, &make_lyrics(), NOW_SECS)
+        .unwrap();
+
+    assert_eq!(store.offline_tracks_without_lyrics(1).unwrap(), [5]);
+    assert_eq!(store.offline_tracks_without_lyrics(4).unwrap(), [5]);
+    assert!(store.offline_tracks_without_lyrics(3).unwrap().is_empty());
+    assert!(store.offline_tracks_without_lyrics(2).unwrap().is_empty());
+}

@@ -86,7 +86,9 @@ impl LibraryStore {
              WHERE t.state = 'ready'
                AND (l.track_id IS NULL
                     OR (COALESCE(l.text, '') = '' AND COALESCE(l.synced_text, '') = ''
-                        AND (l.asked_mask & ?1) != ?1))
+                        AND (l.asked_mask & ?1) != ?1)
+                    OR ((COALESCE(l.text, '') != '' OR COALESCE(l.synced_text, '') != '')
+                        AND (l.source_bit & ?1) = 0))
              ORDER BY t.queue_position",
         )?;
         let ids = statement

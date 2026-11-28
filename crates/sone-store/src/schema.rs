@@ -379,7 +379,7 @@ mod tests {
         let tidal = store.offline_lyrics(6).unwrap().unwrap();
         assert_eq!((tidal.source_bit, tidal.asked_mask), (1, 1));
         assert_eq!(store.offline_tracks_without_lyrics(3).unwrap(), [7]);
-        assert!(store.offline_tracks_without_lyrics(1).unwrap().is_empty());
+        assert_eq!(store.offline_tracks_without_lyrics(1).unwrap(), [5]);
     }
 
     #[test]
