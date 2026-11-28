@@ -46,7 +46,7 @@ fn read_tag(line: &str, open: u8, close: u8) -> Option<Tag> {
     if bytes.first() != Some(&open) {
         return None;
     }
-    let (minutes, count) = read_digits(bytes, 1, 1, 2)?;
+    let (minutes, count) = read_digits(bytes, 1, 1, 3)?;
     let mut index = 1 + count;
     if bytes.get(index) != Some(&b':') {
         return None;
@@ -217,10 +217,11 @@ mod tests {
     #[test]
     fn timestamps_with_one_two_or_three_fraction_digits_and_both_separators_parse() {
         let lines = parse_lrc(
-            "[00:01.5] a\n[00:02.25] b\n[00:03.125] c\n[00:04:5] d\n[01:05] e\n[1:06.00] f",
+            "[00:01.5] a\n[00:02.25] b\n[00:03.125] c\n[00:04:5] d\n[01:05] e\n[1:06.00] f\n\
+             [100:00.00] g",
         );
         let times: Vec<f32> = lines.iter().map(|line| line.time_secs).collect();
-        assert_eq!(times, [1.5, 2.25, 3.125, 4.5, 65., 66.]);
+        assert_eq!(times, [1.5, 2.25, 3.125, 4.5, 65., 66., 6000.]);
     }
 
     #[test]
@@ -290,7 +291,7 @@ mod tests {
     fn formatted_lines_parse_back_to_the_same_lines() {
         let mut sung = line(61.25, "one two");
         sung.words = vec![word(61.25, "one "), word(62.5, "two")];
-        let lines = vec![line(0., "a"), sung, line(3599.999, "c")];
+        let lines = vec![line(0., "a"), sung, line(3599.999, "c"), line(6000.5, "d")];
         assert_eq!(parse_lrc(&format_lrc(&lines)), lines);
         assert_eq!(format_lrc(&[]), "");
     }
