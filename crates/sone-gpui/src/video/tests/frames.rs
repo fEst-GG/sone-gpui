@@ -55,3 +55,23 @@ fn frames_shown_while_nothing_paints_do_not_pile_up(cx: &mut TestAppContext) {
 
     assert_eq!(surface.read_with(cx, |surface, _| surface.stale_count()), 1);
 }
+
+#[gpui_kit::test]
+fn the_close_button_takes_the_frames_out_of_the_atlas(cx: &mut TestAppContext) {
+    let (server, _, cx) = open_view(cx);
+    serve_clear_video(&server);
+    open_video(cx, VideoStatus::Playing);
+    let first_frame = push_frame(cx, 10);
+    draw(cx);
+    let second_frame = push_frame(cx, 20);
+    draw(cx);
+    assert!(is_in_atlas(&second_frame, cx));
+
+    let close_bounds = cx.debug_bounds("video-close").unwrap();
+    cx.simulate_click(close_bounds.center(), gpui_kit::Modifiers::default());
+    draw(cx);
+
+    assert_eq!(read_status(cx), None);
+    assert!(!is_in_atlas(&first_frame, cx));
+    assert!(!is_in_atlas(&second_frame, cx));
+}

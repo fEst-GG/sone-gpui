@@ -14,16 +14,19 @@ impl VideoSurface {
             // Stale frames last only until the next paint, so a second one was never painted.
             match self.stale_frames.is_empty() {
                 true => self.stale_frames.push(previous),
-                false => cx.drop_image(previous, None),
+                false => drop_later(vec![previous], cx),
             }
         }
         cx.notify();
     }
 
     pub(super) fn clear(&mut self, cx: &mut Context<Self>) {
-        for image in self.stale_frames.drain(..).chain(self.frame.take()) {
-            cx.drop_image(image, None);
-        }
+        let images = self
+            .stale_frames
+            .drain(..)
+            .chain(self.frame.take())
+            .collect();
+        drop_later(images, cx);
         cx.notify();
     }
 
@@ -36,6 +39,16 @@ impl VideoSurface {
     pub(super) fn stale_count(&self) -> usize {
         self.stale_frames.len()
     }
+}
+
+// `drop_image` skips a window whose event is being handled, so a close from inside the window
+// would leave its frames in that window's atlas.
+fn drop_later(images: Vec<Arc<RenderImage>>, cx: &mut App) {
+    cx.defer(move |cx| {
+        for image in images {
+            cx.drop_image(image, None);
+        }
+    });
 }
 
 impl Render for VideoSurface {
