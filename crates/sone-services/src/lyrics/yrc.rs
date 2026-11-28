@@ -8,19 +8,29 @@ fn read_numbers(text: &str, count: usize) -> Option<Vec<u32>> {
     (numbers.len() >= count).then_some(numbers)
 }
 
+fn find_timing(text: &str) -> Option<(usize, usize, u32)> {
+    let mut offset = 0;
+    while let Some(open) = text[offset..].find('(').map(|open| offset + open) {
+        let numbers = text[open..]
+            .find(')')
+            .and_then(|close| Some((close, read_numbers(&text[open + 1..open + close], 3)?)));
+        if let Some((close, numbers)) = numbers {
+            return Some((open, open + close + 1, numbers[0]));
+        }
+        offset = open + 1;
+    }
+    None
+}
+
 fn read_words(body: &str) -> Vec<LrcWord> {
     let mut words = Vec::new();
     let mut rest = body;
-    while let Some(open) = rest.find('(') {
-        let Some(close) = rest[open..].find(')') else {
-            break;
-        };
-        let numbers = read_numbers(&rest[open + 1..open + close], 3);
-        let after = &rest[open + close + 1..];
-        let next = after.find('(').unwrap_or(after.len());
-        if let Some(numbers) = numbers.filter(|_| !after[..next].is_empty()) {
+    while let Some((_, end, start_millis)) = find_timing(rest) {
+        let after = &rest[end..];
+        let next = find_timing(after).map_or(after.len(), |(open, _, _)| open);
+        if !after[..next].is_empty() {
             words.push(LrcWord {
-                time_secs: numbers[0] as f32 / 1000.,
+                time_secs: start_millis as f32 / 1000.,
                 text: after[..next].to_string(),
             });
         }
@@ -81,6 +91,30 @@ mod tests {
         assert_eq!(times, [1., 1.5, 2.]);
         assert_eq!(lines[0].words[0].text, "one ");
         assert_eq!(lines[1].text, "终");
+    }
+
+    #[test]
+    fn parenthesized_lyrics_stay_and_only_timing_tuples_are_markup() {
+        let lines = parse_yrc(
+            "[1000,4000](1000,500,0)Hold (1500,500,0)on (2000,1000,0)(backing vocal) \
+             (3000,500,0)(oh (3500,500,0)yeah)\n",
+        );
+        let words: Vec<(f32, &str)> = lines[0]
+            .words
+            .iter()
+            .map(|word| (word.time_secs, word.text.as_str()))
+            .collect();
+        assert_eq!(
+            words,
+            [
+                (1., "Hold "),
+                (1.5, "on "),
+                (2., "(backing vocal) "),
+                (3., "(oh "),
+                (3.5, "yeah)")
+            ]
+        );
+        assert_eq!(lines[0].text, "Hold on (backing vocal) (oh yeah)");
     }
 
     #[test]
