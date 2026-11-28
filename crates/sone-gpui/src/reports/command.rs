@@ -95,7 +95,7 @@ pub enum ReportCommand {
 impl StartReport {
     pub fn new(start: &PlayStart, timestamp: i64, is_offline: bool) -> Self {
         let track = &start.track;
-        let metadata = build_metadata(track);
+        let metadata = build_metadata(track, false);
         let discord = DiscordTrack {
             title: metadata.title,
             artist: metadata.artist,

@@ -7,9 +7,11 @@ use std::sync::Arc;
 
 use gpui_kit::*;
 use sone_services::mpris::{MprisCommand, MprisHandle, MprisRequest, TrackMetadata};
+use tidal_client::tidal_api::FavoriteKind;
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver};
 
 use crate::backend::AppState;
+use crate::collection::Library;
 use crate::deep_link::DeepLinks;
 use crate::main_window::MainWindow;
 use crate::maximized_player::MaximizedPlayer;
@@ -43,7 +45,7 @@ pub struct MediaSession {
     player: Entity<Player>,
     published: Option<PublishedState>,
     _request_task: Task<()>,
-    _subscriptions: [Subscription; 3],
+    _subscriptions: [Subscription; 4],
 }
 
 struct ActiveSession(#[allow(dead_code)] Entity<MediaSession>);
@@ -80,6 +82,7 @@ impl MediaSession {
             });
             let subscriptions = [
                 cx.observe(&player, |this, _, cx| this.publish(cx)),
+                cx.observe(&Library::global(cx), |this, _, cx| this.publish(cx)),
                 cx.observe(&MaximizedPlayer::global(cx), |this, _, cx| this.publish(cx)),
                 cx.subscribe(&player, |this, _, event: &Seeked, _| {
                     let position_secs = f64::from(event.position_secs);
@@ -101,7 +104,13 @@ impl MediaSession {
     fn snapshot(&self, cx: &App) -> PublishedState {
         let player = self.player.read(cx);
         PublishedState {
-            metadata: player.current_track().map(build_metadata),
+            metadata: player.current_track().map(|track| {
+                let id = track.id.to_string();
+                let is_favorite = Library::global(cx)
+                    .read(cx)
+                    .is_favorite(FavoriteKind::Track, &id);
+                build_metadata(track, is_favorite)
+            }),
             is_playing: player.is_playing(),
             is_stopped: player.is_stopped(),
             volume: player.volume(),
@@ -176,11 +185,15 @@ impl MediaSession {
                 track_id,
                 position_secs,
             } => player.update(cx, |player, cx| {
-                if player
-                    .current_track()
-                    .is_some_and(|track| track.id == track_id)
-                {
-                    seek_or_skip(player, position_secs as f32, cx);
+                let Some(track) = player.current_track().filter(|track| track.id == track_id)
+                else {
+                    return;
+                };
+                let length_secs = f64::from(track.duration);
+                let is_in_range =
+                    position_secs >= 0. && (length_secs == 0. || position_secs <= length_secs);
+                if is_in_range {
+                    player.seek(position_secs as f32, cx);
                 }
             }),
             MprisRequest::SetVolume { volume } => player.update(cx, |player, cx| {

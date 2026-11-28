@@ -18,6 +18,7 @@ pub struct TrackMetadata {
     pub track_number: Option<u32>,
     pub disc_number: Option<u32>,
     pub content_created: Option<String>,
+    pub user_rating: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -280,6 +281,7 @@ impl MprisHandle {
                                 track_number,
                                 disc_number,
                                 content_created,
+                                user_rating,
                             } = *track_metadata;
                             let mut metadata = Metadata::new();
                             let track_path = format!("{TRACK_PATH_PREFIX}{track_id}");
@@ -309,6 +311,9 @@ impl MprisHandle {
                             }
                             if let Some(d) = content_created.filter(|s| !s.is_empty()) {
                                 metadata.set_content_created(Some(d));
+                            }
+                            if let Some(r) = user_rating {
+                                metadata.set_user_rating(Some(r));
                             }
                             player.set_metadata(metadata).await.ok();
                             player.set_position(Time::ZERO);

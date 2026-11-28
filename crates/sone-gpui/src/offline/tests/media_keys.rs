@@ -125,42 +125,42 @@ fn start_session<'a>(
 
 #[gpui_kit::test]
 fn seeking_past_the_end_acts_as_next(cx: &mut TestAppContext) {
-    let (player, requests, _session, server, cx) = start_session(&[1, 2, 3], cx);
+    let (player, requests, _session, server, cx) = start_session(&[1, 2], cx);
     let seeks = record_seeks(&player, cx);
     requests
         .send(MprisRequest::Seek { offset_secs: 500. })
         .unwrap();
     wait_until(cx, |_| playback_requests(&server) == 2);
-    assert_eq!(current_id(&player, cx), Some(2));
 
-    serve_next_stream(&server);
-    requests
-        .send(MprisRequest::SetPosition {
-            track_id: 2,
-            position_secs: 500.,
-        })
-        .unwrap();
-    wait_until(cx, |_| playback_requests(&server) == 3);
-    assert_eq!(current_id(&player, cx), Some(3));
+    assert_eq!(current_id(&player, cx), Some(2));
     assert!(seeks.borrow().is_empty());
 }
 
 #[gpui_kit::test]
-fn a_negative_position_clamps_to_the_start(cx: &mut TestAppContext) {
+fn a_seek_before_the_start_clamps_to_zero(cx: &mut TestAppContext) {
     let (player, requests, _session, _server, cx) = start_session(&[1], cx);
     let seeks = record_seeks(&player, cx);
 
     send(&requests, MprisRequest::Seek { offset_secs: -50. }, cx);
-    send(
-        &requests,
-        MprisRequest::SetPosition {
-            track_id: 1,
-            position_secs: -5.,
-        },
-        cx,
-    );
 
-    assert_eq!(*seeks.borrow(), [0., 0.]);
+    assert_eq!(*seeks.borrow(), [0.]);
+}
+
+#[gpui_kit::test]
+fn a_position_outside_the_track_does_nothing(cx: &mut TestAppContext) {
+    let (player, requests, _session, _server, cx) = start_session(&[1, 2], cx);
+    let seeks = record_seeks(&player, cx);
+
+    for position_secs in [-5., 500.] {
+        let request = MprisRequest::SetPosition {
+            track_id: 1,
+            position_secs,
+        };
+        send(&requests, request, cx);
+    }
+
+    assert!(seeks.borrow().is_empty());
+    assert_eq!(current_id(&player, cx), Some(1));
 }
 
 #[gpui_kit::test]

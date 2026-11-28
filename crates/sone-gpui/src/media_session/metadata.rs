@@ -39,7 +39,7 @@ fn format_artist_credit(track: &TidalTrack) -> String {
     }
 }
 
-pub(crate) fn build_metadata(track: &TidalTrack) -> TrackMetadata {
+pub(crate) fn build_metadata(track: &TidalTrack, is_favorite: bool) -> TrackMetadata {
     let album = track.album.as_ref();
     let non_empty = |value: Option<&str>| value.filter(|v| !v.is_empty()).map(str::to_string);
     TrackMetadata {
@@ -58,6 +58,7 @@ pub(crate) fn build_metadata(track: &TidalTrack) -> TrackMetadata {
         track_number: track.track_number,
         disc_number: track.volume_number,
         content_created: non_empty(album.and_then(|album| album.release_date.as_deref())),
+        user_rating: Some(if is_favorite { 1. } else { 0. }),
     }
 }
 
@@ -110,7 +111,7 @@ mod tests {
             "album": { "id": 9, "title": "Album", "cover": "ab-cd", "releaseDate": "2020-01-02" },
             "trackNumber": 3, "volumeNumber": 2,
         }));
-        let metadata = build_metadata(&track);
+        let metadata = build_metadata(&track, true);
         assert_eq!(metadata.title, "Song (Live)");
         assert_eq!(metadata.artist, "Main");
         assert_eq!(metadata.album, "Album");
@@ -123,5 +124,7 @@ mod tests {
         assert_eq!(metadata.track_number, Some(3));
         assert_eq!(metadata.disc_number, Some(2));
         assert_eq!(metadata.content_created.as_deref(), Some("2020-01-02"));
+        assert_eq!(metadata.user_rating, Some(1.));
+        assert_eq!(build_metadata(&track, false).user_rating, Some(0.));
     }
 }

@@ -229,7 +229,7 @@ fn stopping_publishes_the_stopped_status(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn a_heart_toggle_does_not_republish_the_metadata(cx: &mut TestAppContext) {
+fn a_heart_toggle_republishes_the_metadata_with_the_rating(cx: &mut TestAppContext) {
     let setup = open_session(cx);
     play(&setup, &[1, 2], cx);
     setup.sink.take();
@@ -242,5 +242,14 @@ fn a_heart_toggle_does_not_republish_the_metadata(cx: &mut TestAppContext) {
         })
     });
 
-    assert!(setup.sink.take().is_empty());
+    let commands = setup.sink.take();
+    assert_eq!(commands.len(), 2);
+    let MprisCommand::SetMetadata(metadata) = &commands[0] else {
+        panic!("{commands:?}");
+    };
+    assert_eq!(metadata.user_rating, Some(1.));
+    assert_eq!(
+        commands[1],
+        MprisCommand::SetPlaybackStatus { is_playing: true }
+    );
 }

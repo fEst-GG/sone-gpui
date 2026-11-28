@@ -211,7 +211,7 @@ impl Tray {
         }
         let text = match self.player.read(cx).current_track() {
             Some(track) => {
-                let metadata = build_metadata(track);
+                let metadata = build_metadata(track, false);
                 format!("{} — {}", metadata.title, metadata.artist)
             }
             None => IDLE_TOOLTIP.to_string(),
