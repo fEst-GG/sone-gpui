@@ -1,3 +1,7 @@
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use fake_tidal::FakeTidal;
 use gpui_kit::{Entity, TestAppContext, VisualTestContext};
 use sone_services::mpris::{MprisCommand, MprisRequest};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
@@ -8,7 +12,7 @@ use super::failures::{
 use super::gapless::current_id;
 use crate::collection::test_support::{connect_library, wait_until};
 use crate::media_session::{MediaSession, MprisSink};
-use crate::playback::{Player, Repeat};
+use crate::playback::{Player, Repeat, Seeked};
 
 struct DiscardSink;
 
@@ -82,5 +86,106 @@ fn the_next_and_previous_keys_change_the_track(cx: &mut TestAppContext) {
 
     requests.send(MprisRequest::Previous).unwrap();
     wait_until(cx, |_| playback_requests(&server) == 3);
+    assert_eq!(current_id(&player, cx), Some(1));
+}
+
+fn record_seeks(player: &Entity<Player>, cx: &mut VisualTestContext) -> Rc<RefCell<Vec<f32>>> {
+    let positions = Rc::new(RefCell::new(Vec::new()));
+    let sink = Rc::clone(&positions);
+    cx.update(|_, cx| {
+        cx.subscribe(player, move |_, event: &Seeked, _| {
+            sink.borrow_mut().push(event.position_secs)
+        })
+        .detach()
+    });
+    positions
+}
+
+fn start_session<'a>(
+    ids: &[u64],
+    cx: &'a mut TestAppContext,
+) -> (
+    Entity<Player>,
+    UnboundedSender<MprisRequest>,
+    Entity<MediaSession>,
+    FakeTidal,
+    &'a mut VisualTestContext,
+) {
+    let server = connect_library(cx, |_| {});
+    let (player, events, cx) = open_streaming_player(cx);
+    disable_gapless(&player, cx);
+    play(&player, ids, cx);
+    confirm_start(&player, &events, cx);
+    let (requests, receiver) = unbounded_channel();
+    let session = cx.update(|_, cx| {
+        MediaSession::with_sink(Box::new(DiscardSink), receiver, player.clone(), cx)
+    });
+    (player, requests, session, server, cx)
+}
+
+#[gpui_kit::test]
+fn seeking_past_the_end_acts_as_next(cx: &mut TestAppContext) {
+    let (player, requests, _session, server, cx) = start_session(&[1, 2, 3], cx);
+    let seeks = record_seeks(&player, cx);
+    requests
+        .send(MprisRequest::Seek { offset_secs: 500. })
+        .unwrap();
+    wait_until(cx, |_| playback_requests(&server) == 2);
+    assert_eq!(current_id(&player, cx), Some(2));
+
+    serve_next_stream(&server);
+    requests
+        .send(MprisRequest::SetPosition {
+            track_id: 2,
+            position_secs: 500.,
+        })
+        .unwrap();
+    wait_until(cx, |_| playback_requests(&server) == 3);
+    assert_eq!(current_id(&player, cx), Some(3));
+    assert!(seeks.borrow().is_empty());
+}
+
+#[gpui_kit::test]
+fn a_negative_position_clamps_to_the_start(cx: &mut TestAppContext) {
+    let (player, requests, _session, _server, cx) = start_session(&[1], cx);
+    let seeks = record_seeks(&player, cx);
+
+    send(&requests, MprisRequest::Seek { offset_secs: -50. }, cx);
+    send(
+        &requests,
+        MprisRequest::SetPosition {
+            track_id: 1,
+            position_secs: -5.,
+        },
+        cx,
+    );
+
+    assert_eq!(*seeks.borrow(), [0., 0.]);
+}
+
+#[gpui_kit::test]
+fn a_position_for_another_track_is_ignored(cx: &mut TestAppContext) {
+    let (player, requests, _session, _server, cx) = start_session(&[1, 2], cx);
+    let seeks = record_seeks(&player, cx);
+
+    send(
+        &requests,
+        MprisRequest::SetPosition {
+            track_id: 2,
+            position_secs: 10.,
+        },
+        cx,
+    );
+    assert!(seeks.borrow().is_empty());
+
+    send(
+        &requests,
+        MprisRequest::SetPosition {
+            track_id: 1,
+            position_secs: 10.,
+        },
+        cx,
+    );
+    assert_eq!(*seeks.borrow(), [10.]);
     assert_eq!(current_id(&player, cx), Some(1));
 }

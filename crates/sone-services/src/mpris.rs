@@ -18,7 +18,6 @@ pub struct TrackMetadata {
     pub track_number: Option<u32>,
     pub disc_number: Option<u32>,
     pub content_created: Option<String>,
-    pub user_rating: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -46,7 +45,7 @@ pub enum MprisRequest {
     SetShuffle { enabled: bool },
     SetLoopMode { mode: u8 },
     SetFullscreen { fullscreen: bool },
-    SetPosition { position_secs: f64 },
+    SetPosition { track_id: u64, position_secs: f64 },
     OpenUri { uri: String },
     Raise,
     Quit,
@@ -55,6 +54,12 @@ pub enum MprisRequest {
 pub trait MprisHost: Send + Sync {
     fn handle_request(&self, request: MprisRequest);
     fn position_secs(&self) -> Option<f64>;
+}
+
+const TRACK_PATH_PREFIX: &str = "/org/mpris/MediaPlayer2/Track/";
+
+fn parse_track_id(path: &str) -> Option<u64> {
+    path.strip_prefix(TRACK_PATH_PREFIX)?.parse().ok()
 }
 
 // snapd's mpris interface rejects dotted names, and the snap's desktop file is
@@ -217,9 +222,15 @@ impl MprisHandle {
                 });
 
                 let send = Arc::clone(&on_request);
-                player.connect_set_position(move |_, _track_id, position| {
+                player.connect_set_position(move |_, track_id, position| {
+                    let Some(track_id) = parse_track_id(track_id.as_str()) else {
+                        return;
+                    };
                     let position_secs = position.as_micros() as f64 / 1_000_000.0;
-                    send(MprisRequest::SetPosition { position_secs });
+                    send(MprisRequest::SetPosition {
+                        track_id,
+                        position_secs,
+                    });
                 });
 
                 // Run the D-Bus server in the background
@@ -269,10 +280,9 @@ impl MprisHandle {
                                 track_number,
                                 disc_number,
                                 content_created,
-                                user_rating,
                             } = *track_metadata;
                             let mut metadata = Metadata::new();
-                            let track_path = format!("/org/mpris/MediaPlayer2/Track/{}", track_id);
+                            let track_path = format!("{TRACK_PATH_PREFIX}{track_id}");
                             if let Ok(tid) = TrackId::try_from(track_path.as_str()) {
                                 metadata.set_trackid(Some(tid));
                             }
@@ -299,9 +309,6 @@ impl MprisHandle {
                             }
                             if let Some(d) = content_created.filter(|s| !s.is_empty()) {
                                 metadata.set_content_created(Some(d));
-                            }
-                            if let Some(r) = user_rating {
-                                metadata.set_user_rating(Some(r));
                             }
                             player.set_metadata(metadata).await.ok();
                             player.set_position(Time::ZERO);
@@ -337,6 +344,7 @@ impl MprisHandle {
                             player.set_fullscreen(fullscreen).await.ok();
                         }
                         MprisCommand::Stop => {
+                            player.set_position(Time::ZERO);
                             player
                                 .set_playback_status(PlaybackStatus::Stopped)
                                 .await
@@ -354,3 +362,6 @@ impl MprisHandle {
         self.tx.send(cmd).ok();
     }
 }
+
+#[cfg(test)]
+mod tests;

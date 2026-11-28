@@ -3,11 +3,12 @@ use std::rc::Rc;
 
 use gpui_kit::{AppContext, Entity, TestAppContext};
 use sone_services::mpris::{MprisCommand, MprisRequest};
-use tidal_client::tidal_api::TidalTrack;
+use tidal_client::tidal_api::{FavoriteKind, TidalTrack};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
 
 use super::{MediaSession, MprisSink};
 use crate::collection::test_support::open_library;
+use crate::collection::Library;
 use crate::deep_link::DeepLinks;
 use crate::main_window::MainWindow;
 use crate::maximized_player::MaximizedPlayer;
@@ -213,4 +214,33 @@ fn a_tidal_link_opened_over_mpris_shows_the_main_layout(cx: &mut TestAppContext)
 
     assert!(!cx.update(|cx| MiniPlayer::global(cx).read(cx).is_open()));
     assert_eq!(cx.update(|cx| cx.windows().len()), 1);
+}
+
+#[gpui_kit::test]
+fn stopping_publishes_the_stopped_status(cx: &mut TestAppContext) {
+    let setup = open_session(cx);
+    play(&setup, &[1, 2], cx);
+    setup.sink.take();
+
+    setup.requests.send(MprisRequest::Stop).unwrap();
+    cx.run_until_parked();
+
+    assert_eq!(setup.sink.take(), [MprisCommand::Stop]);
+}
+
+#[gpui_kit::test]
+fn a_heart_toggle_does_not_republish_the_metadata(cx: &mut TestAppContext) {
+    let setup = open_session(cx);
+    play(&setup, &[1, 2], cx);
+    setup.sink.take();
+
+    cx.update(|cx| {
+        Library::global(cx).update(cx, |library, cx| {
+            library
+                .set_favorite(FavoriteKind::Track, "1", None, true, cx)
+                .detach()
+        })
+    });
+
+    assert!(setup.sink.take().is_empty());
 }

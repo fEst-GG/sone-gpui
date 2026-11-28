@@ -28,7 +28,7 @@ impl Sample {
                 cover_url: None,
             };
         };
-        let metadata = build_metadata(track, false);
+        let metadata = build_metadata(track);
         let quality = player
             .stream_info()
             .map(format_stream_quality)

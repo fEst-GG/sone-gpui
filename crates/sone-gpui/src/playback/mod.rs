@@ -220,6 +220,10 @@ impl Player {
         self.is_playing
     }
 
+    pub fn is_stopped(&self) -> bool {
+        self.is_stopped
+    }
+
     pub fn is_position_running(&self) -> bool {
         self.is_playing && !self.is_starting
     }

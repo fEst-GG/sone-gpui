@@ -6,12 +6,10 @@ mod tests;
 use std::sync::Arc;
 
 use gpui_kit::*;
-use sone_services::mpris::{MprisCommand, MprisHandle, MprisRequest};
-use tidal_client::tidal_api::FavoriteKind;
+use sone_services::mpris::{MprisCommand, MprisHandle, MprisRequest, TrackMetadata};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver};
 
 use crate::backend::AppState;
-use crate::collection::Library;
 use crate::deep_link::DeepLinks;
 use crate::main_window::MainWindow;
 use crate::maximized_player::MaximizedPlayer;
@@ -31,9 +29,9 @@ impl MprisSink for MprisHandle {
 
 #[derive(Clone, PartialEq)]
 struct PublishedState {
-    track_id: Option<u64>,
-    is_favorite: bool,
+    metadata: Option<TrackMetadata>,
     is_playing: bool,
+    is_stopped: bool,
     volume: f32,
     is_shuffled: bool,
     repeat: Repeat,
@@ -45,7 +43,7 @@ pub struct MediaSession {
     player: Entity<Player>,
     published: Option<PublishedState>,
     _request_task: Task<()>,
-    _subscriptions: [Subscription; 4],
+    _subscriptions: [Subscription; 3],
 }
 
 struct ActiveSession(#[allow(dead_code)] Entity<MediaSession>);
@@ -82,7 +80,6 @@ impl MediaSession {
             });
             let subscriptions = [
                 cx.observe(&player, |this, _, cx| this.publish(cx)),
-                cx.observe(&Library::global(cx), |this, _, cx| this.publish(cx)),
                 cx.observe(&MaximizedPlayer::global(cx), |this, _, cx| this.publish(cx)),
                 cx.subscribe(&player, |this, _, event: &Seeked, _| {
                     let position_secs = f64::from(event.position_secs);
@@ -103,16 +100,10 @@ impl MediaSession {
 
     fn snapshot(&self, cx: &App) -> PublishedState {
         let player = self.player.read(cx);
-        let track_id = player.current_track().map(|track| track.id);
-        let is_favorite = track_id.is_some_and(|id| {
-            Library::global(cx)
-                .read(cx)
-                .is_favorite(FavoriteKind::Track, &id.to_string())
-        });
         PublishedState {
-            track_id,
-            is_favorite,
+            metadata: player.current_track().map(build_metadata),
             is_playing: player.is_playing(),
+            is_stopped: player.is_stopped(),
             volume: player.volume(),
             is_shuffled: player.is_shuffled(),
             repeat: player.repeat(),
@@ -129,26 +120,26 @@ impl MediaSession {
         let has_changed = |is_changed: fn(&PublishedState, &PublishedState) -> bool| {
             previous.as_ref().is_none_or(|old| is_changed(old, &state))
         };
-        let is_track_changed = has_changed(|old, new| {
-            old.track_id != new.track_id || old.is_favorite != new.is_favorite
-        });
+        let is_track_changed = has_changed(|old, new| old.metadata != new.metadata);
         if is_track_changed {
-            let player = self.player.read(cx);
-            match player.current_track() {
-                Some(track) => {
-                    let metadata = build_metadata(track, state.is_favorite);
-                    self.sink
-                        .send(MprisCommand::SetMetadata(Box::new(metadata)));
-                }
+            match state.metadata.clone() {
+                Some(metadata) => self
+                    .sink
+                    .send(MprisCommand::SetMetadata(Box::new(metadata))),
                 None => self.sink.send(MprisCommand::Stop),
             }
         }
-        if state.track_id.is_some()
-            && (is_track_changed || has_changed(|o, n| o.is_playing != n.is_playing))
-        {
-            let is_playing = state.is_playing;
-            self.sink
-                .send(MprisCommand::SetPlaybackStatus { is_playing });
+        let is_status_changed = has_changed(|old, new| {
+            old.is_playing != new.is_playing || old.is_stopped != new.is_stopped
+        });
+        if state.metadata.is_some() && (is_track_changed || is_status_changed) {
+            if state.is_stopped {
+                self.sink.send(MprisCommand::Stop);
+            } else {
+                let is_playing = state.is_playing;
+                self.sink
+                    .send(MprisCommand::SetPlaybackStatus { is_playing });
+            }
         }
         if has_changed(|old, new| old.volume != new.volume) {
             let volume = f64::from(state.volume);
@@ -179,10 +170,18 @@ impl MediaSession {
             MprisRequest::Previous => player.update(cx, |player, cx| player.play_previous(cx)),
             MprisRequest::Seek { offset_secs } => player.update(cx, |player, cx| {
                 let position_secs = player.position_secs() + offset_secs as f32;
-                player.seek(position_secs.max(0.), cx);
+                seek_or_skip(player, position_secs, cx);
             }),
-            MprisRequest::SetPosition { position_secs } => player.update(cx, |player, cx| {
-                player.seek((position_secs as f32).max(0.), cx)
+            MprisRequest::SetPosition {
+                track_id,
+                position_secs,
+            } => player.update(cx, |player, cx| {
+                if player
+                    .current_track()
+                    .is_some_and(|track| track.id == track_id)
+                {
+                    seek_or_skip(player, position_secs as f32, cx);
+                }
             }),
             MprisRequest::SetVolume { volume } => player.update(cx, |player, cx| {
                 player.set_volume((volume as f32).clamp(0., 1.), cx)
@@ -212,4 +211,15 @@ impl MediaSession {
             }
         }
     }
+}
+
+fn seek_or_skip(player: &mut Player, position_secs: f32, cx: &mut Context<Player>) {
+    let Some(track) = player.current_track() else {
+        return;
+    };
+    if track.duration > 0 && position_secs > track.duration as f32 {
+        player.play_next(cx);
+        return;
+    }
+    player.seek(position_secs.max(0.), cx);
 }
