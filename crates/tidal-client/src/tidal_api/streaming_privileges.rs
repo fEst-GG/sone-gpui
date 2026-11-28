@@ -1,5 +1,5 @@
 use serde::Deserialize;
-use sone_core::SoneError;
+use sone_core::{describe_json_error, SoneError};
 
 use super::transport::check_status;
 use super::TidalClient;
@@ -23,7 +23,7 @@ impl TidalClient {
             .await?;
         let body = check_status(response).await?;
         let connection: Connection =
-            serde_json::from_str(&body).map_err(|e| SoneError::Parse(e.to_string()))?;
+            serde_json::from_str(&body).map_err(|e| SoneError::Parse(describe_json_error(&e)))?;
         Ok(connection.url)
     }
 }

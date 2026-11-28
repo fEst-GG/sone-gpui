@@ -1,11 +1,14 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sone_core::{truncate, SoneError};
+use sone_core::{describe_json_error, truncate, SoneError};
 use std::sync::Arc;
+
+use ids::check_id;
 
 mod conditional;
 mod favorites;
 mod folders;
+mod ids;
 mod manifest;
 mod offline_devices;
 mod playlist_items;
@@ -213,7 +216,7 @@ fn parse_playlist_items(items: Vec<Value>) -> Result<Vec<TidalTrack>, SoneError>
             }
         }
         let mut track: TidalTrack = serde_json::from_value(inner.clone())
-            .map_err(|e| SoneError::Parse(format!("{} - Item: {}", e, inner)))?;
+            .map_err(|e| SoneError::Parse(describe_json_error(&e)))?;
         if track.image_id.is_none() {
             track.image_id = inner
                 .get("imageId")
@@ -1481,8 +1484,7 @@ impl TidalClient {
         query: &[(&str, &str)],
     ) -> Result<T, SoneError> {
         let body = self.api_get_body(path, query).await?;
-        serde_json::from_str(&body)
-            .map_err(|e| SoneError::Parse(format!("{} - Body: {}", e, truncate(&body, 500))))
+        serde_json::from_str(&body).map_err(|e| SoneError::Parse(describe_json_error(&e)))
     }
 
     /// Perform an authenticated GET, check status, and return the raw body string.
@@ -1712,7 +1714,7 @@ impl TidalClient {
         }
 
         let data: UserProfile =
-            serde_json::from_str(&body).map_err(|e| SoneError::Parse(e.to_string()))?;
+            serde_json::from_str(&body).map_err(|e| SoneError::Parse(describe_json_error(&e)))?;
         let username = data.username.clone();
         let name = data
             .profile_name
@@ -1743,7 +1745,7 @@ impl TidalClient {
         }
 
         let data: SessionResponse =
-            serde_json::from_str(&body).map_err(|e| SoneError::Parse(e.to_string()))?;
+            serde_json::from_str(&body).map_err(|e| SoneError::Parse(describe_json_error(&e)))?;
         if data.session_id.is_some() {
             self.set_session_id(data.session_id);
         }
@@ -1788,8 +1790,8 @@ impl TidalClient {
             total_number_of_items: u32,
         }
 
-        let data: PlaylistResponse = serde_json::from_str(&body)
-            .map_err(|e| SoneError::Parse(format!("{} - Body: {}", e, body)))?;
+        let data: PlaylistResponse =
+            serde_json::from_str(&body).map_err(|e| SoneError::Parse(describe_json_error(&e)))?;
         let playlists: Vec<TidalPlaylist> = data.items.into_iter().map(|p| p.into()).collect();
         Ok(PaginatedResponse {
             items: playlists,
@@ -1833,8 +1835,8 @@ impl TidalClient {
             total_number_of_items: u32,
         }
 
-        let data: Resp = serde_json::from_str(&body)
-            .map_err(|e| SoneError::Parse(format!("{} - Body: {}", e, truncate(&body, 500))))?;
+        let data: Resp =
+            serde_json::from_str(&body).map_err(|e| SoneError::Parse(describe_json_error(&e)))?;
         let playlists: Vec<TidalPlaylist> = data.items.into_iter().map(|p| p.into()).collect();
         Ok(PaginatedResponse {
             items: playlists,
@@ -1893,7 +1895,7 @@ impl TidalClient {
         }
 
         let resp = serde_json::from_str::<OpenApiPlaylistResponse>(&body_text)
-            .map_err(|e| SoneError::Parse(format!("{} - Body: {}", e, body_text)))?;
+            .map_err(|e| SoneError::Parse(describe_json_error(&e)))?;
 
         Ok(resp.into())
     }
@@ -1905,6 +1907,7 @@ impl TidalClient {
         description: &str,
         access_type: &str,
     ) -> Result<TidalPlaylist, SoneError> {
+        let playlist_id = check_id(playlist_id)?;
         let body = serde_json::json!({
             "data": {
                 "id": playlist_id,
@@ -1971,7 +1974,7 @@ impl TidalClient {
         }
 
         let resp = serde_json::from_str::<OpenApiPlaylistResponse>(&body_text)
-            .map_err(|e| SoneError::Parse(format!("{} - Body: {}", e, body_text)))?;
+            .map_err(|e| SoneError::Parse(describe_json_error(&e)))?;
 
         Ok(resp.into())
     }
@@ -1997,6 +2000,7 @@ impl TidalClient {
     }
 
     pub async fn delete_playlist(&self, playlist_id: &str) -> Result<(), SoneError> {
+        let playlist_id = check_id(playlist_id)?;
         let etag = self.get_playlist_etag(playlist_id).await?;
         let response = self
             .execute(|client| {
@@ -2052,7 +2056,7 @@ impl TidalClient {
         }
 
         let data = serde_json::from_str::<FavResponse>(&body)
-            .map_err(|e| SoneError::Parse(e.to_string()))?;
+            .map_err(|e| SoneError::Parse(describe_json_error(&e)))?;
 
         Ok(data.items.into_iter().map(|f| f.item.uuid).collect())
     }
@@ -2088,8 +2092,8 @@ impl TidalClient {
             total_number_of_items: u32,
         }
 
-        let data: FavResponse = serde_json::from_str(&body)
-            .map_err(|e| SoneError::Parse(format!("{} - Body: {}", e, body)))?;
+        let data: FavResponse =
+            serde_json::from_str(&body).map_err(|e| SoneError::Parse(describe_json_error(&e)))?;
         let playlists: Vec<TidalPlaylist> = data.items.into_iter().map(|e| e.item.into()).collect();
         Ok(PaginatedResponse {
             items: playlists,
@@ -2103,6 +2107,7 @@ impl TidalClient {
         &self,
         playlist_id: &str,
     ) -> Result<Vec<TidalTrack>, SoneError> {
+        let playlist_id = check_id(playlist_id)?;
         // `/items` (not `/tracks`) returns the real entries: tracks AND videos,
         // each wrapped as `{ "item": {...}, "type": "track" | "video" }`.
         let path = format!("/playlists/{}/items", playlist_id);
@@ -2134,7 +2139,7 @@ impl TidalClient {
                 .await?;
 
             let data: ItemsResponse = serde_json::from_str(&body)
-                .map_err(|e| SoneError::Parse(format!("{} - Body: {}", e, body)))?;
+                .map_err(|e| SoneError::Parse(describe_json_error(&e)))?;
 
             let fetched = data.items.len() as u32;
             let mut tracks = parse_playlist_items(data.items)?;
@@ -2157,6 +2162,7 @@ impl TidalClient {
         order: Option<&str>,
         order_direction: Option<&str>,
     ) -> Result<PaginatedTracks, SoneError> {
+        let playlist_id = check_id(playlist_id)?;
         let cc = self.country_code();
         let limit_str = limit.to_string();
         let offset_str = offset.to_string();
@@ -2187,8 +2193,8 @@ impl TidalClient {
             limit: u32,
         }
 
-        let data: ItemsResponse = serde_json::from_str(&body)
-            .map_err(|e| SoneError::Parse(format!("{} - Body: {}", e, body)))?;
+        let data: ItemsResponse =
+            serde_json::from_str(&body).map_err(|e| SoneError::Parse(describe_json_error(&e)))?;
         let items = parse_playlist_items(data.items)?;
         Ok(PaginatedTracks {
             items,
@@ -2205,6 +2211,7 @@ impl TidalClient {
         offset: u32,
         limit: u32,
     ) -> Result<PaginatedTracks, SoneError> {
+        let playlist_id = check_id(playlist_id)?;
         let cc = self.country_code();
         let limit_str = limit.to_string();
         let offset_str = offset.to_string();
@@ -2239,8 +2246,8 @@ impl TidalClient {
             limit: u32,
         }
 
-        let data: RecommendationsResponse = serde_json::from_str(&body)
-            .map_err(|e| SoneError::Parse(format!("{} - Body: {}", e, truncate(&body, 500))))?;
+        let data: RecommendationsResponse =
+            serde_json::from_str(&body).map_err(|e| SoneError::Parse(describe_json_error(&e)))?;
 
         let mut tracks: Vec<TidalTrack> = data.items.into_iter().map(|w| w.item).collect();
         for t in &mut tracks {
@@ -2292,8 +2299,8 @@ impl TidalClient {
             limit: u32,
         }
 
-        let mut data: AlbumTracksResponse = serde_json::from_str(&body)
-            .map_err(|e| SoneError::Parse(format!("{} - Body: {}", e, body)))?;
+        let mut data: AlbumTracksResponse =
+            serde_json::from_str(&body).map_err(|e| SoneError::Parse(describe_json_error(&e)))?;
         for t in &mut data.items {
             t.backfill_artist();
         }
@@ -2345,8 +2352,8 @@ impl TidalClient {
             limit: u32,
         }
 
-        let data: FavoriteTracksResponse = serde_json::from_str(&body)
-            .map_err(|e| SoneError::Parse(format!("{} - Body: {}", e, body)))?;
+        let data: FavoriteTracksResponse =
+            serde_json::from_str(&body).map_err(|e| SoneError::Parse(describe_json_error(&e)))?;
         Ok(PaginatedTracks {
             items: data
                 .items
@@ -2408,7 +2415,7 @@ impl TidalClient {
         }
 
         let data = serde_json::from_str::<FavoriteTracksResponse>(&body)
-            .map_err(|e| SoneError::Parse(format!("{} - Body: {}", e, body)))?;
+            .map_err(|e| SoneError::Parse(describe_json_error(&e)))?;
 
         Ok(data.items.iter().any(|entry| {
             entry.id == Some(track_id)
@@ -2459,7 +2466,7 @@ impl TidalClient {
         }
 
         let data = serde_json::from_str::<FavResponse>(&body)
-            .map_err(|e| SoneError::Parse(e.to_string()))?;
+            .map_err(|e| SoneError::Parse(describe_json_error(&e)))?;
 
         Ok(data.items.into_iter().map(|f| f.item.id).collect())
     }
@@ -2620,8 +2627,8 @@ impl TidalClient {
             // Parse leniently: pull each item's id directly. Deserializing the full
             // TidalVideo would fail the whole page if any one favorite is missing a
             // required field.
-            let json: serde_json::Value =
-                serde_json::from_str(&body).map_err(|e| SoneError::Parse(e.to_string()))?;
+            let json: serde_json::Value = serde_json::from_str(&body)
+                .map_err(|e| SoneError::Parse(describe_json_error(&e)))?;
             let items = json.get("items").and_then(|i| i.as_array());
             let count = items.map(|a| a.len()).unwrap_or(0);
             if let Some(items) = items {
@@ -2693,7 +2700,7 @@ impl TidalClient {
         }
 
         let data = serde_json::from_str::<FavResponse>(&body)
-            .map_err(|e| SoneError::Parse(format!("{} - Body: {}", e, body)))?;
+            .map_err(|e| SoneError::Parse(describe_json_error(&e)))?;
 
         Ok(data
             .items
@@ -2747,7 +2754,7 @@ impl TidalClient {
         }
 
         let data = serde_json::from_str::<FavoriteAlbumsResponse>(&body)
-            .map_err(|e| SoneError::Parse(format!("{} - Body: {}", e, body)))?;
+            .map_err(|e| SoneError::Parse(describe_json_error(&e)))?;
 
         Ok(data.items.iter().any(|entry| {
             entry.id == Some(album_id)
@@ -2799,7 +2806,7 @@ impl TidalClient {
         }
 
         let data = serde_json::from_str::<FavAlbumResponse>(&body)
-            .map_err(|e| SoneError::Parse(e.to_string()))?;
+            .map_err(|e| SoneError::Parse(describe_json_error(&e)))?;
 
         Ok(data
             .items
@@ -2900,6 +2907,7 @@ impl TidalClient {
         user_id: u64,
         playlist_uuid: &str,
     ) -> Result<(), SoneError> {
+        let playlist_uuid = check_id(playlist_uuid)?;
         let response = self
             .execute(|client| {
                 client
@@ -2963,7 +2971,7 @@ impl TidalClient {
         }
 
         let data = serde_json::from_str::<FavResponse>(&body)
-            .map_err(|e| SoneError::Parse(e.to_string()))?;
+            .map_err(|e| SoneError::Parse(describe_json_error(&e)))?;
 
         Ok(data.items.into_iter().map(|f| f.item.id).collect())
     }
@@ -2995,7 +3003,7 @@ impl TidalClient {
         }
 
         let raw: std::collections::HashMap<String, Vec<String>> =
-            serde_json::from_str(&body).map_err(|e| SoneError::Parse(e.to_string()))?;
+            serde_json::from_str(&body).map_err(|e| SoneError::Parse(describe_json_error(&e)))?;
 
         let parse_u64s = |key: &str| -> Vec<u64> {
             raw.get(key)
@@ -3257,8 +3265,7 @@ impl TidalClient {
             truncate(&body, 1000)
         );
 
-        serde_json::from_str(&body)
-            .map_err(|e| SoneError::Parse(format!("{} - Body: {}", e, truncate(&body, 500))))
+        serde_json::from_str(&body).map_err(|e| SoneError::Parse(describe_json_error(&e)))
     }
 
     /// Fetch ALL playlists across every folder via the flattened endpoint,
@@ -3290,7 +3297,7 @@ impl TidalClient {
 
             let body = self.api_get_body(&url, &params).await?;
             let value: serde_json::Value = serde_json::from_str(&body)
-                .map_err(|e| SoneError::Parse(format!("{} - Body: {}", e, truncate(&body, 500))))?;
+                .map_err(|e| SoneError::Parse(describe_json_error(&e)))?;
 
             if let Some(items) = value.get("items").and_then(|v| v.as_array()) {
                 accumulated.extend(items.iter().cloned());
@@ -3503,6 +3510,7 @@ impl TidalClient {
         track_ids: &[u64],
         on_dupes: OnDupes,
     ) -> Result<Vec<u64>, SoneError> {
+        let playlist_id = check_id(playlist_id)?;
         let etag = self.get_playlist_etag(playlist_id).await?;
         let ids_str = track_ids
             .iter()
@@ -3574,7 +3582,7 @@ impl TidalClient {
         }
 
         let data = serde_json::from_str::<PlaybackInfo>(&body)
-            .map_err(|e| SoneError::Parse(format!("{} - Body: {}", e, body)))?;
+            .map_err(|e| SoneError::Parse(describe_json_error(&e)))?;
 
         use base64::Engine;
         let manifest_bytes = base64::engine::general_purpose::STANDARD
@@ -3716,7 +3724,7 @@ impl TidalClient {
         }
 
         let data = serde_json::from_str::<PlaybackInfo>(&body)
-            .map_err(|e| SoneError::Parse(format!("{} - Body: {}", e, body)))?;
+            .map_err(|e| SoneError::Parse(describe_json_error(&e)))?;
 
         use base64::Engine;
         let manifest_bytes = base64::engine::general_purpose::STANDARD
@@ -3774,6 +3782,7 @@ impl TidalClient {
         &self,
         playlist_id: &str,
     ) -> Result<serde_json::Value, SoneError> {
+        let playlist_id = check_id(playlist_id)?;
         let cc = self.country_code();
         self.api_get(
             &format!("/playlists/{}", playlist_id),
@@ -4035,6 +4044,7 @@ impl TidalClient {
         feed_slug: &str,
         cursor: Option<&str>,
     ) -> Result<(Vec<HomeTab>, Vec<HomePageSection>, Option<String>), SoneError> {
+        let feed_slug = check_id(feed_slug)?;
         let url = format!("{}/home/feed/{}", self.base_urls.api_v2, feed_slug);
         let country_code = self.country_code();
 
@@ -4765,8 +4775,8 @@ impl TidalClient {
             total_number_of_items: u32,
         }
 
-        let data: FavResponse = serde_json::from_str(&body)
-            .map_err(|e| SoneError::Parse(format!("{} - Body: {}", e, truncate(&body, 500))))?;
+        let data: FavResponse =
+            serde_json::from_str(&body).map_err(|e| SoneError::Parse(describe_json_error(&e)))?;
         let artists: Vec<TidalArtistDetail> = data.items.into_iter().map(|f| f.item).collect();
         log::debug!(
             "[get_favorite_artists]: got {} artists (total={})",
@@ -4817,8 +4827,8 @@ impl TidalClient {
             total_number_of_items: u32,
         }
 
-        let data: FavResponse = serde_json::from_str(&body)
-            .map_err(|e| SoneError::Parse(format!("{} - Body: {}", e, body)))?;
+        let data: FavResponse =
+            serde_json::from_str(&body).map_err(|e| SoneError::Parse(describe_json_error(&e)))?;
         let albums: Vec<TidalAlbumDetail> = data.items.into_iter().map(|e| e.item).collect();
         log::debug!(
             "[get_favorite_albums]: got {} albums (total={})",
@@ -4958,13 +4968,14 @@ impl TidalClient {
 
     /// Legacy mix endpoint: `/mixes/{id}/items`
     async fn get_mix_items_legacy(&self, mix_id: &str) -> Result<Vec<TidalTrack>, SoneError> {
+        let mix_id = check_id(mix_id)?;
         let cc = self.country_code();
         let body = self
             .api_get_body(&format!("/mixes/{}/items", mix_id), &[("countryCode", &cc)])
             .await?;
 
         let json: Value =
-            serde_json::from_str(&body).map_err(|e| SoneError::Parse(e.to_string()))?;
+            serde_json::from_str(&body).map_err(|e| SoneError::Parse(describe_json_error(&e)))?;
         if let Some(items) = json.get("items").and_then(|i| i.as_array()) {
             let mut tracks: Vec<TidalTrack> = items
                 .iter()
@@ -5005,8 +5016,8 @@ impl TidalClient {
             items: Vec<TidalTrack>,
         }
 
-        let mut data: Resp = serde_json::from_str(&body)
-            .map_err(|e| SoneError::Parse(format!("{} - Body: {}", e, truncate(&body, 500))))?;
+        let mut data: Resp =
+            serde_json::from_str(&body).map_err(|e| SoneError::Parse(describe_json_error(&e)))?;
         for t in &mut data.items {
             t.backfill_artist();
         }
@@ -5033,8 +5044,8 @@ impl TidalClient {
             items: Vec<TidalAlbumDetail>,
         }
 
-        let data: Resp = serde_json::from_str(&body)
-            .map_err(|e| SoneError::Parse(format!("{} - Body: {}", e, truncate(&body, 500))))?;
+        let data: Resp =
+            serde_json::from_str(&body).map_err(|e| SoneError::Parse(describe_json_error(&e)))?;
         Ok(data.items)
     }
 
@@ -5356,7 +5367,7 @@ impl TidalClient {
                 .await?
         };
         let mut json: Value =
-            serde_json::from_str(&body).map_err(|e| SoneError::Parse(e.to_string()))?;
+            serde_json::from_str(&body).map_err(|e| SoneError::Parse(describe_json_error(&e)))?;
         // Some v2 view-alls (Spotlighted Uploads) list nothing unless asked
         // for a page size.
         if is_v2 && path.contains("/view-all") && Self::has_no_items(&json) {
@@ -5374,7 +5385,8 @@ impl TidalClient {
                     ],
                 )
                 .await?;
-            json = serde_json::from_str(&body).map_err(|e| SoneError::Parse(e.to_string()))?;
+            json = serde_json::from_str(&body)
+                .map_err(|e| SoneError::Parse(describe_json_error(&e)))?;
         }
         Self::parse_page_response(&json)
     }
@@ -5393,7 +5405,7 @@ impl TidalClient {
             .api_get_body(&format!("/users/{}", user_id), &[("countryCode", &cc)])
             .await?;
         let json: Value =
-            serde_json::from_str(&body).map_err(|e| SoneError::Parse(e.to_string()))?;
+            serde_json::from_str(&body).map_err(|e| SoneError::Parse(describe_json_error(&e)))?;
         Ok(json.get("artistId").and_then(|v| v.as_u64()))
     }
 
@@ -5491,7 +5503,7 @@ impl TidalClient {
             )
             .await?;
         let json: Value =
-            serde_json::from_str(&body).map_err(|e| SoneError::Parse(e.to_string()))?;
+            serde_json::from_str(&body).map_err(|e| SoneError::Parse(describe_json_error(&e)))?;
         let count = json
             .get("data")
             .and_then(|d| d.as_array())
@@ -5625,8 +5637,8 @@ impl TidalClient {
                 body: create_text,
             });
         }
-        let create_json: Value =
-            serde_json::from_str(&create_text).map_err(|e| SoneError::Parse(e.to_string()))?;
+        let create_json: Value = serde_json::from_str(&create_text)
+            .map_err(|e| SoneError::Parse(describe_json_error(&e)))?;
         let artwork_id = create_json
             .get("data")
             .and_then(|d| d.get("id"))
@@ -5935,7 +5947,8 @@ fn art_files_from_artwork(artwork: &Value) -> Vec<ProfileArtFile> {
 }
 
 fn parse_artist_profile(body: &str) -> Result<ArtistProfileParts, SoneError> {
-    let json: Value = serde_json::from_str(body).map_err(|e| SoneError::Parse(e.to_string()))?;
+    let json: Value =
+        serde_json::from_str(body).map_err(|e| SoneError::Parse(describe_json_error(&e)))?;
     let data = json
         .get("data")
         .ok_or_else(|| SoneError::Parse("artist profile: missing data".into()))?;
@@ -6086,7 +6099,8 @@ enum ArtworkPollOutcome {
 }
 
 fn artwork_status_from_body(body: &str) -> Result<ArtworkPollOutcome, SoneError> {
-    let json: Value = serde_json::from_str(body).map_err(|e| SoneError::Parse(e.to_string()))?;
+    let json: Value =
+        serde_json::from_str(body).map_err(|e| SoneError::Parse(describe_json_error(&e)))?;
     let status = json
         .get("data")
         .and_then(|d| d.get("attributes"))
@@ -6133,7 +6147,8 @@ fn cover_url_320(artwork: &Value) -> Option<String> {
 }
 
 fn parse_public_playlists(body: &str) -> Result<Vec<ProfilePlaylist>, SoneError> {
-    let json: Value = serde_json::from_str(body).map_err(|e| SoneError::Parse(e.to_string()))?;
+    let json: Value =
+        serde_json::from_str(body).map_err(|e| SoneError::Parse(describe_json_error(&e)))?;
     let empty: Vec<Value> = Vec::new();
     let data = json
         .get("data")

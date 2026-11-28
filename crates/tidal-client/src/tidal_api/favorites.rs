@@ -6,7 +6,7 @@ use sone_core::SoneError;
 
 use super::conditional::Conditional;
 use super::transport::check_status;
-use super::TidalClient;
+use super::{check_id, TidalClient};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum FavoriteKind {
@@ -193,6 +193,7 @@ impl TidalClient {
         id: &str,
         is_favorite: bool,
     ) -> Result<(), SoneError> {
+        let id = check_id(id)?;
         if kind == FavoriteKind::Mix {
             return match is_favorite {
                 true => self.add_favorite_mix(id).await,

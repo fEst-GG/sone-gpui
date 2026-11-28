@@ -2,6 +2,7 @@ use serde::Deserialize;
 use serde_json::Value;
 use sone_core::SoneError;
 
+use super::check_id;
 use super::conditional::read_etag;
 use super::transport::check_status;
 use super::{parse_playlist_items, TidalClient, TidalTrack};
@@ -27,6 +28,7 @@ impl TidalClient {
         offset: u32,
         limit: u32,
     ) -> Result<PlaylistItemsPage, SoneError> {
+        let playlist_id = check_id(playlist_id)?;
         let response = self
             .execute(|client| {
                 client
@@ -70,6 +72,7 @@ impl TidalClient {
     }
 
     pub async fn get_playlist_etag(&self, playlist_id: &str) -> Result<String, SoneError> {
+        let playlist_id = check_id(playlist_id)?;
         let response = self
             .execute(|client| {
                 client
@@ -88,6 +91,7 @@ impl TidalClient {
         etag: &str,
         indices: &[u32],
     ) -> Result<(), SoneError> {
+        let playlist_id = check_id(playlist_id)?;
         let indices = indices
             .iter()
             .map(u32::to_string)

@@ -63,6 +63,9 @@ pub enum SoneError {
     #[error("MCP error: {0}")]
     Mcp(String),
 
+    #[error("Invalid TIDAL id")]
+    InvalidId,
+
     /// The configured proxy cannot serve this request; nothing was sent.
     /// Never a transport failure — the request never left the process.
     #[error("Proxy blocked: {reason}")]
@@ -82,6 +85,7 @@ impl SoneError {
             }
             SoneError::Network(_) | SoneError::ProxyBlocked { .. } => ErrorKind::Network,
             SoneError::Interrupted(_) => ErrorKind::Interrupted,
+            SoneError::InvalidId => ErrorKind::Rejected,
             SoneError::Api { status, body } => match status {
                 401 if !crate::sub_status::is_playbackinfo_sub_status(body) => {
                     ErrorKind::SessionExpired
@@ -134,9 +138,18 @@ impl From<std::io::Error> for SoneError {
     }
 }
 
+pub fn describe_json_error(error: &serde_json::Error) -> String {
+    format!(
+        "{:?} error at line {} column {}",
+        error.classify(),
+        error.line(),
+        error.column()
+    )
+}
+
 impl From<serde_json::Error> for SoneError {
     fn from(e: serde_json::Error) -> Self {
-        SoneError::Parse(e.to_string())
+        SoneError::Parse(describe_json_error(&e))
     }
 }
 

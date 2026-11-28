@@ -289,7 +289,7 @@ async fn a_device_code_is_polled_with_the_client_unique_key() {
 }
 
 #[tokio::test]
-async fn a_long_cyrillic_body_is_cut_between_its_characters() {
+async fn an_unparsable_body_stays_out_of_the_error() {
     let server = FakeTidal::start().await;
     let client = connect(&server, "token-0");
     let body = format!("x{}", "П".repeat(400));
@@ -297,7 +297,21 @@ async fn a_long_cyrillic_body_is_cut_between_its_characters() {
 
     let error = client.get_album_detail(7).await.map(|_| ()).unwrap_err();
 
-    assert!(error.to_string().ends_with('П'), "{error}");
+    assert!(matches!(error, SoneError::Parse(_)), "{error}");
+    assert!(!error.to_string().contains('П'), "{error}");
+}
+
+#[tokio::test]
+async fn a_field_of_the_wrong_type_does_not_quote_its_value() {
+    let server = FakeTidal::start().await;
+    let client = connect(&server, "token-0");
+    let body = r#"{"id":"someone@example.com","title":"Album"}"#;
+    server.fail_next("GET", "/albums/7", Fault::Status(200, body.into()));
+
+    let error = client.get_album_detail(7).await.map(|_| ()).unwrap_err();
+
+    assert!(matches!(error, SoneError::Parse(_)), "{error}");
+    assert!(!error.to_string().contains("someone"), "{error}");
 }
 
 #[tokio::test]

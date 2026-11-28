@@ -6,7 +6,7 @@ pub mod sub_status;
 pub mod theme_file;
 pub mod theme_watch;
 
-pub use error::{ErrorKind, SoneError};
+pub use error::{describe_json_error, ErrorKind, SoneError};
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
