@@ -75,4 +75,21 @@ impl AppSettings {
             cx,
         );
     }
+
+    pub fn set_overlay_enabled(&mut self, is_enabled: bool, cx: &mut Context<Self>) {
+        self.persist_then(
+            move |settings| settings.overlay_enabled = is_enabled,
+            |_, _| {},
+            cx,
+        );
+    }
+
+    pub fn set_overlay_host(&mut self, host: &str, cx: &mut Context<Self>) {
+        let host = host.to_string();
+        self.persist_then(move |settings| settings.overlay_host = host, |_, _| {}, cx);
+    }
+
+    pub fn set_overlay_port(&mut self, port: u16, cx: &mut Context<Self>) {
+        self.persist_then(move |settings| settings.overlay_port = port, |_, _| {}, cx);
+    }
 }

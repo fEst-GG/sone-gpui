@@ -1,6 +1,7 @@
 mod banner;
 mod fields;
 mod parts;
+pub(super) use parts::render_label;
 #[cfg(test)]
 mod tests;
 

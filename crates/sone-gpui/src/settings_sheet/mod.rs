@@ -5,6 +5,7 @@ mod header;
 mod host;
 mod nav;
 mod network;
+mod overlay;
 mod playback;
 mod scrobble;
 #[cfg(test)]
@@ -24,6 +25,7 @@ use general::GeneralTab;
 use header::render_header;
 use nav::{render_group_label, NavTab, GROUPS};
 use network::NetworkTab;
+use overlay::OverlayTab;
 use playback::PlaybackTab;
 use scrobble::ScrobbleTab;
 use themes::ThemesTab;
@@ -48,6 +50,7 @@ pub(super) enum TabView {
     Network(Entity<NetworkTab>),
     Themes(Entity<ThemesTab>),
     Utilities(Entity<UtilitiesTab>),
+    Overlay(Entity<OverlayTab>),
     TitleOnly,
 }
 
@@ -93,6 +96,7 @@ impl SettingsSheet {
             TabId::Network => TabView::Network(cx.new(NetworkTab::new)),
             TabId::Themes => TabView::Themes(cx.new(ThemesTab::new)),
             TabId::Utilities => TabView::Utilities(cx.new(UtilitiesTab::new)),
+            TabId::Overlay => TabView::Overlay(cx.new(OverlayTab::new)),
             _ => TabView::TitleOnly,
         }
     }
@@ -185,6 +189,7 @@ impl SettingsSheet {
                                 TabView::Network(tab) => tab.clone().into_any_element(),
                                 TabView::Themes(tab) => tab.clone().into_any_element(),
                                 TabView::Utilities(tab) => tab.clone().into_any_element(),
+                                TabView::Overlay(tab) => tab.clone().into_any_element(),
                                 TabView::TitleOnly => {
                                     render_section_header(self.active_tab.label(), true, theme)
                                         .into_any_element()
@@ -212,6 +217,7 @@ impl Render for SettingsSheet {
             | TabView::Network(_)
             | TabView::Themes(_)
             | TabView::Utilities(_)
+            | TabView::Overlay(_)
             | TabView::TitleOnly => None,
         };
         let sheet = cx.entity();

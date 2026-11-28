@@ -1,0 +1,16 @@
+:root {
+  --th-bg-base: #020202;
+  --th-bg-surface: #0C0C0C;
+  --th-bg-elevated: #080808;
+  --th-bg-inset: #141414;
+  --th-accent: #00FFFF;
+  --th-accent-hover: #00E0E0;
+  --th-on-accent: #000000;
+  --th-text-primary: #FFFFFF;
+  --th-text-secondary: rgba(255,255,255,0.72);
+  --th-text-muted: rgba(255,255,255,0.45);
+  --th-text-faint: rgba(255,255,255,0.28);
+  --th-border-subtle: rgba(255,255,255,0.08);
+  --th-slider-fill: #00FFFF;
+  --th-slider-track: rgba(255,255,255,0.14);
+}

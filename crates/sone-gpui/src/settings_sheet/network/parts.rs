@@ -9,7 +9,7 @@ use crate::appearance::{render_tracked_line, DerivedTheme, TypeRole};
 use crate::settings_sheet::controls::DISABLED_OPACITY;
 use crate::signal_path::MONO;
 
-fn render_label(text: &str, theme: &DerivedTheme) -> Div {
+pub(in crate::settings_sheet) fn render_label(text: &str, theme: &DerivedTheme) -> Div {
     div()
         .mb(px(7.))
         .font_weight(TypeRole::LabelLarge.emphasized_weight())
