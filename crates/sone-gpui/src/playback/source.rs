@@ -61,6 +61,7 @@ pub(super) async fn resolve_stream(
     offline: Option<OfflineLibrary>,
     track_id: u64,
     quality_ceiling: String,
+    offers_hi_res: Option<bool>,
     can_stream_dash: bool,
 ) -> Result<PlayableStream, SoneError> {
     let local_media = tokio::task::spawn_blocking(move || offline?.find(track_id).ok()).await;
@@ -72,7 +73,7 @@ pub(super) async fn resolve_stream(
         });
     }
     let stream_info = match can_stream_dash {
-        true => resolve_stream_info(&client, track_id, &quality_ceiling).await?,
+        true => resolve_stream_info(&client, track_id, &quality_ceiling, offers_hi_res).await?,
         false => resolve_legacy_stream_info(&client, track_id, &quality_ceiling).await?,
     };
     Ok(PlayableStream {

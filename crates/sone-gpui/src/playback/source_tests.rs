@@ -12,7 +12,14 @@ fn resolve_first_track(can_stream_dash: bool, cx: &mut TestAppContext) -> Playab
         let state = AppState::global(cx);
         let client = state.tidal_client.clone();
         let ceiling = "HI_RES_LOSSLESS".to_string();
-        state.block_on(resolve_stream(client, None, 1, ceiling, can_stream_dash))
+        state.block_on(resolve_stream(
+            client,
+            None,
+            1,
+            ceiling,
+            None,
+            can_stream_dash,
+        ))
     })
     .unwrap()
 }

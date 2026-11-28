@@ -13,7 +13,10 @@ use crate::toast::{ToastKind, Toaster};
 impl Player {
     pub(super) fn start_current(&mut self, allows_local: bool, cx: &mut Context<Self>) {
         let should_keep_play = std::mem::take(&mut self.should_keep_play);
-        let Some(track_id) = self.current_track().map(|track| track.id) else {
+        let Some((track_id, offers_hi_res)) = self
+            .current_track()
+            .map(|track| (track.id, track.offers_hi_res()))
+        else {
             return;
         };
         if !should_keep_play {
@@ -47,6 +50,7 @@ impl Player {
             offline,
             track_id,
             self.quality_ceiling.clone(),
+            offers_hi_res,
             self.can_stream_dash,
         ));
         self._play_task = Some(cx.spawn(async move |this, cx| {

@@ -175,6 +175,17 @@ pub struct MixPageResult {
 }
 
 impl TidalTrack {
+    pub fn offers_hi_res(&self) -> Option<bool> {
+        let tags = &self.media_metadata.as_ref()?.tags;
+        if tags.is_empty() {
+            return None;
+        }
+        Some(
+            tags.iter()
+                .any(|tag| tag == "HIRES_LOSSLESS" || tag == "MQA"),
+        )
+    }
+
     /// If `artist` is None but `artists` has entries, fill from the first element.
     pub fn backfill_artist(&mut self) {
         if self.artist.is_none() {

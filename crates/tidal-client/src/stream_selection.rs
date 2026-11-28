@@ -42,6 +42,7 @@ pub async fn resolve_stream_info(
     client: &TidalClient,
     track_id: u64,
     ceiling: &str,
+    offers_hi_res: Option<bool>,
 ) -> Result<StreamInfo, SoneError> {
     let Some(manifest_stream) = resolve_manifest_stream_info(client, track_id, ceiling).await?
     else {
@@ -49,7 +50,9 @@ pub async fn resolve_stream_info(
     };
     let manifest_rank = rank_quality(manifest_stream.audio_quality.as_deref());
     let best_tier = quality_tiers(ceiling, client.has_client_secret())[0];
-    if manifest_rank >= rank_quality(Some(best_tier)) {
+    let reaches_catalog_quality =
+        offers_hi_res == Some(false) && manifest_rank == rank_quality(Some("LOSSLESS"));
+    if manifest_rank >= rank_quality(Some(best_tier)) || reaches_catalog_quality {
         return Ok(manifest_stream);
     }
     match resolve_legacy_stream_info(client, track_id, ceiling).await {
@@ -138,7 +141,35 @@ pub async fn resolve_legacy_stream_info(
 #[cfg(test)]
 mod tests {
     use super::quality_tiers;
+    use crate::tidal_api::TidalTrack;
     use sone_core::SoneError;
+
+    #[test]
+    fn the_catalog_tags_say_whether_a_track_offers_hi_res() {
+        let cases = [
+            (serde_json::json!({ "tags": ["LOSSLESS"] }), Some(false)),
+            (
+                serde_json::json!({ "tags": ["LOSSLESS", "HIRES_LOSSLESS"] }),
+                Some(true),
+            ),
+            (
+                serde_json::json!({ "tags": ["LOSSLESS", "MQA"] }),
+                Some(true),
+            ),
+            (serde_json::json!({ "tags": [] }), None),
+            (serde_json::Value::Null, None),
+        ];
+        for (metadata, offers_hi_res) in cases {
+            let track: TidalTrack = serde_json::from_value(serde_json::json!({
+                "id": 1,
+                "title": "Song",
+                "duration": 1,
+                "mediaMetadata": metadata,
+            }))
+            .unwrap();
+            assert_eq!(track.offers_hi_res(), offers_hi_res, "{metadata}");
+        }
+    }
 
     #[test]
     fn ceiling_max_with_secret_is_full_cascade() {

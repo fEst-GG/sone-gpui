@@ -53,12 +53,12 @@ struct TrackAdvanced {
 }
 
 impl Player {
-    fn predict_gapless(&self, cx: &App) -> Option<(u64, u64)> {
+    fn predict_gapless(&self, cx: &App) -> Option<(u64, u64, Option<bool>)> {
         let downloads = Downloads::global(cx);
         let downloads = downloads.read(cx);
         let is_reachable = |track: &TidalTrack| downloads.is_playable(track.id, cx);
         let next = self.model.predict_next(&is_reachable)?;
-        Some((next.track.id, next.qid))
+        Some((next.track.id, next.qid, next.track.offers_hi_res()))
     }
 
     pub(super) fn refresh_gapless(&mut self, cx: &mut Context<Self>) {
@@ -66,7 +66,9 @@ impl Player {
             && !self.is_stopped
             && !self.is_starting
             && self.current_track().is_some();
-        let Some((track_id, qid)) = is_enabled.then(|| self.predict_gapless(cx)).flatten() else {
+        let Some((track_id, qid, offers_hi_res)) =
+            is_enabled.then(|| self.predict_gapless(cx)).flatten()
+        else {
             let was_armed = self.gapless.armed_track.is_some();
             self.gapless.reset();
             if was_armed {
@@ -94,6 +96,7 @@ impl Player {
             Some(state.offline.clone()),
             track_id,
             self.quality_ceiling.clone(),
+            offers_hi_res,
             self.can_stream_dash,
         ));
         self.gapless.task = Some(cx.spawn(async move |this, cx| {

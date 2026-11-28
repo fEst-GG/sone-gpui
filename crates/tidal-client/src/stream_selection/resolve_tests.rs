@@ -53,7 +53,7 @@ async fn a_lossless_manifest_wins_over_a_high_legacy_answer() {
     serve_legacy_stream(&server, "HIGH");
     let client = connect(&server, "token-0");
 
-    let info = resolve_stream_info(&client, TRACK_ID, "HI_RES_LOSSLESS")
+    let info = resolve_stream_info(&client, TRACK_ID, "HI_RES_LOSSLESS", None)
         .await
         .unwrap();
 
@@ -75,7 +75,7 @@ async fn a_manifest_at_the_ceiling_skips_the_legacy_endpoint() {
     let server = FakeTidal::start().await;
     let client = connect(&server, "token-0");
 
-    let info = resolve_stream_info(&client, TRACK_ID, "HI_RES_LOSSLESS")
+    let info = resolve_stream_info(&client, TRACK_ID, "HI_RES_LOSSLESS", None)
         .await
         .unwrap();
 
@@ -90,7 +90,7 @@ async fn a_higher_legacy_answer_wins_over_the_manifest() {
     serve_legacy_stream(&server, "LOSSLESS");
     let client = connect(&server, "token-0");
 
-    let info = resolve_stream_info(&client, TRACK_ID, "LOSSLESS")
+    let info = resolve_stream_info(&client, TRACK_ID, "LOSSLESS", None)
         .await
         .unwrap();
 
@@ -111,7 +111,7 @@ async fn a_protected_legacy_answer_never_replaces_the_manifest() {
     serve_legacy_answer(&server, "application/dash+xml", manifest, "HI_RES_LOSSLESS");
     let client = connect(&server, "token-0");
 
-    let info = resolve_stream_info(&client, TRACK_ID, "HI_RES_LOSSLESS")
+    let info = resolve_stream_info(&client, TRACK_ID, "HI_RES_LOSSLESS", None)
         .await
         .unwrap();
 
@@ -126,7 +126,7 @@ async fn a_failing_legacy_endpoint_keeps_the_manifest() {
     server.fail_next("GET", "playbackinfo", Fault::Status(500, "{}".into()));
     let client = connect(&server, "token-0");
 
-    let info = resolve_stream_info(&client, TRACK_ID, "HI_RES_LOSSLESS")
+    let info = resolve_stream_info(&client, TRACK_ID, "HI_RES_LOSSLESS", None)
         .await
         .unwrap();
 
@@ -156,7 +156,7 @@ async fn unusable_manifests_fall_back_to_the_legacy_endpoint() {
         serve_legacy_stream(&server, "HIGH");
         let client = connect(&server, "token-0");
 
-        let info = resolve_stream_info(&client, TRACK_ID, "HI_RES_LOSSLESS")
+        let info = resolve_stream_info(&client, TRACK_ID, "HI_RES_LOSSLESS", None)
             .await
             .unwrap();
 
@@ -176,7 +176,7 @@ async fn a_manifest_error_falls_back_to_the_legacy_endpoint() {
     serve_legacy_stream(&server, "HIGH");
     let client = connect(&server, "token-0");
 
-    let info = resolve_stream_info(&client, TRACK_ID, "HI_RES_LOSSLESS")
+    let info = resolve_stream_info(&client, TRACK_ID, "HI_RES_LOSSLESS", None)
         .await
         .unwrap();
 
@@ -197,7 +197,7 @@ async fn network_errors_and_rate_limits_are_returned_without_the_legacy_endpoint
         serve_legacy_stream(&server, "HIGH");
         let client = connect(&server, "token-0");
 
-        let error = resolve_stream_info(&client, TRACK_ID, "HI_RES_LOSSLESS")
+        let error = resolve_stream_info(&client, TRACK_ID, "HI_RES_LOSSLESS", None)
             .await
             .unwrap_err();
 
@@ -211,7 +211,7 @@ async fn normalization_values_come_from_the_manifest() {
     let server = FakeTidal::start().await;
     let client = connect(&server, "token-0");
 
-    let info = resolve_stream_info(&client, TRACK_ID, "LOSSLESS")
+    let info = resolve_stream_info(&client, TRACK_ID, "LOSSLESS", None)
         .await
         .unwrap();
 
@@ -242,12 +242,36 @@ async fn hi_res_is_requested_only_with_a_secret_and_a_hi_res_ceiling() {
         let client = connect(&server, "token-0");
         client.set_credentials("client", secret);
 
-        resolve_stream_info(&client, TRACK_ID, ceiling)
+        resolve_stream_info(&client, TRACK_ID, ceiling, None)
             .await
             .unwrap();
 
         let requests = server.requests_to("GET", MANIFEST_PATH);
         assert_eq!(requests[0].query_list("formats"), formats, "{ceiling}");
         assert!(server.requests_to("GET", "playbackinfo").is_empty());
+    }
+}
+
+#[tokio::test]
+async fn a_lossless_manifest_probes_the_legacy_endpoint_only_for_a_track_with_hi_res() {
+    for (offers_hi_res, probe_count) in [(Some(false), 0), (None, 1), (Some(true), 1)] {
+        let server = FakeTidal::start().await;
+        limit_formats(&server, "FLAC");
+        serve_legacy_stream(&server, "LOSSLESS");
+        let client = connect(&server, "token-0");
+
+        let info = resolve_stream_info(&client, TRACK_ID, "HI_RES_LOSSLESS", offers_hi_res)
+            .await
+            .unwrap();
+
+        assert_eq!(
+            server.requests_to("GET", "playbackinfo").len(),
+            probe_count,
+            "{offers_hi_res:?}"
+        );
+        assert_eq!(
+            describe_source(&info),
+            (Some("LOSSLESS"), Some("FLAC"), true)
+        );
     }
 }
