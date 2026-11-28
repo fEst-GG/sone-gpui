@@ -12,6 +12,16 @@ use crate::smooth_scroll::SmoothScroll;
 use crate::window_layout::AdaptiveLayout;
 
 const SCROLL_RESTORE_TIMEOUT: Duration = Duration::from_secs(15);
+const SCROLL_RESTORE_SETTLED_FRAMES: u32 = 30;
+const SCROLL_EPSILON: f32 = 0.5;
+
+struct PendingRestore {
+    target: f32,
+    started_at: Instant,
+    is_applied: bool,
+    is_clamped: bool,
+    settled_frames: u32,
+}
 
 pub enum PageContent {
     Scrolled(AnyView),
@@ -26,7 +36,7 @@ pub struct PageArea {
     scroll: PageScroll,
     smooth_scroll: SmoothScroll,
     gutter: ScrollGutter,
-    pending_restore: Option<(f32, Instant)>,
+    pending_restore: Option<PendingRestore>,
     _observations: [Subscription; 5],
 }
 
@@ -75,29 +85,53 @@ impl PageArea {
     }
 
     pub fn restore_scroll_to(&mut self, offset: f32, cx: &mut Context<Self>) {
-        self.pending_restore = (offset > 0.).then(|| (offset, Instant::now()));
+        self.pending_restore = (offset > 0.).then(|| PendingRestore {
+            target: offset,
+            started_at: Instant::now(),
+            is_applied: false,
+            is_clamped: false,
+            settled_frames: 0,
+        });
         cx.notify();
     }
 
     fn advance_restore(&mut self, window: &Window) {
-        let Some((target, since)) = self.pending_restore else {
+        let Some(mut restore) = self.pending_restore.take() else {
             return;
         };
-        let handle = self.scroll_handle().clone();
-        let is_scrolled = handle.offset().y != px(0.);
-        if is_scrolled {
-            self.pending_restore = None;
+        if restore.started_at.elapsed() > SCROLL_RESTORE_TIMEOUT {
             return;
         }
-        let is_reachable = f32::from(handle.max_offset().y) >= target;
-        if is_reachable {
-            handle.set_offset(point(px(0.), px(-target)));
-            self.pending_restore = None;
-        } else if since.elapsed() > SCROLL_RESTORE_TIMEOUT {
-            self.pending_restore = None;
+        let handle = self.scroll_handle().clone();
+        let offset = -f32::from(handle.offset().y);
+        let max_offset = f32::from(handle.max_offset().y);
+        let is_reachable = max_offset >= restore.target;
+        if !restore.is_applied {
+            if offset != 0. {
+                return;
+            }
+            if is_reachable {
+                handle.set_offset(point(px(0.), px(-restore.target)));
+                restore.is_applied = true;
+            }
+        } else if (offset - restore.target).abs() < SCROLL_EPSILON {
+            restore.is_clamped = false;
+            restore.settled_frames += 1;
+            if restore.settled_frames >= SCROLL_RESTORE_SETTLED_FRAMES {
+                return;
+            }
+        } else if restore.is_clamped && is_reachable {
+            handle.set_offset(point(px(0.), px(-restore.target)));
+            restore.is_clamped = false;
+            restore.settled_frames = 0;
+        } else if !is_reachable && (offset - max_offset).abs() < SCROLL_EPSILON {
+            restore.is_clamped = true;
+            restore.settled_frames = 0;
         } else {
-            window.request_animation_frame();
+            return;
         }
+        self.pending_restore = Some(restore);
+        window.request_animation_frame();
     }
 
     fn render_scrolled(&self, page: AnyView, theme: &DerivedTheme, cx: &Context<Self>) -> Div {

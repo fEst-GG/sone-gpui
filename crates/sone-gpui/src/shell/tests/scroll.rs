@@ -1,10 +1,12 @@
-use fake_tidal::FakeTidal;
+use fake_tidal::{FakeTidal, HeldReply};
 use gpui_kit::{point, px, Entity, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext};
 use serde_json::json;
 use sone_store::Favorite;
 use tidal_client::tidal_api::FavoriteKind;
 
-use super::{build_layout, click, draw_frames, first_view, make_second_view, visit, Layout};
+use super::{
+    build_layout, click, draw_frames, first_view, make_second_view, tall_view, visit, Layout,
+};
 use crate::collection::test_support::{connect_library, open_library, wait_until};
 use crate::collection::Library;
 use crate::navigation::{AppView, LibraryFilter, PlaylistSummary};
@@ -219,4 +221,51 @@ fn forward_to_a_focused_album_restores_its_scroll_position_instead_of_centering_
     draw_frames(cx);
 
     assert_eq!(read_offset(&layout, cx), scrolled);
+}
+
+const RESTORED_DISTANCE: f32 = 2000.;
+
+fn leave_album_from_a_tall_page(
+    server: &FakeTidal,
+    layout: &Entity<Layout>,
+    cx: &mut VisualTestContext,
+    album: AppView,
+) -> HeldReply {
+    visit(layout, cx, &[album]);
+    wait_for_rows(layout, cx);
+    scroll(cx, RESTORED_DISTANCE);
+    visit(layout, cx, &[tall_view()]);
+    draw_frames(cx);
+    assert!(read_max_offset(layout, cx) > RESTORED_DISTANCE);
+    let reply = server.hold_next("GET", "/pages/album");
+    click(cx, "header-back");
+    draw_frames(cx);
+    reply
+}
+
+#[gpui_kit::test]
+fn going_back_to_an_album_from_a_taller_page_restores_its_scroll_position(cx: &mut TestAppContext) {
+    let (server, album) = serve_album(cx);
+    let (layout, cx) = build_layout(cx);
+    let reply = leave_album_from_a_tall_page(&server, &layout, cx, album);
+    reply.release();
+    wait_for_rows(&layout, cx);
+    draw_frames(cx);
+
+    assert_eq!(read_offset(&layout, cx), RESTORED_DISTANCE);
+}
+
+#[gpui_kit::test]
+fn a_scroll_after_the_restore_keeps_the_new_position(cx: &mut TestAppContext) {
+    let (server, album) = serve_album(cx);
+    let (layout, cx) = build_layout(cx);
+    let reply = leave_album_from_a_tall_page(&server, &layout, cx, album);
+    reply.release();
+    wait_for_rows(&layout, cx);
+    scroll(cx, -300.);
+    for _ in 0..40 {
+        draw_frames(cx);
+    }
+
+    assert_eq!(read_offset(&layout, cx), RESTORED_DISTANCE - 300.);
 }
