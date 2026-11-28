@@ -205,3 +205,22 @@ fn zbus_works_without_a_tokio_runtime() {
         "{dependents}"
     );
 }
+
+#[gpui_kit::test]
+fn play_and_pause_from_the_menu_go_to_an_open_video(cx: &mut TestAppContext) {
+    let fixture = open(true, cx);
+    play(&fixture, &[1], cx);
+    let video = make_tracks(&[9]).remove(0);
+    cx.update(|cx| {
+        crate::video::VideoPlayer::init(fixture.player.clone(), cx);
+        crate::video::VideoPlayer::open_global(video, cx);
+    });
+    cx.run_until_parked();
+
+    send(&fixture, TrayEvent::Request(TrayRequest::TogglePlay), cx);
+
+    assert!(fixture
+        .player
+        .read_with(cx, |player, _| player.is_stopped()));
+    assert!(cx.update(|cx| crate::video::VideoPlayer::global(cx).read(cx).is_open()));
+}

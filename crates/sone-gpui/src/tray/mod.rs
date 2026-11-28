@@ -13,6 +13,7 @@ use crate::backend::AppState;
 use crate::main_window::MainWindow;
 use crate::media_session::build_metadata;
 use crate::playback::Player;
+use crate::video::VideoPlayer;
 use host::ChannelTrayHost;
 
 const ICON: &[u8] = include_bytes!("../../assets/icons/sone.png");
@@ -193,7 +194,10 @@ impl Tray {
             }
             TrayEvent::Request(TrayRequest::Show) => self.app.restore_window(cx),
             TrayEvent::Request(TrayRequest::TogglePlay) => {
-                player.update(cx, |player, cx| player.toggle_play(cx))
+                match VideoPlayer::try_global(cx).filter(|video| video.read(cx).is_open()) {
+                    Some(video) => video.update(cx, |video, cx| video.toggle_play(cx)),
+                    None => player.update(cx, |player, cx| player.toggle_play(cx)),
+                }
             }
             TrayEvent::Request(TrayRequest::NextTrack) => {
                 player.update(cx, |player, cx| player.play_next(cx))

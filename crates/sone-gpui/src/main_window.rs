@@ -6,6 +6,7 @@ use crate::mini_player::{MiniPlayer, MIN_SIZE};
 use crate::playback::Player;
 use crate::shell::RootView;
 use crate::tray::Tray;
+use crate::video::VideoPlayer;
 use crate::window_chrome::TitleBarMode;
 
 const DEFAULT_SIZE: (f32, f32) = (1200., 800.);
@@ -164,6 +165,9 @@ impl MainWindow {
     pub(crate) fn prepare_close(window: &mut Window, cx: &mut App) {
         IdleInhibition::release_surface(cx);
         MenuHost::global(cx).update(cx, |host, cx| host.dismiss(window, cx));
+        if let Some(video) = VideoPlayer::try_global(cx) {
+            video.update(cx, |video, cx| video.pause(cx));
+        }
         let bounds = window.window_bounds();
         let bounds = match MiniPlayer::detach(cx) {
             Some(size) => WindowBounds::Windowed(Bounds {

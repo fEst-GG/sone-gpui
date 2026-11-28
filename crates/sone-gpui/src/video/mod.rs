@@ -175,6 +175,12 @@ impl VideoPlayer {
         cx.notify();
     }
 
+    pub fn pause(&mut self, cx: &mut Context<Self>) {
+        if self.is_playing() {
+            self.toggle_play(cx);
+        }
+    }
+
     pub fn seek(&mut self, position_secs: f32, cx: &mut Context<Self>) {
         let Some(position_secs) = self
             .session

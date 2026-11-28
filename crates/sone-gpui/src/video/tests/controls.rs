@@ -11,9 +11,12 @@ use super::{
 };
 use crate::collection::test_support::wait_until;
 use crate::collection::Library;
+use crate::idle_inhibition::IdleInhibition;
+use crate::main_window::MainWindow;
 use crate::playback::{PlayEvent, PlayStart};
 use crate::shortcuts::{dismiss_topmost, run, ActionId};
 use crate::video::{VideoPlayer, VideoStatus};
+use crate::window_chrome::TitleBarMode;
 
 #[gpui_kit::test]
 fn escape_and_play_pause_act_on_an_open_video(cx: &mut TestAppContext) {
@@ -105,4 +108,20 @@ fn a_track_started_during_a_promo_lookup_cancels_it(cx: &mut TestAppContext) {
     });
 
     assert!(!has_lookup(cx));
+}
+
+#[gpui_kit::test]
+fn closing_the_window_to_the_tray_pauses_the_video(cx: &mut TestAppContext) {
+    let (server, player, cx) = open_view(cx);
+    serve_clear_video(&server);
+    open_video(cx, VideoStatus::Playing);
+    assert!(cx.update(|_, cx| IdleInhibition::is_screen_held(cx)));
+
+    cx.update(|_, cx| MainWindow::init(player.clone(), TitleBarMode::Native, true, cx));
+    cx.update(MainWindow::prepare_close);
+
+    assert_eq!(read_status(cx), Some(VideoStatus::Paused));
+    let is_held =
+        cx.update(|_, cx| IdleInhibition::is_screen_held(cx) || IdleInhibition::is_sleep_held(cx));
+    assert!(!is_held);
 }
