@@ -1,5 +1,6 @@
 use gpui_kit::*;
 
+use crate::idle_inhibition::IdleInhibition;
 use crate::menu::MenuHost;
 use crate::mini_player::{MiniPlayer, MIN_SIZE};
 use crate::playback::Player;
@@ -154,12 +155,14 @@ impl MainWindow {
                 state.handle = Some(handle);
                 state.view = Some(view);
                 MiniPlayer::sync_window(cx);
+                IdleInhibition::attach_surface(cx);
             }
             Err(e) => log::error!("the main window did not open: {e}"),
         }
     }
 
     pub(crate) fn prepare_close(window: &mut Window, cx: &mut App) {
+        IdleInhibition::release_surface(cx);
         MenuHost::global(cx).update(cx, |host, cx| host.dismiss(window, cx));
         let bounds = window.window_bounds();
         let bounds = match MiniPlayer::detach(cx) {

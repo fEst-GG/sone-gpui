@@ -59,6 +59,7 @@ impl WaylandInhibitor {
         let WaylandHandles {
             display: display_ptr,
             surface: surface_ptr,
+            lifetime,
         } = handles;
         if display_ptr.is_null() || surface_ptr.is_null() {
             log::warn!("wl_display/wl_surface unavailable (not realized or not Wayland)");
@@ -79,11 +80,18 @@ impl WaylandInhibitor {
                 }
             };
 
-        let id = unsafe { ObjectId::from_ptr(WlSurface::interface(), surface_ptr as *mut _).ok()? };
-        let surface = WlSurface::from_id(&conn, id).ok()?;
-
-        let inhibitor = manager.create_inhibitor(&surface, &qh, ());
-        let _ = queue.flush();
+        let Some(inhibitor) = lifetime.with_live(|| {
+            let id =
+                unsafe { ObjectId::from_ptr(WlSurface::interface(), surface_ptr as *mut _).ok()? };
+            let surface = WlSurface::from_id(&conn, id).ok()?;
+            let inhibitor = manager.create_inhibitor(&surface, &qh, ());
+            let _ = queue.flush();
+            Some(inhibitor)
+        }) else {
+            log::warn!("main window surface closed before the idle inhibitor was created");
+            return None;
+        };
+        let inhibitor = inhibitor?;
         let mut state = State;
         let _ = queue.roundtrip(&mut state);
         log::info!("Wayland idle inhibitor created");
@@ -119,6 +127,7 @@ mod tests {
     use std::ptr::null_mut;
     use std::sync::Arc;
 
+    use super::super::SurfaceLifetime;
     use super::{IdleWindow, WaylandHandles, WaylandInhibitor};
 
     struct FakeWindow(Option<(*mut c_void, *mut c_void)>);
@@ -130,10 +139,11 @@ mod tests {
         fn wayland_handles(
             &self,
         ) -> Pin<Box<dyn Future<Output = Option<WaylandHandles>> + Send + '_>> {
-            Box::pin(ready(
-                self.0
-                    .map(|(display, surface)| WaylandHandles { display, surface }),
-            ))
+            Box::pin(ready(self.0.map(|(display, surface)| WaylandHandles {
+                display,
+                surface,
+                lifetime: SurfaceLifetime::default(),
+            })))
         }
     }
 

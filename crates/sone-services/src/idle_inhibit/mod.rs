@@ -5,6 +5,7 @@
 //! (screensaver+DPMS) alongside D-Bus, and the XDG portal as a last-resort fallback.
 
 mod dbus;
+mod surface_lifetime;
 mod wayland;
 mod x11;
 
@@ -13,13 +14,16 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 
+pub use surface_lifetime::SurfaceLifetime;
+
 pub struct WaylandHandles {
     pub display: *mut c_void,
     pub surface: *mut c_void,
+    pub lifetime: SurfaceLifetime,
 }
 
 // The pointers are only used for libwayland proxy calls, which are thread-safe, and the
-// window outlives the inhibitor it anchors.
+// surface is only dereferenced while its lifetime is live.
 unsafe impl Send for WaylandHandles {}
 
 pub trait IdleWindow: Send + Sync {
@@ -56,6 +60,14 @@ impl DisplayServer {
 
 fn wants_dbus_screen(server: DisplayServer, is_wayland_held: bool) -> bool {
     !(server == DisplayServer::Wayland && is_wayland_held)
+}
+
+fn wants_wayland_reattach(
+    server: DisplayServer,
+    is_screen_held: bool,
+    is_wayland_held: bool,
+) -> bool {
+    server == DisplayServer::Wayland && is_screen_held && !is_wayland_held
 }
 
 /// Two independent locks: `sleep` keeps the computer from suspending, `screen`
@@ -152,6 +164,18 @@ impl IdleInhibitor {
         log::info!("screen inhibit released");
     }
 
+    pub fn release_surface(&mut self) {
+        if let Some(w) = self.wayland.take() {
+            w.stop();
+        }
+    }
+
+    pub async fn attach_surface(&mut self, window: &Arc<dyn IdleWindow>) {
+        if wants_wayland_reattach(DisplayServer::detect(), self.screen, self.wayland.is_some()) {
+            self.wayland = wayland::WaylandInhibitor::start(window).await;
+        }
+    }
+
     /// Releases both locks (logout, exit).
     pub async fn uninhibit(&mut self) {
         self.set_sleep(false).await;
@@ -161,7 +185,19 @@ impl IdleInhibitor {
 
 #[cfg(test)]
 mod tests {
-    use super::{wants_dbus_screen, DisplayServer};
+    use super::{wants_dbus_screen, wants_wayland_reattach, DisplayServer};
+
+    #[test]
+    fn a_new_surface_is_inhibited_only_while_the_screen_is_held_without_one() {
+        assert!(wants_wayland_reattach(DisplayServer::Wayland, true, false));
+        assert!(!wants_wayland_reattach(DisplayServer::Wayland, true, true));
+        assert!(!wants_wayland_reattach(
+            DisplayServer::Wayland,
+            false,
+            false
+        ));
+        assert!(!wants_wayland_reattach(DisplayServer::X11, true, false));
+    }
 
     #[test]
     fn dbus_is_skipped_only_when_the_wayland_inhibitor_is_held() {

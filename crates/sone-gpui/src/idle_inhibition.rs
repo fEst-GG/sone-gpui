@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use gpui_kit::{App, Global, Window};
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle};
-use sone_services::idle_inhibit::{IdleInhibitor, IdleWindow, WaylandHandles};
+use sone_services::idle_inhibit::{IdleInhibitor, IdleWindow, SurfaceLifetime, WaylandHandles};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 use tokio::sync::oneshot;
 
@@ -27,7 +27,7 @@ impl IdleWindow for MainIdleWindow {
     }
 }
 
-fn read_wayland_handles(window: &Window) -> Option<WaylandHandles> {
+fn read_wayland_handles(window: &Window, lifetime: SurfaceLifetime) -> Option<WaylandHandles> {
     let RawWindowHandle::Wayland(surface) = HasWindowHandle::window_handle(window).ok()?.as_raw()
     else {
         return None;
@@ -40,6 +40,7 @@ fn read_wayland_handles(window: &Window) -> Option<WaylandHandles> {
     Some(WaylandHandles {
         display: display.display.as_ptr(),
         surface: surface.surface.as_ptr(),
+        lifetime,
     })
 }
 
@@ -48,8 +49,13 @@ fn serve_handles(mut requests: UnboundedReceiver<HandlesRequest>, cx: &mut App) 
         while let Some(reply) = requests.recv().await {
             let handles = cx.update(|cx| {
                 let handle = MainWindow::handle(cx)?;
+                let lifetime = cx
+                    .global_mut::<IdleInhibition>()
+                    .surface_lifetime
+                    .get_or_insert_with(SurfaceLifetime::default)
+                    .clone();
                 handle
-                    .update(cx, |_, window, _| read_wayland_handles(window))
+                    .update(cx, |_, window, _| read_wayland_handles(window, lifetime))
                     .ok()
                     .flatten()
             });
@@ -59,13 +65,16 @@ fn serve_handles(mut requests: UnboundedReceiver<HandlesRequest>, cx: &mut App) 
     .detach();
 }
 
-enum Command {
+pub(crate) enum Command {
     Set { sleep: bool, screen: bool },
+    ReleaseSurface,
+    AttachSurface,
     ReleaseAll(oneshot::Sender<()>),
 }
 
 pub struct IdleInhibition {
     commands: Option<UnboundedSender<Command>>,
+    surface_lifetime: Option<SurfaceLifetime>,
     sleep: bool,
     screen: bool,
 }
@@ -81,6 +90,7 @@ impl IdleInhibition {
         drop(AppState::global(cx).spawn_detached(run_commands(receiver, window)));
         cx.set_global(Self {
             commands: Some(sender),
+            surface_lifetime: None,
             sleep: false,
             screen: false,
         });
@@ -91,9 +101,22 @@ impl IdleInhibition {
     pub fn init_without_backend(cx: &mut App) {
         cx.set_global(Self {
             commands: None,
+            surface_lifetime: None,
             sleep: false,
             screen: false,
         });
+    }
+
+    #[cfg(test)]
+    pub(crate) fn init_with_commands(cx: &mut App) -> UnboundedReceiver<Command> {
+        let (sender, receiver) = unbounded_channel();
+        cx.set_global(Self {
+            commands: Some(sender),
+            surface_lifetime: None,
+            sleep: false,
+            screen: false,
+        });
+        receiver
     }
 
     #[cfg(test)]
@@ -115,6 +138,28 @@ impl IdleInhibition {
         this.screen = screen;
         if let Some(commands) = &this.commands {
             let _ = commands.send(Command::Set { sleep, screen });
+        }
+    }
+
+    pub fn release_surface(cx: &mut App) {
+        if !cx.has_global::<Self>() {
+            return;
+        }
+        let this = cx.global_mut::<Self>();
+        if let Some(lifetime) = this.surface_lifetime.take() {
+            lifetime.end();
+        }
+        if let Some(commands) = &this.commands {
+            let _ = commands.send(Command::ReleaseSurface);
+        }
+    }
+
+    pub fn attach_surface(cx: &mut App) {
+        let commands = cx
+            .try_global::<Self>()
+            .and_then(|this| this.commands.as_ref());
+        if let Some(commands) = commands {
+            let _ = commands.send(Command::AttachSurface);
         }
     }
 
@@ -144,6 +189,8 @@ async fn run_commands(mut commands: UnboundedReceiver<Command>, window: Arc<dyn 
     while let Some(command) = commands.recv().await {
         match command {
             Command::Set { sleep, screen } => inhibitor.set(sleep, screen, &window).await,
+            Command::ReleaseSurface => inhibitor.release_surface(),
+            Command::AttachSurface => inhibitor.attach_surface(&window).await,
             Command::ReleaseAll(done) => {
                 inhibitor.uninhibit().await;
                 let _ = done.send(());
@@ -167,5 +214,15 @@ mod tests {
             MainIdleWindow { requests }
         });
         assert!(window.wayland_handles().await.is_none());
+    }
+
+    #[gpui_kit::test]
+    fn a_closed_surface_is_forgotten(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            let _commands = IdleInhibition::init_with_commands(cx);
+            cx.global_mut::<IdleInhibition>().surface_lifetime = Some(SurfaceLifetime::default());
+            IdleInhibition::release_surface(cx);
+            assert!(cx.global::<IdleInhibition>().surface_lifetime.is_none());
+        });
     }
 }

@@ -6,6 +6,7 @@ use super::MainWindow;
 use crate::appearance::{apply_theme, ui_font, DEFAULT_THEME};
 use crate::artwork::ArtworkCache;
 use crate::collection::test_support::connect_library;
+use crate::idle_inhibition::{Command, IdleInhibition};
 use crate::playback::Player;
 use crate::window_chrome::TitleBarMode;
 
@@ -104,4 +105,26 @@ fn the_window_root_carries_the_ui_font_fallbacks(cx: &mut TestAppContext) {
             .unwrap()
     });
     assert_eq!(fallbacks, ui_font().fallbacks);
+}
+
+#[gpui_kit::test]
+fn the_idle_inhibitor_leaves_a_closed_window_and_follows_the_next_one(cx: &mut TestAppContext) {
+    open_main_window(cx);
+    let mut commands = cx.update(IdleInhibition::init_with_commands);
+
+    cx.update(|cx| {
+        let handle = cx.global::<MainWindow>().handle.unwrap();
+        handle
+            .update(cx, |_, window, cx| {
+                MainWindow::prepare_close(window, cx);
+                window.remove_window();
+            })
+            .unwrap();
+    });
+    cx.run_until_parked();
+    assert!(matches!(commands.try_recv(), Ok(Command::ReleaseSurface)));
+    assert!(commands.try_recv().is_err());
+
+    cx.update(MainWindow::show);
+    assert!(matches!(commands.try_recv(), Ok(Command::AttachSurface)));
 }
