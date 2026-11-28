@@ -189,9 +189,10 @@ fn gapless_is_inert_without_gstreamer_support_and_works_with_it(cx: &mut TestApp
     cx.update(|_, cx| cx.set_global(GaplessSupport(true)));
     draw(cx);
     click(cx, "gapless-switch");
-    wait_until(cx, |cx| read_stored(cx).gapless);
-    let calls = cx.update(|_, cx| AppState::global(cx).audio_commands.calls());
-    assert!(calls.contains(&AudioCall::SetGapless { is_enabled: true }));
+    wait_until(cx, |cx| {
+        let calls = cx.update(|_, cx| AppState::global(cx).audio_commands.calls());
+        read_stored(cx).gapless && calls.contains(&AudioCall::SetGapless { is_enabled: true })
+    });
 }
 
 #[gpui_kit::test]

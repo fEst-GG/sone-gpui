@@ -196,8 +196,9 @@ pub(crate) fn assert_retry_reloads(
 
     click(cx, "retry");
 
-    wait_until(cx, |cx| !is_shown(cx, "retry"));
-    assert_eq!(server.requests_to("GET", path).len(), 2);
+    wait_until(cx, |cx| {
+        !is_shown(cx, "retry") && server.requests_to("GET", path).len() == 2
+    });
 }
 
 pub(crate) fn store_loved_tracks(cx: &mut TestAppContext, server: &fake_tidal::FakeTidal) {
