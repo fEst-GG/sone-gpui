@@ -1,6 +1,6 @@
 use gpui_kit::*;
 
-use super::collect::{collect_entries, collect_folder_entries};
+use super::collect::{collect_entries, collect_folder_entries, collect_loved_entry};
 use super::entry::EntryTarget;
 use super::render::render_list;
 use super::row::render_skeleton_row;
@@ -99,23 +99,22 @@ impl LibraryPanel {
     ) -> Div {
         let library = Library::global(cx);
         let library = library.read(cx);
-        if library.is_loading() {
-            return render_list().children((0..5).map(|index| render_skeleton_row(index, theme)));
-        }
+        let is_loading = library.is_loading();
         let downloads = Downloads::global(cx);
         let downloads = downloads.read(cx);
-        let mut entries = match self.current_folder() {
-            Some(folder) => collect_folder_entries(library, downloads, &folder.id, self.user_id),
-            None => collect_entries(library, downloads, self.user_id),
+        let mut entries = match (self.current_folder(), is_loading) {
+            (Some(folder), _) => {
+                collect_folder_entries(library, downloads, &folder.id, self.user_id)
+            }
+            (None, true) => collect_loved_entry(library, downloads),
+            (None, false) => collect_entries(library, downloads, self.user_id),
         };
         self.sort
             .sort(&mut entries, library, self.current_folder().is_none());
         entries.retain(|entry| self.query.matches(entry));
-        let is_empty = entries.is_empty();
-        let is_bare = self.current_folder().is_none()
-            && entries
-                .iter()
-                .all(|entry| matches!(entry.target, EntryTarget::Loved));
+        let is_empty = entries
+            .iter()
+            .all(|entry| matches!(entry.target, EntryTarget::Loved));
         let (cell_size, _) = self.measure_cells(window_width, cx);
         let rows: Vec<_> = entries
             .iter()
@@ -134,8 +133,12 @@ impl LibraryPanel {
             false => render_list(),
         }
         .children(has_headers.then(|| self.render_column_headers(theme)))
-        .children(rows);
-        if self.is_collapsed() {
+        .children(rows)
+        .children(
+            (0..if is_loading { 5 } else { 0 })
+                .map(|index| div().w_full().child(render_skeleton_row(index, theme))),
+        );
+        if is_loading || self.is_collapsed() {
             return list;
         }
         let query = &self.query;
@@ -143,7 +146,7 @@ impl LibraryPanel {
             && query.owner.is_none()
             && !query.is_downloaded_only
             && query.text.is_empty();
-        if is_plain_playlists && is_bare {
+        if is_plain_playlists && is_empty && self.current_folder().is_none() {
             return list.child(self.render_create_prompt());
         }
         if query.has_chips() || !query.text.is_empty() {
@@ -154,9 +157,9 @@ impl LibraryPanel {
                 false => list,
             };
         }
-        match (is_bare, is_empty && self.current_folder().is_some()) {
-            (true, _) => list.child(self.render_create_prompt()),
-            (_, true) => {
+        match (is_empty, self.current_folder().is_some()) {
+            (true, false) => list.child(self.render_create_prompt()),
+            (true, true) => {
                 list.child(EmptyState::new("This folder is empty").size(EmptySize::Compact))
             }
             _ => list,

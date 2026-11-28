@@ -8,6 +8,8 @@ mod entry_row;
 mod folder_tests;
 mod header;
 mod list;
+#[cfg(test)]
+mod loved_tests;
 mod picker;
 mod pin_drag;
 #[cfg(test)]

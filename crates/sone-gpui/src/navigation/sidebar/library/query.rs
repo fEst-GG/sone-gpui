@@ -1,4 +1,4 @@
-use super::entry::LibraryEntry;
+use super::entry::{EntryTarget, LibraryEntry};
 use crate::navigation::LibraryFilter;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,6 +59,9 @@ impl LibraryQuery {
 
     pub fn matches(&self, entry: &LibraryEntry) -> bool {
         let is_kind_matching = self.kind.is_none_or(|kind| entry.is_of_kind(kind));
+        if entry.target == EntryTarget::Loved {
+            return is_kind_matching;
+        }
         let is_owner_matching = self.owner.is_none_or(|owner| match owner {
             Owner::You => entry.is_own,
             Owner::Others => !entry.is_own,

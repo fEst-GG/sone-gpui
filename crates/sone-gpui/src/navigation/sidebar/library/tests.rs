@@ -192,7 +192,7 @@ fn the_playlist_chip_offers_by_you_and_by_others(cx: &mut TestAppContext) {
 
     assert!(cx.debug_bounds("sidebar-playlist-p1").is_some());
     assert!(cx.debug_bounds("sidebar-playlist-p0").is_none());
-    assert!(cx.debug_bounds("sidebar-loved-tracks").is_none());
+    assert!(cx.debug_bounds("sidebar-loved-tracks").is_some());
     assert!(cx.debug_bounds("library-chip-by you").is_none());
 }
 

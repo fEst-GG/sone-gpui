@@ -187,16 +187,19 @@ impl LibraryEntry {
     }
 }
 
+pub(super) fn collect_loved_entry(library: &Library, downloads: &Downloads) -> Vec<LibraryEntry> {
+    vec![LibraryEntry::from_loved_tracks(
+        library.favorite_count(FavoriteKind::Track),
+        downloads.is_enabled(&OfflineCollection::LovedTracks),
+    )]
+}
+
 pub(super) fn collect_entries(
     library: &Library,
     downloads: &Downloads,
     user_id: Option<u64>,
 ) -> Vec<LibraryEntry> {
-    let is_loved_downloaded = downloads.is_enabled(&OfflineCollection::LovedTracks);
-    let mut entries = vec![LibraryEntry::from_loved_tracks(
-        library.favorite_count(FavoriteKind::Track),
-        is_loved_downloaded,
-    )];
+    let mut entries = collect_loved_entry(library, downloads);
     entries.extend(
         library
             .root_entries()
