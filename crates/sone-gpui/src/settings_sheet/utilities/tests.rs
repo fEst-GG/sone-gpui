@@ -8,7 +8,7 @@ use crate::appearance::{apply_theme, DEFAULT_THEME};
 use crate::backend::AppState;
 use crate::collection::test_support::{open_library, wait_until};
 use crate::logs::LogSettings;
-use crate::lyrics::{Lyrics, LyricsCache};
+use crate::lyrics::test_support::seed_cached_lyrics;
 use crate::playback::Player;
 use crate::settings::AppSettings;
 use crate::settings_sheet::tests::{click, draw};
@@ -69,7 +69,8 @@ fn refreshing_clears_the_caches_and_asks_the_page_to_reload(cx: &mut TestAppCont
     image_cache
         .write("https://example/a.jpg", b"image", 1)
         .unwrap();
-    cx.update(|_, cx| LyricsCache::store(1, Lyrics::default(), cx));
+    let chain = cx.update(|_, cx| seed_cached_lyrics(cx));
+    wait_until(cx, |_| chain.read_cached(1, true).is_some());
     let requests = Rc::new(Cell::new(0));
     let counter = requests.clone();
     cx.update(|_, cx| {
@@ -84,7 +85,7 @@ fn refreshing_clears_the_caches_and_asks_the_page_to_reload(cx: &mut TestAppCont
 
     wait_until(cx, |_| requests.get() == 1);
     assert!(image_cache.read("https://example/a.jpg", 2).is_none());
-    assert!(cx.update(|_, cx| LyricsCache::read(1, cx)).is_none());
+    assert!(chain.read_cached(1, true).is_none());
 }
 
 #[gpui_kit::test]

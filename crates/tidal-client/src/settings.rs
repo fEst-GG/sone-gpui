@@ -132,6 +132,8 @@ pub struct Settings {
     /// Settings.
     #[serde(default = "defaults::yes")]
     pub report_plays: bool,
+    #[serde(default = "defaults::yes")]
+    pub extra_lyrics_sources: bool,
 }
 
 impl Default for Settings {
@@ -164,6 +166,7 @@ impl Default for Settings {
             overlay_port: 5578,
             overlay_host: "127.0.0.1".to_string(),
             report_plays: true,
+            extra_lyrics_sources: true,
         }
     }
 }
@@ -234,5 +237,12 @@ mod tests {
         assert!(Settings::default().report_plays);
         let upgraded: Settings = serde_json::from_str("{}").unwrap();
         assert!(upgraded.report_plays);
+    }
+
+    #[test]
+    fn extra_lyrics_sources_default_on_for_old_configs() {
+        assert!(Settings::default().extra_lyrics_sources);
+        let upgraded: Settings = serde_json::from_str("{}").unwrap();
+        assert!(upgraded.extra_lyrics_sources);
     }
 }

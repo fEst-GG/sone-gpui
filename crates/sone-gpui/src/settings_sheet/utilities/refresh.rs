@@ -4,7 +4,6 @@ use sone_sync::SyncTrigger;
 use crate::artwork::clear_images;
 use crate::backend::AppState;
 use crate::collection::Library;
-use crate::lyrics::LyricsCache;
 use crate::pages::reset_caches;
 use crate::settings_sheet::SettingsHost;
 
@@ -20,7 +19,7 @@ pub fn refresh_app(cx: &mut App) {
         }
         cx.update(|cx| {
             clear_images(cx);
-            cx.set_global(LyricsCache::default());
+            AppState::global(cx).lyrics.clear_cache();
             reset_caches(cx);
             Library::request_sync(SyncTrigger::Manual, cx);
             SettingsHost::global(cx).update(cx, |host, cx| host.request_refresh(cx));

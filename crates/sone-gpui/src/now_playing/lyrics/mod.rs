@@ -11,8 +11,9 @@ use std::time::{Duration, Instant};
 use gpui_kit::*;
 
 use crate::appearance::{DerivedTheme, ScrollGutter};
-use crate::backend::AppState;
-use crate::lyrics::{fetch_lyrics, find_active_line, LrcLine, Lyrics, LyricsCache, PositionClock};
+use crate::lyrics::{
+    find_active_line, read_cached_lyrics, request_lyrics, LrcLine, Lyrics, PositionClock,
+};
 use crate::navigation::ViewSelected;
 use crate::pages::measure::MeasuredSize;
 use crate::playback::{Player, PositionChanged, Seeked};
@@ -113,14 +114,10 @@ impl LyricsView {
     }
 
     fn follow_track(&mut self, cx: &mut Context<Self>) {
-        let Some((id, duration)) = self
-            .player
-            .read(cx)
-            .current_track()
-            .map(|track| (track.id, track.duration))
-        else {
+        let Some(track) = self.player.read(cx).current_track().cloned() else {
             return;
         };
+        let (id, duration) = (track.id, track.duration);
         if self.track_id == Some(id) {
             return;
         }
@@ -139,13 +136,12 @@ impl LyricsView {
         self.is_scroll_wanted = false;
         self.scroll_handle.set_offset(point(px(0.), px(0.)));
         self.request = None;
-        if let Some(lyrics) = LyricsCache::read(id, cx) {
+        if let Some(lyrics) = read_cached_lyrics(id, cx) {
             self.show(lyrics, cx);
             return;
         }
         self.content = Content::Loading;
-        let state = AppState::global(cx);
-        let request = state.spawn(fetch_lyrics(state.tidal_client.clone(), id));
+        let request = request_lyrics(&track, cx);
         self.request = Some(cx.spawn(async move |this, cx| {
             let lyrics = request.await.ok().and_then(Result::ok);
             this.update(cx, |this, cx| {
@@ -153,10 +149,7 @@ impl LyricsView {
                     return;
                 }
                 match lyrics {
-                    Some(lyrics) => {
-                        LyricsCache::store(id, lyrics.clone(), cx);
-                        this.show(lyrics, cx);
-                    }
+                    Some(lyrics) => this.show(lyrics, cx),
                     None => this.content = Content::Missing,
                 }
                 cx.notify();

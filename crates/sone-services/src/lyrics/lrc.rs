@@ -55,23 +55,44 @@ fn read_tag(line: &str) -> Option<Tag> {
     })
 }
 
+fn read_offset_secs(line: &str) -> Option<f32> {
+    let value = line.strip_prefix("[offset:")?.strip_suffix(']')?;
+    let millis: i32 = value.trim().parse().ok()?;
+    Some(millis as f32 / 1000.)
+}
+
+fn skip_word_tag(text: &str) -> Option<usize> {
+    let rest = text.strip_prefix('<')?;
+    let end = rest.find('>')?;
+    let inner = &rest[..end];
+    let is_time = inner.contains(':')
+        && inner
+            .chars()
+            .all(|c| c.is_ascii_digit() || ":.".contains(c));
+    is_time.then_some(end + 2)
+}
+
 pub fn parse_lrc(subtitles: &str) -> Vec<LrcLine> {
+    let mut offset_secs = 0.;
     let mut lines = Vec::new();
     for raw in subtitles.split('\n') {
         let line = raw.trim();
+        if let Some(offset) = read_offset_secs(line) {
+            offset_secs = offset;
+            continue;
+        }
         let mut times = Vec::new();
         let mut text = String::new();
         let mut rest = line;
         while let Some(character) = rest.chars().next() {
-            match read_tag(rest) {
-                Some(tag) => {
-                    times.push(tag.time_secs);
-                    rest = &rest[tag.len..];
-                }
-                None => {
-                    text.push(character);
-                    rest = &rest[character.len_utf8()..];
-                }
+            if let Some(tag) = read_tag(rest) {
+                times.push(tag.time_secs);
+                rest = &rest[tag.len..];
+            } else if let Some(len) = skip_word_tag(rest) {
+                rest = &rest[len..];
+            } else {
+                text.push(character);
+                rest = &rest[character.len_utf8()..];
             }
         }
         let text = text.trim();
@@ -79,7 +100,7 @@ pub fn parse_lrc(subtitles: &str) -> Vec<LrcLine> {
             continue;
         }
         lines.extend(times.into_iter().map(|time_secs| LrcLine {
-            time_secs,
+            time_secs: (time_secs - offset_secs).max(0.),
             text: text.to_string(),
         }));
     }
@@ -128,6 +149,22 @@ mod tests {
             "[ar:Artist]\r\nno tag\r\n[00:05.00]\r\n[00:06.00] text [x] more \r\n[00:07.1234] bad\n\n",
         );
         assert_eq!(lines, [line(6., "text [x] more")]);
+    }
+
+    #[test]
+    fn an_offset_tag_shifts_every_line_and_never_goes_below_zero() {
+        let lines = parse_lrc("[offset:+500]\n[00:00.20] a\n[00:02.00] b");
+        assert_eq!(lines, [line(0., "a"), line(1.5, "b")]);
+        let lines = parse_lrc("[offset:-1000]\n[00:02.00] b");
+        assert_eq!(lines, [line(3., "b")]);
+    }
+
+    #[test]
+    fn metadata_tags_and_word_timestamps_do_not_reach_the_text() {
+        let lines = parse_lrc(
+            "[ti:Song]\n[ar:Artist]\n[length:03:10]\n[00:01.00] <00:01.00>one <00:01.50>two\n[00:03.00] <not a tag>",
+        );
+        assert_eq!(lines, [line(1., "one two"), line(3., "<not a tag>")]);
     }
 
     #[test]

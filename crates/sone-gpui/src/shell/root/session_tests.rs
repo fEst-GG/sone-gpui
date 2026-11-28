@@ -7,7 +7,7 @@ use crate::appearance::{apply_theme, DEFAULT_THEME};
 use crate::artwork::pipeline_tests::wait_for_image;
 use crate::artwork::ArtworkCache;
 use crate::collection::test_support::{connect_library, serve_next_stream, wait_until};
-use crate::lyrics::{Lyrics, LyricsCache};
+use crate::lyrics::test_support::seed_cached_lyrics;
 use crate::maximized_player::MaximizedPlayer;
 use crate::mini_player::MiniPlayer;
 use crate::now_playing::test_support::make_tracks;
@@ -128,13 +128,14 @@ fn a_rejected_session_closes_the_player_surfaces_and_forgets_the_lyrics(cx: &mut
     player.update(cx, |player, cx| {
         player.play_queue(make_tracks(&[1]), 0, source, cx)
     });
-    cx.update(|_, cx| {
+    let chain = cx.update(|_, cx| {
         MaximizedPlayer::init(player.clone(), cx);
         MiniPlayer::init(player.clone(), cx);
         Drawer::global(cx).update(cx, |drawer, cx| drawer.toggle(cx));
         MaximizedPlayer::global(cx).update(cx, |state, cx| state.set_open(true, cx));
-        LyricsCache::store(1, Lyrics::default(), cx);
+        seed_cached_lyrics(cx)
     });
+    wait_until(cx, |_| chain.read_cached(1, true).is_some());
 
     root.update(cx, |root, cx| root.reject_session(cx));
     wait_until(cx, |cx| {
@@ -144,8 +145,8 @@ fn a_rejected_session_closes_the_player_surfaces_and_forgets_the_lyrics(cx: &mut
     cx.update(|_, cx| {
         assert!(!Drawer::global(cx).read(cx).is_open());
         assert!(!MaximizedPlayer::global(cx).read(cx).is_open());
-        assert!(LyricsCache::read(1, cx).is_none());
     });
+    assert!(chain.read_cached(1, true).is_none());
 }
 
 #[gpui_kit::test]

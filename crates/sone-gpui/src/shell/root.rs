@@ -14,7 +14,6 @@ use crate::collection::{Library, SessionRejected};
 use crate::deep_link::DeepLinks;
 use crate::header::DisplayName;
 use crate::idle_inhibition::IdleInhibition;
-use crate::lyrics::LyricsCache;
 use crate::maximized_player::{MaximizedPlayer, MaximizedView};
 use crate::menu::MenuHost;
 use crate::mini_player::MiniPlayer;
@@ -322,7 +321,7 @@ impl RootView {
         cx.set_global(CurrentUser(None));
         cx.set_global(DisplayName(None));
         crate::pages::reset_caches(cx);
-        cx.set_global(LyricsCache::default());
+        AppState::global(cx).lyrics.clear_cache();
         clear_images(cx);
         Drawer::global(cx).update(cx, |drawer, cx| drawer.close(cx));
         MaximizedPlayer::global(cx).update(cx, |state, cx| state.set_open(false, cx));

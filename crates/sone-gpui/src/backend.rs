@@ -16,15 +16,18 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::task::AbortHandle;
 
 use crate::artwork::ImageDiskCache;
+use crate::lyrics::TidalLyricsProvider;
 use crate::playback::AudioCommandQueue;
 use crate::privileges::ClientHost;
 use crate::settings::{SettingsChange, SettingsFile};
+use sone_services::lyrics::{LrclibProvider, LyricsChain};
 
 pub struct AppState {
     runtime: Handle,
     _owned_runtime: Option<Runtime>,
     pub http: ProxiedHttp,
     pub tidal_client: TidalClient,
+    pub lyrics: Arc<LyricsChain>,
     pub collection: Collection,
     collection_events: Mutex<Option<mpsc::UnboundedReceiver<CollectionEvent>>>,
     pub offline: OfflineLibrary,
@@ -109,11 +112,16 @@ impl AppState {
             http.clone(),
             PrivilegesOptions::default(),
         );
+        let lyrics = Arc::new(LyricsChain::new(
+            Arc::new(TidalLyricsProvider::new(tidal_client.clone())),
+            vec![Arc::new(LrclibProvider::new(http.clone()))],
+        ));
         Self {
             runtime,
             _owned_runtime: owned_runtime,
             http,
             tidal_client,
+            lyrics,
             collection,
             collection_events: Mutex::new(Some(events)),
             offline,

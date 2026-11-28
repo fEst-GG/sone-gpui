@@ -1,9 +1,12 @@
 mod clock;
-mod fetch;
-mod lrc;
+mod request;
+#[cfg(test)]
+pub(crate) mod test_support;
+mod tidal;
 mod wrap;
 
 pub use clock::PositionClock;
-pub use fetch::{fetch_lyrics, Lyrics, LyricsCache};
-pub use lrc::{find_active_line, LrcLine};
+pub use request::{read_cached_lyrics, request_lyrics};
+pub use sone_services::lyrics::{find_active_line, LrcLine, Lyrics};
+pub use tidal::TidalLyricsProvider;
 pub use wrap::wrap_rows;
