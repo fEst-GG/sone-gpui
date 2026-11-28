@@ -1,8 +1,10 @@
 use std::rc::Rc;
 
 use fake_tidal::Fault;
-use gpui_kit::TestAppContext;
+use gpui_kit::base::slider::SliderEvent;
+use gpui_kit::{AppContext, TestAppContext};
 use serde_json::json;
+use sone_audio::video::VideoSink;
 use tidal_client::tidal_api::FavoriteKind;
 
 use super::{
@@ -16,7 +18,7 @@ use crate::main_window::MainWindow;
 use crate::playback::tests::make_source;
 use crate::playback::{PlayEvent, PlayStart};
 use crate::shortcuts::{dismiss_topmost, run, ActionId};
-use crate::video::{VideoPlayer, VideoStatus};
+use crate::video::{VideoPlayer, VideoStatus, VideoView};
 use crate::window_chrome::TitleBarMode;
 
 #[gpui_kit::test]
@@ -128,4 +130,22 @@ fn closing_the_window_to_the_tray_pauses_the_video(cx: &mut TestAppContext) {
     let is_held =
         cx.update(|_, cx| IdleInhibition::is_screen_held(cx) || IdleInhibition::is_sleep_held(cx));
     assert!(!is_held);
+}
+
+#[gpui_kit::test]
+fn a_drag_cut_short_by_the_end_of_the_video_lets_go(cx: &mut TestAppContext) {
+    let (server, player, cx) = open_view(cx);
+    serve_clear_video(&server);
+    open_video(cx, VideoStatus::Playing);
+    let view = cx.update(|_, cx| cx.new(|cx| VideoView::new(player.clone(), cx)));
+    let slider = view.read_with(cx, |view, _| view.seek_slider().clone());
+    slider.update(cx, |_, cx| cx.emit(SliderEvent::Change(0.5.into())));
+    assert_eq!(view.read_with(cx, |view, _| view.drag_ratio()), Some(0.5));
+
+    let slot = find_video_player(cx).read_with(cx, |video_player, _| video_player.frame_slot());
+    slot.unwrap().on_end_of_stream();
+    wait_until(cx, |cx| read_status(cx) == Some(VideoStatus::Ended));
+    slider.update(cx, |_, cx| cx.emit(SliderEvent::Release(0.5.into())));
+
+    assert_eq!(view.read_with(cx, |view, _| view.drag_ratio()), None);
 }

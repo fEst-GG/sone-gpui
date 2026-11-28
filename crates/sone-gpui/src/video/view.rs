@@ -34,20 +34,23 @@ impl VideoView {
                 let is_seekable = this.video_player.read(cx).session().is_some_and(|session| {
                     matches!(session.status(), VideoStatus::Playing | VideoStatus::Paused)
                 });
-                if !is_seekable {
-                    return;
-                }
                 match event {
-                    SliderEvent::Change(value) => this.drag_ratio = Some(value.end()),
+                    SliderEvent::Change(value) => {
+                        if is_seekable {
+                            this.drag_ratio = Some(value.end());
+                        }
+                    }
                     SliderEvent::Release(value) => {
                         this.drag_ratio = None;
-                        let ratio = value.end();
-                        this.video_player.update(cx, |video_player, cx| {
-                            let duration = video_player
-                                .session()
-                                .map_or(0., VideoSession::duration_secs);
-                            video_player.seek(ratio * duration, cx);
-                        });
+                        if is_seekable {
+                            let ratio = value.end();
+                            this.video_player.update(cx, |video_player, cx| {
+                                let duration = video_player
+                                    .session()
+                                    .map_or(0., VideoSession::duration_secs);
+                                video_player.seek(ratio * duration, cx);
+                            });
+                        }
                     }
                 }
                 cx.notify();
@@ -60,6 +63,16 @@ impl VideoView {
             drag_ratio: None,
             _subscriptions: subscriptions,
         }
+    }
+
+    #[cfg(test)]
+    pub(super) fn seek_slider(&self) -> &Entity<SliderState> {
+        &self.seek_slider
+    }
+
+    #[cfg(test)]
+    pub(super) fn drag_ratio(&self) -> Option<f32> {
+        self.drag_ratio
     }
 
     fn render_controls(
