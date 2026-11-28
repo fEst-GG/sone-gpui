@@ -1,5 +1,7 @@
 mod arrangement;
 mod collect;
+#[cfg(test)]
+mod drop_tests;
 mod entry;
 mod entry_row;
 #[cfg(test)]

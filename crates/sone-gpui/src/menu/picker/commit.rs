@@ -60,32 +60,11 @@ impl Picker {
         track_ids: Vec<u64>,
         cx: &mut Context<Self>,
     ) {
-        let edit = Library::global(cx).read(cx).run_edit(
-            {
-                let (uuid, track_ids) = (uuid.clone(), track_ids.clone());
-                move |collection| async move {
-                    collection
-                        .add_tracks(&uuid, &track_ids, OnDupes::Skip)
-                        .await
-                }
-            },
-            cx,
-        );
+        let failure = format_add_failure(track_ids.len());
+        let added = add_tracks_to_playlist(uuid.clone(), title, track_ids, cx);
         cx.spawn(async move |this, cx| {
-            let result = edit.await;
-            let failure = if track_ids.len() > 1 {
-                "Failed to add tracks"
-            } else {
-                "Failed to add track"
-            };
-            let error = result.as_ref().err().copied();
-            cx.update(|cx| {
-                if let Ok(added_ids) = result {
-                    push_recent(RecentKind::Playlists, &uuid, cx);
-                    show_added_toast(uuid.clone(), &title, &track_ids, &added_ids, cx);
-                }
-                Self::finish(&this, &uuid, error, failure, cx);
-            });
+            let error = added.await.err();
+            cx.update(|cx| Self::finish(&this, &uuid, error, failure, cx));
         })
         .detach();
     }
@@ -156,6 +135,41 @@ impl Picker {
         }
         cx.notify();
     }
+}
+
+pub fn format_add_failure(count: usize) -> &'static str {
+    if count > 1 {
+        "Failed to add tracks"
+    } else {
+        "Failed to add track"
+    }
+}
+
+pub fn add_tracks_to_playlist(
+    uuid: String,
+    title: String,
+    track_ids: Vec<u64>,
+    cx: &mut App,
+) -> Task<Result<(), ErrorKind>> {
+    let edit = Library::global(cx).read(cx).run_edit(
+        {
+            let (uuid, track_ids) = (uuid.clone(), track_ids.clone());
+            move |collection| async move {
+                collection
+                    .add_tracks(&uuid, &track_ids, OnDupes::Skip)
+                    .await
+            }
+        },
+        cx,
+    );
+    cx.spawn(async move |cx| {
+        let added_ids = edit.await?;
+        cx.update(|cx| {
+            push_recent(RecentKind::Playlists, &uuid, cx);
+            show_added_toast(uuid, &title, &track_ids, &added_ids, cx);
+        });
+        Ok(())
+    })
 }
 
 fn push_recent(kind: RecentKind, id: &str, cx: &mut App) {
@@ -230,12 +244,7 @@ fn add_duplicates(uuid: String, label: String, track_ids: Vec<u64>, is_single: b
                 Toaster::show(message, ToastKind::Success, cx);
             }
             Err(kind) => {
-                let failure = if count > 1 {
-                    "Failed to add tracks"
-                } else {
-                    "Failed to add track"
-                };
-                show_failure(kind, failure, cx);
+                show_failure(kind, format_add_failure(count), cx);
             }
         });
     })

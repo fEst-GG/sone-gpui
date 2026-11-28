@@ -2,30 +2,14 @@ use gpui_kit::*;
 
 use super::entry::LibraryEntry;
 use super::LibraryPanel;
-use crate::appearance::{DerivedTheme, TypeRole};
+use crate::appearance::DerivedTheme;
 use crate::collection::Library;
+use crate::playlist_drop::DragPill;
 
 #[derive(Clone)]
 pub(super) struct PinDrag {
     key: String,
     title: SharedString,
-    theme: DerivedTheme,
-}
-
-impl Render for PinDrag {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .px_3()
-            .py_1()
-            .rounded_md()
-            .bg(self.theme.bg_surface)
-            .border_1()
-            .border_color(self.theme.border_popover)
-            .text_size(px(13.))
-            .font_weight(TypeRole::TitleSmall.weight())
-            .text_color(self.theme.text_primary)
-            .child(self.title.clone())
-    }
 }
 
 impl LibraryPanel {
@@ -42,16 +26,18 @@ impl LibraryPanel {
         let drag = PinDrag {
             key: entry.key.clone(),
             title: entry.title.clone().into(),
-            theme: *theme,
         };
         let target_key = entry.key.clone();
         let highlight = theme.accent.alpha(0.18);
-        row.on_drag(drag, |drag, _, _, cx| cx.new(|_| drag.clone()))
-            .drag_over::<PinDrag>(move |style, _, _, _| style.bg(highlight))
-            .on_drop(cx.listener(move |_, drag: &PinDrag, _, cx| {
-                Library::global(cx).update(cx, |library, cx| {
-                    library.move_pin(&drag.key, &target_key, cx)
-                });
-            }))
+        row.on_drag(drag, |drag, _, _, cx| {
+            let theme = *DerivedTheme::global(cx);
+            cx.new(|_| DragPill::new(drag.title.clone(), theme))
+        })
+        .drag_over::<PinDrag>(move |style, _, _, _| style.bg(highlight))
+        .on_drop(cx.listener(move |_, drag: &PinDrag, _, cx| {
+            Library::global(cx).update(cx, |library, cx| {
+                library.move_pin(&drag.key, &target_key, cx)
+            });
+        }))
     }
 }

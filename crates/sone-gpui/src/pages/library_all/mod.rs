@@ -92,6 +92,7 @@ impl LibraryAllView {
                 player.clone(),
             )
             .with_more_buttons()
+            .with_drops()
         });
         let subscription = cx.subscribe(&grid, |_, _, event: &ViewSelected, cx| {
             cx.emit(ViewSelected(event.0.clone()))
@@ -262,7 +263,8 @@ impl LibraryAllView {
         let title = resolve_view_labels(self.filter).0;
         self.grid.update(cx, |grid, cx| {
             *grid = ItemGrid::new("library-all", title, visible_items, None, player)
-                .with_more_buttons();
+                .with_more_buttons()
+                .with_drops();
             cx.notify();
         });
     }

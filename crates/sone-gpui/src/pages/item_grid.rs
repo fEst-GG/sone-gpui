@@ -57,6 +57,7 @@ pub struct ItemGrid {
     is_loading_more: bool,
     has_play_buttons: bool,
     has_more_buttons: bool,
+    accepts_drops: bool,
     is_play_hidden_for_uniform_lists: bool,
 }
 
@@ -80,6 +81,7 @@ impl ItemGrid {
             is_loading_more: false,
             has_play_buttons: true,
             has_more_buttons: false,
+            accepts_drops: false,
             is_play_hidden_for_uniform_lists: false,
             columns: GridColumns::Container,
         }
@@ -97,6 +99,11 @@ impl ItemGrid {
 
     pub fn with_more_buttons(mut self) -> Self {
         self.has_more_buttons = true;
+        self
+    }
+
+    pub fn with_drops(mut self) -> Self {
+        self.accepts_drops = true;
         self
     }
 
@@ -216,6 +223,9 @@ impl Render for ItemGrid {
                 }
                 if self.has_more_buttons {
                     card = card.more_button();
+                }
+                if self.accepts_drops {
+                    card = card.with_drops();
                 }
                 if can_play {
                     card = card.on_play(

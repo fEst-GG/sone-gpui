@@ -14,7 +14,7 @@ use crate::collection::{Library, RecentKind};
 use crate::navigation::{format_folder_subtitle, format_playlist_count, PlaylistSummary};
 
 pub use choice::Choice;
-pub use commit::show_moved_toast;
+pub use commit::{add_tracks_to_playlist, format_add_failure, show_moved_toast};
 
 #[derive(Clone)]
 pub enum PickerPurpose {

@@ -15,6 +15,7 @@ use crate::menu::{MenuAnchor, MenuHost, MenuTarget};
 use crate::navigation::{AppView, ViewSelected};
 use crate::offline::render_row_badge;
 use crate::pages::links::render_artist_links;
+use crate::playlist_drop::{make_draggable, PlaylistDrag};
 
 fn render_album_link<V: EventEmitter<ViewSelected> + 'static>(
     index: usize,
@@ -65,6 +66,7 @@ pub(super) fn render_desktop_row<V: EventEmitter<ViewSelected> + 'static>(
     let track = &target.track;
     let badge = render_row_badge(track.id, &theme, cx);
     let menu_target = target.clone();
+    let drag = PlaylistDrag::for_track(track);
     let hover_bg = theme.hl_faint;
     let RowPlayback {
         player,
@@ -109,7 +111,7 @@ pub(super) fn render_desktop_row<V: EventEmitter<ViewSelected> + 'static>(
             false => this.cursor_default().opacity(UNPLAYABLE_OPACITY),
         })
         .when(!is_blocked, |this| {
-            this.on_mouse_down(
+            make_draggable(this, drag).on_mouse_down(
                 MouseButton::Right,
                 move |event: &MouseDownEvent, window, cx| {
                     cx.stop_propagation();

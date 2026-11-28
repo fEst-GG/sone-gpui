@@ -13,6 +13,7 @@ use crate::appearance::{render_loved_icon, DerivedTheme};
 use crate::artwork::{ImageKind, TidalImage};
 use crate::media_row::{MediaRow, PlayHandler, RowStyle};
 use crate::pages::play::play_media;
+use crate::playlist_drop::accept_drops;
 
 impl LibraryPanel {
     fn render_thumbnail(&self, entry: &LibraryEntry, theme: &DerivedTheme) -> AnyElement {
@@ -160,6 +161,10 @@ impl LibraryPanel {
         E: StatefulInteractiveElement + IntoElement,
     {
         let row = self.make_pinned_draggable(row, entry, theme, cx);
+        let row = match &entry.target {
+            EntryTarget::Playlist(playlist) if entry.is_own => accept_drops(row, playlist, theme),
+            _ => row,
+        };
         let row = match entry.menu_target(self.user_id) {
             Some(target) => row.on_mouse_down(MouseButton::Right, open_menu_on_press(target)),
             None => row,

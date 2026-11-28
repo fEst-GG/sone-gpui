@@ -8,8 +8,9 @@ use crate::artwork::{ImageKind, TidalImage};
 use crate::collection::HeartButton;
 use crate::icon_button::{IconButton, IconTone};
 use crate::library::track_list::{render_ai_badge, render_explicit_badge};
-use crate::menu::{new_more_button, open_on_right_click, MenuTarget};
+use crate::menu::{new_more_button, open_on_right_click, MediaTarget, MenuTarget};
 use crate::playback::{ContentPrefs, BLOCKED_OPACITY};
+use crate::playlist_drop::{accept_drops, make_draggable, PlaylistDrag};
 
 mod content;
 
@@ -25,6 +26,7 @@ pub struct MediaCard {
     selector: Option<String>,
     menu: Option<MenuTarget>,
     has_more_button: bool,
+    accepts_drops: bool,
     on_click: Option<OnClick>,
     on_play: Option<OnClick>,
 }
@@ -38,6 +40,7 @@ impl MediaCard {
             selector: None,
             menu: None,
             has_more_button: false,
+            accepts_drops: false,
             on_click: None,
             on_play: None,
         }
@@ -50,6 +53,11 @@ impl MediaCard {
 
     pub fn more_button(mut self) -> Self {
         self.has_more_button = true;
+        self
+    }
+
+    pub fn with_drops(mut self) -> Self {
+        self.accepts_drops = true;
         self
     }
 
@@ -173,6 +181,16 @@ impl RenderOnce for MediaCard {
             })
             .when_some(menu.clone(), |this, target| {
                 this.on_mouse_down(MouseButton::Right, open_on_right_click(target))
+            })
+            .map(|this| match &menu {
+                Some(MenuTarget::Media(MediaTarget::Album { album_id, title })) => {
+                    make_draggable(this, PlaylistDrag::for_album(*album_id, title))
+                }
+                Some(MenuTarget::Media(MediaTarget::Playlist {
+                    playlist,
+                    is_user_playlist: true,
+                })) if self.accepts_drops => accept_drops(this, playlist, &theme),
+                _ => this,
             })
             .child(
                 div()

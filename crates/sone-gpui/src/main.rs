@@ -33,6 +33,7 @@ mod pages;
 mod pill;
 mod playback;
 mod player_bar;
+mod playlist_drop;
 mod popup_menu;
 mod privileges;
 mod proxy_notice;
