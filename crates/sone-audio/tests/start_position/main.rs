@@ -1,5 +1,6 @@
 mod media;
 mod render_tracer;
+mod seek;
 mod sources;
 
 use std::collections::HashMap;
@@ -26,8 +27,11 @@ impl EventSink for NullEventSink {
 }
 
 fn make_player() -> AudioPlayer {
+    make_player_with(Arc::new(NullEventSink))
+}
+
+fn make_player_with(event_sink: Arc<dyn EventSink>) -> AudioPlayer {
     render_tracer::install();
-    let event_sink: Arc<dyn EventSink> = Arc::new(NullEventSink);
     let signal_path = Arc::new(SignalPathTracker::new(Arc::clone(&event_sink)));
     AudioPlayer::new(event_sink, signal_path, Default::default())
 }
@@ -192,19 +196,25 @@ fn a_seek_before_the_start_settles_moves_the_start() {
 }
 
 #[cfg(target_os = "linux")]
-#[test]
-fn an_exclusive_start_writes_from_the_saved_position() {
-    let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let dir = tempfile::tempdir().expect("tempdir");
-    let player = make_player();
-    let flac = media::encode_ramp_flac(dir.path(), TRACK_SECS);
+fn make_exclusive(player: &AudioPlayer, dir: &std::path::Path) -> std::path::PathBuf {
+    let flac = media::encode_ramp_flac(dir, TRACK_SECS);
     player.set_media_opener(Arc::new(sources::MemoryOpener(flac)));
-    let output = dir.path().join("exclusive.raw");
+    let output = dir.join("exclusive.raw");
     let device = format!("file:FILE={},FORMAT=raw", output.display());
     player
         .set_exclusive_mode(true, Some(device))
         .expect("exclusive");
     player.set_bit_perfect(true).expect("bit-perfect");
+    output
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn an_exclusive_start_writes_from_the_saved_position() {
+    let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = tempfile::tempdir().expect("tempdir");
+    let player = make_player();
+    let output = make_exclusive(&player, dir.path());
 
     player
         .play_url(&make_local_uri("1"), Some(START_SECS))

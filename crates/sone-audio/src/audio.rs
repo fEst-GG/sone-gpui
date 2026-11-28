@@ -2742,7 +2742,6 @@ impl AudioPlayer {
                                                                     .clone(),
                                                             })
                                                             .ok();
-                                                        break;
                                                     }
                                                     gst::MessageView::Error(err) => {
                                                         let err_msg = err.error().to_string();
