@@ -357,7 +357,7 @@ Any modern Linux distribution with the system dependencies listed in [Building f
 <details>
 <summary>Does SONE support offline downloads?</summary>
 
-Yes. Turn on downloads for Loved Tracks, a playlist or an album. Its tracks are stored encrypted in `~/.config/sone/offline/` and play without a connection; tracks added to it later, from any device, download on their own, and removing a track deletes its file unless another downloaded collection still has it.
+Yes. Turn on downloads for Loved Tracks, a playlist or an album. Its tracks are stored encrypted in `~/.local/share/sone/offline/` and play without a connection; tracks added to it later, from any device, download on their own, and removing a track deletes its file unless another downloaded collection still has it.
 
 </details>
 

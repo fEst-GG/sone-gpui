@@ -49,6 +49,7 @@ impl AppState {
         runtime: Runtime,
         http: ProxiedHttp,
         settings_path: PathBuf,
+        offline_directory: PathBuf,
         crypto: Arc<Crypto>,
         audio_commands: AudioCommandQueue,
         store: LibraryStore,
@@ -61,6 +62,7 @@ impl AppState {
             Some(runtime),
             http,
             settings_path,
+            offline_directory,
             crypto,
             audio_commands,
             store,
@@ -75,6 +77,7 @@ impl AppState {
         owned_runtime: Option<Runtime>,
         http: ProxiedHttp,
         settings_path: PathBuf,
+        offline_directory: PathBuf,
         crypto: Arc<Crypto>,
         audio_commands: AudioCommandQueue,
         store: LibraryStore,
@@ -82,10 +85,7 @@ impl AppState {
         let (requester, scheduler) = SyncScheduler::new();
         let (collection, events) = Collection::new(tidal_client.clone(), store, requester);
         runtime.spawn(scheduler.run(collection.clone()));
-        let mut options = OfflineOptions::new(
-            settings_path.with_file_name("offline"),
-            Settings::default().max_quality,
-        );
+        let mut options = OfflineOptions::new(offline_directory, Settings::default().max_quality);
         if let Some(image_base_url) = image_base_url {
             options.image_base_url = image_base_url;
         }
@@ -151,6 +151,7 @@ impl AppState {
             None,
             http,
             folder.join("settings.json"),
+            folder.join("offline"),
             Arc::new(Crypto::for_tests()),
             AudioCommandQueue::for_tests(),
             open_test_store(&folder, "library.sqlite"),
@@ -172,6 +173,7 @@ impl AppState {
             None,
             http,
             folder.join("connected").join("settings.json"),
+            folder.join("connected").join("offline"),
             self.crypto,
             self.audio_commands,
             open_test_store(&folder, "connected.sqlite"),

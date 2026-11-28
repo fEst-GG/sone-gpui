@@ -117,6 +117,11 @@ fn main() {
     let host_caps = sone_audio::audio::probe_host_caps();
     let http = ProxiedHttp::from_settings(&settings.proxy, &host_caps);
     let store = open_library_store(&config_dir);
+    let data_dir = dirs::data_dir()
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join("sone");
+    let offline_directory =
+        sone_offline::prepare_directory(&config_dir.join("offline"), &data_dir.join("offline"));
     let runtime = runtime::build_runtime().expect("tokio runtime failed to start");
     let audio_engine = playback::start_audio_engine(settings.proxy.clone());
     let audio_player = audio_engine.audio_player;
@@ -152,6 +157,7 @@ fn main() {
                 runtime,
                 http,
                 settings_path.clone(),
+                offline_directory,
                 Arc::clone(&crypto),
                 audio_engine.commands,
                 store,
