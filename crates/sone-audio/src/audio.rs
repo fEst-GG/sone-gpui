@@ -4495,6 +4495,7 @@ pub fn gapless_supported() -> bool {
 
 #[cfg(test)]
 mod proxy_source_tests {
+    mod dash_segments;
     mod local_tracks;
 
     use super::*;
