@@ -4,7 +4,8 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use crate::appearance::{DerivedTheme, TypeRole};
-use crate::empty_state::EmptyState;
+use crate::button::Button;
+use crate::empty_state::{EmptySize, EmptyState};
 use crate::lyrics::Lyrics;
 use crate::motion::SKELETON_MAX_FPS;
 use crate::now_playing::scroll_area::render_empty_state;
@@ -45,6 +46,22 @@ pub fn render_skeleton(theme: &DerivedTheme) -> Div {
 
 pub fn render_empty() -> EmptyState {
     render_empty_state("icons/mic-vocal.svg", "No lyrics available for this track")
+}
+
+pub fn render_failed(
+    on_retry: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> EmptyState {
+    EmptyState::new("Couldn't load lyrics")
+        .size(EmptySize::Compact)
+        .icon("icons/mic-vocal.svg")
+        .selector("lyrics-failed")
+        .action(
+            div().mx_auto().mt_3().child(
+                Button::new("lyrics-retry", "Retry")
+                    .selector("lyrics-retry")
+                    .on_click(on_retry),
+            ),
+        )
 }
 
 pub fn render_provider(lyrics: &Lyrics, theme: &DerivedTheme) -> Option<Div> {

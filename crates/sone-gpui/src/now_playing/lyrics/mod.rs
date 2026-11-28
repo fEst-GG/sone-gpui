@@ -9,11 +9,12 @@ mod tests;
 use std::time::{Duration, Instant};
 
 use gpui_kit::*;
+use tidal_client::tidal_api::TidalTrack;
 
 use crate::appearance::{DerivedTheme, ScrollGutter};
 use crate::lyrics::{
     find_active_line, find_active_word, read_cached_lyrics, request_lyrics, LrcLine, Lyrics,
-    LyricsQuality, PositionClock,
+    LyricsQuality, LyricsUpdate, PositionClock,
 };
 use crate::navigation::ViewSelected;
 use crate::pages::measure::MeasuredSize;
@@ -28,6 +29,7 @@ const TICK_INTERVAL: Duration = Duration::from_millis(50);
 enum Content {
     Loading,
     Missing,
+    Failed,
     Ready(Lyrics),
 }
 
@@ -145,13 +147,23 @@ impl LyricsView {
             self.show(lyrics, cx);
             return;
         }
-        let mut updates = request_lyrics(&track, cx);
+        self.start_request(id, &track, cx);
+    }
+
+    fn start_request(&mut self, id: u64, track: &TidalTrack, cx: &mut Context<Self>) {
+        let mut updates = request_lyrics(track, cx);
         self.request = Some(cx.spawn(async move |this, cx| {
-            while let Some(lyrics) = updates.recv().await {
+            while let Some(update) = updates.recv().await {
                 let is_current = this.update(cx, |this, cx| {
                     let is_current = this.track_id == Some(id);
                     if is_current {
-                        this.show(lyrics, cx);
+                        match update {
+                            LyricsUpdate::Found(lyrics) => this.show(lyrics, cx),
+                            LyricsUpdate::Failed => {
+                                this.content = Content::Failed;
+                                cx.notify();
+                            }
+                        }
                     }
                     is_current
                 });
@@ -167,6 +179,18 @@ impl LyricsView {
             })
             .ok();
         }));
+    }
+
+    pub(super) fn retry(&mut self, cx: &mut Context<Self>) {
+        let Some(track) = self.player.read(cx).current_track().cloned() else {
+            return;
+        };
+        if !matches!(self.content, Content::Failed) {
+            return;
+        }
+        self.content = Content::Loading;
+        self.start_request(track.id, &track, cx);
+        cx.notify();
     }
 
     fn show(&mut self, lyrics: Lyrics, cx: &mut Context<Self>) {
@@ -267,6 +291,8 @@ impl Render for LyricsView {
         let content = match &self.content {
             Content::Loading => states::render_skeleton(&theme).into_any_element(),
             Content::Missing => states::render_empty().into_any_element(),
+            Content::Failed => states::render_failed(cx.listener(|this, _, _, cx| this.retry(cx)))
+                .into_any_element(),
             Content::Ready(lyrics) if lyrics.lines.is_empty() => {
                 return self.render_plain_area(&theme).into_any_element()
             }

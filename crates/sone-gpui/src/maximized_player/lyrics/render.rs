@@ -6,6 +6,7 @@ use gpui_kit::*;
 use super::layout::{mask_alpha, RowLayout};
 use super::{Content, MaximizedLyrics, SCROLL_DURATION};
 use crate::appearance::{ease_in_out, DerivedTheme, TypeRole};
+use crate::button::Button;
 use crate::empty_state::{EmptySize, EmptyState};
 use crate::lyrics::{read_word_progress, split_rows, WordProgress};
 use crate::motion::SKELETON_MAX_FPS;
@@ -37,6 +38,9 @@ impl Render for MaximizedLyrics {
                 ))
                 .into_any_element(),
             Content::Missing => frame.child(render_missing()).into_any_element(),
+            Content::Failed => frame
+                .child(render_failed(cx.listener(|this, _, _, cx| this.retry(cx))))
+                .into_any_element(),
             Content::Ready(_) => {
                 let now = Instant::now();
                 self.prepare_lines(width, tier.line_size, tier.line_height, now, cx);
@@ -218,6 +222,21 @@ fn render_skeleton(line_size: f32, line_height: f32, height: f32, theme: &Derive
         .flex_col()
         .items_start()
         .children(bars)
+}
+
+fn render_failed(on_retry: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> EmptyState {
+    EmptyState::new("Couldn't load lyrics")
+        .size(EmptySize::Compact)
+        .icon("icons/mic-vocal.svg")
+        .selector("max-lyrics-failed")
+        .fill()
+        .action(
+            div().mx_auto().mt_3().child(
+                Button::new("max-lyrics-retry", "Retry")
+                    .selector("max-lyrics-retry")
+                    .on_click(on_retry),
+            ),
+        )
 }
 
 fn render_missing() -> EmptyState {

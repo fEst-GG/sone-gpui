@@ -14,6 +14,7 @@ use crate::collection::test_support::{connect_library, serve_next_stream, wait_u
 use crate::maximized_player::lyrics::MaximizedLyrics;
 use crate::maximized_player::tiers::Tier;
 use crate::now_playing::test_support::{draw, make_tracks};
+use crate::pages::test_support::click;
 use crate::playback::{PlaybackSource, Player};
 
 const WIDTH: f32 = 1700.;
@@ -149,6 +150,38 @@ fn lyrics_without_synced_lines_show_the_empty_message(cx: &mut TestAppContext) {
         cx.debug_bounds("max-lyrics-missing").is_some()
     });
     assert!(cx.debug_bounds("max-lyrics-row-0-0").is_none());
+}
+
+#[gpui_kit::test]
+fn a_request_that_fails_offers_a_retry_that_asks_again(cx: &mut TestAppContext) {
+    let (harness, cx) = open_lyrics(cx, make_body(&LINES, None, false), |_, server| {
+        server.fail_next("GET", "/tracks/1/lyrics", Fault::DropBeforeApply);
+    });
+    wait_until(cx, |cx| {
+        draw(cx);
+        cx.debug_bounds("max-lyrics-failed").is_some()
+    });
+    assert!(cx.debug_bounds("max-lyrics-missing").is_none());
+    let requests_before = harness._server.requests_to("GET", "/tracks/1/lyrics").len();
+
+    click(cx, "max-lyrics-retry");
+    wait_for_lines(cx);
+
+    let requests_after = harness._server.requests_to("GET", "/tracks/1/lyrics").len();
+    assert_eq!(requests_after, requests_before + 1);
+    assert!(cx.debug_bounds("max-lyrics-row-0-0").is_some());
+    assert!(cx.debug_bounds("max-lyrics-failed").is_none());
+}
+
+#[gpui_kit::test]
+fn a_definite_empty_answer_has_no_retry(cx: &mut TestAppContext) {
+    let (_harness, cx) = open_lyrics(cx, make_body(&[], None, false), |_, _| {});
+    wait_until(cx, |cx| {
+        draw(cx);
+        cx.debug_bounds("max-lyrics-missing").is_some()
+    });
+    assert!(cx.debug_bounds("max-lyrics-retry").is_none());
+    assert!(cx.debug_bounds("max-lyrics-failed").is_none());
 }
 
 #[gpui_kit::test]

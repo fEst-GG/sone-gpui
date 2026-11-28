@@ -43,7 +43,13 @@ pub fn read_cached_lyrics(track_id: u64, cx: &App) -> Option<Lyrics> {
     (!lyrics.is_empty()).then_some(lyrics)
 }
 
-pub fn request_lyrics(track: &TidalTrack, cx: &App) -> UnboundedReceiver<Lyrics> {
+#[derive(Debug, PartialEq)]
+pub enum LyricsUpdate {
+    Found(Lyrics),
+    Failed,
+}
+
+pub fn request_lyrics(track: &TidalTrack, cx: &App) -> UnboundedReceiver<LyricsUpdate> {
     let (sender, receiver) = unbounded_channel();
     let state = AppState::global(cx);
     let chain = state.lyrics.clone();
@@ -60,7 +66,7 @@ async fn find_lyrics(
     chain: &LyricsChain,
     query: &TrackQuery,
     sources: LyricsSources,
-    sender: &UnboundedSender<Lyrics>,
+    sender: &UnboundedSender<LyricsUpdate>,
 ) {
     let stored = store
         .offline_lyrics(query.track_id)
@@ -70,18 +76,21 @@ async fn find_lyrics(
         .map(read_stored);
     let floor = stored.as_ref().and_then(Lyrics::quality);
     if let Some(stored) = stored {
-        let _ = sender.send(stored);
+        let _ = sender.send(LyricsUpdate::Found(stored));
     }
     if floor == Some(LyricsQuality::Word) {
         return;
     }
-    chain
+    let outcome = chain
         .fetch(query, sources, |lyrics| {
             if lyrics.quality() > floor {
-                let _ = sender.send(lyrics.clone());
+                let _ = sender.send(LyricsUpdate::Found(lyrics.clone()));
             }
         })
         .await;
+    if !outcome.is_complete && outcome.lyrics.is_empty() && floor.is_none() {
+        let _ = sender.send(LyricsUpdate::Failed);
+    }
 }
 
 #[cfg(test)]
@@ -97,8 +106,8 @@ mod tests {
     use tidal_client::tidal_api::TidalTrack;
     use tokio::sync::mpsc::unbounded_channel;
 
-    use super::{find_lyrics, make_query};
-    use crate::lyrics::test_support::FakePlainProvider;
+    use super::{find_lyrics, make_query, LyricsUpdate};
+    use crate::lyrics::test_support::{FakeAnswerProvider, FakePlainProvider};
 
     fn make_track(extra: serde_json::Value) -> TidalTrack {
         let mut value = json!({"id": 5, "title": "Song", "duration": 200});
@@ -181,20 +190,35 @@ mod tests {
         }
     }
 
-    async fn collect(
+    async fn collect_updates(
         store: &LibraryStore,
         chain: &LyricsChain,
         sources: LyricsSources,
-    ) -> Vec<Lyrics> {
+    ) -> Vec<LyricsUpdate> {
         let (sender, mut receiver) = unbounded_channel();
         let query = make_query(&make_track(json!({})));
         find_lyrics(store, chain, &query, sources, &sender).await;
         drop(sender);
         let mut updates = Vec::new();
-        while let Some(lyrics) = receiver.recv().await {
-            updates.push(lyrics);
+        while let Some(update) = receiver.recv().await {
+            updates.push(update);
         }
         updates
+    }
+
+    async fn collect(
+        store: &LibraryStore,
+        chain: &LyricsChain,
+        sources: LyricsSources,
+    ) -> Vec<Lyrics> {
+        let updates = collect_updates(store, chain, sources).await;
+        updates
+            .into_iter()
+            .filter_map(|update| match update {
+                LyricsUpdate::Found(lyrics) => Some(lyrics),
+                LyricsUpdate::Failed => None,
+            })
+            .collect()
     }
 
     fn all() -> LyricsSources {
@@ -255,5 +279,52 @@ mod tests {
         let synced = make_stored_synced(ProviderGroup::Official);
         let store = make_store_with_stored_lyrics(&synced);
         assert_eq!(collect(&store, &chain, all()).await.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_chain_that_fails_without_stored_lyrics_reports_the_failure() {
+        let store = LibraryStore::open_in_memory().unwrap();
+        let chain = LyricsChain::new(vec![Arc::new(FakeFailingProvider)]);
+
+        let updates = collect_updates(&store, &chain, all()).await;
+
+        assert_eq!(updates, [LyricsUpdate::Failed]);
+    }
+
+    #[tokio::test]
+    async fn a_chain_that_fails_next_to_stored_lyrics_reports_no_failure() {
+        let store = make_store_with_stored_lyrics(&make_stored_synced(ProviderGroup::Official));
+        let chain = LyricsChain::new(vec![Arc::new(FakeFailingProvider)]);
+
+        let updates = collect_updates(&store, &chain, all()).await;
+
+        assert!(updates
+            .iter()
+            .all(|update| matches!(update, LyricsUpdate::Found(_))));
+    }
+
+    #[tokio::test]
+    async fn a_definite_empty_answer_is_not_a_failure() {
+        let store = LibraryStore::open_in_memory().unwrap();
+        let empty = FakeAnswerProvider::new(ProviderGroup::Official, None);
+        let chain = LyricsChain::new(vec![Arc::new(empty)]);
+
+        let updates = collect_updates(&store, &chain, all()).await;
+
+        assert!(updates.is_empty());
+    }
+
+    #[tokio::test]
+    async fn lyrics_from_one_provider_hide_the_failure_of_another() {
+        let store = LibraryStore::open_in_memory().unwrap();
+        let chain = LyricsChain::new(vec![
+            Arc::new(FakeFailingProvider),
+            Arc::new(FakePlainProvider),
+        ]);
+
+        let updates = collect_updates(&store, &chain, all()).await;
+
+        assert_eq!(updates.len(), 1);
+        assert!(matches!(updates[0], LyricsUpdate::Found(_)));
     }
 }

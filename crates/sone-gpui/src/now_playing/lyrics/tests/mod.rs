@@ -106,6 +106,7 @@ pub(super) fn wait_for_content(cx: &mut VisualTestContext) {
         draw(cx);
         cx.debug_bounds("lyrics-viewport").is_some()
             || cx.debug_bounds("drawer-empty").is_some()
+            || cx.debug_bounds("lyrics-failed").is_some()
             || cx.debug_bounds("lyrics-plain").is_some()
     });
 }

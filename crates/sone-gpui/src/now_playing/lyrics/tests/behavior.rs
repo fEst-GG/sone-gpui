@@ -4,6 +4,7 @@ use gpui_kit::{px, Modifiers, TestAppContext, VisualTestContext};
 use super::{make_lyrics_body, make_selector, open_lyrics, play_at, wait_for_content, Harness};
 use crate::appearance::DerivedTheme;
 use crate::now_playing::test_support::{draw, make_tracks};
+use crate::pages::test_support::click;
 
 const LINES: [(f32, &str); 4] = [
     (1., "First line"),
@@ -74,6 +75,7 @@ fn a_missing_answer_shows_the_empty_state(cx: &mut TestAppContext) {
     let (_harness, cx) = open_lyrics(cx, 404, "{}".into(), 700., |_, _| {});
     wait_for_content(cx);
     assert!(cx.debug_bounds("drawer-empty").is_some());
+    assert!(cx.debug_bounds("lyrics-retry").is_none());
     assert!(cx.debug_bounds("lyrics-line-0").is_none());
 }
 
@@ -87,13 +89,32 @@ fn an_answer_without_lines_or_text_shows_the_empty_state(cx: &mut TestAppContext
 }
 
 #[gpui_kit::test]
-fn a_request_that_fails_shows_the_empty_state(cx: &mut TestAppContext) {
+fn a_request_that_fails_offers_a_retry_instead_of_the_empty_state(cx: &mut TestAppContext) {
     let (_harness, cx) = open_lyrics(cx, 200, synced_body(), 700., |_, server| {
         server.fail_next("GET", "/tracks/1/lyrics", Fault::DropBeforeApply);
     });
     wait_for_content(cx);
-    assert!(cx.debug_bounds("drawer-empty").is_some());
+    assert!(cx.debug_bounds("lyrics-failed").is_some());
+    assert!(cx.debug_bounds("lyrics-retry").is_some());
+    assert!(cx.debug_bounds("drawer-empty").is_none());
     assert!(cx.debug_bounds("lyrics-line-0").is_none());
+}
+
+#[gpui_kit::test]
+fn the_retry_asks_again_and_shows_the_lyrics(cx: &mut TestAppContext) {
+    let (harness, cx) = open_lyrics(cx, 200, synced_body(), 700., |_, server| {
+        server.fail_next("GET", "/tracks/1/lyrics", Fault::DropBeforeApply);
+    });
+    wait_for_content(cx);
+    let requests_before = harness.server.requests_to("GET", "/tracks/1/lyrics").len();
+
+    click(cx, "lyrics-retry");
+    wait_for_content(cx);
+
+    let requests_after = harness.server.requests_to("GET", "/tracks/1/lyrics").len();
+    assert_eq!(requests_after, requests_before + 1);
+    assert!(cx.debug_bounds("lyrics-line-0").is_some());
+    assert!(cx.debug_bounds("lyrics-failed").is_none());
 }
 
 #[gpui_kit::test]
