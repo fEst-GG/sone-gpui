@@ -99,12 +99,18 @@ fn enter_opens_the_item_and_back_returns_to_its_card(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn back_at_home_leaves_tv_mode(cx: &mut TestAppContext) {
-    let (_, _, cx) = open_tv(cx, vec![build_row("First", build_albums(1..4))]);
+fn back_at_home_focuses_the_rail_and_only_its_exit_entry_leaves(cx: &mut TestAppContext) {
+    let (shell, _, cx) = open_tv(cx, vec![build_row("First", build_albums(1..4))]);
 
-    press(cx, "right enter escape");
-    assert!(cx.update(|_, cx| TvMode::global(cx).read(cx).is_on()));
+    press(cx, "right enter escape escape");
+    assert_eq!(read_focus(&shell, cx).as_deref(), Some("tv-rail-home"));
     press(cx, "escape");
+    assert_eq!(read_focus(&shell, cx).as_deref(), Some("tv-rail-home"));
+    assert!(cx.update(|_, cx| TvMode::global(cx).read(cx).is_on()));
+
+    press(cx, "down down escape");
+    assert_eq!(read_focus(&shell, cx).as_deref(), Some("tv-rail-exit"));
+    press(cx, "enter");
 
     assert!(!cx.update(|_, cx| TvMode::global(cx).read(cx).is_on()));
 }

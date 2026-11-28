@@ -8,7 +8,6 @@ use gpui_kit::*;
 use super::focus::FocusRing;
 use super::home::TvHome;
 use super::item_screen::TvItemScreen;
-use super::mode::TvMode;
 use super::now_playing::TvNowPlaying;
 use super::TvRequest;
 use crate::appearance::DerivedTheme;
@@ -122,7 +121,7 @@ impl TvShell {
         } else if let Some(entry) = self.stack.pop() {
             self.ring.focus(entry.saved_focus);
         } else {
-            TvMode::global(cx).update(cx, |mode, cx| mode.set_on(false, cx));
+            self.ring.focus_side_entry();
         }
         cx.notify();
     }

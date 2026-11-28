@@ -104,6 +104,21 @@ impl FocusRing {
         self.0.borrow().current.as_deref() == Some(id)
     }
 
+    pub fn focus_side_entry(&self) {
+        let mut state = self.0.borrow_mut();
+        if state.current_target().is_some_and(|target| target.is_side) {
+            return;
+        }
+        let entry = state
+            .targets
+            .iter()
+            .find(|target| target.is_side && target.is_entry)
+            .map(|target| target.id.clone());
+        if let Some(id) = entry {
+            state.set_current(id);
+        }
+    }
+
     pub fn content_focus(&self) -> Option<SharedString> {
         self.0.borrow().content_focus.clone()
     }

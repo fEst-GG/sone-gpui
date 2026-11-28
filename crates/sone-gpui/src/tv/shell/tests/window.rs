@@ -40,7 +40,9 @@ fn is_tv_shown(cx: &mut VisualTestContext) -> bool {
 }
 
 #[gpui_kit::test]
-fn the_user_menu_entry_shows_tv_mode_and_back_returns_to_the_desktop(cx: &mut TestAppContext) {
+fn the_user_menu_entry_shows_tv_mode_and_the_rail_exit_returns_to_the_desktop(
+    cx: &mut TestAppContext,
+) {
     let cx = open_root(cx);
     cx.deactivate_window();
     let initial_window = read_window(cx);
@@ -48,9 +50,9 @@ fn the_user_menu_entry_shows_tv_mode_and_back_returns_to_the_desktop(cx: &mut Te
     click(cx, "user-menu-button");
     click(cx, "user-menu-TV mode");
     assert!(is_tv_shown(cx));
-    press(cx, "left down enter escape");
+    press(cx, "left down enter escape escape escape");
     assert!(is_tv_shown(cx));
-    press(cx, "escape");
+    press(cx, "left down down enter");
 
     assert!(!is_tv_shown(cx));
     assert!(cx.debug_bounds("user-menu-button").is_some());
@@ -80,7 +82,9 @@ fn leaving_tv_mode_keeps_the_fullscreen_the_user_chose(cx: &mut TestAppContext) 
     cx.update(|_, cx| TvMode::global(cx).update(cx, |mode, cx| mode.set_on(true, cx)));
     assert!(is_tv_shown(cx));
 
-    press(cx, "escape");
+    press(cx, "escape escape");
+    assert!(is_tv_shown(cx));
+    press(cx, "left down down enter");
 
     assert!(!is_tv_shown(cx));
     assert!(cx.update(|window, _| window.is_fullscreen()));
