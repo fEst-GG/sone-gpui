@@ -10,10 +10,11 @@ pub(crate) struct PendingFault {
     pub(crate) method: String,
     pub(crate) path_part: String,
     pub(crate) fault: Fault,
+    pub(crate) is_repeated: bool,
 }
 
 impl PendingFault {
-    pub(crate) fn matches(&self, method: &str, path: &str) -> bool {
-        self.method == method && path.contains(&self.path_part)
+    pub(crate) fn matches(&self, method: &str, target: &str) -> bool {
+        self.method == method && target.contains(&self.path_part)
     }
 }

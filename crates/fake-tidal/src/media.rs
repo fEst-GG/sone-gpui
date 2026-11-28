@@ -12,6 +12,7 @@ pub struct FakeMedia {
     pub is_protected: bool,
     pub is_preview: bool,
     pub has_content_protection: bool,
+    pub best_format: Option<&'static str>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -38,6 +39,7 @@ impl FakeMedia {
             is_protected: false,
             is_preview: false,
             has_content_protection: false,
+            best_format: None,
         }
     }
 
@@ -82,8 +84,16 @@ impl FakeState {
         let id = track_id.parse().unwrap_or_default();
         let media = self.media(id);
         let formats = request.query_list("formats");
-        let Some(format) = ["FLAC_HIRES", "FLAC", "AACLC", "HEAACV1"]
-            .into_iter()
+        let ranked_formats = ["FLAC_HIRES", "FLAC", "AACLC", "HEAACV1"];
+        let best_index = media.best_format.map_or(0, |best_format| {
+            ranked_formats
+                .iter()
+                .position(|format| *format == best_format)
+                .expect("best_format names a known format")
+        });
+        let Some(format) = ranked_formats[best_index..]
+            .iter()
+            .copied()
             .find(|format| formats.iter().any(|other| other == format))
         else {
             return Reply::error(400, json!({ "errors": [] }));

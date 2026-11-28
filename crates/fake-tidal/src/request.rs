@@ -15,6 +15,13 @@ impl FakeRequest {
         self.headers.get(name).map(String::as_str)
     }
 
+    pub fn target(&self) -> String {
+        match self.raw_query.is_empty() {
+            true => self.path.clone(),
+            false => format!("{}?{}", self.path, self.raw_query),
+        }
+    }
+
     pub fn query(&self, name: &str) -> &str {
         self.query.get(name).map(String::as_str).unwrap_or_default()
     }

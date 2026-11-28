@@ -100,7 +100,7 @@ impl FakeTidal {
     pub fn requests_to(&self, method: &str, path_part: &str) -> Vec<FakeRequest> {
         self.requests()
             .into_iter()
-            .filter(|r| r.method == method && r.path.contains(path_part))
+            .filter(|r| r.method == method && r.target().contains(path_part))
             .collect()
     }
 
@@ -113,6 +113,16 @@ impl FakeTidal {
             method: method.into(),
             path_part: path_part.into(),
             fault,
+            is_repeated: false,
+        });
+    }
+
+    pub fn fail_every(&self, method: &str, path_part: &str, fault: Fault) {
+        lock(&self.context.faults).push(PendingFault {
+            method: method.into(),
+            path_part: path_part.into(),
+            fault,
+            is_repeated: true,
         });
     }
 
@@ -244,10 +254,13 @@ async fn serve_image(context: &ServerContext, request: &FakeRequest) -> Response
 
 fn take_fault(context: &ServerContext, request: &FakeRequest) -> Option<Fault> {
     let mut faults = lock(&context.faults);
-    faults
+    let position = faults
         .iter()
-        .position(|f| f.matches(&request.method, &request.path))
-        .map(|position| faults.remove(position).fault)
+        .position(|f| f.matches(&request.method, &request.target()))?;
+    match faults[position].is_repeated {
+        true => Some(faults[position].fault.clone()),
+        false => Some(faults.remove(position).fault),
+    }
 }
 
 async fn wait_for_release(context: &ServerContext, request: &FakeRequest) {
@@ -256,7 +269,7 @@ async fn wait_for_release(context: &ServerContext, request: &FakeRequest) {
         holds
             .iter()
             .position(|hold| {
-                hold.method == request.method && request.path.contains(&hold.path_part)
+                hold.method == request.method && request.target().contains(&hold.path_part)
             })
             .map(|position| holds.remove(position))
     };
