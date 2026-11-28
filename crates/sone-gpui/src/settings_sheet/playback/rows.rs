@@ -30,6 +30,7 @@ impl PlaybackTab {
         let player = self.player.clone();
         let gapless_settings = self.settings.clone();
         let normalize_settings = self.settings.clone();
+        let lyrics_settings = self.settings.clone();
         let normalization_subtitle = match settings.bit_perfect {
             true => "Disabled while bit-perfect output is on",
             false => "Even out volume differences between tracks",
@@ -85,6 +86,19 @@ impl PlaybackTab {
             )
             .child(self.render_content_row(ContentKind::Explicit, prefs.allow_explicit, tab))
             .child(self.render_content_row(ContentKind::Ai, prefs.allow_ai, tab))
+            .child(
+                SettingRow::new("extra-lyrics", "Extra lyrics sources")
+                    .subtitle("Look up lyrics on LRCLIB when TIDAL has none or no synced ones")
+                    .control(
+                        Switch::new("extra-lyrics-switch", settings.extra_lyrics_sources)
+                            .on_toggle(move |_, cx| {
+                                lyrics_settings.update(cx, |settings, cx| {
+                                    let is_enabled = !settings.get().extra_lyrics_sources;
+                                    settings.set_extra_lyrics_sources(is_enabled, cx)
+                                })
+                            }),
+                    ),
+            )
     }
 
     fn render_content_row(

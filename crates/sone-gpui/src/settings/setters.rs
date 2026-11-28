@@ -42,6 +42,14 @@ impl AppSettings {
         );
     }
 
+    pub fn set_extra_lyrics_sources(&mut self, is_enabled: bool, cx: &mut Context<Self>) {
+        self.persist_then(
+            move |settings| settings.extra_lyrics_sources = is_enabled,
+            |_, _| {},
+            cx,
+        );
+    }
+
     pub fn set_discord_rpc(&mut self, is_enabled: bool, cx: &mut Context<Self>) {
         self.persist_then(
             move |settings| settings.discord_rpc = is_enabled,

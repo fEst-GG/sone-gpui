@@ -329,3 +329,23 @@ fn with_nothing_loaded_content_turns_off_at_once(cx: &mut TestAppContext) {
     assert!(!is_shown(cx, "content-off"));
     assert!(!cx.update(|_, cx| ContentPrefs::current(cx)).allow_explicit);
 }
+
+#[gpui_kit::test]
+fn the_extra_lyrics_switch_starts_on_and_saves_both_ways(cx: &mut TestAppContext) {
+    let (fixture, cx) = open(cx, |_| {});
+    fixture.sheet.read_with(cx, |sheet, _| {
+        sheet
+            .content_scroll
+            .set_offset(gpui_kit::point(gpui_kit::px(0.), gpui_kit::px(-5000.)))
+    });
+    draw(cx);
+    assert!(is_shown(cx, "extra-lyrics-switch"));
+    assert!(read_stored(cx).extra_lyrics_sources);
+
+    click(cx, "extra-lyrics-switch");
+    wait_until(cx, |cx| !read_stored(cx).extra_lyrics_sources);
+    settle(cx);
+
+    click(cx, "extra-lyrics-switch");
+    wait_until(cx, |cx| read_stored(cx).extra_lyrics_sources);
+}
