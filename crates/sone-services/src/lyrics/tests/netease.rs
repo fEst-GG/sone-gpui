@@ -83,3 +83,30 @@ async fn errors_codes_garbage_and_timeouts_are_errors() {
     let provider = make_provider(&slow).with_timeout(Duration::from_millis(50));
     assert!(provider.fetch(&query).await.is_err());
 }
+
+#[tokio::test]
+async fn credit_lines_are_dropped_from_both_formats_and_lyric_lines_with_colons_stay() {
+    let yrc = concat!(
+        "{\"t\":0,\"c\":[{\"tx\":\"作词: \"}]}\n",
+        "[0,1000](0,1000,0)作词 : Bellamy, Matthew James\n",
+        "[1000,1000](1000,1000,0)作曲 : Bellamy, Matthew James\n",
+        "[5000,2000](5000,1000,0)Hey: (6000,1000,0)look\n",
+    );
+    let lrc =
+        "[00:00.00]作词 : Bellamy, Matthew James\n[00:01.00]作曲：Bellamy\n[00:05.00]Hey: look";
+    let with_words = serde_json::json!({"code":200,"lrc":{"lyric":lrc},"yrc":{"lyric":yrc}});
+    let server = FakeServer::start(make_route(with_words.to_string())).await;
+    let query = make_query("Song", "Artist", 200);
+
+    let lyrics = make_provider(&server).fetch(&query).await.unwrap().unwrap();
+
+    assert_eq!(lyrics.lines.len(), 1);
+    assert_eq!(lyrics.lines[0].text, "Hey: look");
+    assert_eq!(lyrics.lines[0].time_secs, 5.);
+
+    let lines_only = serde_json::json!({"code":200,"lrc":{"lyric":lrc}});
+    let server = FakeServer::start(make_route(lines_only.to_string())).await;
+    let lyrics = make_provider(&server).fetch(&query).await.unwrap().unwrap();
+    assert_eq!(lyrics.lines.len(), 1);
+    assert_eq!(lyrics.lines[0].text, "Hey: look");
+}

@@ -4,6 +4,7 @@ use async_trait::async_trait;
 use serde::Deserialize;
 use sone_net::proxy_http::ProxiedHttp;
 
+use super::credits::remove_credits;
 use super::http::fetch_json;
 use super::lrc::parse_lrc;
 use super::matching::{clean_title, pick_best, Candidate};
@@ -174,11 +175,11 @@ impl LyricsProvider for NeteaseProvider {
             return Ok(None);
         };
         check_code("NetEase", answer.code)?;
-        let words = LyricBody::read(answer.yrc).map(|yrc| parse_yrc(&yrc));
+        let words = LyricBody::read(answer.yrc).map(|yrc| remove_credits(parse_yrc(&yrc)));
         let lines = match words.filter(|lines| !lines.is_empty()) {
             Some(lines) => lines,
             None => LyricBody::read(answer.lrc)
-                .map(|lrc| parse_lrc(&lrc))
+                .map(|lrc| remove_credits(parse_lrc(&lrc)))
                 .unwrap_or_default(),
         };
         let lyrics = Lyrics {

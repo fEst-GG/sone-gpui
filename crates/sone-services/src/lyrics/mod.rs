@@ -1,4 +1,5 @@
 mod chain;
+mod credits;
 mod http;
 mod lrc;
 mod lrclib;
