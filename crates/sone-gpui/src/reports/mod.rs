@@ -181,6 +181,6 @@ fn show_notice(notice: ReportNotice, cx: &mut App) {
         "librefm" => "Libre.fm",
         other => other,
     };
-    let message = format!("{name} session expired — reconnect in Scrobbling settings");
+    let message = format!("Reconnect {name} in Scrobbling settings");
     Toaster::show(message, ToastKind::Error, cx);
 }

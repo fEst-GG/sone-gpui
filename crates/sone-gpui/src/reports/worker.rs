@@ -171,7 +171,10 @@ async fn apply(context: &WorkerContext, command: ReportCommand) {
         ReportCommand::SetDiscordStatusText(text) => {
             discord.send(DiscordCommand::SetStatusText { text })
         }
-        ReportCommand::AddScrobbler(provider) => manager.add_provider(provider.0).await,
+        ReportCommand::AddScrobbler(provider) => {
+            manager.add_provider(provider.0).await;
+            drain(&context.services);
+        }
         ReportCommand::RemoveScrobbler(name) => manager.remove_provider(&name).await,
         ReportCommand::ListScrobblers(reply) => {
             let statuses = manager.provider_statuses().await.into_iter();

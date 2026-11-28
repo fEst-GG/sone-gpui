@@ -299,7 +299,7 @@ impl ScrobbleProvider for AudioscrobblerProvider {
                             .to_string();
                         log::warn!("{}: now_playing error {code}: {msg}", self.name);
                         // Auth errors must be surfaced so the provider gets disconnected
-                        if matches!(code, 9 | 10 | 26) {
+                        if matches!(code, 4 | 9 | 10 | 26) {
                             return ScrobbleResult::AuthError(msg);
                         }
                         // All other now_playing failures are non-critical
@@ -385,8 +385,9 @@ impl ScrobbleProvider for AudioscrobblerProvider {
                         .to_string();
 
                     return match code {
-                        // 9 = Invalid session, 10 = Invalid API key, 26 = Key suspended
-                        9 | 10 | 26 => ScrobbleResult::AuthError(msg),
+                        // 4 = Authentication failed, 9 = Invalid session,
+                        // 10 = Invalid API key, 26 = Key suspended
+                        4 | 9 | 10 | 26 => ScrobbleResult::AuthError(msg),
                         // 8 = Temporary error, 11 = Service offline,
                         // 16 = Temporarily unavailable, 29 = Rate limit
                         8 | 11 | 16 | 29 => ScrobbleResult::Retryable(msg),

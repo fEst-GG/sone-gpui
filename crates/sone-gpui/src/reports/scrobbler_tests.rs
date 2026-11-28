@@ -12,6 +12,44 @@ struct FakeScrobbler {
     titles: Arc<Mutex<Vec<String>>>,
 }
 
+struct ScriptedScrobbler {
+    is_accepting: bool,
+    scrobbled_count: Arc<Mutex<usize>>,
+}
+
+#[sone_services::async_trait]
+impl ScrobbleProvider for ScriptedScrobbler {
+    fn name(&self) -> &str {
+        "listenbrainz"
+    }
+
+    fn is_authenticated(&self) -> bool {
+        true
+    }
+
+    fn max_batch_size(&self) -> usize {
+        50
+    }
+
+    async fn username(&self) -> Option<String> {
+        None
+    }
+
+    async fn now_playing(&self, _: &ScrobbleTrack) -> ScrobbleResult {
+        ScrobbleResult::Ok
+    }
+
+    async fn scrobble(&self, tracks: &[ScrobbleTrack]) -> ScrobbleResult {
+        match self.is_accepting {
+            true => {
+                *self.scrobbled_count.lock().unwrap() += tracks.len();
+                ScrobbleResult::Ok
+            }
+            false => ScrobbleResult::Retryable("down".into()),
+        }
+    }
+}
+
 #[sone_services::async_trait]
 impl ScrobbleProvider for FakeScrobbler {
     fn name(&self) -> &str {
@@ -93,4 +131,45 @@ async fn a_scrobbler_added_while_running_receives_the_plays_until_it_is_removed(
         .unwrap();
     let listed = list_scrobblers(&fixture).await;
     assert!(listed.statuses.iter().all(|status| !status.is_connected));
+}
+
+#[tokio::test]
+async fn a_scrobbler_added_while_running_receives_the_plays_queued_before_it() {
+    let fixture = start(Settings::default()).await;
+    let scrobbled_count = Arc::new(Mutex::new(0));
+    let unavailable_scrobbler = ScriptedScrobbler {
+        is_accepting: false,
+        scrobbled_count: scrobbled_count.clone(),
+    };
+    fixture
+        .commands
+        .send(ReportCommand::AddScrobbler(NewScrobbler(Box::new(
+            unavailable_scrobbler,
+        ))))
+        .unwrap();
+    fixture.settle().await;
+    let play = make_play(false).scrobble;
+    fixture.manager.dispatch_scrobble(play).await;
+    assert_eq!(fixture.manager.queue_size().await, 1);
+
+    let available_scrobbler = ScriptedScrobbler {
+        is_accepting: true,
+        scrobbled_count: scrobbled_count.clone(),
+    };
+    fixture
+        .commands
+        .send(ReportCommand::AddScrobbler(NewScrobbler(Box::new(
+            available_scrobbler,
+        ))))
+        .unwrap();
+
+    let started_at = Instant::now();
+    while *scrobbled_count.lock().unwrap() == 0 {
+        assert!(
+            started_at.elapsed() < Duration::from_secs(5),
+            "never delivered"
+        );
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(fixture.manager.queue_size().await, 0);
 }

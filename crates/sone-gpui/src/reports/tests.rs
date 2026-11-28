@@ -347,6 +347,6 @@ fn an_expired_scrobbler_session_is_announced(cx: &mut TestAppContext) {
     cx.run_until_parked();
 
     let messages = cx.update(|_, cx| Toaster::global(cx).read(cx).messages());
-    let expected = "Last.fm session expired — reconnect in Scrobbling settings";
+    let expected = "Reconnect Last.fm in Scrobbling settings";
     assert_eq!(messages, [(ToastKind::Error, expected.to_string())]);
 }

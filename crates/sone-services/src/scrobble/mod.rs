@@ -5,9 +5,12 @@ pub mod librefm;
 pub mod listenbrainz;
 mod musicbrainz;
 mod queue;
+#[cfg(test)]
+mod tests;
 
+use std::collections::HashSet;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex as StdMutex};
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
@@ -171,6 +174,7 @@ pub struct ScrobbleManager {
     queue: queue::ScrobbleQueue,
     current_track: Arc<Mutex<Option<TrackPlayback>>>,
     notifier: Arc<dyn AuthErrorNotifier>,
+    rejected: StdMutex<HashSet<String>>,
     mb_lookup: Arc<musicbrainz::MusicBrainzLookup>,
 }
 
@@ -187,6 +191,7 @@ impl ScrobbleManager {
             queue: queue::ScrobbleQueue::new(&queue_path, crypto),
             current_track: Arc::new(Mutex::new(None)),
             notifier,
+            rejected: StdMutex::new(HashSet::new()),
             mb_lookup: Arc::new(musicbrainz::MusicBrainzLookup::new(config_dir, http)),
         }
     }
@@ -197,19 +202,42 @@ impl ScrobbleManager {
         let name = provider.name().to_string();
         providers.retain(|p| p.name() != name);
         providers.push(provider);
+        self.rejected.lock().unwrap().remove(&name);
     }
 
     pub async fn remove_provider(&self, name: &str) {
         let mut providers = self.providers.write().await;
         providers.retain(|p| p.name() != name);
+        self.rejected.lock().unwrap().remove(name);
     }
 
     /// Remove all providers, clear the in-memory now-playing track, and wipe
     /// the retry queue. Used on logout to fully purge scrobbling state.
     pub async fn disconnect_all(&self) {
         self.providers.write().await.clear();
+        self.rejected.lock().unwrap().clear();
         *self.current_track.lock().await = None;
         self.queue.clear().await;
+    }
+
+    fn is_rejected(&self, name: &str) -> bool {
+        self.rejected.lock().unwrap().contains(name)
+    }
+
+    fn reject(&self, name: &str, message: &str) {
+        log::warn!("{name} rejected the saved credentials: {message}");
+        if self.rejected.lock().unwrap().insert(name.to_string()) {
+            self.notifier.notify_auth_error(name);
+        }
+    }
+
+    async fn authenticated_names(&self) -> Vec<String> {
+        let providers = self.providers.read().await;
+        providers
+            .iter()
+            .filter(|p| p.is_authenticated())
+            .map(|p| p.name().to_string())
+            .collect()
     }
 
     pub async fn provider_statuses(&self) -> Vec<ProviderStatus> {
@@ -221,7 +249,7 @@ impl ScrobbleManager {
             if let Some(p) = providers.iter().find(|p| p.name() == name) {
                 statuses.push(ProviderStatus {
                     name: name.to_string(),
-                    connected: p.is_authenticated(),
+                    connected: p.is_authenticated() && !self.is_rejected(name),
                     username: p.username().await,
                 });
             } else {
@@ -381,18 +409,11 @@ impl ScrobbleManager {
     /// Send a scrobbled track to all connected providers.
     /// Queue failures for retry. Emit auth errors to the frontend.
     pub async fn dispatch_scrobble(&self, track: ScrobbleTrack) {
-        // Collect authenticated provider names under the lock, then drop it
-        // so we never await provider calls while the lock is held.
-        let names: Vec<String> = {
-            let providers = self.providers.read().await;
-            providers
-                .iter()
-                .filter(|p| p.is_authenticated())
-                .map(|p| p.name().to_string())
-                .collect()
-        };
-
-        for name in names {
+        for name in self.authenticated_names().await {
+            if self.is_rejected(&name) {
+                self.queue.push(&name, track.clone()).await;
+                continue;
+            }
             // Acquire, call, and drop the lock per-provider.
             // The scrobble() call returns a boxed future (async_trait);
             // we must await it while still borrowing the guard, but a read
@@ -409,8 +430,8 @@ impl ScrobbleManager {
                     log::debug!("Scrobbled to {name}: {} - {}", track.artist, track.track);
                 }
                 ScrobbleResult::AuthError(msg) => {
-                    log::warn!("Scrobble auth error for {name}: {msg}");
-                    self.notifier.notify_auth_error(&name);
+                    self.reject(&name, &msg);
+                    self.queue.push(&name, track.clone()).await;
                 }
                 ScrobbleResult::Retryable(msg) => {
                     log::warn!("Scrobble failed for {name} (will retry): {msg}");
@@ -424,15 +445,12 @@ impl ScrobbleManager {
     /// Called once on startup after providers are registered.
     pub async fn drain_queue(&self) {
         // Clean up entries for disconnected providers / expired entries first
-        let connected: Vec<String> = {
-            let providers = self.providers.read().await;
-            providers
-                .iter()
-                .filter(|p| p.is_authenticated())
-                .map(|p| p.name().to_string())
-                .collect()
-        };
-        self.queue.cleanup(&connected).await;
+        let registered = self.authenticated_names().await;
+        self.queue.cleanup(&registered).await;
+        let connected: Vec<String> = registered
+            .into_iter()
+            .filter(|name| !self.is_rejected(name))
+            .collect();
 
         let total = self.queue.len().await;
         if total == 0 {
@@ -497,8 +515,7 @@ impl ScrobbleManager {
                     _ => {
                         match &result {
                             Ok(ScrobbleResult::AuthError(msg)) => {
-                                log::warn!("Auth error draining queue for {provider_name}: {msg}");
-                                self.notifier.notify_auth_error(provider_name);
+                                self.reject(provider_name, msg);
                             }
                             Ok(ScrobbleResult::Retryable(msg)) => {
                                 log::warn!("Retry failed for {provider_name}: {msg}");
@@ -534,16 +551,10 @@ impl ScrobbleManager {
 
     /// Fire now_playing to all providers (non-blocking, with timeout).
     async fn fire_now_playing(&self, track: &ScrobbleTrack) {
-        let names: Vec<String> = {
-            let providers = self.providers.read().await;
-            providers
-                .iter()
-                .filter(|p| p.is_authenticated())
-                .map(|p| p.name().to_string())
-                .collect()
-        };
-
-        for name in names {
+        for name in self.authenticated_names().await {
+            if self.is_rejected(&name) {
+                continue;
+            }
             let providers = self.providers.read().await;
             let Some(provider) = providers.iter().find(|p| p.name() == name) else {
                 continue;
@@ -556,10 +567,7 @@ impl ScrobbleManager {
                 Ok(ScrobbleResult::Ok) => {
                     log::debug!("Now playing sent to {name}");
                 }
-                Ok(ScrobbleResult::AuthError(msg)) => {
-                    log::warn!("Now playing auth error for {name}: {msg}");
-                    self.notifier.notify_auth_error(&name);
-                }
+                Ok(ScrobbleResult::AuthError(msg)) => self.reject(&name, &msg),
                 Ok(ScrobbleResult::Retryable(msg)) => {
                     log::debug!("Now playing failed for {name} (non-critical): {msg}");
                 }

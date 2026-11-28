@@ -92,7 +92,7 @@ pub(super) struct Fixture {
     tidal: Arc<TidalReporter>,
     pub(super) discord: Arc<RecordingDiscord>,
     now_playing: Arc<Mutex<Vec<String>>>,
-    manager: Arc<ScrobbleManager>,
+    pub(super) manager: Arc<ScrobbleManager>,
     settings_path: std::path::PathBuf,
     crypto: Arc<Crypto>,
     _dir: tempfile::TempDir,

@@ -27,6 +27,7 @@ pub struct TokenData {
 
 pub struct ListenBrainzProvider {
     token: RwLock<Option<TokenData>>,
+    api_base: String,
     http: sone_net::proxy_http::ProxiedHttp,
 }
 
@@ -34,8 +35,14 @@ impl ListenBrainzProvider {
     pub fn new(http: sone_net::proxy_http::ProxiedHttp) -> Self {
         Self {
             token: RwLock::new(None),
+            api_base: API_BASE.to_string(),
             http,
         }
+    }
+
+    pub fn with_api_base(mut self, api_base: impl Into<String>) -> Self {
+        self.api_base = api_base.into();
+        self
     }
 
     pub async fn set_token(&self, token: String, username: String) {
@@ -158,7 +165,7 @@ impl ListenBrainzProvider {
             .client()
             .map_err(|e| SoneError::ProxyBlocked { reason: e.cause })?;
         let resp = client
-            .post(format!("{API_BASE}/1/submit-listens"))
+            .post(format!("{}/1/submit-listens", self.api_base))
             .header("Authorization", format!("Token {token}"))
             .header("Content-Type", "application/json")
             .json(&body)
