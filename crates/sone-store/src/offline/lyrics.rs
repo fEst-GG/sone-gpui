@@ -1,4 +1,6 @@
 use rusqlite::{params, OptionalExtension};
+use serde_json::Value;
+use tidal_client::tidal_api::FavoriteKind;
 
 use crate::{LibraryStore, StoreError};
 
@@ -76,5 +78,25 @@ impl LibraryStore {
             .query_map([], |row| row.get::<_, i64>(0).map(|id| id as u64))?
             .collect::<Result<_, _>>()?;
         Ok(ids)
+    }
+
+    pub fn offline_track_item(&self, track_id: u64) -> Result<Option<Value>, StoreError> {
+        let connection = self.lock();
+        let text: Option<String> = connection
+            .query_row(
+                &format!(
+                    "SELECT item FROM offline_collection_items
+                     WHERE track_id = ?1 AND NOT is_video
+                     UNION ALL
+                     SELECT item FROM favorites
+                     WHERE kind = '{}' AND CAST(item_id AS INTEGER) = ?1
+                     LIMIT 1",
+                    FavoriteKind::Track.as_str()
+                ),
+                params![track_id as i64],
+                |row| row.get(0),
+            )
+            .optional()?;
+        Ok(text.and_then(|text| serde_json::from_str(&text).ok()))
     }
 }

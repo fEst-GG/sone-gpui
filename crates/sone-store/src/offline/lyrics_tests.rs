@@ -99,3 +99,14 @@ fn another_account_starts_without_stored_lyrics() {
 
     assert_eq!(store.offline_lyrics(5).unwrap(), None);
 }
+
+#[test]
+fn the_stored_item_of_a_track_comes_from_its_collection_or_the_favorites() {
+    let store = open_store();
+    enable(&store, &OfflineCollection::Album(7), &[5]);
+    assert_eq!(
+        store.offline_track_item(5).unwrap(),
+        Some(serde_json::json!({ "id": 5 }))
+    );
+    assert_eq!(store.offline_track_item(6).unwrap(), None);
+}
