@@ -4,6 +4,7 @@ mod confirm_prompt;
 mod section;
 mod select;
 mod setting_row;
+mod status_banner;
 mod switch;
 #[cfg(test)]
 mod tests;
@@ -19,6 +20,7 @@ pub use confirm_prompt::ConfirmPrompt;
 pub use section::{render_description, render_section_header};
 pub use select::{Select, SelectOption};
 pub use setting_row::{SettingGroup, SettingRow};
+pub use status_banner::{render_status_banner, BannerTone};
 pub use switch::Switch;
 pub use text_field::TextField;
 

@@ -6,8 +6,10 @@ use gpui_kit::*;
 use sone_services::overlay::OverlayStatus;
 
 use super::{Field, OverlayTab};
-use crate::appearance::{DerivedTheme, TypeRole};
-use crate::settings_sheet::controls::{ActionButton, ButtonKind, TextField};
+use crate::appearance::DerivedTheme;
+use crate::settings_sheet::controls::{
+    render_status_banner, ActionButton, BannerTone, ButtonKind, TextField,
+};
 use crate::settings_sheet::network::render_label;
 use crate::signal_path::MONO;
 
@@ -37,58 +39,13 @@ impl OverlayTab {
         theme: &DerivedTheme,
     ) -> Div {
         let (message, tone) = match (status, is_enabled) {
-            (OverlayStatus::Failed { .. }, _) => ("Server error", theme.error),
-            (OverlayStatus::Running { .. }, _) => ("Running", theme.accent),
-            (OverlayStatus::Stopped, true) => ("Starting…", theme.text_muted),
-            (OverlayStatus::Stopped, false) => ("Stopped", theme.text_muted),
+            (OverlayStatus::Failed { .. }, _) => ("Server error", BannerTone::Error),
+            (OverlayStatus::Running { .. }, _) => ("Running", BannerTone::Active),
+            (OverlayStatus::Stopped, true) => ("Starting…", BannerTone::Idle),
+            (OverlayStatus::Stopped, false) => ("Stopped", BannerTone::Idle),
         };
-        let is_active = matches!(
-            status,
-            OverlayStatus::Running { .. } | OverlayStatus::Failed { .. }
-        );
-        let surface = match (status, is_active) {
-            (OverlayStatus::Failed { .. }, _) => (theme.error.alpha(0.1), theme.error.alpha(0.25)),
-            (_, true) => (theme.accent.alpha(0.1), theme.accent.alpha(0.2)),
-            (_, false) => (theme.bg_inset, theme.border_subtle),
-        };
-        let dot = match is_active {
-            true => tone,
-            false => theme.text_faint,
-        };
-        div()
-            .debug_selector(|| "overlay-banner".into())
-            .flex()
-            .items_center()
-            .gap(px(10.))
-            .mb_4()
-            .px(px(13.))
-            .py(px(11.))
-            .rounded(px(11.))
-            .border_1()
-            .border_color(surface.1)
-            .bg(surface.0)
-            .child(div().size(px(8.)).flex_shrink_0().rounded_full().bg(dot))
-            .child(
-                div()
-                    .min_w_0()
-                    .overflow_hidden()
-                    .text_ellipsis()
-                    .whitespace_nowrap()
-                    .font_family(MONO)
-                    .text_size(px(12.))
-                    .text_color(theme.text_secondary)
-                    .child(address),
-            )
-            .child(
-                div()
-                    .debug_selector(|| "overlay-banner-message".into())
-                    .ml_auto()
-                    .flex_shrink_0()
-                    .text_size(px(11.))
-                    .font_weight(TypeRole::LabelLarge.emphasized_weight())
-                    .text_color(tone)
-                    .child(message),
-            )
+        let selectors = ("overlay-banner", "overlay-banner-message");
+        render_status_banner(selectors, address, message, tone, theme)
     }
 
     fn render_url(&self, url: String, theme: &DerivedTheme, cx: &mut Context<Self>) -> Div {
