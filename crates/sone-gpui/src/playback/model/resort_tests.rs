@@ -1,5 +1,6 @@
 use super::tests::{
-    advance_to, current_id, ids, make_playing_model, make_source, make_tracks, FakeRandom,
+    advance_to, current_id, ids, is_reachable, make_playing_model, make_source, make_tracks,
+    FakeRandom,
 };
 use super::*;
 
@@ -76,4 +77,28 @@ fn a_shuffled_queue_keeps_its_order_and_unshuffles_into_the_new_one() {
 
     model.toggle_shuffle(&mut FakeRandom);
     assert_eq!(ids(model.context()), [4, 3, 2]);
+}
+
+#[test]
+fn stepping_back_after_a_sort_keeps_the_new_source_order() {
+    let mut model = make_playing_model(&[1, 2, 3, 4]);
+    advance_to(&mut model, AdvanceOptions::default());
+
+    follow(&mut model, &[4, 3, 2, 1]);
+    model.step_back(&is_reachable);
+
+    assert_eq!(current_id(&model), Some(1));
+    assert_eq!(ids(&model.source().unwrap().tracks), [4, 3, 2, 1]);
+}
+
+#[test]
+fn a_rollback_after_a_sort_keeps_the_new_source_order() {
+    let mut model = make_playing_model(&[1, 2, 3, 4]);
+    advance_to(&mut model, AdvanceOptions::default());
+
+    follow(&mut model, &[4, 3, 2, 1]);
+    model.roll_back_play();
+
+    assert_eq!(current_id(&model), Some(1));
+    assert_eq!(ids(&model.source().unwrap().tracks), [4, 3, 2, 1]);
 }

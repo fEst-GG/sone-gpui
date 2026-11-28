@@ -2,15 +2,37 @@ use std::collections::{HashMap, HashSet, VecDeque};
 
 use tidal_client::tidal_api::TidalTrack;
 
-use super::{QueueEntry, QueueModel};
+use std::sync::Arc;
+
+use super::{QueueEntry, QueueModel, SharedSource, SourceList};
 
 impl QueueModel {
     pub fn follow_source_order(&mut self, kind: &str, source_id: &str, order: &[TidalTrack]) {
-        let source = self.context_source.as_mut().or(self.source.as_mut());
+        let source = self.context_source.as_ref().or(self.source.as_ref());
         let Some(source) = source.filter(|list| list.source.is_from(kind, source_id)) else {
             return;
         };
-        sort_by_order(&mut std::sync::Arc::make_mut(source).tracks, order, None);
+        let mut sorted_source = SourceList::clone(source);
+        sort_by_order(&mut sorted_source.tracks, order, None);
+        let sorted_source = Arc::new(sorted_source);
+        let mut replace = |slot: &mut Option<SharedSource>| {
+            if slot
+                .as_ref()
+                .is_some_and(|list| list.source.is_from(kind, source_id))
+            {
+                *slot = Some(Arc::clone(&sorted_source));
+            }
+        };
+        replace(&mut self.source);
+        replace(&mut self.context_source);
+        let played = self.current.iter_mut().chain(self.history.iter_mut());
+        for played in played {
+            replace(&mut played.source);
+            replace(&mut played.context_source);
+        }
+        if let Some(checkpoint) = self.checkpoint.as_mut() {
+            checkpoint.replace_sources(&mut replace);
+        }
         let upcoming_entries = match self.is_shuffled {
             true => self.original.as_mut(),
             false => Some(&mut self.context),

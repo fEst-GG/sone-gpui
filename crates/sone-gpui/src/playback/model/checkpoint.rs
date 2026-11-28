@@ -28,6 +28,24 @@ pub enum Rollback {
     Direct(QueueEntry),
 }
 
+impl PlayCheckpoint {
+    pub(super) fn replace_sources(&mut self, replace: &mut impl FnMut(&mut Option<SharedSource>)) {
+        replace(&mut self.sources.0);
+        replace(&mut self.sources.1);
+        if let Some(previous) = self.previous.as_mut() {
+            replace(&mut previous.source);
+            replace(&mut previous.context_source);
+        }
+        if let PlayOrigin::StepBack {
+            history_entry: Some(entry),
+        } = &mut self.origin
+        {
+            replace(&mut entry.source);
+            replace(&mut entry.context_source);
+        }
+    }
+}
+
 impl QueueModel {
     pub(super) fn sources(&self) -> Sources {
         (self.source.clone(), self.context_source.clone())
