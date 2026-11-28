@@ -10,7 +10,7 @@ use tokio::net::TcpListener;
 
 use super::lastfm::AudioscrobblerProvider;
 use super::listenbrainz::ListenBrainzProvider;
-use super::{AuthErrorNotifier, ScrobbleManager, ScrobbleProvider, ScrobbleTrack};
+use super::{AuthErrorNotifier, ScrobbleManager, ScrobbleProvider, ScrobbleResult, ScrobbleTrack};
 
 struct FakeServer {
     url: String,
@@ -382,4 +382,66 @@ async fn a_late_rejection_from_a_replaced_provider_does_not_reject_its_replaceme
 
     assert!(fixture.notifier.names().is_empty());
     assert!(!manager.is_rejected("lastfm"));
+}
+
+struct FakeLibrefmProvider {
+    calls: Arc<tokio::sync::Notify>,
+}
+
+#[async_trait::async_trait]
+impl ScrobbleProvider for FakeLibrefmProvider {
+    fn name(&self) -> &str {
+        "librefm"
+    }
+    fn is_authenticated(&self) -> bool {
+        true
+    }
+    fn max_batch_size(&self) -> usize {
+        50
+    }
+    async fn username(&self) -> Option<String> {
+        None
+    }
+    async fn now_playing(&self, _: &ScrobbleTrack) -> ScrobbleResult {
+        ScrobbleResult::AuthError("rejected".into())
+    }
+    async fn scrobble(&self, _: &[ScrobbleTrack]) -> ScrobbleResult {
+        self.calls.notify_one();
+        ScrobbleResult::AuthError("rejected".into())
+    }
+}
+
+#[tokio::test]
+async fn a_reconnect_is_not_held_up_by_a_librefm_recheck() {
+    let mut fixture = make_fixture();
+    fixture.manager = fixture
+        .manager
+        .with_auth_recheck_delay(Duration::from_secs(3600));
+    let calls = Arc::new(tokio::sync::Notify::new());
+    fixture
+        .manager
+        .add_provider(Box::new(FakeLibrefmProvider {
+            calls: calls.clone(),
+        }))
+        .await;
+
+    let dispatch = fixture.manager.dispatch_scrobble(make_track());
+    let reconnect = async {
+        calls.notified().await;
+        let replacement = FakeLibrefmProvider {
+            calls: Arc::new(tokio::sync::Notify::new()),
+        };
+        fixture.manager.add_provider(Box::new(replacement)).await;
+    };
+    let outcome = tokio::time::timeout(Duration::from_secs(10), async {
+        tokio::select! {
+            _ = dispatch => panic!("the recheck delay elapsed"),
+            _ = reconnect => {}
+        }
+    })
+    .await;
+    assert!(
+        outcome.is_ok(),
+        "the reconnect waited for the recheck delay"
+    );
 }

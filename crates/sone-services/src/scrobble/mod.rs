@@ -179,7 +179,7 @@ struct Rejections {
 const LIBREFM_RECHECK_DELAY: Duration = Duration::from_secs(2);
 
 pub struct ScrobbleManager {
-    providers: RwLock<Vec<Box<dyn ScrobbleProvider>>>,
+    providers: RwLock<Vec<Arc<dyn ScrobbleProvider>>>,
     queue: queue::ScrobbleQueue,
     current_track: Arc<Mutex<Option<TrackPlayback>>>,
     notifier: Arc<dyn AuthErrorNotifier>,
@@ -217,7 +217,7 @@ impl ScrobbleManager {
         // Remove existing provider with the same name
         let name = provider.name().to_string();
         providers.retain(|p| p.name() != name);
-        providers.push(provider);
+        providers.push(Arc::from(provider));
         self.forget_rejection(&name);
     }
 
@@ -283,6 +283,12 @@ impl ScrobbleManager {
         }
         tokio::time::sleep(self.auth_recheck_delay).await;
         call().await
+    }
+
+    async fn find_provider(&self, name: &str) -> Option<(Arc<dyn ScrobbleProvider>, u64)> {
+        let providers = self.providers.read().await;
+        let provider = providers.iter().find(|p| p.name() == name)?.clone();
+        Some((provider, self.generation(name)))
     }
 
     async fn authenticated_names(&self) -> Vec<String> {
@@ -468,19 +474,12 @@ impl ScrobbleManager {
                 self.queue.push(&name, track.clone()).await;
                 continue;
             }
-            // Acquire, call, and drop the lock per-provider.
-            // The scrobble() call returns a boxed future (async_trait);
-            // we must await it while still borrowing the guard, but a read
-            // lock is cheap and only blocks writers briefly.
-            let providers = self.providers.read().await;
-            let Some(provider) = providers.iter().find(|p| p.name() == name) else {
+            let Some((provider, generation)) = self.find_provider(&name).await else {
                 continue;
             };
-            let generation = self.generation(&name);
             let result = self
                 .call_confirming_auth(&name, || provider.scrobble(std::slice::from_ref(&track)))
                 .await;
-            drop(providers);
 
             match result {
                 ScrobbleResult::Ok => {
@@ -542,39 +541,22 @@ impl ScrobbleManager {
                 chunk_idx += 1;
                 let tracks: Vec<ScrobbleTrack> = chunk.iter().map(|(t, _)| t.clone()).collect();
 
-                // Acquire lock, find provider, drop lock before network call
-                let provider_exists = {
-                    let providers = self.providers.read().await;
-                    providers.iter().any(|p| p.name() == provider_name)
-                };
-                if !provider_exists {
+                let Some((provider, generation)) = self.find_provider(provider_name).await else {
                     // Provider removed — requeue this chunk and all remaining
                     failed.extend(chunk.iter().cloned());
                     for remaining in &chunks[chunk_idx..] {
                         failed.extend(remaining.iter().cloned());
                     }
                     break;
-                }
+                };
 
-                let (generation, result) = {
-                    let providers = self.providers.read().await;
-                    let provider = providers
-                        .iter()
-                        .find(|p| p.name() == provider_name)
-                        .unwrap();
-                    let generation = self.generation(provider_name);
-                    let result = self
-                        .call_confirming_auth(provider_name, || async {
-                            tokio::time::timeout(
-                                Duration::from_secs(15),
-                                provider.scrobble(&tracks),
-                            )
+                let result = self
+                    .call_confirming_auth(provider_name, || async {
+                        tokio::time::timeout(Duration::from_secs(15), provider.scrobble(&tracks))
                             .await
                             .unwrap_or_else(|_| ScrobbleResult::Retryable("timed out".into()))
-                        })
-                        .await;
-                    (generation, result)
-                };
+                    })
+                    .await;
 
                 match result {
                     ScrobbleResult::Ok => {
@@ -620,11 +602,9 @@ impl ScrobbleManager {
             if self.is_rejected(&name) {
                 continue;
             }
-            let providers = self.providers.read().await;
-            let Some(provider) = providers.iter().find(|p| p.name() == name) else {
+            let Some((provider, generation)) = self.find_provider(&name).await else {
                 continue;
             };
-            let generation = self.generation(&name);
             let result = self
                 .call_confirming_auth(&name, || async {
                     tokio::time::timeout(Duration::from_secs(5), provider.now_playing(track))
@@ -632,7 +612,6 @@ impl ScrobbleManager {
                         .unwrap_or_else(|_| ScrobbleResult::Retryable("timed out".into()))
                 })
                 .await;
-            drop(providers);
 
             match result {
                 ScrobbleResult::Ok => {
