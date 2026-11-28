@@ -7,7 +7,7 @@ use tidal_client::tidal_api::TidalTrack;
 use tokio::sync::oneshot;
 
 use super::frames::FrameSlot;
-use super::stream::{describe_start_failure, UNAVAILABLE_MESSAGE};
+use super::stream::{describe_failure, UNAVAILABLE_MESSAGE};
 use super::VideoPlayer;
 use crate::backend::AppState;
 use crate::pages::item::magazine_data;
@@ -95,7 +95,7 @@ pub(super) async fn start_playback(
     .map_err(|_| UNAVAILABLE_MESSAGE.to_string())?;
     match start_result.await {
         Ok(Ok(())) => Ok(()),
-        Ok(Err(message)) => Err(describe_start_failure(&message).to_string()),
+        Ok(Err(message)) => Err(describe_failure(&message).to_string()),
         Err(_) => Err(UNAVAILABLE_MESSAGE.to_string()),
     }
 }

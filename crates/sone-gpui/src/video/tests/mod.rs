@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use sone_audio::video::{VideoFrame, VideoSink};
 use tidal_client::tidal_api::TidalTrack;
 
-use super::stream::PROTECTED_MESSAGE;
+use super::stream::{PROTECTED_MESSAGE, PROXY_MESSAGE};
 use super::{VideoPlayer, VideoStatus, VideoView};
 use crate::backend::AppState;
 use crate::collection::test_support::{connect_library, wait_until};
@@ -221,4 +221,29 @@ fn engine_events_end_or_fail_only_a_running_video(cx: &mut TestAppContext) {
     report_failure(cx);
 
     assert_eq!(read_status(cx), Some(VideoStatus::Failed));
+}
+
+#[gpui_kit::test]
+fn a_proxy_turned_on_mid_video_says_so(cx: &mut TestAppContext) {
+    let (server, player, cx) = open_view(cx);
+    serve_clear_video(&server);
+    open_video(cx, VideoStatus::Playing);
+    let payload = json!({
+        "kind": "playback_error",
+        "message": "proxy blocked: the video demuxer fetches its segments past the proxy",
+    });
+
+    player.update(cx, |_, cx| {
+        cx.emit(PipelineFailed {
+            payload: payload.to_string(),
+        })
+    });
+    cx.run_until_parked();
+
+    let message = find_video_player(cx).read_with(cx, |video_player, _| {
+        video_player
+            .session()
+            .and_then(|session| session.message().cloned())
+    });
+    assert_eq!(message.as_deref(), Some(PROXY_MESSAGE));
 }

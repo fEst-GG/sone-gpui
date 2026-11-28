@@ -20,7 +20,7 @@ use crate::playback::{PipelineFailed, PipelineFinished, PlaybackRequested, Playe
 use frames::{FrameSignal, FrameSlot};
 use session::TransportCommand;
 pub use session::{VideoSession, VideoStatus};
-use stream::{resolve_video_uri, UNAVAILABLE_MESSAGE};
+use stream::{describe_failure, resolve_video_uri, UNAVAILABLE_MESSAGE};
 use surface::VideoSurface;
 use tasks::start_playback;
 pub use view::VideoView;
@@ -59,8 +59,8 @@ impl VideoPlayer {
             cx.subscribe(&player, |this, _, _: &PlaybackRequested, _| {
                 this.lookup_task = None;
             }),
-            cx.subscribe(&player, |this, _, _: &PipelineFailed, cx| {
-                this.fail(UNAVAILABLE_MESSAGE, cx);
+            cx.subscribe(&player, |this, _, event: &PipelineFailed, cx| {
+                this.fail(describe_failure(&event.payload), cx);
             }),
             cx.subscribe(&player, |this, _, _: &PipelineFinished, cx| {
                 this.end(cx);

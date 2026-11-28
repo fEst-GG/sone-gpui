@@ -4,7 +4,7 @@ const VIDEO_QUALITY: &str = "HIGH";
 const PROXY_REFUSAL: &str = "proxy blocked";
 pub(super) const PROTECTED_MESSAGE: &str = "This video is protected and can't be played";
 pub(super) const UNAVAILABLE_MESSAGE: &str = "This video can't be played right now";
-const PROXY_MESSAGE: &str = "Videos can't be played through a proxy";
+pub(super) const PROXY_MESSAGE: &str = "Videos can't be played through a proxy";
 
 pub(super) async fn resolve_video_uri(
     client: TidalClient,
@@ -27,9 +27,9 @@ pub(super) async fn resolve_video_uri(
     Ok(info.url().to_string())
 }
 
-pub(super) fn describe_start_failure(message: &str) -> &'static str {
-    log::warn!("[video] playback did not start: {message}");
-    match message.starts_with(PROXY_REFUSAL) {
+pub(super) fn describe_failure(message: &str) -> &'static str {
+    log::warn!("[video] playback failed: {message}");
+    match message.contains(PROXY_REFUSAL) {
         true => PROXY_MESSAGE,
         false => UNAVAILABLE_MESSAGE,
     }
