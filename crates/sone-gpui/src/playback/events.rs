@@ -4,7 +4,7 @@ use sone_core::SoneError;
 use super::failure::DEVICE_BUSY;
 use super::model::AdvanceOptions;
 use super::notices::{describe_audio_error, show_audio_notice};
-use super::{AudioEvent, PipelineFailed, PipelineFinished, Player};
+use super::{AudioEvent, PipelineFailed, PipelineFinished, Player, Seeked};
 use crate::signal_path::SignalPathPanel;
 use crate::toast::{ToastKind, Toaster};
 
@@ -34,7 +34,8 @@ impl Player {
     fn finish_start(&mut self, cx: &mut Context<Self>) {
         if let Some(message) = self.start_error.take() {
             log::error!("[playback] audio error while starting: {message}");
-            if !self.replay_from_network(0., cx) {
+            let position_secs = self.resume_position_secs.unwrap_or(0.);
+            if !self.replay_from_network(position_secs, cx) {
                 self.stop(cx);
             }
             return;
@@ -44,7 +45,7 @@ impl Player {
         self.stream_info = self.pending_stream_info.take();
         self.report_started(cx);
         if let Some(position_secs) = self.resume_position_secs.take() {
-            self.seek(position_secs, cx);
+            cx.emit(Seeked { position_secs });
         }
         if self.is_playing {
             self.send_audio_command(cx, |audio_player| audio_player.resume());
@@ -66,9 +67,9 @@ impl Player {
         }
         let is_playing = self.is_playing;
         self.should_keep_play = true;
+        self.resume_position_secs = (position_secs > 0.).then_some(position_secs);
         self.start_current(false, cx);
         self.is_playing = is_playing;
-        self.resume_position_secs = (position_secs > 0.).then_some(position_secs);
         true
     }
 

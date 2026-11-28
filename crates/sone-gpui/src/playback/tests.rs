@@ -246,9 +246,15 @@ fn a_rejected_session_does_not_hand_its_queue_to_another_user(cx: &mut TestAppCo
 fn a_superseded_play_is_never_sent_to_the_audio_thread() {
     let queue = super::AudioCommandQueue::for_tests();
     queue.supersede(2);
-    queue.play(1, "old".into(), 1.);
-    queue.play(2, "new".into(), 1.);
-    assert_eq!(queue.calls(), [AudioCall::Play { uri: "new".into() }]);
+    queue.play(1, "old".into(), 1., None);
+    queue.play(2, "new".into(), 1., None);
+    assert_eq!(
+        queue.calls(),
+        [AudioCall::Play {
+            uri: "new".into(),
+            start_secs: None
+        }]
+    );
 }
 
 #[gpui_kit::test]

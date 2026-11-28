@@ -51,6 +51,7 @@ impl EventSink for ChannelEventSink {
 pub enum AudioCall {
     Play {
         uri: String,
+        start_secs: Option<f32>,
     },
     PlayVideo {
         uri: String,
@@ -88,7 +89,7 @@ pub enum AudioCall {
 
 trait PlayTarget {
     fn set_normalization_gain(&self, gain: f64) -> Result<(), String>;
-    fn play_url(&self, uri: &str) -> Result<(), String>;
+    fn play_url(&self, uri: &str, start_secs: Option<f32>) -> Result<(), String>;
 }
 
 impl PlayTarget for AudioPlayer {
@@ -96,8 +97,8 @@ impl PlayTarget for AudioPlayer {
         AudioPlayer::set_normalization_gain(self, gain)
     }
 
-    fn play_url(&self, uri: &str) -> Result<(), String> {
-        AudioPlayer::play_url(self, uri, None)
+    fn play_url(&self, uri: &str, start_secs: Option<f32>) -> Result<(), String> {
+        AudioPlayer::play_url(self, uri, start_secs)
     }
 }
 
@@ -108,12 +109,13 @@ impl PlayTarget for RecordingTarget {
         Ok(())
     }
 
-    fn play_url(&self, uri: &str) -> Result<(), String> {
+    fn play_url(&self, uri: &str, start_secs: Option<f32>) -> Result<(), String> {
         self.0
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .push(AudioCall::Play {
                 uri: uri.to_string(),
+                start_secs,
             });
         Ok(())
     }
@@ -125,6 +127,7 @@ struct PlayJob {
     generation: u64,
     uri: String,
     norm_gain: f64,
+    start_secs: Option<f32>,
 }
 
 impl PlayJob {
@@ -134,7 +137,7 @@ impl PlayJob {
         }
         let result = target
             .set_normalization_gain(self.norm_gain)
-            .and_then(|()| target.play_url(&self.uri));
+            .and_then(|()| target.play_url(&self.uri, self.start_secs));
         let _ = self.events.send(AudioEvent::PlayStarted {
             generation: self.generation,
             result: result.clone(),
@@ -301,13 +304,14 @@ impl AudioCommandQueue {
         }
     }
 
-    pub fn play(&self, generation: u64, uri: String, norm_gain: f64) {
+    pub fn play(&self, generation: u64, uri: String, norm_gain: f64, start_secs: Option<f32>) {
         let job = PlayJob {
             latest_generation: Arc::clone(&self.latest_generation),
             events: self.events.clone(),
             generation,
             uri,
             norm_gain,
+            start_secs,
         };
         match &self.recorded {
             Some(calls) => {

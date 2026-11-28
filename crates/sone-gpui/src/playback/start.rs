@@ -83,6 +83,7 @@ impl Player {
                         generation,
                         stream.uri,
                         gain.norm_gain,
+                        this.resume_position_secs,
                     );
                 }
             })

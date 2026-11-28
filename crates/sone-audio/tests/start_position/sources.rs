@@ -1,0 +1,80 @@
+use std::collections::HashMap;
+use std::io::{BufRead, BufReader, Write};
+use std::net::TcpListener;
+use std::sync::Arc;
+
+use sone_audio::local_media::{MediaOpener, MediaReader};
+
+pub fn serve(files: HashMap<String, Vec<u8>>) -> u16 {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback");
+    let port = listener.local_addr().expect("local addr").port();
+    let files = Arc::new(files);
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let files = Arc::clone(&files);
+            std::thread::spawn(move || {
+                let mut reader = BufReader::new(&stream);
+                let mut line = String::new();
+                let mut path = None;
+                let mut range_start = None;
+                while reader.read_line(&mut line).map(|n| n > 2).unwrap_or(false) {
+                    if path.is_none() {
+                        path = line.split_whitespace().nth(1).map(str::to_string);
+                    }
+                    let lowercase_line = line.to_ascii_lowercase();
+                    if let Some(range) = lowercase_line.strip_prefix("range: bytes=") {
+                        range_start = range.split('-').next().and_then(|s| s.parse().ok());
+                    }
+                    line.clear();
+                }
+                let mut stream = &stream;
+                let Some(body) = path.and_then(|path| files.get(&path)) else {
+                    let _ = stream.write_all(
+                        b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                    );
+                    return;
+                };
+                let head = match range_start {
+                    Some(start) => format!(
+                        "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes {start}-{}/{}\r\n",
+                        body.len() - 1,
+                        body.len()
+                    ),
+                    None => "HTTP/1.1 200 OK\r\n".to_string(),
+                };
+                let part = &body[range_start.unwrap_or(0).min(body.len())..];
+                let head = format!(
+                    "{head}Content-Length: {}\r\nAccept-Ranges: bytes\r\n\
+                     Content-Type: application/octet-stream\r\nConnection: close\r\n\r\n",
+                    part.len()
+                );
+                let _ = stream.write_all(head.as_bytes());
+                let _ = stream.write_all(part);
+            });
+        }
+    });
+    port
+}
+
+pub struct MemoryOpener(pub Vec<u8>);
+
+struct MemoryReader(Vec<u8>);
+
+impl MediaOpener for MemoryOpener {
+    fn open(&self, _: &str) -> Result<Box<dyn MediaReader>, String> {
+        Ok(Box::new(MemoryReader(self.0.clone())))
+    }
+}
+
+impl MediaReader for MemoryReader {
+    fn size_bytes(&self) -> u64 {
+        self.0.len() as u64
+    }
+
+    fn read_at(&mut self, offset: u64, buffer: &mut [u8]) -> Result<usize, String> {
+        let start = (offset as usize).min(self.0.len());
+        let count = buffer.len().min(self.0.len() - start);
+        buffer[..count].copy_from_slice(&self.0[start..start + count]);
+        Ok(count)
+    }
+}

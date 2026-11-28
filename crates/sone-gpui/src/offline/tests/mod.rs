@@ -4,6 +4,7 @@ mod media_keys;
 mod pages;
 mod playback;
 mod reports;
+mod resume;
 mod retries;
 mod seeking;
 

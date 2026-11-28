@@ -40,7 +40,8 @@ impl Player {
             "[playback] track {track_id} did not start: {}",
             error.log_safe()
         );
-        if self.replay_from_network(0., cx) {
+        let position_secs = self.resume_position_secs.unwrap_or(0.);
+        if self.replay_from_network(position_secs, cx) {
             return;
         }
         if error.is_rate_limited() {
@@ -141,9 +142,12 @@ impl Player {
             cx.background_executor().timer(DEVICE_RETRY_DELAY).await;
             this.update(cx, |this, cx| {
                 if this.play_generation == generation && this.is_starting {
-                    AppState::global(cx)
-                        .audio_commands
-                        .play(generation, uri, norm_gain);
+                    AppState::global(cx).audio_commands.play(
+                        generation,
+                        uri,
+                        norm_gain,
+                        this.resume_position_secs,
+                    );
                 }
             })
             .ok();

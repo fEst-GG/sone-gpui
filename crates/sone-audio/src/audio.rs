@@ -457,6 +457,7 @@ fn shutdown_writer(
 }
 
 const WRITER_REAP_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(1000);
+const PREROLL_TIMEOUT: gst::ClockTime = gst::ClockTime::from_seconds(10);
 
 /// Gives writers that missed their shutdown deadline a bounded chance to exit
 /// before the device is opened again. Their stop flag is already set, so a
@@ -549,7 +550,6 @@ impl PlaybackBackend {
     }
 
     /// The backend's GStreamer pipeline. Both variants own a `gst::Pipeline`.
-    #[allow(dead_code)]
     fn pipeline(&self) -> &gst::Pipeline {
         match self {
             PlaybackBackend::Normal { pipeline, .. }
@@ -2168,14 +2168,46 @@ fn direct_alsa_seek(
     result
 }
 
+struct PendingStart {
+    generation: u64,
+    position_secs: f32,
+    is_playing: bool,
+    has_prerolled: bool,
+}
+
+fn send_after_preroll(
+    pipeline: &gst::Pipeline,
+    commands: &mpsc::Sender<AudioCommand>,
+    command: AudioCommand,
+) {
+    let pipeline = pipeline.clone();
+    let commands = commands.clone();
+    std::thread::spawn(move || loop {
+        let (result, current, pending) = pipeline.state(PREROLL_TIMEOUT);
+        log::debug!("[audio] start: preroll {result:?} {current:?} {pending:?}");
+        if result != Ok(gst::StateChangeSuccess::Async) {
+            let _ = commands.send(command);
+            return;
+        }
+    });
+}
+
+fn seek_accurately(pipeline: &gst::Pipeline, position_secs: f32) -> Result<(), String> {
+    let pos = gst::ClockTime::from_nseconds((position_secs as f64 * 1_000_000_000.0) as u64);
+    // ACCURATE, not KEY_UNIT: on DASH a key-unit seek snaps back to the
+    // segment start (seconds early).
+    pipeline
+        .seek_simple(gst::SeekFlags::FLUSH | gst::SeekFlags::ACCURATE, pos)
+        .map_err(|e| format!("Seek failed: {e}"))
+}
+
 // ── Audio command protocol ─────────────────────────────────────────────
 
 enum AudioCommand {
     PlayUrl {
         uri: String,
-        /// Where the new pipeline should start. `None` is a normal track start;
-        /// `Some` is a rebuild that has to resume where the torn-down pipeline
-        /// was, which is how a mid-track route change stays inaudible.
+        /// Where the new pipeline should start. `Some` keeps it paused until
+        /// the seek to that position has settled, so nothing before it is heard.
         start_secs: Option<f32>,
         video_sink: Option<Arc<dyn VideoSink>>,
         reply: Reply<Result<(), String>>,
@@ -2201,12 +2233,11 @@ enum AudioCommand {
         position_secs: f32,
         reply: Reply<Result<(), String>>,
     },
-    /// Posted by a DirectAlsa rebuild's preroll waiter: the seek back to where
-    /// the torn-down pipeline was. Abandoned if `generation` is no longer
-    /// current.
-    ResumeSeek {
+    SeekToStart {
         generation: u64,
-        position_secs: f32,
+    },
+    FinishStart {
+        generation: u64,
     },
     GetPosition {
         reply: Reply<Result<f32, String>>,
@@ -2361,6 +2392,8 @@ impl AudioPlayer {
             let mut current_volume: f64 = 1.0;
             let mut current_norm_gain: f64 = 1.0;
             let mut track_generation: u64 = 0;
+            let mut pending_start: Option<PendingStart> = None;
+            let mut start_generation: u64 = 0;
             // 2b: under `concat` (adjust-base=true), `query_position(TIME)` re-bases
             // to ~0 at each track boundary — it is per-track, NOT cumulative. So the
             // 2a `position_offset_ns` capture/subtract mechanism is gone (C2).
@@ -2436,6 +2469,11 @@ impl AudioPlayer {
                         video_sink,
                         reply,
                     } => {
+                        pending_start = None;
+                        let start_state = match start_secs {
+                            Some(_) => gst::State::Paused,
+                            None => gst::State::Playing,
+                        };
                         let result = (|| -> Result<(), String> {
                             // ── Teardown old backend (GStreamer pipeline only) ──
                             if let Some(old_backend) = backend.take() {
@@ -2680,7 +2718,7 @@ impl AudioPlayer {
                                         })?;
 
                                     // Start pipeline directly — errors come via bus watcher
-                                    pipe.set_state(gst::State::Playing)
+                                    pipe.set_state(start_state)
                                         .map_err(|e| format!("Failed to start playback: {e}"))?;
 
                                     // Bus watcher: decode errors + EOS → forward to writer
@@ -3020,7 +3058,7 @@ impl AudioPlayer {
                                     }
                                 });
 
-                                pipe.set_state(gst::State::Playing)
+                                pipe.set_state(start_state)
                                     .map_err(|e| format!("Failed to start playback: {e}"))?;
 
                                 // Bus watcher (normal mode). 2b: the StreamStart arm
@@ -3155,93 +3193,26 @@ impl AudioPlayer {
                                 current_branch = Some((uridecodebin, branch_queue));
                             }
 
-                            // Resume where the torn-down pipeline was. Only a
-                            // rebuild passes `Some`, so an ordinary track start
-                            // reaches none of this.
-                            //
-                            // The wait is the load-bearing half. Both paths above
-                            // call `set_state(Playing)` and fall straight through,
-                            // and a seek issued against a pipeline that has not
-                            // prerolled is silently dropped — measured, not
-                            // assumed — which looks exactly like this feature
-                            // working while every track restarts at 0:00.
-                            // `state()` returns once the asynchronous state change
-                            // has settled, and that is the first moment a seek is
-                            // accepted.
-                            //
-                            // It waits on a thread of its own because the worker is
-                            // the sole receiver of its own command channel: waiting
-                            // here froze play/pause, next/prev, seek, position
-                            // polling and MPRIS for the whole bound — and against an
-                            // unreachable proxy, which is precisely what enabling a
-                            // proxy invites, it ran the bound out in full and the
-                            // seek was refused anyway. Off-thread the bound costs
-                            // the UI nothing, so it stays generous enough for a slow
-                            // link to finish prerolling.
+                            // A seek sent before the pipeline has prerolled is
+                            // silently dropped, so the start position waits for
+                            // the preroll. The wait runs off the worker, the sole
+                            // receiver of its own command channel.
                             if let Some(position_secs) = start_secs {
-                                let pos = gst::ClockTime::from_nseconds(
-                                    (position_secs as f64 * 1_000_000_000.0) as u64,
-                                );
-                                let seek_to = move |pipeline: &gst::Pipeline| {
-                                    let (ret, cur, pend) =
-                                        pipeline.state(gst::ClockTime::from_seconds(10));
-                                    log::debug!("[audio] resume: preroll {ret:?} {cur:?} {pend:?}");
-                                    if let Err(e) = pipeline.seek_simple(
-                                        gst::SeekFlags::FLUSH | gst::SeekFlags::ACCURATE,
-                                        pos,
-                                    ) {
-                                        log::warn!(
-                                            "[audio] resume at {position_secs}s failed: {e}"
-                                        );
-                                    }
-                                };
-                                match backend.as_ref() {
-                                    Some(PlaybackBackend::Normal { pipeline, .. }) => {
-                                        // A strong ref, so a teardown that beats the
-                                        // preroll only delays the final unref past
-                                        // the NULL the worker already drove it to —
-                                        // where the seek is a refused no-op.
-                                        let pipeline = pipeline.clone();
-                                        std::thread::spawn(move || seek_to(&pipeline));
-                                    }
-                                    Some(PlaybackBackend::DirectAlsa { pipeline, .. }) => {
-                                        // The generation is bumped here, on the
-                                        // worker, because it is worker-local state;
-                                        // only the *publishing* of it waits for the
-                                        // preroll, which is what makes the writer
-                                        // discard the pre-seek chunks in flight.
-                                        track_generation += 1;
-                                        let resume_gen = track_generation;
-                                        let pipeline = pipeline.clone();
-                                        let writer_gen = Arc::clone(&writer_gen);
-                                        let cmd_tx_resume = cmd_tx_worker.clone();
-                                        std::thread::spawn(move || {
-                                            let (ret, cur, pend) =
-                                                pipeline.state(gst::ClockTime::from_seconds(10));
-                                            log::debug!(
-                                                "[audio] resume: preroll {ret:?} {cur:?} {pend:?}"
-                                            );
-                                            // `fetch_max` never walks the generation
-                                            // backwards: if a newer track claimed the
-                                            // writer while this one prerolled, it owns
-                                            // the position and the seek is abandoned.
-                                            if writer_gen.fetch_max(resume_gen, Ordering::AcqRel)
-                                                > resume_gen
-                                            {
-                                                return;
-                                            }
-                                            // The seek itself runs on the worker so its
-                                            // save/restore of `paused` is ordered with
-                                            // Pause and Resume; done here, a Resume
-                                            // landing mid-seek left `paused` set on a
-                                            // playing pipeline.
-                                            let _ = cmd_tx_resume.send(AudioCommand::ResumeSeek {
-                                                generation: resume_gen,
-                                                position_secs,
-                                            });
-                                        });
-                                    }
-                                    None => {}
+                                start_generation += 1;
+                                pending_start = Some(PendingStart {
+                                    generation: start_generation,
+                                    position_secs,
+                                    is_playing: true,
+                                    has_prerolled: false,
+                                });
+                                if let Some(backend) = backend.as_ref() {
+                                    send_after_preroll(
+                                        backend.pipeline(),
+                                        &cmd_tx_worker,
+                                        AudioCommand::SeekToStart {
+                                            generation: start_generation,
+                                        },
+                                    );
                                 }
                             }
                             Ok(())
@@ -3257,6 +3228,11 @@ impl AudioPlayer {
                     }
 
                     AudioCommand::Pause { reply } => {
+                        if let Some(start) = pending_start.as_mut() {
+                            start.is_playing = false;
+                            reply.send(Ok(())).ok();
+                            continue;
+                        }
                         let result = match backend.as_ref() {
                             Some(PlaybackBackend::Normal { pipeline, .. }) => pipeline
                                 .set_state(gst::State::Paused)
@@ -3292,6 +3268,11 @@ impl AudioPlayer {
                     }
 
                     AudioCommand::Resume { reply } => {
+                        if let Some(start) = pending_start.as_mut() {
+                            start.is_playing = true;
+                            reply.send(Ok(())).ok();
+                            continue;
+                        }
                         let result = match backend.as_ref() {
                             Some(PlaybackBackend::Normal { pipeline, .. }) => pipeline
                                 .set_state(gst::State::Playing)
@@ -3310,6 +3291,7 @@ impl AudioPlayer {
                     }
 
                     AudioCommand::Stop { reply } => {
+                        pending_start = None;
                         is_video_active.store(false, Ordering::Release);
                         tearing_down.close();
                         // 2b-A3 (detach matrix): Stop tears down the whole pipeline,
@@ -3430,19 +3412,18 @@ impl AudioPlayer {
                         // at the boundary. Concat re-bases running time per active
                         // segment, so the seek touches only the current track; the next
                         // branch's relationship to concat is unaffected. Leave it armed.
+                        if let Some(start) = pending_start.as_mut() {
+                            start.position_secs = position_secs;
+                            if !start.has_prerolled {
+                                reply.send(Ok(())).ok();
+                                continue;
+                            }
+                            start_generation += 1;
+                            start.generation = start_generation;
+                        }
                         let result = match backend.as_ref() {
                             Some(PlaybackBackend::Normal { pipeline, .. }) => {
-                                let pos = gst::ClockTime::from_nseconds(
-                                    (position_secs as f64 * 1_000_000_000.0) as u64,
-                                );
-                                // ACCURATE, not KEY_UNIT: on DASH a key-unit seek
-                                // snaps back to the segment start (seconds early).
-                                pipeline
-                                    .seek_simple(
-                                        gst::SeekFlags::FLUSH | gst::SeekFlags::ACCURATE,
-                                        pos,
-                                    )
-                                    .map_err(|e| format!("Seek failed: {e}"))
+                                seek_accurately(pipeline, position_secs)
                             }
                             Some(PlaybackBackend::DirectAlsa { pipeline, .. }) => {
                                 track_generation += 1;
@@ -3461,37 +3442,86 @@ impl AudioPlayer {
                             }
                             None => Err("No active pipeline".into()),
                         };
+                        if let (Some(start), Some(backend)) = (&pending_start, backend.as_ref()) {
+                            send_after_preroll(
+                                backend.pipeline(),
+                                &cmd_tx_worker,
+                                AudioCommand::FinishStart {
+                                    generation: start.generation,
+                                },
+                            );
+                        }
                         reply.send(result).ok();
                     }
 
-                    AudioCommand::ResumeSeek {
-                        generation,
-                        position_secs,
-                    } => {
-                        // A seek, stop or new track since the rebuild bumped the
-                        // generation and owns the position now.
-                        if generation == track_generation {
-                            if let Some(PlaybackBackend::DirectAlsa { pipeline, .. }) =
-                                backend.as_ref()
-                            {
-                                if let Err(e) = direct_alsa_seek(
-                                    pipeline,
-                                    position_secs,
-                                    &paused,
-                                    is_video_active
-                                        .load(Ordering::Acquire)
-                                        .then_some(&*is_seek_pending),
-                                    writer_tx.as_ref(),
-                                    &frames_written,
-                                    &current_sample_rate,
-                                ) {
-                                    log::warn!("[audio] resume at {position_secs}s failed: {e}");
-                                }
+                    AudioCommand::SeekToStart { generation } => {
+                        let Some(start) = pending_start
+                            .as_mut()
+                            .filter(|start| start.generation == generation)
+                        else {
+                            continue;
+                        };
+                        start.has_prerolled = true;
+                        let position_secs = start.position_secs;
+                        let result = match backend.as_ref() {
+                            Some(PlaybackBackend::Normal { pipeline, .. }) => {
+                                seek_accurately(pipeline, position_secs)
                             }
+                            Some(PlaybackBackend::DirectAlsa { pipeline, .. }) => direct_alsa_seek(
+                                pipeline,
+                                position_secs,
+                                &paused,
+                                is_video_active
+                                    .load(Ordering::Acquire)
+                                    .then_some(&*is_seek_pending),
+                                writer_tx.as_ref(),
+                                &frames_written,
+                                &current_sample_rate,
+                            ),
+                            None => Ok(()),
+                        };
+                        if let Err(e) = result {
+                            log::warn!("[audio] start at {position_secs}s failed: {e}");
+                        }
+                        if let Some(backend) = backend.as_ref() {
+                            send_after_preroll(
+                                backend.pipeline(),
+                                &cmd_tx_worker,
+                                AudioCommand::FinishStart { generation },
+                            );
+                        }
+                    }
+
+                    AudioCommand::FinishStart { generation } => {
+                        let Some(start) =
+                            pending_start.take_if(|start| start.generation == generation)
+                        else {
+                            continue;
+                        };
+                        let result = match backend.as_ref() {
+                            Some(PlaybackBackend::DirectAlsa { .. }) if !start.is_playing => {
+                                paused.store(true, Ordering::Release);
+                                Ok(())
+                            }
+                            Some(PlaybackBackend::DirectAlsa { pipeline, .. }) => {
+                                paused.store(false, Ordering::Release);
+                                pipeline.set_state(gst::State::Playing).map(|_| ())
+                            }
+                            Some(PlaybackBackend::Normal { pipeline, .. }) if start.is_playing => {
+                                pipeline.set_state(gst::State::Playing).map(|_| ())
+                            }
+                            _ => Ok(()),
+                        };
+                        if let Err(e) = result {
+                            log::warn!("[audio] start did not play: {e}");
                         }
                     }
 
                     AudioCommand::GetPosition { reply } => {
+                        if let Some(start) = &pending_start {
+                            reply.send(Ok(start.position_secs)).ok();
+                            continue;
+                        }
                         let pos = match backend.as_ref() {
                             Some(PlaybackBackend::Normal { pipeline, .. }) => pipeline
                                 .query_position::<gst::ClockTime>()
@@ -3738,12 +3768,15 @@ impl AudioPlayer {
                                 // `AudioPlayer` method, and this thread is the one
                                 // its reply would have to come back through. This is
                                 // the body of the `GetPosition` arm.
-                                let position_secs = match backend.as_ref() {
-                                    Some(PlaybackBackend::Normal { pipeline, .. }) => pipeline
-                                        .query_position::<gst::ClockTime>()
-                                        .map(|pos| pos.nseconds() as f32 / 1_000_000_000.0)
-                                        .unwrap_or(0.0),
-                                    Some(PlaybackBackend::DirectAlsa { .. }) => {
+                                let position_secs = match (&pending_start, backend.as_ref()) {
+                                    (Some(start), _) => start.position_secs,
+                                    (None, Some(PlaybackBackend::Normal { pipeline, .. })) => {
+                                        pipeline
+                                            .query_position::<gst::ClockTime>()
+                                            .map(|pos| pos.nseconds() as f32 / 1_000_000_000.0)
+                                            .unwrap_or(0.0)
+                                    }
+                                    (None, Some(PlaybackBackend::DirectAlsa { .. })) => {
                                         let frames = frames_written.load(Ordering::Relaxed);
                                         let rate = current_sample_rate.load(Ordering::Relaxed);
                                         if rate > 0 {
@@ -3752,7 +3785,7 @@ impl AudioPlayer {
                                             0.0
                                         }
                                     }
-                                    None => 0.0,
+                                    (None, None) => 0.0,
                                 };
                                 log::info!(
                                     "[proxy] route changed mid-track: rebuilding at {position_secs:.1}s"
@@ -3785,8 +3818,9 @@ impl AudioPlayer {
                                 // two would disagree out loud. Queued behind the
                                 // rebuild, so it pauses the pipeline that replaces
                                 // this one.
-                                let resume_paused = match backend.as_ref() {
-                                    Some(PlaybackBackend::Normal { pipeline, .. }) => {
+                                let resume_paused = match (&pending_start, backend.as_ref()) {
+                                    (Some(start), _) => !start.is_playing,
+                                    (None, Some(PlaybackBackend::Normal { pipeline, .. })) => {
                                         // `current_state` alone would read a pipeline
                                         // still prerolling toward PLAYING as paused.
                                         let (_, cur, pending) =
@@ -3794,10 +3828,10 @@ impl AudioPlayer {
                                         cur == gst::State::Paused
                                             && pending == gst::State::VoidPending
                                     }
-                                    Some(PlaybackBackend::DirectAlsa { .. }) => {
+                                    (None, Some(PlaybackBackend::DirectAlsa { .. })) => {
                                         paused.load(Ordering::Acquire)
                                     }
-                                    None => false,
+                                    (None, None) => false,
                                 };
                                 let _ = cmd_tx_worker.send(AudioCommand::PlayUrl {
                                     uri,
