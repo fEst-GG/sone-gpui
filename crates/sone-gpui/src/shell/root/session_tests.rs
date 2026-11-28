@@ -6,7 +6,7 @@ use super::{RootView, Screen};
 use crate::appearance::{apply_theme, DEFAULT_THEME};
 use crate::artwork::pipeline_tests::wait_for_image;
 use crate::artwork::ArtworkCache;
-use crate::collection::test_support::{connect_library, serve_next_stream, wait_until};
+use crate::collection::test_support::{connect_library, wait_until};
 use crate::lyrics::test_support::seed_cached_lyrics;
 use crate::maximized_player::MaximizedPlayer;
 use crate::mini_player::MiniPlayer;
@@ -114,10 +114,7 @@ fn signing_out_closes_the_settings_sheet(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn a_rejected_session_closes_the_player_surfaces_and_forgets_the_lyrics(cx: &mut TestAppContext) {
-    let server = connect_library(cx, |_| {});
-    for _ in 0..4 {
-        serve_next_stream(&server);
-    }
+    let _server = connect_library(cx, |_| {});
     let (root, _sink, _reports, cx) = open_root(cx);
     let player = root.read_with(cx, |root, _| root.player.clone());
     let source = PlaybackSource {
@@ -151,8 +148,7 @@ fn a_rejected_session_closes_the_player_surfaces_and_forgets_the_lyrics(cx: &mut
 
 #[gpui_kit::test]
 fn a_rejected_session_keeps_the_mini_player(cx: &mut TestAppContext) {
-    let server = connect_library(cx, |_| {});
-    serve_next_stream(&server);
+    let _server = connect_library(cx, |_| {});
     let (root, _sink, _reports, cx) = open_root(cx);
     let player = root.read_with(cx, |root, _| root.player.clone());
     let source = PlaybackSource {

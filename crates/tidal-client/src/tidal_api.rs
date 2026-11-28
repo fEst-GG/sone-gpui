@@ -10,11 +10,12 @@ mod manifest;
 mod playlist_items;
 mod streaming_privileges;
 #[cfg(test)]
-mod test_support;
+pub(crate) mod test_support;
 mod transport;
 
 pub use conditional::Conditional;
 pub use favorites::{FavoriteEntry, FavoriteKind, FavoritesPage};
+pub(crate) use manifest::has_content_protection;
 pub use manifest::TrackManifest;
 pub use playlist_items::{PlaylistItem, PlaylistItemsPage};
 pub use transport::BaseUrls;

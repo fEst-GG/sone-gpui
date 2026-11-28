@@ -9,7 +9,7 @@ use sone_sync::{SyncMode, SyncScope};
 use super::super::{render_sidebar, Sidebar};
 use crate::appearance::DerivedTheme;
 use crate::backend::AppState;
-use crate::collection::test_support::{connect_library, wait_until};
+use crate::collection::test_support::{connect_library, wait_until, PLAYBACK_MANIFEST_QUERY};
 use crate::collection::Library;
 use crate::library::PlaylistView;
 use crate::menu::{MediaTarget, MenuTarget};
@@ -196,7 +196,7 @@ fn drops_on_foreign_playlists_and_folders_change_nothing(cx: &mut TestAppContext
 #[gpui_kit::test]
 fn a_click_without_movement_still_plays_the_track(cx: &mut TestAppContext) {
     let (server, player, cx) = open_window(cx);
-    let _held_stream = server.hold_next("GET", "playbackinfo");
+    let _held_stream = server.hold_next("GET", PLAYBACK_MANIFEST_QUERY);
 
     redraw(cx);
     let position = cx.debug_bounds("track-row-0").unwrap().origin + point(px(20.), px(30.));

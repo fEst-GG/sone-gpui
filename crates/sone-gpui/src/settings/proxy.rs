@@ -2,7 +2,7 @@ use std::cell::Cell;
 use std::time::Duration;
 
 use gpui_kit::{App, Context, Task};
-use sone_net::proxy::{plan, HostCaps, ProxyPlan, ProxyStatus};
+use sone_net::proxy::{plan, Capability, HostCaps, ProxyPlan, ProxyStatus};
 use sone_net::proxy_http::build_client;
 use sone_net::ProxySettings;
 
@@ -37,6 +37,10 @@ impl Default for ProxyState {
             pushed_request: 0,
         }
     }
+}
+
+pub fn can_route_dash_audio(proxy: &ProxySettings, caps: &HostCaps) -> bool {
+    plan(proxy, caps).is_ok_and(|plan| plan.route(Capability::Dash, caps).is_ok())
 }
 
 pub fn is_proxy_submittable(proxy: &ProxySettings) -> bool {
@@ -168,8 +172,10 @@ impl AppSettings {
         }
         self.proxy_state.pushed_request = request;
         AppState::global(cx).audio_commands.set_proxy(&proxy);
-        self.player
-            .update(cx, |player, cx| player.handle_proxy_change(cx));
+        let can_stream_dash = can_route_dash_audio(&proxy, &self.host_caps());
+        self.player.update(cx, |player, cx| {
+            player.handle_proxy_change(can_stream_dash, cx)
+        });
     }
 
     #[cfg(test)]

@@ -2,7 +2,7 @@ use gpui_kit::{px, size, Entity, TestAppContext, VisualTestContext};
 
 use super::session_tests::open_root;
 use super::{RootView, Screen};
-use crate::collection::test_support::{connect_library, serve_next_stream, wait_until};
+use crate::collection::test_support::{connect_library, wait_until};
 use crate::deep_link::DeepLinks;
 use crate::header::MenuEntry;
 use crate::maximized_player::MaximizedPlayer;
@@ -24,7 +24,6 @@ fn open_signed_in_root(
     &mut VisualTestContext,
 ) {
     let server = connect_library(cx, |_| {});
-    serve_next_stream(&server);
     let (root, _sink, _reports, cx) = open_root(cx);
     cx.simulate_resize(size(px(1200.), px(800.)));
     let layout = root.read_with(cx, |root, _| match &root.screen {

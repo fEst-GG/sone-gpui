@@ -4,9 +4,7 @@ use serde_json::json;
 use sone_store::{FolderContents, FolderEntry, FolderItem, Playlist, ROOT_FOLDER_ID};
 
 use super::{build_layout, current_view, Layout};
-use crate::collection::test_support::{
-    connect_library, open_library, serve_next_stream, wait_until,
-};
+use crate::collection::test_support::{connect_library, open_library, wait_until};
 use crate::navigation::{AppView, PlaylistSummary};
 
 fn open(layout: &Entity<Layout>, url: &str, cx: &mut VisualTestContext) {
@@ -113,7 +111,6 @@ fn a_track_link_plays_that_track(cx: &mut TestAppContext) {
             json!({ "id": 5, "title": "Linked", "duration": 90 }).to_string(),
         ),
     );
-    serve_next_stream(&server);
     let (layout, cx) = build_layout(cx);
     let player = layout.read_with(cx, |layout, _| layout.player.clone());
 

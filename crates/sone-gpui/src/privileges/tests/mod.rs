@@ -9,7 +9,7 @@ use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
 use super::Privileges;
 use crate::auth::check_session;
 use crate::backend::AppState;
-use crate::collection::test_support::{connect_library, serve_next_stream, wait_until};
+use crate::collection::test_support::{connect_library, wait_until};
 use crate::playback::{AudioEvent, PlayEvent, PlayStart, PlaybackSource, Player};
 use crate::toast::{ToastKind, Toaster};
 
@@ -86,7 +86,6 @@ fn count_settled_messages(fixture: &Fixture, cx: &mut VisualTestContext) -> usiz
 }
 
 fn play(fixture: &Fixture, ids: &[u64], cx: &mut VisualTestContext) {
-    serve_next_stream(&fixture.server);
     fixture.player.update(cx, |player, cx| {
         let source = PlaybackSource {
             kind: "album".into(),

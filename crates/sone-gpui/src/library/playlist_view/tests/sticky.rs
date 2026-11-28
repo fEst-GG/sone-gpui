@@ -5,7 +5,7 @@ use gpui_kit::{
 };
 
 use super::{open_server_playlist, redraw, Harness};
-use crate::collection::test_support::{connect_library, wait_until};
+use crate::collection::test_support::{connect_library, wait_until, PLAYBACK_MANIFEST_QUERY};
 use crate::library::playlist_view::PlaylistView;
 use crate::navigation::PlaylistSummary;
 use crate::playback::Player;
@@ -29,7 +29,7 @@ fn click(cx: &mut VisualTestContext, selector: &'static str) {
 #[gpui_kit::test]
 fn the_sticky_play_button_resumes_a_paused_playlist(cx: &mut TestAppContext) {
     let server = connect_library(cx, |_| {});
-    let _held_stream = server.hold_next("GET", "playbackinfo");
+    let _held_stream = server.hold_next("GET", PLAYBACK_MANIFEST_QUERY);
     let items: Vec<u64> = (1..=40).collect();
     server.state().add_playlist("p", "Road", &items);
     let (view, cx) = open_server_playlist(cx, &server, true);

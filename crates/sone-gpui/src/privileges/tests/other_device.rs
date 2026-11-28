@@ -111,7 +111,6 @@ fn signing_out_clears_the_record(cx: &mut TestAppContext) {
 fn a_takeover_while_a_chosen_track_loads_keeps_the_bar_and_the_privileges(cx: &mut TestAppContext) {
     let (fixture, cx) = open(cx);
     sign_in(&fixture, cx);
-    serve_next_stream(&fixture.server);
     fixture.player.update(cx, |player, cx| {
         let source = PlaybackSource {
             kind: "album".into(),

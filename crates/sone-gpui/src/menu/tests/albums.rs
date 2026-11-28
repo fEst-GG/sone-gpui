@@ -1,7 +1,7 @@
 use gpui_kit::{point, px, TestAppContext};
 
 use super::{click, finish_animations, open_window, wait_for_toast};
-use crate::collection::test_support::{connect_library, serve_next_stream};
+use crate::collection::test_support::connect_library;
 use crate::menu::{MediaTarget, MenuAnchor, MenuHost, MenuTarget};
 use crate::toast::ToastKind;
 
@@ -12,7 +12,6 @@ fn an_album_menu_queues_every_page_of_its_tracks(cx: &mut TestAppContext) {
         .state()
         .album_tracks
         .insert(7, (1..=250).collect::<Vec<u64>>());
-    serve_next_stream(&server);
     let cx = open_window(cx, None);
     cx.update(|window, cx| {
         let target = MenuTarget::Media(MediaTarget::Album {

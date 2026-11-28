@@ -21,7 +21,7 @@ use super::Layout;
 use crate::allocator::is_trim_pending;
 use crate::appearance::{apply_theme, DEFAULT_THEME};
 use crate::artwork::ArtworkCache;
-use crate::collection::test_support::{connect_library, open_library, serve_next_stream};
+use crate::collection::test_support::{connect_library, open_library};
 use crate::navigation::{AppView, ProfilePlaylistSummary};
 use crate::playback::Player;
 
@@ -238,8 +238,7 @@ fn the_player_bar_title_opens_the_album_page(cx: &mut TestAppContext) {
         apply_theme(DEFAULT_THEME, cx);
         cx.set_global(ArtworkCache::default());
     });
-    let server = connect_library(cx, |_| {});
-    serve_next_stream(&server);
+    let _server = connect_library(cx, |_| {});
     let (layout, cx) = build_layout(cx);
     let track = serde_json::from_value(serde_json::json!({
         "id": 1, "title": "Song", "duration": 180,

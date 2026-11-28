@@ -1,13 +1,17 @@
-use fake_tidal::FakeTidal;
+use fake_tidal::{FakeTidal, Fault};
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext};
 use sone_net::ProxySettings;
 use sone_store::OfflineCollection;
 use tidal_client::tidal_api::TidalTrack;
 use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
 
+use super::failures::{confirm_start, open_streaming_player, play};
 use super::{enable, love, make_player, open_favorites, wait_until_ready};
 use crate::backend::AppState;
-use crate::collection::test_support::{connect_library, wait_until};
+use crate::collection::test_support::{
+    connect_library, fail_next_stream, serve_next_legacy_stream, wait_until,
+    PLAYBACK_MANIFEST_QUERY,
+};
 use crate::playback::{AudioCall, AudioEvent, GaplessSettings, PlaybackSource, Player};
 use crate::settings::AppSettings;
 
@@ -141,8 +145,7 @@ fn a_track_still_starting_does_not_start_after_the_player_stops(cx: &mut TestApp
     let player = cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx));
     let page_player = make_player(cx);
     let (_, cx) = open_favorites(cx, page_player);
-    let held_reply = server.hold_next("GET", "playbackinfo");
-    crate::collection::test_support::serve_next_stream(&server);
+    let held_reply = server.hold_next("GET", PLAYBACK_MANIFEST_QUERY);
     player.update(cx, |player, cx| {
         let source = PlaybackSource {
             kind: "playlist".into(),
@@ -152,7 +155,9 @@ fn a_track_still_starting_does_not_start_after_the_player_stops(cx: &mut TestApp
         player.play_queue(make_tracks(&[1]), 0, source, cx)
     });
     wait_until(cx, |_| {
-        !server.requests_to("GET", "playbackinfo").is_empty()
+        !server
+            .requests_to("GET", PLAYBACK_MANIFEST_QUERY)
+            .is_empty()
     });
 
     let started_generation = player.read_with(cx, |player, _| player.play_generation());
@@ -200,6 +205,7 @@ fn a_next_track_that_cannot_be_resolved_leaves_nothing_armed(cx: &mut TestAppCon
     let (player, _events, cx) = start(&server, &[1, 2], cx);
     wait_until(cx, |cx| has_armed(cx, 2));
     assert!(!calls(cx).contains(&AudioCall::ClearNext));
+    fail_next_stream(&server, Fault::Status(404, "{}".into()));
 
     player.update(cx, |player, cx| player.insert_next(make_tracks(&[9]), cx));
 
@@ -271,7 +277,23 @@ fn a_proxy_change_arms_the_same_next_track_again(cx: &mut TestAppContext) {
     let (player, _events, cx) = start(&server, &[1, 2], cx);
     wait_until(cx, |cx| has_armed(cx, 2));
 
-    player.update(cx, |player, cx| player.handle_proxy_change(cx));
+    player.update(cx, |player, cx| player.handle_proxy_change(true, cx));
 
     wait_until(cx, |cx| set_next_count(cx, 2) == 2);
+}
+
+#[gpui_kit::test]
+fn a_proxy_without_dash_arms_the_next_track_from_the_legacy_endpoint(cx: &mut TestAppContext) {
+    let server = connect_library(cx, |_| {});
+    let (player, events, cx) = open_streaming_player(cx);
+    play(&player, &[1, 2], cx);
+    confirm_start(&player, &events, cx);
+    wait_until(cx, |cx| has_armed(cx, 2));
+    serve_next_legacy_stream(&server, "HIGH");
+
+    player.update(cx, |player, cx| player.handle_proxy_change(false, cx));
+
+    wait_until(cx, |cx| set_next_count(cx, 2) == 2);
+    assert_eq!(server.requests_to("GET", "tracks/2/playbackinfo").len(), 1);
+    assert_eq!(server.requests_to("GET", "trackManifests/2?").len(), 1);
 }

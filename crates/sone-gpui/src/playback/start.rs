@@ -47,6 +47,7 @@ impl Player {
             offline,
             track_id,
             self.quality_ceiling.clone(),
+            self.can_stream_dash,
         ));
         self._play_task = Some(cx.spawn(async move |this, cx| {
             let stream = match stream_request.await {

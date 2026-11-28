@@ -6,7 +6,7 @@ use tidal_client::tidal_api::TidalTrack;
 use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
 
 use super::{AppControl, Tray, TrayEvent, TrayRequest, TraySink};
-use crate::collection::test_support::{connect_library, serve_next_stream};
+use crate::collection::test_support::connect_library;
 use crate::playback::{PlaybackSource, Player};
 
 #[derive(Clone, Default)]
@@ -57,9 +57,6 @@ fn make_tracks(ids: &[u64]) -> Vec<TidalTrack> {
 
 fn open(is_minimize_enabled: bool, cx: &mut TestAppContext) -> Fixture {
     let server = connect_library(cx, |_| {});
-    for _ in 0..4 {
-        serve_next_stream(&server);
-    }
     let (_, audio_events) = unbounded_channel();
     let player = cx.new(|cx| Player::new(audio_events, 1., "LOSSLESS".into(), false, cx));
     let sink = RecordingSink::default();

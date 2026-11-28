@@ -2,7 +2,7 @@ use fake_tidal::{FakeTidal, HeldReply};
 use gpui_kit::{Entity, TestAppContext, VisualTestContext};
 
 use super::super::tests::show_sidebar_with;
-use crate::collection::test_support::{connect_library, wait_until};
+use crate::collection::test_support::{connect_library, wait_until, PLAYBACK_MANIFEST_QUERY};
 use crate::navigation::sidebar::{Sidebar, SidebarMode};
 use crate::pages::test_support::{click, collect_views, open_player, store_loved_tracks};
 use crate::playback::Player;
@@ -26,7 +26,7 @@ fn open_playing_sidebar(cx: &mut TestAppContext) -> (Fixture, &mut VisualTestCon
     let server = connect_library(cx, |_| {});
     server.state().add_playlist("p0", "A", &[1, 2, 3]);
     store_loved_tracks(cx, &server);
-    let held_stream = server.hold_next("GET", "playbackinfo");
+    let held_stream = server.hold_next("GET", PLAYBACK_MANIFEST_QUERY);
     let player = open_player(cx);
     let (sidebar, cx) = show_sidebar_with(cx, player.clone());
     let fixture = Fixture {

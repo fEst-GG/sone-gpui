@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use fake_tidal::FakeTidal;
+use fake_tidal::{FakeTidal, Fault};
 use gpui_kit::{App, AppContext, TestAppContext, VisualTestContext};
 use sone_net::proxy::{plan, HostCaps};
 use sone_net::proxy_http::ProxiedHttp;
@@ -98,13 +98,29 @@ pub fn connect_library(cx: &mut TestAppContext, fill: impl FnOnce(&LibraryStore)
     server
 }
 
-pub fn serve_next_stream(server: &FakeTidal) {
+pub const PLAYBACK_MANIFEST_QUERY: &str = "usage=PLAYBACK";
+
+pub fn serve_next_legacy_stream(server: &FakeTidal, quality: &str) {
     use base64::Engine;
     let manifest =
         base64::engine::general_purpose::STANDARD.encode(r#"{"urls":["http://localhost/a"]}"#);
-    let body =
-        format!(r#"{{"manifestMimeType":"application/vnd.tidal.bts","manifest":"{manifest}"}}"#);
-    server.fail_next("GET", "playbackinfo", fake_tidal::Fault::Status(200, body));
+    let body = serde_json::json!({
+        "manifestMimeType": "application/vnd.tidal.bts",
+        "manifest": manifest,
+        "audioQuality": quality,
+    });
+    server.fail_next("GET", "playbackinfo", Fault::Status(200, body.to_string()));
+}
+
+pub fn fail_next_stream(server: &FakeTidal, fault: Fault) {
+    let skips_legacy = matches!(
+        fault,
+        Fault::Status(429, _) | Fault::DropBeforeApply | Fault::DropAfterApply
+    );
+    if !skips_legacy {
+        server.fail_next("GET", "playbackinfo", fault.clone());
+    }
+    server.fail_next("GET", PLAYBACK_MANIFEST_QUERY, fault);
 }
 
 pub fn sync_library(cx: &mut VisualTestContext, change: impl FnOnce(&LibraryStore)) {

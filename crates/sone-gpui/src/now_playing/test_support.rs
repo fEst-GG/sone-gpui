@@ -7,7 +7,7 @@ use tidal_client::tidal_api::TidalTrack;
 use super::Drawer;
 use crate::appearance::{apply_theme, DEFAULT_THEME};
 use crate::artwork::ArtworkCache;
-use crate::collection::test_support::{connect_library, serve_next_stream};
+use crate::collection::test_support::connect_library;
 use crate::playback::{PlaybackSource, Player};
 use crate::shell::{Layout, RootView};
 use crate::window_chrome::TitleBarMode;
@@ -67,9 +67,6 @@ pub(crate) fn open_layout_on(
         apply_theme(DEFAULT_THEME, cx);
         cx.set_global(ArtworkCache::default());
     });
-    for _ in 0..6 {
-        serve_next_stream(&server);
-    }
     let (_, events) = tokio::sync::mpsc::unbounded_channel();
     let player = cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx));
     if !playing.is_empty() {
@@ -104,7 +101,6 @@ pub(crate) fn open_root(cx: &mut TestAppContext, mode: TitleBarMode) -> &mut Vis
         apply_theme(DEFAULT_THEME, cx);
         cx.set_global(ArtworkCache::default());
     });
-    serve_next_stream(&server);
     let (_, events) = tokio::sync::mpsc::unbounded_channel();
     let player = cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx));
     let source = PlaybackSource {

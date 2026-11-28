@@ -6,7 +6,7 @@ mod tooltips;
 
 use std::time::Duration;
 
-use fake_tidal::FakeTidal;
+use fake_tidal::{FakeTidal, Fault};
 use gpui_kit::{
     point, px, size, Entity, EntityId, Modifiers, Pixels, Point, ScrollDelta, ScrollEvent, Size,
     TestAppContext, VisualTestContext,
@@ -15,7 +15,7 @@ use sone_sync::{SyncMode, SyncScope};
 
 use super::{build_layout, Layout};
 use crate::backend::AppState;
-use crate::collection::test_support::{connect_library, wait_until};
+use crate::collection::test_support::{connect_library, wait_until, PLAYBACK_MANIFEST_QUERY};
 use crate::navigation::AppView;
 use crate::now_playing::test_support::make_tracks;
 use crate::now_playing::{Drawer, DrawerTab};
@@ -130,6 +130,11 @@ fn sync(cx: &mut VisualTestContext) {
 
 fn open(cx: &mut TestAppContext) -> (Fixture, &mut VisualTestContext) {
     let server = connect_library(cx, |_| {});
+    server.fail_every(
+        "GET",
+        PLAYBACK_MANIFEST_QUERY,
+        Fault::Status(404, "{}".into()),
+    );
     for index in 0..12 {
         let (uuid, title) = (format!("p{index}"), format!("Playlist {index}"));
         server.state().add_playlist(&uuid, &title, &[]);

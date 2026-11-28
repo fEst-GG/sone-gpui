@@ -3,7 +3,7 @@ use serde::Deserialize;
 use sone_core::SoneError;
 
 use super::transport::check_status;
-use super::TidalClient;
+use super::{StreamInfo, TidalClient};
 
 const FORMATS: [(&str, &str); 4] = [
     ("HEAACV1", "LOW"),
@@ -77,10 +77,29 @@ impl TidalClient {
         track_id: u64,
         quality_ceiling: &str,
     ) -> Result<TrackManifest, SoneError> {
+        self.get_manifest(track_id, quality_ceiling, "DOWNLOAD")
+            .await
+    }
+
+    pub async fn get_playback_manifest(
+        &self,
+        track_id: u64,
+        quality_ceiling: &str,
+    ) -> Result<TrackManifest, SoneError> {
+        self.get_manifest(track_id, quality_ceiling, "PLAYBACK")
+            .await
+    }
+
+    async fn get_manifest(
+        &self,
+        track_id: u64,
+        quality_ceiling: &str,
+        usage: &str,
+    ) -> Result<TrackManifest, SoneError> {
         let mut query = vec![
             ("manifestType", "MPEG_DASH"),
             ("uriScheme", "DATA"),
-            ("usage", "DOWNLOAD"),
+            ("usage", usage),
             ("adaptive", "false"),
         ];
         let formats = list_formats(quality_ceiling, self.has_client_secret());
@@ -141,6 +160,63 @@ impl TrackManifest {
             .decode(data)
             .map_err(|_| unsupported())?;
         String::from_utf8(bytes).map_err(|_| unsupported())
+    }
+
+    pub(crate) fn to_stream_info(&self) -> Option<StreamInfo> {
+        if self.is_protected || self.is_preview {
+            return None;
+        }
+        let manifest = self.decode().ok()?;
+        if has_content_protection(&manifest) {
+            return None;
+        }
+        let representation = manifest
+            .split("<Representation")
+            .nth(1)?
+            .split('>')
+            .next()?;
+        let codec = read_attribute(representation, "codecs").map(shorten_codec);
+        let sample_rate =
+            read_attribute(representation, "audioSamplingRate").and_then(|rate| rate.parse().ok());
+        let bit_depth = read_attribute(representation, "id")
+            .and_then(|id| id.split(',').nth(2))
+            .and_then(|depth| depth.parse().ok());
+        Some(StreamInfo {
+            url: String::new(),
+            codec,
+            bit_depth,
+            sample_rate,
+            audio_quality: Some(self.quality.clone()).filter(|quality| !quality.is_empty()),
+            audio_mode: None,
+            asset_presentation: None,
+            manifest: Some(manifest),
+            manifest_mime_type: None,
+            manifest_hash: None,
+            track_id: None,
+            album_replay_gain: self.album_replay_gain,
+            album_peak_amplitude: self.album_peak_amplitude,
+            track_replay_gain: self.track_replay_gain,
+            track_peak_amplitude: self.track_peak_amplitude,
+        })
+    }
+}
+
+pub(crate) fn has_content_protection(manifest: &str) -> bool {
+    manifest.contains("ContentProtection")
+}
+
+fn read_attribute<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
+    tag.split_whitespace().find_map(|pair| {
+        let value = pair.strip_prefix(name)?.strip_prefix("=\"")?;
+        value.split('"').next()
+    })
+}
+
+fn shorten_codec(codecs: &str) -> String {
+    let codecs = codecs.to_uppercase();
+    match codecs.contains("FLAC") {
+        true => "FLAC".into(),
+        false => codecs.split('.').next().unwrap_or_default().into(),
     }
 }
 

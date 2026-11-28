@@ -1,10 +1,10 @@
 use fake_tidal::FakeTidal;
 use gpui_kit::{TestAppContext, VisualTestContext};
-use sone_net::proxy::ProxyStatus;
+use sone_net::proxy::{HostCaps, ProxyStatus};
 use sone_net::{ProxySettings, ProxyType};
 
-use super::is_proxy_submittable;
 use super::setter_tests::{open, open_connected, read_stored, Fixture};
+use super::{can_route_dash_audio, is_proxy_submittable};
 use crate::backend::AppState;
 use crate::collection::test_support::wait_until;
 use crate::playback::AudioCall;
@@ -260,4 +260,30 @@ fn the_last_of_two_quick_saves_decides_the_shared_client(cx: &mut TestAppContext
             .read_with(cx, |settings, _| settings.proxy_error().map(String::from)),
         None
     );
+}
+
+#[test]
+fn dash_audio_is_routed_unless_a_proxy_lacks_the_legacy_demuxer() {
+    let proxy = ProxySettings {
+        enabled: true,
+        proxy_type: ProxyType::Http,
+        host: "127.0.0.1".into(),
+        port: 8080,
+        username: None,
+        password: None,
+    };
+    let caps = HostCaps {
+        has_dashdemux: true,
+        has_curlhttpsrc: true,
+        gst_version: (1, 26, 10),
+    };
+    let caps_without_dashdemux = HostCaps {
+        has_dashdemux: false,
+        ..caps
+    };
+
+    assert!(can_route_dash_audio(&proxy, &caps));
+    assert!(!can_route_dash_audio(&proxy, &caps_without_dashdemux));
+    let no_proxy = ProxySettings::default();
+    assert!(can_route_dash_audio(&no_proxy, &caps_without_dashdemux));
 }

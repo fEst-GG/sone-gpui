@@ -13,7 +13,7 @@ use super::flow::signal_summary;
 use super::{SignalPathPanel, SignalPathSource};
 use crate::appearance::{apply_theme, DEFAULT_THEME};
 use crate::artwork::ArtworkCache;
-use crate::collection::test_support::{connect_library, serve_next_stream};
+use crate::collection::test_support::connect_library;
 use crate::maximized_player::MaximizedPlayer;
 use crate::now_playing::test_support::{draw, make_tracks};
 use crate::playback::{AudioEvent, PlaybackSource, Player};
@@ -49,7 +49,6 @@ fn open_root(cx: &mut TestAppContext) -> (Fixture, &mut VisualTestContext) {
         apply_theme(DEFAULT_THEME, cx);
         cx.set_global(ArtworkCache::default());
     });
-    serve_next_stream(&server);
     let (events, receiver) = tokio::sync::mpsc::unbounded_channel();
     let player = cx.new(|cx| Player::new(receiver, 1., "LOSSLESS".into(), false, cx));
     let mut tracks = make_tracks(&[1]);

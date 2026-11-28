@@ -7,7 +7,7 @@ use sone_sync::{SyncMode, SyncScope};
 
 use super::{list_track_ids, open_server_playlist, sync_account};
 use crate::backend::AppState;
-use crate::collection::test_support::{connect_library, serve_next_stream, wait_until};
+use crate::collection::test_support::{connect_library, wait_until};
 use crate::collection::{Library, PlaylistItemRemoved};
 
 #[gpui_kit::test]
@@ -36,7 +36,6 @@ fn a_reload_of_an_unfinished_list_keeps_feeding_the_queue(cx: &mut TestAppContex
     server.state().add_playlist("p", "Road", &items);
     let (view, cx) = open_server_playlist(cx, &server, true);
     let player = view.read_with(cx, |view, _| view.player.clone());
-    serve_next_stream(&server);
     view.update(cx, |view, cx| {
         view.tracks.truncate(100);
         view.server_indices.truncate(100);
@@ -75,7 +74,6 @@ fn a_retry_after_a_failed_load_feeds_the_queue_and_reports_failures(cx: &mut Tes
     view.update(cx, |view, cx| view.load_tracks(cx));
     first_page.release();
     wait_until(cx, |cx| list_track_ids(&view, cx).len() == 100);
-    serve_next_stream(&server);
     view.update(cx, |view, cx| view.play_from(0, cx));
     second_page.release();
     wait_until(cx, |cx| list_track_ids(&view, cx).len() == 150);

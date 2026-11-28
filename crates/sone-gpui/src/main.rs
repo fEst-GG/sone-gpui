@@ -81,7 +81,7 @@ use offline::{Downloads, OfflineOpener};
 use playback::Player;
 use privileges::{OtherDevice, Privileges};
 use reports::PlayReports;
-use settings::{AppSettings, GaplessSupport};
+use settings::{can_route_dash_audio, AppSettings, GaplessSupport};
 use settings_sheet::SettingsHost;
 use shortcuts_modal::ShortcutsModal;
 use signal_path::{SignalPathPanel, SignalPathSource};
@@ -206,6 +206,7 @@ fn main() {
                     is_bit_perfect: settings.bit_perfect,
                 };
                 player.apply_gapless_settings(gapless, cx);
+                player.set_can_stream_dash(can_route_dash_audio(&settings.proxy, &host_caps));
                 player.restore(cx);
             });
             cx.set_global(GaplessSupport(sone_audio::audio::gapless_supported()));

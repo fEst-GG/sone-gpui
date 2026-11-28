@@ -16,7 +16,7 @@ use super::MiniPlayer;
 use crate::appearance::{apply_theme, DEFAULT_THEME};
 use crate::artwork::ArtworkCache;
 use crate::backend::AppState;
-use crate::collection::test_support::{connect_library, serve_next_stream};
+use crate::collection::test_support::connect_library;
 use crate::main_window::MainWindow;
 use crate::maximized_player::MaximizedPlayer;
 use crate::now_playing::test_support::{draw, make_tracks};
@@ -36,9 +36,6 @@ pub(super) fn open_fixture(cx: &mut TestAppContext, playing: &[u64]) -> Fixture 
         apply_theme(DEFAULT_THEME, cx);
         cx.set_global(ArtworkCache::default());
     });
-    for _ in 0..4 {
-        serve_next_stream(&server);
-    }
     let (_, events) = unbounded_channel();
     let player = cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx));
     if !playing.is_empty() {

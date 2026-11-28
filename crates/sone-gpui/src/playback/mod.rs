@@ -20,6 +20,8 @@ mod persist;
 mod queue;
 mod queue_screen;
 mod source;
+#[cfg(test)]
+mod source_tests;
 mod start;
 #[cfg(test)]
 pub(crate) mod tests;
@@ -92,6 +94,7 @@ pub struct Player {
     play_request: Option<(String, f64)>,
     device_busy_retries: u8,
     quality_ceiling: String,
+    can_stream_dash: bool,
     is_normalization_enabled: bool,
     is_bit_perfect: bool,
     _play_task: Option<Task<()>>,
@@ -176,6 +179,7 @@ impl Player {
             play_request: None,
             device_busy_retries: 0,
             quality_ceiling,
+            can_stream_dash: true,
             is_normalization_enabled,
             is_bit_perfect: false,
             _play_task: None,
@@ -334,7 +338,12 @@ impl Player {
         &self.quality_ceiling
     }
 
-    pub fn handle_proxy_change(&mut self, cx: &mut Context<Self>) {
+    pub fn set_can_stream_dash(&mut self, can_stream_dash: bool) {
+        self.can_stream_dash = can_stream_dash;
+    }
+
+    pub fn handle_proxy_change(&mut self, can_stream_dash: bool, cx: &mut Context<Self>) {
+        self.can_stream_dash = can_stream_dash;
         self.gapless.reset();
         self.refresh_gapless(cx);
     }

@@ -9,12 +9,11 @@ use super::{
 };
 use crate::appearance::{apply_theme, DEFAULT_THEME};
 use crate::artwork::ArtworkCache;
-use crate::collection::test_support::{connect_library, serve_next_stream};
+use crate::collection::test_support::connect_library;
 use crate::navigation::AppView;
 use crate::window_layout::AdaptiveLayout;
 use tidal_client::tidal_api::TidalTrack;
 
-const STREAM_COUNT: usize = 6;
 const SHELL_SELECTORS: [&str; 8] = [
     "sidebar",
     "header-back",
@@ -59,9 +58,6 @@ pub(super) fn open_playing_layout_with_tracks(
         cx.set_global(ArtworkCache::default());
     });
     let server = connect_library(cx, |_| {});
-    for _ in 0..STREAM_COUNT {
-        serve_next_stream(&server);
-    }
     let (layout, cx) = build_layout(cx);
     cx.update(|_, cx| cx.set_global(ServerGuard(server)));
     let source = crate::playback::PlaybackSource {

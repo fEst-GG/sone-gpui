@@ -45,7 +45,7 @@ use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 use tokio::sync::oneshot;
 
 pub use file::{SettingsChange, SettingsFile};
-pub use proxy::is_proxy_submittable;
+pub use proxy::{can_route_dash_audio, is_proxy_submittable};
 pub use scrobble::{ConnectionStep, Scrobbler};
 pub use support::GaplessSupport;
 

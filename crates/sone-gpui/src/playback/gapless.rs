@@ -94,6 +94,7 @@ impl Player {
             Some(state.offline.clone()),
             track_id,
             self.quality_ceiling.clone(),
+            self.can_stream_dash,
         ));
         self.gapless.task = Some(cx.spawn(async move |this, cx| {
             let result = request.await.map_err(|e| e.to_string());

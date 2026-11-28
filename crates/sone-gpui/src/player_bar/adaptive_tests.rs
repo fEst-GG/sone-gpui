@@ -8,7 +8,7 @@ use gpui_kit::{
 
 use super::overflow::BarLayout;
 use super::tests::{build_player_bar, play_track};
-use crate::collection::test_support::{connect_library, serve_next_stream};
+use crate::collection::test_support::connect_library;
 use crate::maximized_player::MaximizedPlayer;
 use crate::mini_player::MiniPlayer;
 use crate::now_playing::{Drawer, DrawerTab};
@@ -70,7 +70,6 @@ fn open_at(
     width: f32,
 ) -> (FakeTidal, Entity<Player>, &mut VisualTestContext) {
     let server = connect_library(cx, |_| {});
-    serve_next_stream(&server);
     let (player, _, cx) = build_player_bar(cx);
     cx.update(|_, cx| MaximizedPlayer::init(player.clone(), cx));
     play_lossless_track(&player, cx);

@@ -7,7 +7,9 @@ use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
 use super::gapless::{calls, current_id, make_tracks};
 use super::{make_player, open_favorites};
 use crate::backend::AppState;
-use crate::collection::test_support::{connect_library, serve_next_stream, wait_until};
+use crate::collection::test_support::{
+    connect_library, fail_next_stream, wait_until, PLAYBACK_MANIFEST_QUERY,
+};
 use crate::playback::{AudioCall, AudioEvent, GaplessSettings, PlaybackSource, Player};
 use crate::toast::Toaster;
 
@@ -60,12 +62,12 @@ pub(super) fn release_cooldown(cx: &mut VisualTestContext) {
 }
 
 pub(super) fn playback_requests(server: &FakeTidal) -> usize {
-    server.requests_to("GET", "playbackinfo").len()
+    server.requests_to("GET", PLAYBACK_MANIFEST_QUERY).len()
 }
 
 pub(super) fn rate_limit(server: &FakeTidal, retry_after_secs: u64) {
     let body = format!(r#"{{"retryAfterSecs":{retry_after_secs}}}"#);
-    server.fail_next("GET", "playbackinfo", Fault::Status(429, body));
+    fail_next_stream(server, Fault::Status(429, body));
 }
 
 pub(super) fn confirm_start(
@@ -96,7 +98,6 @@ fn a_rate_limited_track_is_retried_once_the_cooldown_lapses(cx: &mut TestAppCont
 
     assert_eq!(current_id(&player, cx), None);
     release_cooldown(cx);
-    serve_next_stream(&server);
     cx.executor().advance_clock(Duration::from_secs(10));
     wait_until(cx, |_| playback_requests(&server) == 2);
     assert_eq!(current_id(&player, cx), Some(1));
@@ -113,7 +114,6 @@ fn playing_something_else_cancels_the_rate_limit_retry(cx: &mut TestAppContext) 
     });
 
     release_cooldown(cx);
-    serve_next_stream(&server);
     play(&player, &[2], cx);
     wait_until(cx, |_| playback_requests(&server) == 2);
     cx.executor().advance_clock(Duration::from_secs(30));
@@ -125,9 +125,8 @@ fn playing_something_else_cancels_the_rate_limit_retry(cx: &mut TestAppContext) 
 
 #[gpui_kit::test]
 fn a_busy_device_is_retried_and_finally_reported(cx: &mut TestAppContext) {
-    let server = connect_library(cx, |_| {});
+    let _server = connect_library(cx, |_| {});
     let (player, events, cx) = open_streaming_player(cx);
-    serve_next_stream(&server);
     play(&player, &[1], cx);
     wait_until(cx, |cx| {
         player.read_with(cx, |player, _| player.is_stream_resolved())
@@ -163,11 +162,10 @@ fn a_busy_device_is_retried_and_finally_reported(cx: &mut TestAppContext) {
 fn a_failed_start_returns_to_the_previous_track_and_keeps_the_next_queued(cx: &mut TestAppContext) {
     let server = connect_library(cx, |_| {});
     let (player, events, cx) = open_streaming_player(cx);
-    serve_next_stream(&server);
     play(&player, &[1, 2], cx);
     confirm_start(&player, &events, cx);
     for _ in 0..4 {
-        server.fail_next("GET", "playbackinfo", Fault::Status(500, "{}".into()));
+        fail_next_stream(&server, Fault::Status(500, "{}".into()));
     }
 
     player.update(cx, |player, cx| player.play_next(cx));
@@ -181,9 +179,8 @@ fn a_failed_start_returns_to_the_previous_track_and_keeps_the_next_queued(cx: &m
 
 #[gpui_kit::test]
 fn a_resampling_notice_and_a_device_error_are_shown(cx: &mut TestAppContext) {
-    let server = connect_library(cx, |_| {});
+    let _server = connect_library(cx, |_| {});
     let (player, events, cx) = open_streaming_player(cx);
-    serve_next_stream(&server);
     play(&player, &[1], cx);
     confirm_start(&player, &events, cx);
 

@@ -7,7 +7,7 @@ use super::failures::{
     release_cooldown, toasts,
 };
 use super::gapless::{calls, current_id};
-use crate::collection::test_support::{connect_library, serve_next_stream, wait_until};
+use crate::collection::test_support::{connect_library, wait_until};
 use crate::playback::{AudioCall, AudioEvent};
 
 fn wait_for_rate_limit_toast(cx: &mut VisualTestContext) {
@@ -26,7 +26,6 @@ fn pausing_during_the_rate_limit_wait_cancels_the_retry(cx: &mut TestAppContext)
 
     player.update(cx, |player, cx| player.pause(cx));
     release_cooldown(cx);
-    serve_next_stream(&server);
     cx.executor().advance_clock(Duration::from_secs(30));
     cx.run_until_parked();
 
@@ -38,7 +37,6 @@ fn playing_during_the_rate_limit_wait_keeps_the_retry(cx: &mut TestAppContext) {
     let server = connect_library(cx, |_| {});
     let (player, events, cx) = open_streaming_player(cx);
     disable_gapless(&player, cx);
-    serve_next_stream(&server);
     play(&player, &[1, 2], cx);
     confirm_start(&player, &events, cx);
     rate_limit(&server, 2);
@@ -49,7 +47,6 @@ fn playing_during_the_rate_limit_wait_keeps_the_retry(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!(playback_requests(&server), 2);
     release_cooldown(cx);
-    serve_next_stream(&server);
     cx.executor().advance_clock(Duration::from_secs(10));
     wait_until(cx, |_| playback_requests(&server) == 3);
 
@@ -61,7 +58,6 @@ fn a_rate_limited_repeat_one_replay_retries_the_same_track(cx: &mut TestAppConte
     let server = connect_library(cx, |_| {});
     let (player, events, cx) = open_streaming_player(cx);
     disable_gapless(&player, cx);
-    serve_next_stream(&server);
     play(&player, &[1, 2], cx);
     confirm_start(&player, &events, cx);
     player.update(cx, |player, cx| player.cycle_repeat(cx));
@@ -78,7 +74,6 @@ fn a_rate_limited_repeat_one_replay_retries_the_same_track(cx: &mut TestAppConte
 
     assert_eq!(current_id(&player, cx), Some(1));
     release_cooldown(cx);
-    serve_next_stream(&server);
     cx.executor().advance_clock(Duration::from_secs(10));
     wait_until(cx, |_| playback_requests(&server) == 3);
     assert_eq!(current_id(&player, cx), Some(1));
@@ -89,11 +84,9 @@ fn a_rate_limited_repeat_all_restart_is_requeued_and_replayed(cx: &mut TestAppCo
     let server = connect_library(cx, |_| {});
     let (player, events, cx) = open_streaming_player(cx);
     disable_gapless(&player, cx);
-    serve_next_stream(&server);
     play(&player, &[1, 2], cx);
     confirm_start(&player, &events, cx);
     player.update(cx, |player, cx| player.cycle_repeat(cx));
-    serve_next_stream(&server);
     player.update(cx, |player, cx| player.play_next(cx));
     confirm_start(&player, &events, cx);
     rate_limit(&server, 2);
@@ -109,7 +102,6 @@ fn a_rate_limited_repeat_all_restart_is_requeued_and_replayed(cx: &mut TestAppCo
     assert_eq!(current_id(&player, cx), Some(2));
     assert_eq!(player.read_with(cx, |player, _| player.queue_len()), 3);
     release_cooldown(cx);
-    serve_next_stream(&server);
     cx.executor().advance_clock(Duration::from_secs(10));
     wait_until(cx, |_| playback_requests(&server) == 4);
     assert_eq!(current_id(&player, cx), Some(1));
@@ -120,10 +112,8 @@ fn a_rate_limited_previous_is_not_retried_and_keeps_the_track(cx: &mut TestAppCo
     let server = connect_library(cx, |_| {});
     let (player, events, cx) = open_streaming_player(cx);
     disable_gapless(&player, cx);
-    serve_next_stream(&server);
     play(&player, &[1, 2], cx);
     confirm_start(&player, &events, cx);
-    serve_next_stream(&server);
     player.update(cx, |player, cx| player.play_next(cx));
     confirm_start(&player, &events, cx);
     rate_limit(&server, 2);
@@ -135,7 +125,6 @@ fn a_rate_limited_previous_is_not_retried_and_keeps_the_track(cx: &mut TestAppCo
             .any(|m| m.starts_with("Too many requests — try again"))
     });
     release_cooldown(cx);
-    serve_next_stream(&server);
     cx.executor().advance_clock(Duration::from_secs(30));
     cx.run_until_parked();
 
@@ -145,9 +134,8 @@ fn a_rate_limited_previous_is_not_retried_and_keeps_the_track(cx: &mut TestAppCo
 
 #[gpui_kit::test]
 fn stopping_drops_a_pending_busy_device_retry(cx: &mut TestAppContext) {
-    let server = connect_library(cx, |_| {});
+    let _server = connect_library(cx, |_| {});
     let (player, events, cx) = open_streaming_player(cx);
-    serve_next_stream(&server);
     play(&player, &[1], cx);
     wait_until(cx, |cx| {
         player.read_with(cx, |player, _| player.is_stream_resolved())

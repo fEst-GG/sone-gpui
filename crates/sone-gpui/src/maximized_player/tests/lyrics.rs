@@ -10,7 +10,7 @@ use serde_json::json;
 
 use crate::appearance::{apply_theme, DerivedTheme, DEFAULT_THEME};
 use crate::artwork::ArtworkCache;
-use crate::collection::test_support::{connect_library, serve_next_stream, wait_until};
+use crate::collection::test_support::{connect_library, wait_until};
 use crate::maximized_player::lyrics::MaximizedLyrics;
 use crate::maximized_player::tiers::Tier;
 use crate::now_playing::test_support::{draw, make_tracks};
@@ -69,7 +69,6 @@ fn open_lyrics(
         crate::assets::register_fonts(cx).unwrap();
         cx.set_global(ArtworkCache::default());
     });
-    serve_next_stream(&server);
     server.fail_next("GET", "/tracks/1/lyrics", Fault::Status(200, body));
     let (_, events) = tokio::sync::mpsc::unbounded_channel();
     let player = cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx));

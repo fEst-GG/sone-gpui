@@ -116,7 +116,7 @@ fn without_a_connection_only_downloaded_rows_play(cx: &mut TestAppContext) {
 
     restore_connection(cx);
     wait_until(cx, |cx| !is_shown(cx, "offline-notice"));
-    crate::collection::test_support::serve_next_stream(&server);
+    crate::collection::test_support::serve_next_legacy_stream(&server, "HIGH");
     click(cx, "track-row-3");
     assert_eq!(current_id(cx), Some(2));
 }

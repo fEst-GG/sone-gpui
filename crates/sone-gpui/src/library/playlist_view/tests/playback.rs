@@ -5,7 +5,7 @@ use gpui_kit::{
 };
 
 use super::{open_server_playlist, redraw};
-use crate::collection::test_support::connect_library;
+use crate::collection::test_support::{connect_library, PLAYBACK_MANIFEST_QUERY};
 use crate::playback::Player;
 
 fn play_first_row<'a>(
@@ -47,7 +47,7 @@ fn read_playback(player: &Entity<Player>, cx: &mut VisualTestContext) -> (Option
 #[gpui_kit::test]
 fn a_click_on_the_playing_row_pauses_and_the_next_one_resumes(cx: &mut TestAppContext) {
     let server = connect_library(cx, |_| {});
-    let _held_stream = server.hold_next("GET", "playbackinfo");
+    let _held_stream = server.hold_next("GET", PLAYBACK_MANIFEST_QUERY);
     let (player, cx) = play_first_row(cx, &server);
 
     click_row(cx, "track-row-0", 1);
@@ -60,7 +60,7 @@ fn a_click_on_the_playing_row_pauses_and_the_next_one_resumes(cx: &mut TestAppCo
 #[gpui_kit::test]
 fn the_second_click_of_a_double_click_does_not_pause(cx: &mut TestAppContext) {
     let server = connect_library(cx, |_| {});
-    let _held_stream = server.hold_next("GET", "playbackinfo");
+    let _held_stream = server.hold_next("GET", PLAYBACK_MANIFEST_QUERY);
     let (player, cx) = play_first_row(cx, &server);
 
     click_row(cx, "track-row-0", 2);
@@ -71,9 +71,9 @@ fn the_second_click_of_a_double_click_does_not_pause(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_click_on_another_row_plays_it(cx: &mut TestAppContext) {
     let server = connect_library(cx, |_| {});
-    let _held_stream = server.hold_next("GET", "playbackinfo");
+    let _held_stream = server.hold_next("GET", PLAYBACK_MANIFEST_QUERY);
     let (player, cx) = play_first_row(cx, &server);
-    let _held_next_stream = server.hold_next("GET", "playbackinfo");
+    let _held_next_stream = server.hold_next("GET", PLAYBACK_MANIFEST_QUERY);
 
     click_row(cx, "track-row-1", 1);
 
@@ -83,7 +83,7 @@ fn a_click_on_another_row_plays_it(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_play_button_of_a_paused_playlist_resumes_it(cx: &mut TestAppContext) {
     let server = connect_library(cx, |_| {});
-    let _held_stream = server.hold_next("GET", "playbackinfo");
+    let _held_stream = server.hold_next("GET", PLAYBACK_MANIFEST_QUERY);
     let (player, cx) = play_first_row(cx, &server);
     click_row(cx, "track-row-0", 1);
     assert_eq!(read_playback(&player, cx), (Some(1), false));

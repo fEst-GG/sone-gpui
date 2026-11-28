@@ -13,7 +13,7 @@ use serde_json::json;
 use super::LyricsView;
 use crate::appearance::{apply_theme, DEFAULT_THEME};
 use crate::artwork::ArtworkCache;
-use crate::collection::test_support::{connect_library, serve_next_stream, wait_until};
+use crate::collection::test_support::{connect_library, wait_until};
 use crate::now_playing::test_support::{draw, make_tracks};
 use crate::playback::{PlaybackSource, Player};
 
@@ -58,7 +58,6 @@ pub(super) fn open_lyrics(
         cx.set_global(ArtworkCache::default());
     });
     for _ in 0..6 {
-        serve_next_stream(&server);
         for track in [1, 2] {
             let path = format!("/tracks/{track}/lyrics");
             server.fail_next("GET", &path, Fault::Status(status, body.clone()));

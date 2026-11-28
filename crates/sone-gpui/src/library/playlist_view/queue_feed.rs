@@ -44,7 +44,7 @@ mod tests {
     use gpui_kit::base::Root;
     use gpui_kit::{AppContext, TestAppContext};
 
-    use crate::collection::test_support::{connect_library, serve_next_stream, wait_until};
+    use crate::collection::test_support::{connect_library, wait_until};
     use crate::library::playlist_view::sort_tests::make_view;
     use crate::library::playlist_view::tests::{make_tracks, Harness};
     use crate::playback::PlaybackSource;
@@ -70,7 +70,6 @@ mod tests {
         wait_until(cx, |cx| {
             view.read_with(cx, |view, _| view.tracks.len() == 100)
         });
-        serve_next_stream(&server);
         view.update(cx, |view, cx| view.play_from(0, cx));
         assert_eq!(player.read_with(cx, |player, _| player.queue_len()), 100);
 

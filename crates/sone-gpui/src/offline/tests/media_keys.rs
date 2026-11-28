@@ -6,7 +6,7 @@ use super::failures::{
     confirm_start, disable_gapless, open_streaming_player, play, playback_requests,
 };
 use super::gapless::current_id;
-use crate::collection::test_support::{connect_library, serve_next_stream, wait_until};
+use crate::collection::test_support::{connect_library, wait_until};
 use crate::media_session::{MediaSession, MprisSink};
 use crate::playback::{Player, Repeat};
 
@@ -31,10 +31,9 @@ fn is_playing(player: &Entity<Player>, cx: &mut VisualTestContext) -> bool {
 
 #[gpui_kit::test]
 fn media_key_requests_drive_the_player(cx: &mut TestAppContext) {
-    let server = connect_library(cx, |_| {});
+    let _server = connect_library(cx, |_| {});
     let (player, events, cx) = open_streaming_player(cx);
     disable_gapless(&player, cx);
-    serve_next_stream(&server);
     play(&player, &[1, 2, 3], cx);
     confirm_start(&player, &events, cx);
     let (requests, receiver) = unbounded_channel();
@@ -70,7 +69,6 @@ fn the_next_and_previous_keys_change_the_track(cx: &mut TestAppContext) {
     let server = connect_library(cx, |_| {});
     let (player, events, cx) = open_streaming_player(cx);
     disable_gapless(&player, cx);
-    serve_next_stream(&server);
     play(&player, &[1, 2], cx);
     confirm_start(&player, &events, cx);
     let (requests, receiver) = unbounded_channel();
@@ -78,12 +76,10 @@ fn the_next_and_previous_keys_change_the_track(cx: &mut TestAppContext) {
         MediaSession::with_sink(Box::new(DiscardSink), receiver, player.clone(), cx)
     });
 
-    serve_next_stream(&server);
     requests.send(MprisRequest::Next).unwrap();
     wait_until(cx, |_| playback_requests(&server) == 2);
     assert_eq!(current_id(&player, cx), Some(2));
 
-    serve_next_stream(&server);
     requests.send(MprisRequest::Previous).unwrap();
     wait_until(cx, |_| playback_requests(&server) == 3);
     assert_eq!(current_id(&player, cx), Some(1));

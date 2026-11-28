@@ -1,6 +1,6 @@
 use sone_core::SoneError;
 
-use crate::tidal_api::{StreamInfo, TidalClient};
+use crate::tidal_api::{has_content_protection, StreamInfo, TidalClient};
 
 /// Tidal-correct normalization: 0.8 * min(10^((gain + 4) / 20), 1 / peak)
 pub fn compute_norm_gain(replay_gain: Option<f64>, peak_amplitude: Option<f64>) -> f64 {
@@ -16,21 +16,89 @@ pub fn compute_norm_gain(replay_gain: Option<f64>, peak_amplitude: Option<f64>) 
     }
 }
 
+const QUALITY_ORDER: [&str; 5] = ["LOW", "HIGH", "LOSSLESS", "HI_RES", "HI_RES_LOSSLESS"];
+
 /// Tidal quality tiers to try, the highest first, up to `ceiling` (unknown means max) and without
 /// Hi-Res unless `has_secret`; always includes "HIGH".
 fn quality_tiers(ceiling: &str, has_secret: bool) -> Vec<&'static str> {
-    const ORDER: [&str; 4] = ["HI_RES_LOSSLESS", "HI_RES", "LOSSLESS", "HIGH"];
-    let ceiling_idx = ORDER.iter().position(|&t| t == ceiling).unwrap_or(0);
-    ORDER
+    let ceiling_rank = rank_quality(Some(ceiling))
+        .filter(|rank| *rank > 0)
+        .unwrap_or(QUALITY_ORDER.len() - 1);
+    QUALITY_ORDER[1..=ceiling_rank]
         .iter()
-        .enumerate()
-        .filter(|(i, _)| *i >= ceiling_idx)
-        .filter(|(_, &t)| has_secret || (t != "HI_RES_LOSSLESS" && t != "HI_RES"))
-        .map(|(_, &t)| t)
+        .rev()
+        .copied()
+        .filter(|&t| has_secret || (t != "HI_RES_LOSSLESS" && t != "HI_RES"))
         .collect()
 }
 
+fn rank_quality(quality: Option<&str>) -> Option<usize> {
+    QUALITY_ORDER
+        .iter()
+        .position(|other| Some(*other) == quality)
+}
+
 pub async fn resolve_stream_info(
+    client: &TidalClient,
+    track_id: u64,
+    ceiling: &str,
+) -> Result<StreamInfo, SoneError> {
+    let Some(manifest_stream) = resolve_manifest_stream_info(client, track_id, ceiling).await?
+    else {
+        return resolve_legacy_stream_info(client, track_id, ceiling).await;
+    };
+    let manifest_rank = rank_quality(manifest_stream.audio_quality.as_deref());
+    let best_tier = quality_tiers(ceiling, client.has_client_secret())[0];
+    if manifest_rank >= rank_quality(Some(best_tier)) {
+        return Ok(manifest_stream);
+    }
+    match resolve_legacy_stream_info(client, track_id, ceiling).await {
+        Ok(legacy_stream) if is_playable_upgrade(&legacy_stream, manifest_rank) => {
+            Ok(legacy_stream)
+        }
+        Ok(_) => Ok(manifest_stream),
+        Err(error) => {
+            let error = error.log_safe();
+            log::warn!("[resolve_stream_info] track {track_id}: legacy stream failed: {error}");
+            Ok(manifest_stream)
+        }
+    }
+}
+
+fn is_playable_upgrade(legacy_stream: &StreamInfo, manifest_rank: Option<usize>) -> bool {
+    let is_protected = legacy_stream
+        .manifest
+        .as_deref()
+        .is_some_and(has_content_protection);
+    !is_protected && rank_quality(legacy_stream.audio_quality.as_deref()) > manifest_rank
+}
+
+async fn resolve_manifest_stream_info(
+    client: &TidalClient,
+    track_id: u64,
+    ceiling: &str,
+) -> Result<Option<StreamInfo>, SoneError> {
+    match client.get_playback_manifest(track_id, ceiling).await {
+        Ok(manifest) => {
+            let info = manifest.to_stream_info();
+            if info.is_none() {
+                log::info!(
+                    "[resolve_stream_info] track {track_id}: manifest is protected or a preview"
+                );
+            }
+            Ok(info)
+        }
+        // Legacy would fail the same way: same network path, same client-wide 429 cooldown.
+        Err(error) if error.is_network() || error.is_rate_limited() => Err(error),
+        Err(error) => {
+            let error = error.log_safe();
+            log::warn!("[resolve_stream_info] track {track_id}: manifest failed: {error}");
+            Ok(None)
+        }
+    }
+}
+
+pub async fn resolve_legacy_stream_info(
     client: &TidalClient,
     track_id: u64,
     ceiling: &str,
@@ -178,3 +246,6 @@ mod tests {
         assert!(!server.is_terminal_unplayable());
     }
 }
+
+#[cfg(test)]
+mod resolve_tests;

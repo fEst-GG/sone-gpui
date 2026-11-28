@@ -11,7 +11,7 @@ use gpui_kit::{
 };
 
 use super::PlayerBar;
-use crate::collection::test_support::{connect_library, open_library, serve_next_stream};
+use crate::collection::test_support::{connect_library, open_library, PLAYBACK_MANIFEST_QUERY};
 use crate::maximized_player::MaximizedPlayer;
 use crate::mini_player::MiniPlayer;
 use crate::navigation::{AppView, ViewSelected};
@@ -308,8 +308,7 @@ fn read_art_width(cx: &mut VisualTestContext) -> f32 {
 fn hovering_the_cover_grows_its_image_by_ten_percent_and_leaving_shrinks_it_back(
     cx: &mut TestAppContext,
 ) {
-    let server = connect_library(cx, |_| {});
-    serve_next_stream(&server);
+    let _server = connect_library(cx, |_| {});
     let (player, _bar, cx) = build_player_bar(cx);
     play_one_track(&player, cx);
     let cover = cx.debug_bounds("track-art").unwrap();
@@ -328,8 +327,7 @@ fn hovering_the_cover_grows_its_image_by_ten_percent_and_leaving_shrinks_it_back
 fn the_mini_player_button_toggles_the_mini_player_without_a_second_window_and_shows_its_state(
     cx: &mut TestAppContext,
 ) {
-    let server = connect_library(cx, |_| {});
-    serve_next_stream(&server);
+    let _server = connect_library(cx, |_| {});
     let (player, _bar, cx) = build_player_bar(cx);
     play_one_track(&player, cx);
     assert!(cx.debug_bounds("mini-player-idle").is_some());
@@ -353,10 +351,7 @@ fn the_mini_player_button_toggles_the_mini_player_without_a_second_window_and_sh
 fn the_next_cover_starts_at_rest_when_the_pointer_was_over_the_last_one_as_it_went(
     cx: &mut TestAppContext,
 ) {
-    let server = connect_library(cx, |_| {});
-    for _ in 0..2 {
-        serve_next_stream(&server);
-    }
+    let _server = connect_library(cx, |_| {});
     let (player, _bar, cx) = build_player_bar(cx);
     play_one_track(&player, cx);
     let cover = cx.debug_bounds("track-art").unwrap();
@@ -379,7 +374,7 @@ fn open_starting_player_bar(
     &mut VisualTestContext,
 ) {
     let server = connect_library(cx, |_| {});
-    let replies = [(); 2].map(|_| server.hold_next("GET", "playbackinfo"));
+    let replies = [(); 2].map(|_| server.hold_next("GET", PLAYBACK_MANIFEST_QUERY));
     let (player, player_bar, cx) = build_player_bar(cx);
     (
         HeldStreams {

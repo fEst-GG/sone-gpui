@@ -2,7 +2,9 @@ use sone_audio::local_media::make_local_uri;
 use sone_core::SoneError;
 use sone_offline::OfflineLibrary;
 use sone_store::OfflineMedia;
-use tidal_client::stream_selection::{compute_norm_gain, resolve_stream_info};
+use tidal_client::stream_selection::{
+    compute_norm_gain, resolve_legacy_stream_info, resolve_stream_info,
+};
 use tidal_client::tidal_api::{StreamInfo, TidalClient};
 
 use super::audio_engine::build_play_uri;
@@ -59,6 +61,7 @@ pub(super) async fn resolve_stream(
     offline: Option<OfflineLibrary>,
     track_id: u64,
     quality_ceiling: String,
+    can_stream_dash: bool,
 ) -> Result<PlayableStream, SoneError> {
     let local_media = tokio::task::spawn_blocking(move || offline?.find(track_id).ok()).await;
     if let Ok(Some(media)) = local_media {
@@ -68,7 +71,10 @@ pub(super) async fn resolve_stream(
             is_local: true,
         });
     }
-    let stream_info = resolve_stream_info(&client, track_id, &quality_ceiling).await?;
+    let stream_info = match can_stream_dash {
+        true => resolve_stream_info(&client, track_id, &quality_ceiling).await?,
+        false => resolve_legacy_stream_info(&client, track_id, &quality_ceiling).await?,
+    };
     Ok(PlayableStream {
         uri: build_play_uri(&stream_info),
         stream_info,

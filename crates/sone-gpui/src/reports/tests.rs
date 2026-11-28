@@ -6,7 +6,7 @@ use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
 
 use super::test_support::{disable_gapless, RecordingSink};
 use super::{ActiveReports, PlayReports, ReportNotice};
-use crate::collection::test_support::{connect_library, serve_next_stream, wait_until};
+use crate::collection::test_support::{connect_library, wait_until};
 use crate::playback::{AudioEvent, PlaybackSource, Player};
 use crate::toast::{ToastKind, Toaster};
 
@@ -14,7 +14,7 @@ struct Fixture {
     player: Entity<Player>,
     events: UnboundedSender<AudioEvent>,
     sink: RecordingSink,
-    server: FakeTidal,
+    _server: FakeTidal,
     notices: UnboundedSender<ReportNotice>,
     _reports: Entity<PlayReports>,
 }
@@ -50,7 +50,7 @@ fn open(cx: &mut TestAppContext) -> (Fixture, &mut VisualTestContext) {
         player,
         events: events_sender,
         sink,
-        server,
+        _server: server,
         notices,
         _reports: reports,
     };
@@ -81,7 +81,6 @@ fn confirm_start(fixture: &Fixture, cx: &mut VisualTestContext) {
 }
 
 fn play(fixture: &Fixture, ids: &[u64], cx: &mut VisualTestContext) {
-    serve_next_stream(&fixture.server);
     fixture.player.update(cx, |player, cx| {
         player.play_queue(make_tracks(ids), 0, source(), cx)
     });
@@ -142,7 +141,6 @@ fn pause_resume_and_seek_report_the_position(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_pause_before_the_start_completes_follows_the_start(cx: &mut TestAppContext) {
     let (fixture, cx) = open(cx);
-    serve_next_stream(&fixture.server);
     fixture.player.update(cx, |player, cx| {
         player.play_queue(make_tracks(&[1]), 0, source(), cx)
     });
@@ -159,7 +157,6 @@ fn a_pause_before_the_start_completes_follows_the_start(cx: &mut TestAppContext)
 #[gpui_kit::test]
 fn a_track_that_fails_to_start_is_never_reported(cx: &mut TestAppContext) {
     let (fixture, cx) = open(cx);
-    serve_next_stream(&fixture.server);
     fixture.player.update(cx, |player, cx| {
         player.play_queue(make_tracks(&[1]), 0, source(), cx)
     });
@@ -187,7 +184,6 @@ fn a_track_that_ends_is_finished_then_stopped_before_the_next_starts(cx: &mut Te
     play(&fixture, &[1, 2], cx);
     fixture.sink.take();
 
-    serve_next_stream(&fixture.server);
     send_pipeline(&fixture, "track-finished", "null", cx);
     confirm_start(&fixture, cx);
 
@@ -203,14 +199,12 @@ fn a_skip_stops_the_old_track_and_a_queued_track_is_not_chosen(cx: &mut TestAppC
     play(&fixture, &[1, 2, 3], cx);
     fixture.sink.take();
 
-    serve_next_stream(&fixture.server);
     fixture.player.update(cx, |player, cx| player.play_next(cx));
     confirm_start(&fixture, cx);
     fixture
         .player
         .update(cx, |player, cx| player.add_to_queue(make_tracks(&[7]), cx));
     fixture.sink.take();
-    serve_next_stream(&fixture.server);
     send_pipeline(&fixture, "track-finished", "null", cx);
     confirm_start(&fixture, cx);
 
@@ -226,7 +220,6 @@ fn a_skip_reports_the_new_track_as_chosen(cx: &mut TestAppContext) {
     play(&fixture, &[1, 2], cx);
     fixture.sink.take();
 
-    serve_next_stream(&fixture.server);
     fixture.player.update(cx, |player, cx| player.play_next(cx));
     confirm_start(&fixture, cx);
 
@@ -243,7 +236,6 @@ fn repeating_one_track_starts_it_again_unchosen(cx: &mut TestAppContext) {
     });
     fixture.sink.take();
 
-    serve_next_stream(&fixture.server);
     send_pipeline(&fixture, "track-finished", "null", cx);
     confirm_start(&fixture, cx);
 

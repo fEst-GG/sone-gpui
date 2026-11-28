@@ -2,7 +2,7 @@ use super::playback::{finish_start, make_connected_player, play, start_with_file
 use super::{
     cut_connection, enable, love, make_player, open_favorites, restore_connection, wait_until_ready,
 };
-use crate::collection::test_support::{connect_library, serve_next_stream, wait_until};
+use crate::collection::test_support::{connect_library, wait_until};
 use crate::playback::AudioEvent;
 use crate::reports::test_support::{attach_live_reports, disable_gapless, LiveReports};
 use gpui_kit::{TestAppContext, VisualTestContext};
@@ -112,12 +112,11 @@ fn an_offline_play_under_thirty_seconds_leaves_no_row(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn a_streamed_play_is_reported_live_and_leaves_no_row(cx: &mut TestAppContext) {
-    let server = connect_library(cx, |_| {});
+    let _server = connect_library(cx, |_| {});
     let (player, events) = make_connected_player(cx);
     disable_gapless(&player, cx);
     let live = attach_live_reports(&player, cx);
     let cx = cx.add_empty_window();
-    serve_next_stream(&server);
     play(&player, &[1], cx);
     finish_start(&player, &events, Ok(()), cx);
     live.settle(cx);

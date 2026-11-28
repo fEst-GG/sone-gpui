@@ -19,7 +19,7 @@ pub(super) fn make_tokens(access_token: &str) -> AuthTokens {
     }
 }
 
-pub(super) fn connect(server: &FakeTidal, access_token: &str) -> TidalClient {
+pub(crate) fn connect(server: &FakeTidal, access_token: &str) -> TidalClient {
     connect_to(&server.url(""), access_token)
 }
 

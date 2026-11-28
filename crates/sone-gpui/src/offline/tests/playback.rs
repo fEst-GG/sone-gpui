@@ -6,12 +6,13 @@ use sone_store::OfflineCollection;
 use tidal_client::tidal_api::TidalTrack;
 use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
 
+use super::failures::playback_requests;
 use super::{
     cut_connection, enable, is_shown, love, make_player, open_favorites, sync, wait_until_ready,
     Downloads,
 };
 use crate::backend::AppState;
-use crate::collection::test_support::{connect_library, wait_until};
+use crate::collection::test_support::{connect_library, fail_next_stream, wait_until};
 use crate::playback::{AudioEvent, PlaybackSource, Player};
 use crate::reports::test_support::{disable_gapless, RecordingSink};
 use crate::reports::PlayReports;
@@ -79,9 +80,7 @@ fn a_downloaded_track_plays_from_its_file(cx: &mut TestAppContext) {
     play(&player, &[1, 2], cx);
     finish_start(&player, &events, Ok(()), cx);
 
-    assert!(server
-        .requests_to("GET", "tracks/1/playbackinfo")
-        .is_empty());
+    assert!(server.requests_to("GET", "trackManifests/1?").is_empty());
     player.read_with(cx, |player, _| {
         let info = player.stream_info().unwrap();
         assert_eq!(info.audio_quality.as_deref(), Some("HI_RES_LOSSLESS"));
@@ -113,9 +112,7 @@ fn a_file_that_does_not_play_is_streamed_instead(cx: &mut TestAppContext) {
 
     finish_start(&player, &events, Err("the file is damaged".into()), cx);
 
-    wait_until(cx, |_| {
-        !server.requests_to("GET", "playbackinfo").is_empty()
-    });
+    wait_until(cx, |_| playback_requests(&server) > 0);
 }
 
 #[gpui_kit::test]
@@ -125,17 +122,14 @@ fn a_track_played_from_the_network_is_not_downloaded(cx: &mut TestAppContext) {
     let page_player = make_player(cx);
     let (_, cx) = open_favorites(cx, page_player);
     for _ in 0..4 {
-        let fault = Fault::Status(404, "{}".into());
-        server.fail_next("GET", "playbackinfo", fault);
+        fail_next_stream(&server, Fault::Status(404, "{}".into()));
     }
 
     play(&player, &[1], cx);
-    wait_until(cx, |_| {
-        !server.requests_to("GET", "playbackinfo").is_empty()
-    });
+    wait_until(cx, |_| playback_requests(&server) > 0);
     sync(cx);
 
-    assert!(server.requests_to("GET", "trackManifests").is_empty());
+    assert!(server.requests_to("GET", "usage=DOWNLOAD").is_empty());
     assert!(server.requests_to("GET", "/media/").is_empty());
 }
 
@@ -195,9 +189,7 @@ fn a_file_that_fails_while_paused_stays_paused(cx: &mut TestAppContext) {
 
     fail_playback("playback_error", &events, cx);
 
-    wait_until(cx, |_| {
-        !server.requests_to("GET", "playbackinfo").is_empty()
-    });
+    wait_until(cx, |_| playback_requests(&server) > 0);
     assert!(!player.read_with(cx, |player, _| player.is_playing()));
 }
 
@@ -213,7 +205,7 @@ fn a_device_error_neither_streams_nor_bars_the_file(cx: &mut TestAppContext) {
     player.update(cx, |player, cx| player.toggle_play(cx));
     finish_start(&player, &events, Ok(()), cx);
 
-    assert!(server.requests_to("GET", "playbackinfo").is_empty());
+    assert_eq!(playback_requests(&server), 0);
 }
 
 #[gpui_kit::test]
@@ -236,7 +228,7 @@ fn a_queue_filled_without_a_connection_starts_at_a_downloaded_track(cx: &mut Tes
 
 #[gpui_kit::test]
 fn a_stream_that_opens_proves_the_connection(cx: &mut TestAppContext) {
-    let server = connect_library(cx, |_| {});
+    let _server = connect_library(cx, |_| {});
     let (player, _events) = make_connected_player(cx);
     let page_player = make_player(cx);
     let (_, cx) = open_favorites(cx, page_player);
@@ -246,13 +238,6 @@ fn a_stream_that_opens_proves_the_connection(cx: &mut TestAppContext) {
         let http = &AppState::global(cx).http;
         http.apply(&ProxySettings::default(), &caps).unwrap();
     });
-    use base64::Engine;
-    let manifest =
-        base64::engine::general_purpose::STANDARD.encode(r#"{"urls":["http://localhost/a"]}"#);
-    let body =
-        format!(r#"{{"manifestMimeType":"application/vnd.tidal.bts","manifest":"{manifest}"}}"#);
-    server.fail_next("GET", "playbackinfo", Fault::Status(200, body));
-
     play(&player, &[1], cx);
 
     wait_until(cx, |cx| !is_shown(cx, "offline-notice"));
@@ -298,7 +283,6 @@ fn a_file_that_does_not_play_continues_the_same_play_from_the_network(cx: &mut T
     finish_start(&player, &events, Ok(()), cx);
     assert_eq!(sink.take(), ["started 1 chosen"]);
 
-    crate::collection::test_support::serve_next_stream(&server);
     fail_playback("playback_error", &events, cx);
     player.update(cx, |player, cx| player.pause(cx));
     finish_start(&player, &events, Ok(()), cx);

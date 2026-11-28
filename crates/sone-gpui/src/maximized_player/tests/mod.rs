@@ -10,7 +10,7 @@ use sone_services::mpris::MprisRequest;
 use super::{MaximizedPlayer, MaximizedView};
 use crate::appearance::{apply_theme, DEFAULT_THEME};
 use crate::artwork::ArtworkCache;
-use crate::collection::test_support::{connect_library, serve_next_stream, wait_until};
+use crate::collection::test_support::{connect_library, wait_until};
 use crate::media_session::{MediaSession, MprisSink};
 use crate::now_playing::test_support::{draw, make_tracks};
 use crate::playback::notification_tests::count_notifications;
@@ -42,9 +42,6 @@ fn open_root_in<'a>(
         apply_theme(DEFAULT_THEME, cx);
         cx.set_global(ArtworkCache::default());
     });
-    for _ in 0..4 {
-        serve_next_stream(&server);
-    }
     let (_, events) = tokio::sync::mpsc::unbounded_channel();
     let player = cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx));
     if !playing.is_empty() {

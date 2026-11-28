@@ -218,7 +218,6 @@ fn a_blocked_suggested_track_cannot_be_queued(cx: &mut TestAppContext) {
 fn a_click_on_the_cover_plays_the_suggested_track_without_queueing_it(cx: &mut TestAppContext) {
     let (fixture, cx) = open_tab(cx, make_track_with_mix(), DrawerTab::Suggested, |server| {
         serve_mix(server, &[21, 22]);
-        crate::collection::test_support::serve_next_stream(server);
     });
     wait_for(cx, "suggested-cover-1");
 

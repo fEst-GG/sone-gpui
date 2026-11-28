@@ -4,7 +4,7 @@ use gpui_kit::{
 use serde_json::json;
 
 use super::{Feed, Home, HomeFeedCache};
-use crate::collection::test_support::{connect_library, wait_until};
+use crate::collection::test_support::{connect_library, wait_until, PLAYBACK_MANIFEST_QUERY};
 use crate::pages::grid_section::{GridKind, GridSection, GridSpec};
 use crate::pages::loading::LoadState;
 use crate::pages::test_support::{
@@ -54,7 +54,7 @@ fn read_playback(
 fn a_click_on_a_shortcut_cover_plays_it_without_opening_it(cx: &mut TestAppContext) {
     let server = connect_library(cx, |_| {});
     server.state().add_playlist("p", "Road", &[1, 2, 3]);
-    let _held_stream = server.hold_next("GET", "playbackinfo");
+    let _held_stream = server.hold_next("GET", PLAYBACK_MANIFEST_QUERY);
     let player = open_player(cx);
     let (home, cx) = open_home(cx, player.clone());
     let views = collect_views(&home, cx);
@@ -89,7 +89,7 @@ fn a_click_on_a_shortcut_title_opens_it_without_playing(cx: &mut TestAppContext)
 fn a_click_on_the_loved_tracks_cover_plays_the_loved_tracks(cx: &mut TestAppContext) {
     let server = connect_library(cx, |_| {});
     store_loved_tracks(cx, &server);
-    let _held_stream = server.hold_next("GET", "playbackinfo");
+    let _held_stream = server.hold_next("GET", PLAYBACK_MANIFEST_QUERY);
     let player = open_player(cx);
     let (home, cx) = open_home(cx, player.clone());
     let views = collect_views(&home, cx);
@@ -111,7 +111,7 @@ fn a_click_on_the_loved_tracks_cover_of_a_recent_grid_plays_the_loved_tracks(
 ) {
     let server = connect_library(cx, |_| {});
     store_loved_tracks(cx, &server);
-    let _held_stream = server.hold_next("GET", "playbackinfo");
+    let _held_stream = server.hold_next("GET", PLAYBACK_MANIFEST_QUERY);
     let player = open_player(cx);
     let spec = GridSpec {
         title: "Recently played".into(),
