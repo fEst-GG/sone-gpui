@@ -229,6 +229,17 @@ mod tests {
     use super::{migrate_to, MIGRATIONS};
     use crate::{Account, LibraryStore, OfflineCollection, OfflineState, StoreError, StoredLyrics};
 
+    const LATEST_VERSION: usize = 8;
+
+    #[test]
+    fn the_latest_schema_version_is_the_one_these_tests_upgrade_to() {
+        assert_eq!(
+            MIGRATIONS.len(),
+            LATEST_VERSION,
+            "a new migration needs an upgrade test from the version before it and a raised LATEST_VERSION"
+        );
+    }
+
     #[test]
     fn a_database_of_version_one_keeps_its_rows() {
         let dir = tempfile::tempdir().unwrap();
@@ -329,7 +340,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("library.sqlite");
         let mut connection = Connection::open(&path).unwrap();
-        migrate_to(&mut connection, MIGRATIONS.len() - 1).unwrap();
+        migrate_to(&mut connection, 6).unwrap();
         connection
             .execute_batch(
                 "INSERT INTO account VALUES (1, 7, 'DE', 55);
@@ -359,7 +370,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("library.sqlite");
         let mut connection = Connection::open(&path).unwrap();
-        migrate_to(&mut connection, MIGRATIONS.len() - 1).unwrap();
+        migrate_to(&mut connection, 7).unwrap();
         connection
             .execute_batch(
                 "INSERT INTO account VALUES (1, 7, 'DE', 55);
@@ -393,7 +404,7 @@ mod tests {
             .unwrap()
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .unwrap();
-        assert_eq!(version as usize, MIGRATIONS.len());
+        assert_eq!(version as usize, LATEST_VERSION);
     }
 
     #[test]
