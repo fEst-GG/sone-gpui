@@ -3,6 +3,7 @@ use tokio::sync::oneshot;
 
 use super::{FavoritesView, TRACKS_SOURCE_ID};
 use crate::collection::Library;
+use crate::library::sort_menu::SortChoice;
 use crate::library::track_sort::{SortColumn, TrackSort};
 
 pub(super) const SORT_PREFERENCE: &str = "track-sort-favorites";
@@ -10,6 +11,13 @@ pub(super) const SORT_PREFERENCE: &str = "track-sort-favorites";
 impl FavoritesView {
     pub(super) fn sort_by(&mut self, column: SortColumn, cx: &mut Context<Self>) {
         self.apply_sort(self.sort.toggle(column), cx);
+    }
+
+    pub(super) fn choose_sort(&mut self, choice: SortChoice, cx: &mut Context<Self>) {
+        match choice {
+            SortChoice::Order => self.restore_order(cx),
+            SortChoice::Column(column) => self.sort_by(column, cx),
+        }
     }
 
     pub(super) fn restore_order(&mut self, cx: &mut Context<Self>) {

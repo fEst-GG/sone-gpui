@@ -17,6 +17,7 @@ use tidal_client::tidal_api::TidalTrack;
 
 use crate::collection::Library;
 use crate::library::filter_input::{is_match, FilterChanged, FilterInput};
+use crate::library::sort_menu::SortMenu;
 use crate::library::track_sort::TrackSort;
 use crate::menu::{PlaylistContext, TrackTarget};
 use crate::navigation::{PlaylistSummary, ViewSelected};
@@ -36,6 +37,7 @@ pub struct PlaylistView {
     query: String,
     matches: Vec<usize>,
     sort: Option<TrackSort>,
+    sort_menu: SortMenu,
     server_indices: Vec<u32>,
     etag: Option<String>,
     is_loading: bool,
@@ -98,6 +100,7 @@ impl PlaylistView {
             query: String::new(),
             matches: Vec::new(),
             sort: None,
+            sort_menu: SortMenu::default(),
             server_indices: Vec::new(),
             etag: None,
             is_loading: true,

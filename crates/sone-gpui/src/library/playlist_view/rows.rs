@@ -4,6 +4,7 @@ use gpui_kit::*;
 use super::PlaylistView;
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::library::sort_label::{render_order_label, render_sort_label};
+use crate::library::sort_menu::render_sort_menu;
 use crate::library::track_list::{
     render_cell, render_page_column, render_skeleton_row, render_track_grid, Column,
 };
@@ -75,11 +76,28 @@ impl PlaylistView {
             .into_any_element()
     }
 
-    pub(super) fn render_filter(&self, cx: &App) -> AnyElement {
+    pub(super) fn render_filter(&self, cx: &mut Context<Self>) -> AnyElement {
+        let filter = match AdaptiveLayout::uses_mobile_shell(cx) {
+            true => div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(div().flex_1().min_w_0().child(self.filter.clone()))
+                .child(render_sort_menu(
+                    &self.sort_menu,
+                    self.sort,
+                    self.is_user_playlist,
+                    |this: &mut Self| &mut this.sort_menu,
+                    Self::choose_sort,
+                    cx,
+                ))
+                .into_any_element(),
+            false => self.filter.clone().into_any_element(),
+        };
         render_page_column()
             .px(page_side_padding(cx))
             .pb(px(15.))
-            .child(self.filter.clone())
+            .child(filter)
             .into_any_element()
     }
 

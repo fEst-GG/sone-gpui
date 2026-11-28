@@ -8,7 +8,8 @@ use sone_sync::{SyncMode, SyncScope};
 use tidal_client::tidal_api::FavoriteKind;
 
 use super::{
-    click, list_ids, mark_synced, open_view, redraw, settle, store_favorites, store_tracks,
+    apply_window_size, click, list_ids, mark_synced, open_view, redraw, settle, store_favorites,
+    store_tracks,
 };
 use crate::backend::AppState;
 use crate::collection::test_support::{connect_library, open_library, wait_until};
@@ -78,6 +79,29 @@ fn sorting_loved_tracks_reorders_the_queue_and_the_order_header_restores_it(
     click(cx, "sort-Order");
     assert_eq!(list_ids(&view, cx), [2, 3, 1]);
     assert_eq!(upcoming_ids(cx), [3, 1]);
+}
+
+#[gpui_kit::test]
+fn the_sort_menu_sorts_loved_tracks_on_mobile(cx: &mut TestAppContext) {
+    open_library(cx, store_tracks);
+    mark_synced(cx);
+    let (view, cx) = open_view(cx);
+    assert!(cx.debug_bounds("track-sort-button").is_none());
+
+    apply_window_size(cx, 500., 900.);
+    settle(cx);
+    assert!(cx.debug_bounds("sort-Name").is_none());
+    click(cx, "track-sort-button");
+    click(cx, "sort-option-Name");
+    assert_eq!(list_ids(&view, cx), [2, 1, 3]);
+
+    click(cx, "track-sort-button");
+    click(cx, "sort-option-Name");
+    assert_eq!(list_ids(&view, cx), [3, 1, 2]);
+
+    click(cx, "track-sort-button");
+    click(cx, "sort-option-Order");
+    assert_eq!(list_ids(&view, cx), [2, 3, 1]);
 }
 
 #[gpui_kit::test]

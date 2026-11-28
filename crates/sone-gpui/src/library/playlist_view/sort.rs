@@ -3,6 +3,7 @@ use serde_json::Value;
 
 use super::PlaylistView;
 use crate::collection::Library;
+use crate::library::sort_menu::SortChoice;
 use crate::library::track_sort::{SortColumn, TrackSort};
 
 impl PlaylistView {
@@ -26,6 +27,13 @@ impl PlaylistView {
     pub(super) fn sort_by(&mut self, column: SortColumn, cx: &mut Context<Self>) {
         let sort = self.sort.unwrap_or_default().toggle(column);
         self.apply_sort(Some(sort), cx);
+    }
+
+    pub(super) fn choose_sort(&mut self, choice: SortChoice, cx: &mut Context<Self>) {
+        match choice {
+            SortChoice::Order => self.restore_order(cx),
+            SortChoice::Column(column) => self.sort_by(column, cx),
+        }
     }
 
     pub(super) fn restore_order(&mut self, cx: &mut Context<Self>) {

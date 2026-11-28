@@ -22,6 +22,7 @@ use tokio::sync::oneshot;
 
 use crate::collection::Library;
 use crate::library::filter_input::{is_match, FilterChanged, FilterInput};
+use crate::library::sort_menu::SortMenu;
 use crate::library::track_sort::TrackSort;
 use crate::navigation::ViewSelected;
 use crate::offline::Downloads;
@@ -82,6 +83,7 @@ pub struct FavoritesView {
     tracks: FavoriteTracks,
     videos: FavoriteTracks,
     sort: TrackSort,
+    sort_menu: SortMenu,
     query: String,
     filter: Entity<FilterInput>,
     banner: Entity<Banner>,
@@ -136,6 +138,7 @@ impl FavoritesView {
             tracks: FavoriteTracks::default(),
             videos: FavoriteTracks::default(),
             sort: TrackSort::default(),
+            sort_menu: SortMenu::default(),
             query: String::new(),
             filter,
             banner: cx.new(|cx| Banner::new(scroll_handle.clone(), window, cx)),

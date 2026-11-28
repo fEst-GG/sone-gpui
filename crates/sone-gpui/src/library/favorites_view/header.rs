@@ -4,12 +4,15 @@ use sone_store::OfflineCollection;
 use super::{FavoritesTab, FavoritesView, TRACKS_SOURCE_ID, VIDEOS_SOURCE_ID};
 use crate::appearance::{render_loved_icon, render_tracked_text, DerivedTheme, TypeRole};
 use crate::library::filter_input::FILTER_HEIGHT;
+use crate::library::sort_menu::render_sort_menu;
 use crate::library::track_list::render_page_column;
+use crate::library::track_sort::TrackSort;
 use crate::offline::DownloadToggle;
 use crate::pages::controls::render_source_buttons;
 use crate::pages::detail_header::{DetailHeader, HeaderMetrics};
 use crate::pages::page::page_side_padding;
 use crate::tab::Tab;
+use crate::window_layout::AdaptiveLayout;
 
 pub(super) const HEADER_HEIGHT: f32 = 430.;
 const TABS_HEIGHT: f32 = 31.;
@@ -100,12 +103,28 @@ impl FavoritesView {
         .children(self.render_download())
     }
 
-    pub(super) fn render_filter_row(&self, cx: &App) -> Div {
+    pub(super) fn render_filter_row(&self, cx: &mut Context<Self>) -> Div {
         let metrics = HeaderMetrics::LOVED_TRACKS.resolve(cx);
-        div()
-            .px(page_side_padding(cx))
-            .pb(px(metrics.row_bottom()))
-            .child(self.filter.clone())
+        let row = div().px(page_side_padding(cx)).pb(px(metrics.row_bottom()));
+        if !AdaptiveLayout::uses_mobile_shell(cx) || self.tab != FavoritesTab::Tracks {
+            return row.child(self.filter.clone());
+        }
+        let sort = Some(self.sort).filter(|sort| *sort != TrackSort::default());
+        row.child(
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(div().flex_1().min_w_0().child(self.filter.clone()))
+                .child(render_sort_menu(
+                    &self.sort_menu,
+                    sort,
+                    true,
+                    |this: &mut Self| &mut this.sort_menu,
+                    Self::choose_sort,
+                    cx,
+                )),
+        )
     }
 
     fn render_download(&self) -> Option<DownloadToggle> {

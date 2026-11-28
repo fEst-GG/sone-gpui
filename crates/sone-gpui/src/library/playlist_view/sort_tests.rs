@@ -8,6 +8,7 @@ use crate::collection::{Library, PlaylistItemRemoved};
 use crate::library::track_sort::{SortColumn, TrackSort};
 use crate::navigation::PlaylistSummary;
 use crate::playback::Player;
+use crate::window_layout::AdaptiveLayout;
 
 fn click_sort(cx: &mut VisualTestContext, selector: &'static str) {
     let label = cx.debug_bounds(selector).unwrap();
@@ -103,6 +104,66 @@ fn sorting_leaves_the_manually_queued_tracks_where_they_are(cx: &mut TestAppCont
 
     assert_eq!(queued_ids(&player, cx), manual_ids);
     assert_eq!(upcoming_ids(&player, cx), [100, 5, 9]);
+}
+
+fn resize(cx: &mut VisualTestContext, width: f32, height: f32) {
+    cx.update(|_, cx| {
+        AdaptiveLayout::global(cx).update(cx, |layout, cx| {
+            layout.apply_viewport_size(
+                gpui_kit::size(gpui_kit::px(width), gpui_kit::px(height)),
+                cx,
+            )
+        })
+    });
+    redraw(cx);
+}
+
+#[gpui_kit::test]
+fn the_sort_menu_replaces_the_column_headers_on_mobile(cx: &mut TestAppContext) {
+    let server = connect_library(cx, |_| {});
+    server.state().add_playlist("p", "Road", &[10, 9, 100]);
+    let (view, cx) = open_server_playlist(cx, &server, true);
+    assert!(cx.debug_bounds("track-sort-button").is_none());
+    assert!(cx.debug_bounds("sort-Name").is_some());
+
+    resize(cx, 500., 900.);
+    assert!(cx.debug_bounds("sort-Name").is_none());
+    click_sort(cx, "track-sort-button");
+    for option in [
+        "sort-option-Order",
+        "sort-option-Name",
+        "sort-option-Artist",
+        "sort-option-Album",
+        "sort-option-Date",
+        "sort-option-Length",
+    ] {
+        assert!(cx.debug_bounds(option).is_some(), "{option}");
+    }
+
+    click_sort(cx, "sort-option-Name");
+    assert_eq!(list_track_ids(&view, cx), [10, 100, 9]);
+    assert!(cx.debug_bounds("sort-option-Name").is_none());
+
+    click_sort(cx, "track-sort-button");
+    click_sort(cx, "sort-option-Name");
+    assert_eq!(list_track_ids(&view, cx), [9, 100, 10]);
+
+    click_sort(cx, "track-sort-button");
+    click_sort(cx, "sort-option-Order");
+    assert_eq!(list_track_ids(&view, cx), [10, 9, 100]);
+}
+
+#[gpui_kit::test]
+fn the_sort_menu_offers_the_date_only_for_playlists_that_have_it(cx: &mut TestAppContext) {
+    let server = connect_library(cx, |_| {});
+    server.state().add_playlist("p", "Road", &[10]);
+    let (_, cx) = open_server_playlist(cx, &server, false);
+    resize(cx, 500., 900.);
+
+    click_sort(cx, "track-sort-button");
+
+    assert!(cx.debug_bounds("sort-option-Name").is_some());
+    assert!(cx.debug_bounds("sort-option-Date").is_none());
 }
 
 #[gpui_kit::test]

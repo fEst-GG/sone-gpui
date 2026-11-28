@@ -3,6 +3,7 @@ pub(crate) mod filter_field;
 pub(crate) mod filter_input;
 mod playlist_view;
 pub(crate) mod sort_label;
+pub(crate) mod sort_menu;
 pub(crate) mod track_list;
 pub(crate) mod track_rows;
 pub(crate) mod track_sort;
