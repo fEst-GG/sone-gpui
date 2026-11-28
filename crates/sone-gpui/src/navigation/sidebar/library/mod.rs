@@ -141,6 +141,11 @@ impl LibraryPanel {
         cx.notify();
     }
 
+    #[cfg(test)]
+    pub fn is_compact(&self) -> bool {
+        self.is_compact
+    }
+
     pub fn set_mode(&mut self, mode: SidebarMode, cx: &mut Context<Self>) {
         self.mode = mode;
         cx.notify();

@@ -15,6 +15,7 @@ use crate::collection::Library;
 use crate::navigation::{AppView, FeedUnseen};
 use crate::playback::Player;
 use crate::shell::render_layout;
+use crate::window_layout::AdaptiveLayout;
 
 const PLAYLIST_COUNT: usize = 60;
 
@@ -34,7 +35,7 @@ impl Render for Harness {
     }
 }
 
-pub(super) fn store_playlists(store: &LibraryStore, titles: &[String]) {
+pub(crate) fn store_playlists(store: &LibraryStore, titles: &[String]) {
     let playlists: Vec<(String, u64)> = titles.iter().map(|title| (title.clone(), 1)).collect();
     store_playlists_by(store, &playlists);
 }
@@ -217,4 +218,18 @@ fn an_unsynced_library_shows_five_rows_one_pixel_apart(cx: &mut TestAppContext) 
     assert_eq!(second.origin.y - first.origin.y, first.size.height + px(1.));
     assert!(cx.debug_bounds("sidebar-skeleton-4").is_some());
     assert!(cx.debug_bounds("sidebar-skeleton-5").is_none());
+}
+
+#[gpui_kit::test]
+fn a_sidebar_built_in_a_short_window_starts_compact(cx: &mut TestAppContext) {
+    open_library(cx, |_| {});
+    cx.update(|cx| {
+        AdaptiveLayout::global(cx).update(cx, |layout, cx| {
+            layout.apply_viewport_size(size(px(1240.), px(380.)), cx)
+        })
+    });
+    let player = make_player(cx);
+    let sidebar = cx.new(|cx| Sidebar::new(AppView::Home, player, cx));
+
+    assert!(sidebar.read_with(cx, |sidebar, cx| sidebar.panel().read(cx).is_compact()));
 }

@@ -3,6 +3,8 @@ mod history;
 mod library_items;
 mod library_sort;
 mod sidebar;
+#[cfg(test)]
+pub(crate) use sidebar::tests::store_playlists;
 mod sort_dropdown;
 
 use gpui_kit::SharedString;

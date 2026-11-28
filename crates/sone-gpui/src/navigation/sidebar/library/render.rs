@@ -150,7 +150,9 @@ impl Render for LibraryPanel {
                         true => this
                             .flex_grow(1.)
                             .flex_shrink_0()
-                            .flex_basis(px(MIN_COMPACT_LIST_HEIGHT)),
+                            .flex_basis(px(MIN_COMPACT_LIST_HEIGHT))
+                            .min_h_0()
+                            .overflow_hidden(),
                         false => this.flex_1().min_h_0(),
                     })
                     .child(

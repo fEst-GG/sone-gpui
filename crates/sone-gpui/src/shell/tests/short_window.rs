@@ -11,11 +11,16 @@ use crate::offline::Downloads;
 
 const MIN_LIST_HEIGHT: f32 = 119.;
 
-fn draw(cx: &mut VisualTestContext) {
+pub(super) fn draw(cx: &mut VisualTestContext) {
     cx.update(|window, cx| window.draw(cx).clear(cx));
 }
 
-fn scroll(cx: &mut VisualTestContext, position: gpui_kit::Point<gpui_kit::Pixels>, x: f32, y: f32) {
+pub(super) fn scroll(
+    cx: &mut VisualTestContext,
+    position: gpui_kit::Point<gpui_kit::Pixels>,
+    x: f32,
+    y: f32,
+) {
     cx.simulate_event(ScrollEvent {
         position,
         delta: ScrollDelta::Pixels(point(px(x), px(y))),
@@ -34,7 +39,7 @@ fn sync(cx: &mut VisualTestContext) {
     draw(cx);
 }
 
-fn show_offline_status(cx: &mut VisualTestContext) {
+pub(super) fn show_offline_status(cx: &mut VisualTestContext) {
     cx.update(|_, cx| {
         cx.global::<ServerGuard>().0.state().like("tracks", 1);
         let collection = AppState::global(cx).collection.clone();

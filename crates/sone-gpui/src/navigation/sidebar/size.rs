@@ -93,7 +93,7 @@ impl Sidebar {
         }
     }
 
-    fn sync_panel(&self, cx: &mut Context<Self>) {
+    pub(super) fn sync_panel(&self, cx: &mut Context<Self>) {
         let can_collapse = !self.is_library_page();
         let (mode, can_resize) = (self.shown_mode(), can_collapse && !self.is_adapted());
         let is_compact = self.is_compact();

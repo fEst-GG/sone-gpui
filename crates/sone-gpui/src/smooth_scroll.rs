@@ -50,21 +50,39 @@ impl SmoothScroll {
         self.animation.borrow().target
     }
 
+    fn base_offset(&self, animation: &Animation) -> f32 {
+        let current = f32::from(self.handle.offset().y);
+        let is_following = animation.is_running && (current - animation.last_offset).abs() < 1.;
+        match is_following {
+            true => animation.target,
+            false => current,
+        }
+    }
+
+    fn can_scroll_by(&self, delta: f32) -> bool {
+        let max = f32::from(self.handle.max_offset().y);
+        let base = self.base_offset(&self.animation.borrow());
+        (base + delta).clamp(-max, 0.) != base.clamp(-max, 0.)
+    }
+
     fn scroll_by(&self, delta: f32) {
         let max = f32::from(self.handle.max_offset().y);
         let mut animation = self.animation.borrow_mut();
         let current = f32::from(self.handle.offset().y);
-        let is_following = animation.is_running && (current - animation.last_offset).abs() < 1.;
-        let base = if is_following {
-            animation.target
-        } else {
-            current
-        };
+        let base = self.base_offset(&animation);
         animation.from = current;
         animation.target = (base + delta).clamp(-max, 0.);
         animation.last_offset = current;
         animation.started_at = Instant::now();
         animation.is_running = true;
+    }
+
+    fn jump_by(&self, delta: f32) {
+        let max = f32::from(self.handle.max_offset().y);
+        let offset = self.handle.offset();
+        let y = (f32::from(offset.y) + delta).clamp(-max, 0.);
+        self.handle.set_offset(point(offset.x, px(y)));
+        self.animation.borrow_mut().is_running = false;
     }
 
     fn advance(&self) -> bool {
@@ -98,17 +116,28 @@ impl SmoothScroll {
                 }
                 let view_id = window.current_view();
                 window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
-                    let ScrollDelta::Lines(lines) = event.delta else {
-                        return;
-                    };
                     if phase != DispatchPhase::Bubble
-                        || lines.y == 0.
                         || event.modifiers.shift
                         || !hitbox.should_handle_scroll(window)
                     {
                         return;
                     }
-                    smooth.scroll_by(lines.y / LINES_PER_NOTCH * NOTCH_DISTANCE_PX);
+                    match event.delta {
+                        ScrollDelta::Lines(lines) if lines.y != 0. => {
+                            let delta = lines.y / LINES_PER_NOTCH * NOTCH_DISTANCE_PX;
+                            if !smooth.can_scroll_by(delta) {
+                                return;
+                            }
+                            smooth.scroll_by(delta);
+                        }
+                        ScrollDelta::Pixels(pixels) if pixels.y != px(0.) => {
+                            if !smooth.can_scroll_by(f32::from(pixels.y)) {
+                                return;
+                            }
+                            smooth.jump_by(f32::from(pixels.y));
+                        }
+                        _ => return,
+                    }
                     cx.notify(view_id);
                     cx.stop_propagation();
                 });

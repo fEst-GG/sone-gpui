@@ -3,7 +3,7 @@ mod size;
 #[cfg(test)]
 mod size_tests;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 mod view;
 
 use gpui_kit::*;
@@ -106,6 +106,7 @@ impl Sidebar {
             }),
             _panel_subscriptions: panel_subscriptions,
         };
+        sidebar.sync_panel(cx);
         sidebar.restore_size(cx);
         sidebar
     }
