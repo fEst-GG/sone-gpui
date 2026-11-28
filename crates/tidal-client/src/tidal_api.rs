@@ -180,10 +180,7 @@ impl TidalTrack {
         if tags.is_empty() {
             return None;
         }
-        Some(
-            tags.iter()
-                .any(|tag| tag == "HIRES_LOSSLESS" || tag == "MQA"),
-        )
+        Some(tags.iter().any(|tag| tag == "HIRES_LOSSLESS"))
     }
 
     /// If `artist` is None but `artists` has entries, fill from the first element.

@@ -154,7 +154,7 @@ mod tests {
             ),
             (
                 serde_json::json!({ "tags": ["LOSSLESS", "MQA"] }),
-                Some(true),
+                Some(false),
             ),
             (serde_json::json!({ "tags": [] }), None),
             (serde_json::Value::Null, None),
