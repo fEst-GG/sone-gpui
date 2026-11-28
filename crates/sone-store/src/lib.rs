@@ -22,8 +22,8 @@ pub use image_cache::ImageCacheEntry;
 pub use offline::{
     CoverGaps, CoverKey, ListedTrack, Normalization, OfflineCollection, OfflineCoverChanges,
     OfflineMedia, OfflinePlay, OfflineState, OfflineTrack, OfflineTrackChanges, PartialFile,
-    PlayProgress, RemovedTrack, StoredOfflinePlay, TrackList, TrackListState, ALBUM_COVER_SIZES,
-    PLAYLIST_COVER_SIZES, TRACK_COVER_SIZES,
+    PlayProgress, RemovedTrack, StoredLyrics, StoredOfflinePlay, TrackList, TrackListState,
+    ALBUM_COVER_SIZES, PLAYLIST_COVER_SIZES, TRACK_COVER_SIZES,
 };
 pub use playlists::Playlist;
 pub use sync_state::SyncState;

@@ -178,6 +178,20 @@ UPDATE offline_collections SET cover_id = (
       AND cover_id NOT GLOB '*[^0-9A-Za-z-]*')
 WHERE kind != 'loved_tracks' AND json_valid(header);
 ",
+    "
+CREATE TABLE offline_lyrics (
+    track_id INTEGER PRIMARY KEY,
+    provider TEXT,
+    text TEXT,
+    synced_text TEXT,
+    is_right_to_left INTEGER NOT NULL DEFAULT 0,
+    stored_at_secs INTEGER NOT NULL
+);
+CREATE TRIGGER offline_lyrics_removed AFTER DELETE ON offline_tracks
+BEGIN
+    DELETE FROM offline_lyrics WHERE track_id = OLD.track_id;
+END;
+",
 ];
 
 pub(crate) fn migrate(connection: &mut Connection) -> Result<(), StoreError> {
@@ -208,7 +222,7 @@ mod tests {
     use tidal_client::tidal_api::FavoriteKind;
 
     use super::{migrate_to, MIGRATIONS};
-    use crate::{Account, LibraryStore, OfflineCollection, OfflineState, StoreError};
+    use crate::{Account, LibraryStore, OfflineCollection, OfflineState, StoreError, StoredLyrics};
 
     #[test]
     fn a_database_of_version_one_keeps_its_rows() {
@@ -303,6 +317,36 @@ mod tests {
         assert!(store.image_cache_keys().unwrap().is_empty());
         store.put_image_cache_entry("key", 10, 100, 1000).unwrap();
         assert_eq!(store.image_cache_keys().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_database_of_the_version_before_lyrics_keeps_its_downloads_and_stores_lyrics_for_them() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("library.sqlite");
+        let mut connection = Connection::open(&path).unwrap();
+        migrate_to(&mut connection, MIGRATIONS.len() - 1).unwrap();
+        connection
+            .execute_batch(
+                "INSERT INTO account VALUES (1, 7, 'DE', 55);
+                 INSERT INTO offline_tracks (track_id, queue_position, state, file_id, size_bytes,
+                    queued_at_secs, downloaded_at_secs)
+                    VALUES (5, 1, 'ready', 'abc', 99, 11, 12);",
+            )
+            .unwrap();
+        drop(connection);
+
+        let store = LibraryStore::open(&path).unwrap();
+
+        let track = store.offline_track(5).unwrap().unwrap();
+        assert_eq!(track.state, OfflineState::Ready);
+        assert_eq!(store.offline_lyrics(5).unwrap(), None);
+        assert_eq!(store.offline_tracks_without_lyrics().unwrap(), [5]);
+        let lyrics = StoredLyrics {
+            text: Some("words".into()),
+            ..StoredLyrics::default()
+        };
+        assert!(store.save_offline_lyrics(5, &lyrics, 1).unwrap());
+        assert_eq!(store.offline_lyrics(5).unwrap(), Some(lyrics));
     }
 
     #[test]

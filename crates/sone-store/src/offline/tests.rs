@@ -7,15 +7,15 @@ use super::{
 };
 use crate::{Account, Favorite, LibraryStore};
 
-const NOW_SECS: u64 = 1000;
+pub(super) const NOW_SECS: u64 = 1000;
 
-fn open_store() -> LibraryStore {
+pub(super) fn open_store() -> LibraryStore {
     let store = LibraryStore::open_in_memory().unwrap();
     set_account(&store, 1);
     store
 }
 
-fn set_account(store: &LibraryStore, user_id: u64) {
+pub(super) fn set_account(store: &LibraryStore, user_id: u64) {
     let account = Account {
         user_id,
         country_code: "DE".into(),
@@ -51,14 +51,14 @@ fn make_list(ids: &[u64]) -> TrackList {
     }
 }
 
-fn enable(store: &LibraryStore, collection: &OfflineCollection, ids: &[u64]) {
+pub(super) fn enable(store: &LibraryStore, collection: &OfflineCollection, ids: &[u64]) {
     store.enable_offline(collection, NOW_SECS).unwrap();
     store
         .replace_track_list(collection, &make_list(ids), NOW_SECS)
         .unwrap();
 }
 
-fn reconcile(store: &LibraryStore) -> OfflineTrackChanges {
+pub(super) fn reconcile(store: &LibraryStore) -> OfflineTrackChanges {
     store.reconcile_offline_tracks(true, NOW_SECS).unwrap()
 }
 
