@@ -78,7 +78,7 @@ use mini_player::MiniPlayer;
 use now_playing::Drawer;
 use offline::{Downloads, OfflineOpener};
 use playback::Player;
-use privileges::Privileges;
+use privileges::{OtherDevice, Privileges};
 use reports::PlayReports;
 use settings::{AppSettings, GaplessSupport};
 use settings_sheet::SettingsHost;
@@ -169,6 +169,7 @@ fn main() {
             cx.set_global(state);
             Toaster::init(cx);
             Drawer::init(cx);
+            OtherDevice::init(cx);
             Library::init(cx);
             Downloads::init(cx);
             audio_player.set_media_opener(Arc::new(OfflineOpener::new(

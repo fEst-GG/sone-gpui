@@ -1,11 +1,17 @@
+mod clock;
 mod host;
+mod other_device;
+mod other_device_bar;
 #[cfg(test)]
 mod tests;
 
 use gpui_kit::*;
+use sone_services::streaming_privileges::TakeoverNotice;
 use tokio::sync::mpsc::UnboundedReceiver;
 
 pub(crate) use host::ClientHost;
+pub use other_device::{OtherDevice, OtherSession};
+pub use other_device_bar::{OtherDeviceBar, OTHER_DEVICE_BAR_HEIGHT};
 
 use crate::backend::AppState;
 use crate::collection::Library;
@@ -33,15 +39,15 @@ impl Privileges {
     }
 
     fn new(
-        revoked: UnboundedReceiver<Option<String>>,
+        revoked: UnboundedReceiver<TakeoverNotice>,
         player: Entity<Player>,
         cx: &mut Context<Self>,
     ) -> Self {
         let revoked_task = cx.spawn(async move |this, cx| {
             let mut revoked = revoked;
-            while let Some(device) = revoked.recv().await {
+            while let Some(notice) = revoked.recv().await {
                 if this
-                    .update(cx, |this, cx| this.pause_for(device, cx))
+                    .update(cx, |this, cx| this.handle_takeover(notice, cx))
                     .is_err()
                 {
                     break;
@@ -71,22 +77,37 @@ impl Privileges {
         }
     }
 
-    fn handle_event(event: &PlayEvent, cx: &App) {
-        let privileges = &AppState::global(cx).privileges;
+    fn handle_event(event: &PlayEvent, cx: &mut App) {
+        let privileges = AppState::global(cx).privileges.clone();
         match event {
-            PlayEvent::Started(start) if start.is_chosen_by_user => privileges.notify_user_action(),
-            PlayEvent::Resumed { .. } => privileges.notify_user_action(),
-            PlayEvent::SignedOut | PlayEvent::SessionEnded => privileges.disconnect(),
+            PlayEvent::Started(start) if start.is_chosen_by_user => {
+                privileges.notify_user_action();
+                Self::clear_other_device(cx);
+            }
+            PlayEvent::Resumed { .. } => {
+                privileges.notify_user_action();
+                Self::clear_other_device(cx);
+            }
+            PlayEvent::SignedOut | PlayEvent::SessionEnded => {
+                privileges.disconnect();
+                Self::clear_other_device(cx);
+            }
             _ => {}
         }
     }
 
-    fn pause_for(&mut self, device: Option<String>, cx: &mut Context<Self>) {
+    fn clear_other_device(cx: &mut App) {
+        OtherDevice::global(cx).update(cx, |device, cx| device.clear(cx));
+    }
+
+    fn handle_takeover(&mut self, notice: TakeoverNotice, cx: &mut Context<Self>) {
+        let session = OtherSession::from(notice);
+        let name = session.device_name().to_string();
+        OtherDevice::global(cx).update(cx, |device, cx| device.show(session, cx));
         if !self.player.read(cx).is_playing() {
             return;
         }
         self.player.update(cx, |player, cx| player.pause(cx));
-        let name = device.as_deref().unwrap_or("another device");
         let message = format!("Playback paused: {name} started playing");
         Toaster::show(message, ToastKind::Info, cx);
     }

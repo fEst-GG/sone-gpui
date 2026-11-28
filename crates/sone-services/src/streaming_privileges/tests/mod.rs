@@ -22,7 +22,7 @@ struct TestHost {
     replies: Mutex<VecDeque<Result<String, UrlError>>>,
     gate: Option<Notify>,
     requests: watch::Sender<usize>,
-    revoked: UnboundedSender<Option<String>>,
+    revoked: UnboundedSender<TakeoverNotice>,
 }
 
 #[async_trait]
@@ -40,15 +40,15 @@ impl PrivilegesHost for TestHost {
         Some(OWN_SESSION.into())
     }
 
-    fn on_revoked(&self, device: Option<String>) {
-        let _ = self.revoked.send(device);
+    fn on_revoked(&self, notice: TakeoverNotice) {
+        let _ = self.revoked.send(notice);
     }
 }
 
 struct Fixture {
     _server: FakeTidal,
     host: Arc<TestHost>,
-    revoked: UnboundedReceiver<Option<String>>,
+    revoked: UnboundedReceiver<TakeoverNotice>,
     privileges: StreamingPrivileges,
     socket: FakeSocket,
 }
@@ -116,6 +116,10 @@ impl Fixture {
     }
 
     async fn next_revoked(&mut self) -> Option<String> {
+        self.next_notice().await.device
+    }
+
+    async fn next_notice(&mut self) -> TakeoverNotice {
         await_within(self.revoked.recv())
             .await
             .expect("the host is gone")

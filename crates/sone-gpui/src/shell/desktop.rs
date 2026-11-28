@@ -4,6 +4,7 @@ use super::Layout;
 use crate::appearance::DerivedTheme;
 use crate::navigation::render_sidebar;
 use crate::now_playing::PLAYER_BAR_HEIGHT;
+use crate::privileges::{OtherDevice, OTHER_DEVICE_BAR_HEIGHT};
 use crate::redraw::render_cached;
 
 impl Layout {
@@ -13,7 +14,7 @@ impl Layout {
         theme: &DerivedTheme,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Div {
+    ) -> (Div, f32) {
         let sidebar = self.sidebar.read(cx);
         let page_area = match sidebar.is_fullscreen() {
             true => render_cached(sidebar.panel().clone(), window),
@@ -26,15 +27,30 @@ impl Layout {
             .child(header)
             .child(page_area.flex_1().min_h_0())
             .into_any_element();
-        render_layout(
+        let has_other_device = OtherDevice::global(cx).read(cx).session().is_some();
+        let other_device_bar = has_other_device.then(|| {
+            render_cached(self.other_device_bar.clone(), window)
+                .w_full()
+                .h(px(OTHER_DEVICE_BAR_HEIGHT))
+                .flex_shrink_0()
+        });
+        let player_bar = div()
+            .w_full()
+            .flex_shrink_0()
+            .child(
+                render_cached(self.player_bar.clone(), window)
+                    .w_full()
+                    .h(px(PLAYER_BAR_HEIGHT)),
+            )
+            .children(other_device_bar);
+        let bars_height = PLAYER_BAR_HEIGHT + f32::from(has_other_device) * OTHER_DEVICE_BAR_HEIGHT;
+        let layout = render_layout(
             theme,
             render_sidebar(&self.sidebar, window, cx),
             content,
-            render_cached(self.player_bar.clone(), window)
-                .w_full()
-                .h(px(PLAYER_BAR_HEIGHT))
-                .flex_shrink_0(),
-        )
+            player_bar,
+        );
+        (layout, bars_height)
     }
 }
 

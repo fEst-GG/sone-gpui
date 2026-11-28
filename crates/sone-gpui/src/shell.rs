@@ -8,10 +8,11 @@ use crate::library::{FavoritesView, PlaylistView};
 use crate::menu::MenuHost;
 use crate::mini_player::MiniView;
 use crate::navigation::{AppView, NavigationHistory, Sidebar, ViewSelected};
-use crate::now_playing::{DrawerView, PLAYER_BAR_HEIGHT};
+use crate::now_playing::DrawerView;
 use crate::pages::{CurrentUser, Page};
 use crate::playback::Player;
 use crate::player_bar::PlayerBar;
+use crate::privileges::{OtherDevice, OtherDeviceBar};
 use crate::redraw::render_cached;
 use crate::settings_sheet::{SettingsHost, TabId};
 use crate::shortcuts::{self, ActionId};
@@ -40,6 +41,7 @@ pub struct Layout {
     history: NavigationHistory,
     sidebar: Entity<Sidebar>,
     player_bar: Entity<PlayerBar>,
+    other_device_bar: Entity<OtherDeviceBar>,
     drawer_view: Entity<DrawerView>,
     playlist_view: Option<Entity<PlaylistView>>,
     favorites_view: Option<Entity<FavoritesView>>,
@@ -60,6 +62,7 @@ pub struct Layout {
     _drawer_subscription: Subscription,
     _player_bar_subscription: Subscription,
     _library_subscription: Subscription,
+    _other_device_subscription: Subscription,
 }
 
 impl EventEmitter<LoggedOut> for Layout {}
@@ -96,6 +99,9 @@ impl Layout {
             this.navigate(view.clone(), cx);
         });
         let player_bar = cx.new(|cx| PlayerBar::new(player.clone(), cx));
+        let other_device_bar = cx.new(|cx| OtherDeviceBar::new(player.clone(), cx));
+        let other_device_subscription =
+            cx.observe(&OtherDevice::global(cx), |_, _, cx| cx.notify());
         let player_bar_subscription =
             cx.subscribe(&player_bar, |this, _, ViewSelected(view), cx| {
                 this.navigate(view.clone(), cx);
@@ -117,6 +123,7 @@ impl Layout {
             history: NavigationHistory::new(current_view.clone()),
             sidebar,
             player_bar,
+            other_device_bar,
             drawer_view,
             playlist_view: None,
             favorites_view: None,
@@ -137,6 +144,7 @@ impl Layout {
             _drawer_subscription: drawer_subscription,
             _player_bar_subscription: player_bar_subscription,
             _library_subscription: library_subscription,
+            _other_device_subscription: other_device_subscription,
         };
         layout.show_current(cx);
         layout
@@ -234,10 +242,7 @@ impl Render for Layout {
         let (layout, drawer_inset) = match (is_tiny, is_mobile) {
             (true, _) => (self.render_tiny(window, cx), 0.),
             (_, true) => self.render_mobile(header, search_bar, &theme, window, cx),
-            _ => (
-                self.render_desktop(header, &theme, window, cx),
-                PLAYER_BAR_HEIGHT,
-            ),
+            _ => self.render_desktop(header, &theme, window, cx),
         };
         let layout = layout
             .relative()

@@ -1,5 +1,5 @@
 use sone_services::async_trait;
-use sone_services::streaming_privileges::{PrivilegesHost, UrlError};
+use sone_services::streaming_privileges::{PrivilegesHost, TakeoverNotice, UrlError};
 use tidal_client::tidal_api::TidalClient;
 use tokio::sync::mpsc::UnboundedSender;
 
@@ -7,11 +7,11 @@ use crate::auth::is_auth_rejection;
 
 pub(crate) struct ClientHost {
     client: TidalClient,
-    revoked: UnboundedSender<Option<String>>,
+    revoked: UnboundedSender<TakeoverNotice>,
 }
 
 impl ClientHost {
-    pub(crate) fn new(client: TidalClient, revoked: UnboundedSender<Option<String>>) -> Self {
+    pub(crate) fn new(client: TidalClient, revoked: UnboundedSender<TakeoverNotice>) -> Self {
         Self { client, revoked }
     }
 }
@@ -35,7 +35,7 @@ impl PrivilegesHost for ClientHost {
         self.client.session_id()
     }
 
-    fn on_revoked(&self, device: Option<String>) {
-        let _ = self.revoked.send(device);
+    fn on_revoked(&self, notice: TakeoverNotice) {
+        let _ = self.revoked.send(notice);
     }
 }

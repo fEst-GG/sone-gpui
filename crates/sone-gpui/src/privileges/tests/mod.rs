@@ -121,5 +121,6 @@ fn make_notification(session_id: &str, name: &str) -> String {
 }
 
 mod claims;
+mod other_device;
 mod session;
 mod takeover;

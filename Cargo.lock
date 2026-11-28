@@ -7555,6 +7555,7 @@ dependencies = [
  "fake-tidal",
  "flexi_logger",
  "gpui-kit",
+ "libc",
  "log",
  "serde",
  "serde_json",

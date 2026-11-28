@@ -21,11 +21,17 @@ pub enum UrlError {
     Failed(String),
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TakeoverNotice {
+    pub device: Option<String>,
+    pub started_at_ms: Option<u64>,
+}
+
 #[async_trait]
 pub trait PrivilegesHost: Send + Sync + 'static {
     async fn request_url(&self) -> Result<String, UrlError>;
     fn session_id(&self) -> Option<String>;
-    fn on_revoked(&self, device: Option<String>);
+    fn on_revoked(&self, notice: TakeoverNotice);
 }
 
 #[derive(Debug, Clone)]

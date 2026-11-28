@@ -59,6 +59,7 @@ fn incoming_messages_are_classified() {
         Incoming::Takeover {
             session_id: Some("a".into()),
             device: Some("Phone".into()),
+            started_at_ms: Some(1),
         }
     );
     assert_eq!(
@@ -66,10 +67,48 @@ fn incoming_messages_are_classified() {
         Incoming::Takeover {
             session_id: None,
             device: None,
+            started_at_ms: None,
         }
     );
     assert_eq!(parse(r#"{"type":"PING"}"#), Incoming::Unrecognized);
     assert_eq!(parse("not json"), Incoming::Unrecognized);
+}
+
+#[test]
+fn a_takeover_carries_its_start_time_only_when_it_is_a_number() {
+    let cases = [
+        (r#""startedAt":1700000000123"#, Some(1_700_000_000_123)),
+        (r#""other":1"#, None),
+        (r#""startedAt":"soon""#, None),
+        (r#""startedAt":-5"#, None),
+        (r#""startedAt":null"#, None),
+    ];
+    for (field, expected) in cases {
+        let text = format!(
+            r#"{{"type":"PRIVILEGED_SESSION_NOTIFICATION","payload":{{"sessionId":"a","clientDisplayName":"Phone",{field}}}}}"#
+        );
+        let Incoming::Takeover { started_at_ms, .. } = parse(&text) else {
+            panic!("not a takeover: {text}");
+        };
+        assert_eq!(started_at_ms, expected, "{field}");
+    }
+}
+
+#[tokio::test]
+async fn a_takeover_reaches_the_host_with_its_start_time() {
+    let mut fixture = Fixture::start().await;
+    fixture.privileges.connect();
+    await_within(fixture.socket.wait_for_connections(1)).await;
+
+    fixture.socket.send(&make_takeover("other", "Phone"));
+
+    assert_eq!(
+        fixture.next_notice().await,
+        TakeoverNotice {
+            device: Some("Phone".into()),
+            started_at_ms: Some(1),
+        }
+    );
 }
 
 #[tokio::test]

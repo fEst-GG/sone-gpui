@@ -6,7 +6,7 @@ use gpui_kit::{App, Global};
 use sone_core::crypto::Crypto;
 use sone_net::proxy_http::ProxiedHttp;
 use sone_offline::{OfflineEvent, OfflineLibrary, OfflineOptions};
-use sone_services::streaming_privileges::{PrivilegesOptions, StreamingPrivileges};
+use sone_services::streaming_privileges::{PrivilegesOptions, StreamingPrivileges, TakeoverNotice};
 use sone_store::LibraryStore;
 use sone_sync::{Collection, CollectionEvent, SyncScheduler};
 use tidal_client::settings::Settings;
@@ -33,7 +33,7 @@ pub struct AppState {
     pub privileges: StreamingPrivileges,
     pub settings_file: SettingsFile,
     settings_changes: Mutex<Option<mpsc::UnboundedReceiver<SettingsChange>>>,
-    privilege_notices: Mutex<Option<mpsc::UnboundedReceiver<Option<String>>>>,
+    privilege_notices: Mutex<Option<mpsc::UnboundedReceiver<TakeoverNotice>>>,
     pub settings_path: PathBuf,
     pub crypto: Arc<Crypto>,
     pub audio_commands: AudioCommandQueue,
@@ -201,7 +201,7 @@ impl AppState {
             .take()
     }
 
-    pub fn take_privilege_notices(&self) -> Option<mpsc::UnboundedReceiver<Option<String>>> {
+    pub fn take_privilege_notices(&self) -> Option<mpsc::UnboundedReceiver<TakeoverNotice>> {
         self.privilege_notices
             .lock()
             .unwrap_or_else(|e| e.into_inner())

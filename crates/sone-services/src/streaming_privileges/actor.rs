@@ -14,7 +14,7 @@ use tokio_tungstenite::WebSocketStream;
 use super::backoff::random_unit;
 use super::message::{build_user_action, now_ms, parse, Incoming};
 use super::state::{Interrupt, Stage, State};
-use super::{Command, PrivilegesHost, PrivilegesOptions, UrlError};
+use super::{Command, PrivilegesHost, PrivilegesOptions, TakeoverNotice, UrlError};
 
 const MAX_ACTION_AGE_MS: u64 = 60_000;
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
@@ -242,10 +242,17 @@ impl Context {
     fn handle_text(&self, text: &str) -> bool {
         match parse(text) {
             Incoming::Reconnect => true,
-            Incoming::Takeover { session_id, device } => {
+            Incoming::Takeover {
+                session_id,
+                device,
+                started_at_ms,
+            } => {
                 let is_own = session_id.is_some() && session_id == self.host.session_id();
                 if !is_own {
-                    self.host.on_revoked(device);
+                    self.host.on_revoked(TakeoverNotice {
+                        device,
+                        started_at_ms,
+                    });
                 }
                 false
             }

@@ -9,6 +9,7 @@ pub(super) enum Incoming {
     Takeover {
         session_id: Option<String>,
         device: Option<String>,
+        started_at_ms: Option<u64>,
     },
     Unrecognized,
 }
@@ -26,6 +27,7 @@ struct Envelope {
 struct Payload {
     session_id: Option<String>,
     client_display_name: Option<String>,
+    started_at: Option<serde_json::Value>,
 }
 
 pub(super) fn parse(text: &str) -> Incoming {
@@ -40,6 +42,7 @@ pub(super) fn parse(text: &str) -> Incoming {
                 .payload
                 .client_display_name
                 .filter(|name| !name.is_empty()),
+            started_at_ms: envelope.payload.started_at.and_then(|value| value.as_u64()),
         },
         _ => Incoming::Unrecognized,
     }

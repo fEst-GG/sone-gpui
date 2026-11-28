@@ -20,6 +20,7 @@ use crate::mini_player::MiniPlayer;
 use crate::now_playing::Drawer;
 use crate::offline::Downloads;
 use crate::playback::Player;
+use crate::privileges::OtherDevice;
 use crate::settings_sheet::SettingsHost;
 use crate::shortcuts_modal::ShortcutsModal;
 use crate::signal_path::SignalPathPanel;
@@ -40,6 +41,7 @@ fn install(state: AppState, cx: &mut App, fill: impl FnOnce(&LibraryStore)) {
     cx.set_global(ArtworkCache::default());
     Toaster::init(cx);
     Drawer::init(cx);
+    OtherDevice::init(cx);
     Library::init(cx);
     Downloads::init(cx);
     let (_, events) = tokio::sync::mpsc::unbounded_channel();

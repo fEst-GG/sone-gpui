@@ -13,6 +13,7 @@ use crate::navigation::{AppView, FeedUnseen};
 use crate::now_playing::Drawer;
 use crate::offline::{render_mobile_status, Downloads};
 use crate::playback::Player;
+use crate::privileges::{OtherDevice, OTHER_DEVICE_BAR_HEIGHT};
 use crate::redraw::render_cached;
 use crate::window_layout::AdaptiveLayout;
 use mini_bar::{MiniBar, MINI_BAR_HEIGHT};
@@ -97,6 +98,7 @@ impl Layout {
             _ => render_cached(self.page_area.clone(), window),
         };
         let active_tab = NavigationTab::for_history(self.history.visited_views());
+        let has_other_device = OtherDevice::global(cx).read(cx).session().is_some();
         let has_mini_bar = self.mobile.has_track && !Drawer::global(cx).read(cx).is_open();
         let layout =
             div()
@@ -112,6 +114,14 @@ impl Layout {
                 })
                 .child(page.flex_1().min_h_0())
                 .children(render_mobile_status(theme, cx))
+                .when(has_other_device, |this| {
+                    this.child(
+                        render_cached(self.other_device_bar.clone(), window)
+                            .w_full()
+                            .h(px(OTHER_DEVICE_BAR_HEIGHT))
+                            .flex_shrink_0(),
+                    )
+                })
                 .when(has_mini_bar, |this| {
                     this.child(
                         render_cached(self.mobile.mini_bar.clone(), window)
@@ -123,7 +133,8 @@ impl Layout {
                 .child(TabBar::new(active_tab).on_select(
                     cx.listener(|this, tab, window, cx| this.select_tab(*tab, window, cx)),
                 ));
-        (layout, TAB_BAR_HEIGHT)
+        let bar_height = f32::from(has_other_device) * OTHER_DEVICE_BAR_HEIGHT;
+        (layout, TAB_BAR_HEIGHT + bar_height)
     }
 
     fn select_tab(&mut self, tab: NavigationTab, window: &mut Window, cx: &mut Context<Self>) {
