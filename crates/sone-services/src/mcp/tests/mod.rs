@@ -1,3 +1,4 @@
+mod limits;
 mod protocol;
 mod rejection;
 mod service;
@@ -126,7 +127,7 @@ fn answer_calls(mut calls: UnboundedReceiver<ToolCall>) {
                 Some("broken") => Err(ToolError::Failure("TIDAL is unreachable".into())),
                 _ => Ok(json!({ "tool": call.name, "arguments": call.arguments })),
             };
-            let _ = call.reply.send(result);
+            call.reply.send(result);
         }
     });
 }

@@ -3,7 +3,7 @@ use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
 
-use axum::body::Bytes;
+use axum::body::{to_bytes, Body};
 use axum::extract::{Path, State};
 use axum::http::{header, HeaderMap, Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
@@ -15,22 +15,30 @@ use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
 use super::call::ToolCall;
+use super::dispatcher::Dispatcher;
 use super::guard::{is_host_allowed, is_origin_allowed, is_token_match};
+use super::listener::CappedListener;
 use super::protocol::{answer, format_error, PARSE_ERROR};
 use super::service::McpConfig;
 
 const DRAIN_TIMEOUT: Duration = Duration::from_secs(3);
+const BODY_TIMEOUT: Duration = match cfg!(test) {
+    true => Duration::from_millis(300),
+    false => Duration::from_secs(10),
+};
+const MAX_BODY_BYTES: usize = 1 << 20;
 
 #[derive(Clone)]
 struct Context {
     token: Arc<str>,
     port: u16,
-    calls: UnboundedSender<ToolCall>,
+    dispatcher: Arc<Dispatcher>,
 }
 
 pub struct McpServer {
     address: SocketAddr,
     token: String,
+    dispatcher: Arc<Dispatcher>,
     shutdown_sender: watch::Sender<bool>,
     task: JoinHandle<()>,
 }
@@ -47,10 +55,11 @@ impl McpServer {
         let address = listener
             .local_addr()
             .map_err(|e| describe_bind_error(&e, bind_address))?;
+        let dispatcher = Arc::new(Dispatcher::new(calls));
         let context = Context {
             token: config.token.as_str().into(),
             port: address.port(),
-            calls,
+            dispatcher: dispatcher.clone(),
         };
         let router = Router::new()
             .route("/{token}/mcp", any(serve))
@@ -60,7 +69,7 @@ impl McpServer {
             let shutdown = async move {
                 let _ = shutdown_receiver.wait_for(|is_stopped| *is_stopped).await;
             };
-            if let Err(e) = axum::serve(listener, router)
+            if let Err(e) = axum::serve(CappedListener::new(listener), router)
                 .with_graceful_shutdown(shutdown)
                 .await
             {
@@ -70,6 +79,7 @@ impl McpServer {
         Ok(Self {
             address,
             token: config.token.clone(),
+            dispatcher,
             shutdown_sender,
             task,
         })
@@ -83,7 +93,12 @@ impl McpServer {
         self.address.port()
     }
 
+    pub fn refuse_calls(&self) {
+        self.dispatcher.refuse_calls();
+    }
+
     pub async fn shutdown(self) {
+        self.refuse_calls();
         let _ = self.shutdown_sender.send(true);
         let mut task = self.task;
         if tokio::time::timeout(DRAIN_TIMEOUT, &mut task)
@@ -116,7 +131,7 @@ async fn serve(
     method: Method,
     uri: Uri,
     headers: HeaderMap,
-    body: Bytes,
+    body: Body,
 ) -> Response {
     let host = read_header(&headers, header::HOST).or(uri.authority().map(|a| a.as_str()));
     if !is_host_allowed(host, context.port) {
@@ -137,8 +152,19 @@ async fn serve(
     if !media_type.eq_ignore_ascii_case("application/json") {
         return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response();
     }
+    let declared_length = read_header(&headers, header::CONTENT_LENGTH)
+        .and_then(|length| length.parse::<usize>().ok())
+        .unwrap_or_default();
+    if declared_length > MAX_BODY_BYTES {
+        return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+    }
+    let body = match tokio::time::timeout(BODY_TIMEOUT, to_bytes(body, MAX_BODY_BYTES)).await {
+        Ok(Ok(body)) => body,
+        Ok(Err(_)) => return StatusCode::BAD_REQUEST.into_response(),
+        Err(_) => return StatusCode::REQUEST_TIMEOUT.into_response(),
+    };
     let reply = match serde_json::from_slice::<Value>(&body) {
-        Ok(message) => answer(message, &context.calls).await,
+        Ok(message) => answer(message, &context.dispatcher).await,
         Err(_) => {
             let error = format_error(Value::Null, PARSE_ERROR, "Parse error");
             return respond_json(StatusCode::BAD_REQUEST, error);

@@ -1,9 +1,8 @@
 use serde_json::{json, Map, Value};
-use tokio::sync::mpsc::UnboundedSender;
-use tokio::sync::oneshot;
 
-use super::call::{ToolCall, ToolError};
+use super::call::ToolError;
 use super::catalog::{find_tool, list_tools};
+use super::dispatcher::{Dispatch, Dispatcher};
 
 pub(super) const PARSE_ERROR: i64 = -32700;
 const INVALID_REQUEST: i64 = -32600;
@@ -37,7 +36,7 @@ pub(super) fn format_error(id: Value, code: i64, message: &str) -> Value {
     })
 }
 
-pub(super) async fn answer(message: Value, calls: &UnboundedSender<ToolCall>) -> Option<Value> {
+pub(super) async fn answer(message: Value, dispatcher: &Dispatcher) -> Option<Value> {
     let Value::Object(fields) = message else {
         let reason = match message.is_array() {
             true => "Batch requests are not supported",
@@ -56,7 +55,7 @@ pub(super) async fn answer(message: Value, calls: &UnboundedSender<ToolCall>) ->
             "Missing method",
         )),
         (Some(method), Some(id)) => {
-            let result = run_method(method, fields.get("params"), calls).await;
+            let result = run_method(method, fields.get("params"), dispatcher).await;
             Some(match result {
                 Ok(result) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),
                 Err(error) => format_error(id.clone(), error.code, &error.message),
@@ -68,13 +67,13 @@ pub(super) async fn answer(message: Value, calls: &UnboundedSender<ToolCall>) ->
 async fn run_method(
     method: &str,
     params: Option<&Value>,
-    calls: &UnboundedSender<ToolCall>,
+    dispatcher: &Dispatcher,
 ) -> Result<Value, RpcError> {
     match method {
         "initialize" => Ok(describe_server(params)),
         "ping" => Ok(json!({})),
         "tools/list" => Ok(json!({ "tools": list_tools() })),
-        "tools/call" => call_tool(params, calls).await,
+        "tools/call" => call_tool(params, dispatcher).await,
         _ => Err(RpcError::new(
             METHOD_NOT_FOUND,
             format!("Method not found: {method}"),
@@ -98,10 +97,7 @@ fn describe_server(params: Option<&Value>) -> Value {
     })
 }
 
-async fn call_tool(
-    params: Option<&Value>,
-    calls: &UnboundedSender<ToolCall>,
-) -> Result<Value, RpcError> {
+async fn call_tool(params: Option<&Value>, dispatcher: &Dispatcher) -> Result<Value, RpcError> {
     let params = params
         .and_then(Value::as_object)
         .ok_or_else(|| RpcError::new(INVALID_PARAMS, "tools/call needs params"))?;
@@ -116,18 +112,14 @@ async fn call_tool(
         Some(arguments @ Value::Object(_)) => arguments.clone(),
         Some(_) => return Err(RpcError::new(INVALID_PARAMS, "arguments must be an object")),
     };
-    let (reply, reply_receiver) = oneshot::channel();
-    let call = ToolCall {
-        name: tool.name,
-        arguments,
-        reply,
-    };
-    let make_unavailable_error = || RpcError::new(INTERNAL_ERROR, "SONE could not run the tool");
-    calls.send(call).map_err(|_| make_unavailable_error())?;
-    match reply_receiver.await.map_err(|_| make_unavailable_error())? {
-        Ok(value) => Ok(format_content(value.to_string(), false)),
-        Err(ToolError::InvalidArguments(message)) => Err(RpcError::new(INVALID_PARAMS, message)),
-        Err(ToolError::Failure(message)) => Ok(format_content(message, true)),
+    match dispatcher.dispatch(tool.name, arguments).await {
+        Dispatch::Reply(Ok(value)) => Ok(format_content(value.to_string(), false)),
+        Dispatch::Reply(Err(ToolError::InvalidArguments(message))) => {
+            Err(RpcError::new(INVALID_PARAMS, message))
+        }
+        Dispatch::Reply(Err(ToolError::Failure(message))) => Ok(format_content(message, true)),
+        Dispatch::Refusal(message) => Ok(format_content(message.into(), true)),
+        Dispatch::Outage => Err(RpcError::new(INTERNAL_ERROR, "SONE could not run the tool")),
     }
 }
 
