@@ -6,6 +6,7 @@ const RAIL_MIN_WIDTH: f32 = 760.;
 const MOBILE_MIN_WIDTH: f32 = 400.;
 const MOBILE_MIN_HEIGHT: f32 = 360.;
 const TALL_MIN_HEIGHT: f32 = 760.;
+const ROOMY_MIN_HEIGHT: f32 = 560.;
 const HYSTERESIS_MARGIN: f32 = 24.;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -54,6 +55,7 @@ impl LayoutClass {
 pub struct SizeClass {
     pub layout: LayoutClass,
     pub is_short: bool,
+    pub is_cramped: bool,
 }
 
 impl SizeClass {
@@ -63,9 +65,16 @@ impl SizeClass {
             Some(previous_class) if previous_class.is_short => TALL_MIN_HEIGHT + HYSTERESIS_MARGIN,
             _ => TALL_MIN_HEIGHT,
         };
+        let roomy_min_height = match previous_class {
+            Some(previous_class) if previous_class.is_cramped => {
+                ROOMY_MIN_HEIGHT + HYSTERESIS_MARGIN
+            }
+            _ => ROOMY_MIN_HEIGHT,
+        };
         Self {
             layout: LayoutClass::select(viewport, previous_class.map(|class| class.layout)),
             is_short: viewport.height < tall_min_height,
+            is_cramped: viewport.height < roomy_min_height,
         }
     }
 }
@@ -106,6 +115,11 @@ impl AdaptiveLayout {
     pub fn is_short(&self) -> bool {
         self.size_class
             .is_some_and(|size_class| size_class.is_short)
+    }
+
+    pub fn is_cramped(&self) -> bool {
+        self.size_class
+            .is_some_and(|size_class| size_class.is_cramped)
     }
 
     pub fn apply_viewport_size(&mut self, viewport: Size<Pixels>, cx: &mut Context<Self>) {

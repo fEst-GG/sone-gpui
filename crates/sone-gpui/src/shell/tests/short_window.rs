@@ -133,6 +133,24 @@ fn the_navigation_is_one_row_of_icons_in_a_short_window(cx: &mut TestAppContext)
 }
 
 #[gpui_kit::test]
+fn the_sidebar_stays_full_in_a_short_but_not_cramped_window(cx: &mut TestAppContext) {
+    let (_layout, cx) = open_playing_layout(cx);
+    resize(cx, 1240., 680.);
+    let home = cx.debug_bounds("nav-home").unwrap();
+    let explore = cx.debug_bounds("nav-explore").unwrap();
+    let feed = cx.debug_bounds("nav-feed").unwrap();
+    assert!(explore.top() >= home.bottom() && feed.top() >= explore.bottom());
+    let first = cx.debug_bounds("library-chip-playlists").unwrap();
+    let last = cx.debug_bounds("library-chip-downloaded").unwrap();
+    assert!(last.top() > first.top());
+
+    resize(cx, 1240., 540.);
+    let home = cx.debug_bounds("nav-home").unwrap();
+    let feed = cx.debug_bounds("nav-feed").unwrap();
+    assert_eq!(home.top(), feed.top());
+}
+
+#[gpui_kit::test]
 fn the_chips_scroll_on_one_row_in_a_short_window(cx: &mut TestAppContext) {
     let (_layout, cx) = open_playing_layout(cx);
     resize(cx, 1240., 900.);

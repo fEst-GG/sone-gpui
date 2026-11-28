@@ -27,7 +27,7 @@ pub struct Sidebar {
     is_fullscreen: bool,
     is_resizing: bool,
     layout: LayoutClass,
-    is_short: bool,
+    is_cramped: bool,
     is_peeking: bool,
     open_width: f32,
     width: Transition,
@@ -87,7 +87,7 @@ impl Sidebar {
             is_fullscreen: false,
             is_resizing: false,
             layout: adaptive_layout.read(cx).class(),
-            is_short: adaptive_layout.read(cx).is_short(),
+            is_cramped: adaptive_layout.read(cx).is_cramped(),
             is_peeking: false,
             open_width: default_width(),
             width: Transition::new(default_width(), WIDTH_DURATION, ease_in_out),
@@ -99,10 +99,10 @@ impl Sidebar {
             _downloads_observation: cx.observe(&Downloads::global(cx), |_, _, cx| cx.notify()),
             _feed_observation: cx.observe(&feed_unseen, |_, _, cx| cx.notify()),
             _layout_observation: cx.observe(&adaptive_layout, |this, layout, cx| {
-                let (class, is_short) =
-                    layout.read_with(cx, |layout, _| (layout.class(), layout.is_short()));
+                let (class, is_cramped) =
+                    layout.read_with(cx, |layout, _| (layout.class(), layout.is_cramped()));
                 this.set_layout(class, cx);
-                this.set_short(is_short, cx)
+                this.set_cramped(is_cramped, cx)
             }),
             _panel_subscriptions: panel_subscriptions,
         };

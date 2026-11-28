@@ -106,14 +106,14 @@ impl Sidebar {
     }
 
     pub(super) fn is_compact(&self) -> bool {
-        self.is_short && !self.layout.uses_mobile_shell() && !self.is_fullscreen()
+        self.is_cramped && !self.layout.uses_mobile_shell() && !self.is_fullscreen()
     }
 
-    pub(super) fn set_short(&mut self, is_short: bool, cx: &mut Context<Self>) {
-        if self.is_short == is_short {
+    pub(super) fn set_cramped(&mut self, is_cramped: bool, cx: &mut Context<Self>) {
+        if self.is_cramped == is_cramped {
             return;
         }
-        self.is_short = is_short;
+        self.is_cramped = is_cramped;
         self.sync_panel(cx);
         cx.notify();
     }

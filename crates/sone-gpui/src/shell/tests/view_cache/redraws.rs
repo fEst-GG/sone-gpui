@@ -51,7 +51,7 @@ fn a_change_redraws_only_the_area_that_shows_it(cx: &mut TestAppContext) {
             |_, cx| {
                 cx.update(|_, cx| {
                     AdaptiveLayout::global(cx).update(cx, |layout, cx| {
-                        layout.apply_viewport_size(size(px(1278.), px(698.)), cx)
+                        layout.apply_viewport_size(size(px(1278.), px(538.)), cx)
                     })
                 })
             },
