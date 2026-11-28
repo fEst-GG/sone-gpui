@@ -7,6 +7,8 @@ mod devices_tests;
 mod file;
 #[cfg(test)]
 mod listenbrainz_tests;
+#[cfg(test)]
+mod lyrics_wake_tests;
 mod output;
 #[cfg(test)]
 mod output_tests;

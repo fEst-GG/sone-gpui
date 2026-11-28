@@ -140,11 +140,11 @@ impl LyricsView {
         self.is_scroll_wanted = false;
         self.scroll_handle.set_offset(point(px(0.), px(0.)));
         self.request = None;
+        self.content = Content::Loading;
         if let Some(lyrics) = read_cached_lyrics(id, cx) {
             self.show(lyrics, cx);
             return;
         }
-        self.content = Content::Loading;
         let mut updates = request_lyrics(&track, cx);
         self.request = Some(cx.spawn(async move |this, cx| {
             while let Some(lyrics) = updates.recv().await {

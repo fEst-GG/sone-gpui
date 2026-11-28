@@ -258,3 +258,38 @@ fn a_better_answer_replaces_the_lines_on_screen(cx: &mut TestAppContext) {
         .read_with(cx, |lyrics, _| lyrics.active_line());
     assert_eq!(active, Some(0));
 }
+
+#[gpui_kit::test]
+fn returning_to_a_track_shows_its_own_cached_lyrics_and_not_the_previous_tracks(
+    cx: &mut TestAppContext,
+) {
+    use crate::lyrics::test_support::seed_per_track_chain;
+
+    let (harness, cx) = open_lyrics(cx, "{}".into(), |cx, _| cx.update(seed_per_track_chain));
+    wait_for_lines(cx);
+    let read_first_line = |harness: &Harness, cx: &mut VisualTestContext| {
+        harness
+            .lyrics
+            .read_with(cx, |lyrics, _| lyrics.first_line_text())
+    };
+    assert_eq!(
+        read_first_line(&harness, cx).as_deref(),
+        Some("lyrics of 1")
+    );
+
+    harness.player.update(cx, |player, cx| {
+        player.play_track(make_tracks(&[2]).remove(0), cx)
+    });
+    wait_until(cx, |cx| {
+        read_first_line(&harness, cx).as_deref() == Some("lyrics of 2")
+    });
+    harness.player.update(cx, |player, cx| {
+        player.play_track(make_tracks(&[1]).remove(0), cx)
+    });
+    draw(cx);
+
+    assert_eq!(
+        read_first_line(&harness, cx).as_deref(),
+        Some("lyrics of 1")
+    );
+}

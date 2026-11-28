@@ -11,11 +11,13 @@ use tidal_client::tidal_api::TidalTrack;
 use super::request::{make_query, read_sources};
 use super::stored::make_stored;
 use crate::backend::AppState;
+use crate::settings::{AppSettings, SettingsChanged};
 
 const REQUEST_GAP: Duration = Duration::from_millis(300);
 const BASE_BACKOFF: Duration = Duration::from_secs(60);
 const MAX_BACKOFF: Duration = Duration::from_secs(30 * 60);
 const FAILURES_BEFORE_PAUSE: usize = 3;
+const SOURCE_KEYS: [&str; 2] = ["extra_lyrics_sources", "unofficial_lyrics_sources"];
 
 #[derive(Default)]
 pub(super) struct Retries {
@@ -45,6 +47,10 @@ impl Retries {
         self.failures.insert(track_id, (count + 1, now + delay));
     }
 
+    fn keep_only(&mut self, track_ids: &[u64]) {
+        self.failures.retain(|id, _| track_ids.contains(id));
+    }
+
     fn forget(&mut self, track_id: u64) {
         self.failures.remove(&track_id);
     }
@@ -70,22 +76,48 @@ pub(super) enum SyncResult {
 struct RunState {
     is_running: bool,
     is_rerun_requested: bool,
-    is_retry_scheduled: bool,
+    paused_until: Option<Instant>,
+    timer_deadline: Option<Instant>,
 }
 
 impl RunState {
-    fn request(&mut self) -> bool {
+    fn request(&mut self, now: Instant) -> bool {
         if self.is_running {
             self.is_rerun_requested = true;
+            return false;
+        }
+        if self.paused_until.is_some_and(|until| now < until) {
             return false;
         }
         self.is_running = true;
         true
     }
 
-    fn finish(&mut self) -> bool {
+    fn finish(&mut self, paused_until: Option<Instant>) -> bool {
         self.is_running = false;
-        std::mem::take(&mut self.is_rerun_requested)
+        self.paused_until = paused_until;
+        let is_rerun_requested = std::mem::take(&mut self.is_rerun_requested);
+        is_rerun_requested && paused_until.is_none()
+    }
+
+    fn schedule(&mut self, deadline: Instant) -> bool {
+        if self
+            .timer_deadline
+            .is_some_and(|current| current <= deadline)
+        {
+            return false;
+        }
+        self.timer_deadline = Some(deadline);
+        true
+    }
+
+    fn fire(&mut self, deadline: Instant) -> bool {
+        if self.timer_deadline != Some(deadline) {
+            return false;
+        }
+        self.timer_deadline = None;
+        self.paused_until = None;
+        true
     }
 }
 
@@ -97,9 +129,26 @@ struct OfflineLyricsSync {
 
 impl Global for OfflineLyricsSync {}
 
+pub fn start_offline_lyrics_sync(cx: &mut App) {
+    sync_offline_lyrics(cx);
+    let Some(settings) = AppSettings::try_global(cx) else {
+        return;
+    };
+    cx.subscribe(&settings, |_, event: &SettingsChanged, cx| {
+        let is_source_changed = event
+            .keys
+            .iter()
+            .any(|key| SOURCE_KEYS.contains(&key.as_str()));
+        if is_source_changed {
+            sync_offline_lyrics(cx);
+        }
+    })
+    .detach();
+}
+
 pub fn sync_offline_lyrics(cx: &mut App) {
     let sync = cx.default_global::<OfflineLyricsSync>();
-    if !sync.run.request() {
+    if !sync.run.request(Instant::now()) {
         return;
     }
     let retries = sync.retries.clone();
@@ -116,8 +165,7 @@ pub fn sync_offline_lyrics(cx: &mut App) {
                     process_next(&store, &chain, &retries, sources, Instant::now()).await
                 })
             });
-            let step = request.await;
-            match step {
+            match request.await {
                 Ok(SyncResult::Success) => failure_count = 0,
                 Ok(SyncResult::Failure) => {
                     failure_count += 1;
@@ -130,25 +178,28 @@ pub fn sync_offline_lyrics(cx: &mut App) {
             }
             cx.background_executor().timer(REQUEST_GAP).await;
         };
-        let is_timer_wanted = cx.update(|cx| {
+        let is_paused = failure_count >= FAILURES_BEFORE_PAUSE;
+        let deadline = cx.update(|cx| {
+            let now = Instant::now();
+            let deadline = retry_in.map(|delay| now + delay);
             let sync = cx.default_global::<OfflineLyricsSync>();
-            let is_rerun_wanted = sync.run.finish();
-            let is_timer_wanted = retry_in.is_some() && !sync.run.is_retry_scheduled;
-            sync.run.is_retry_scheduled |= is_timer_wanted;
+            let is_rerun_wanted = sync.run.finish(deadline.filter(|_| is_paused));
+            let timer = deadline.filter(|deadline| sync.run.schedule(*deadline));
             if is_rerun_wanted {
                 sync_offline_lyrics(cx);
             }
-            is_timer_wanted
+            timer
         });
-        let Some(delay) = retry_in.filter(|_| is_timer_wanted) else {
+        let Some(deadline) = deadline else {
             return;
         };
-        cx.background_executor().timer(delay).await;
+        cx.background_executor()
+            .timer(deadline.saturating_duration_since(Instant::now()))
+            .await;
         cx.update(|cx| {
-            cx.default_global::<OfflineLyricsSync>()
-                .run
-                .is_retry_scheduled = false;
-            sync_offline_lyrics(cx);
+            if cx.default_global::<OfflineLyricsSync>().run.fire(deadline) {
+                sync_offline_lyrics(cx);
+            }
         });
     })
     .detach();
@@ -172,6 +223,7 @@ pub(super) async fn process_next(
         let Ok(missing_ids) = store.offline_tracks_without_lyrics(sources.mask()) else {
             return SyncResult::Idle(None);
         };
+        retries.keep_only(&missing_ids);
         let due_id = missing_ids.into_iter().find(|id| retries.is_due(*id, now));
         match due_id {
             Some(id) => id,

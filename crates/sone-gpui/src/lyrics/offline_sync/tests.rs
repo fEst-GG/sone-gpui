@@ -233,14 +233,64 @@ fn a_new_account_forgets_the_pending_delays() {
 
 #[test]
 fn a_request_made_while_a_run_is_active_asks_for_one_more_run_after_it() {
+    let now = Instant::now();
     let mut run = RunState::default();
-    assert!(run.request());
-    assert!(!run.request());
-    assert!(!run.request());
-    assert!(run.finish());
-    assert!(run.request());
-    assert!(!run.finish());
-    assert!(run.request());
+    assert!(run.request(now));
+    assert!(!run.request(now));
+    assert!(!run.request(now));
+    assert!(run.finish(None));
+    assert!(run.request(now));
+    assert!(!run.finish(None));
+    assert!(run.request(now));
+}
+
+#[test]
+fn a_pause_keeps_the_requested_rerun_until_its_timer_fires() {
+    let now = Instant::now();
+    let until = now + BASE_BACKOFF;
+    let mut run = RunState::default();
+    assert!(run.request(now));
+    assert!(!run.request(now));
+
+    assert!(!run.finish(Some(until)));
+    assert!(!run.request(now + Duration::from_secs(1)));
+    assert!(run.schedule(until));
+    assert!(run.fire(until));
+    assert!(run.request(until));
+}
+
+#[test]
+fn an_earlier_backoff_replaces_a_later_timer_and_the_stale_timer_ignores_itself() {
+    let now = Instant::now();
+    let late = now + Duration::from_secs(1800);
+    let early = now + BASE_BACKOFF;
+    let mut run = RunState::default();
+
+    assert!(run.schedule(late));
+    assert!(!run.schedule(late + Duration::from_secs(5)));
+    assert!(run.schedule(early));
+    assert!(!run.schedule(early));
+
+    assert!(!run.fire(late));
+    assert!(run.fire(early));
+    assert!(!run.fire(early));
+    assert!(run.schedule(late));
+}
+
+#[tokio::test]
+async fn delays_of_tracks_that_are_no_longer_missing_do_not_keep_the_loop_awake() {
+    let store = make_store_with_ready_track(5);
+    let chain = LyricsChain::new(vec![Arc::new(FakePlainProvider)]);
+    let retries: Mutex<Retries> = Mutex::default();
+    let start = Instant::now();
+    let later = start + BASE_BACKOFF * 2;
+    let step = process_next(&store, &chain, &retries, make_extras_only(), start).await;
+    assert_eq!(step, SyncResult::Success);
+    retries.lock().unwrap().record_failure(99, start);
+
+    let step = process_next(&store, &chain, &retries, make_extras_only(), later).await;
+
+    assert_eq!(step, SyncResult::Idle(None));
 }
 
 #[test]

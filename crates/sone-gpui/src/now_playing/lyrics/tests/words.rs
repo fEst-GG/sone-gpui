@@ -138,3 +138,44 @@ fn a_word_synced_upgrade_keeps_the_active_line_and_the_scroll_position(cx: &mut 
     assert_eq!(after.2, Some(0));
     assert!((f32::from(after.1.y) - f32::from(before.1.y)).abs() < 1.);
 }
+
+#[gpui_kit::test]
+fn returning_to_a_track_shows_its_own_cached_lyrics_and_not_the_previous_tracks(
+    cx: &mut TestAppContext,
+) {
+    use crate::lyrics::test_support::seed_per_track_chain;
+    use crate::now_playing::test_support::make_tracks;
+
+    let (harness, cx) = open_lyrics(cx, 200, "{}".into(), 700., |cx, _| {
+        cx.update(seed_per_track_chain)
+    });
+    wait_for_content(cx);
+    let read_first_line = |harness: &super::Harness, cx: &mut gpui_kit::VisualTestContext| {
+        harness.view.read_with(cx, |view, _| {
+            view.lines().first().map(|line| line.text.clone())
+        })
+    };
+    assert_eq!(
+        read_first_line(&harness, cx).as_deref(),
+        Some("lyrics of 1")
+    );
+
+    harness.player.update(cx, |player, cx| {
+        player.play_track(make_tracks(&[2]).remove(0), cx)
+    });
+    wait_for_content(cx);
+    assert_eq!(
+        read_first_line(&harness, cx).as_deref(),
+        Some("lyrics of 2")
+    );
+
+    harness.player.update(cx, |player, cx| {
+        player.play_track(make_tracks(&[1]).remove(0), cx)
+    });
+    draw(cx);
+
+    assert_eq!(
+        read_first_line(&harness, cx).as_deref(),
+        Some("lyrics of 1")
+    );
+}

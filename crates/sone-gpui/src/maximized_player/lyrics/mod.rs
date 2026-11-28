@@ -118,11 +118,14 @@ impl MaximizedLyrics {
         self.layout = None;
         self.scroll_top = Transition::new(0., SCROLL_DURATION, ease_in_out);
         self.request = None;
+        self.content = Content::Loading;
         if let Some(lyrics) = read_cached_lyrics(id, cx) {
             self.show(lyrics, cx);
+            if matches!(self.content, Content::Loading) {
+                self.content = Content::Missing;
+            }
             return;
         }
-        self.content = Content::Loading;
         let mut updates = request_lyrics(&track, cx);
         self.request = Some(cx.spawn(async move |this, cx| {
             while let Some(lyrics) = updates.recv().await {
@@ -206,6 +209,11 @@ impl MaximizedLyrics {
             self.scroll_top.retarget(layout.scroll_top_for(index), now);
         }
         cx.notify();
+    }
+
+    #[cfg(test)]
+    pub(super) fn first_line_text(&self) -> Option<String> {
+        self.lines().first().map(|line| line.text.clone())
     }
 
     #[cfg(test)]
