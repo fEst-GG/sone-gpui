@@ -168,6 +168,7 @@ impl Render for Sidebar {
                 div()
                     .flex_1()
                     .min_h_0()
+                    .overflow_hidden()
                     .when(!self.is_fullscreen(), |this| {
                         this.child(render_cached(self.panel.clone(), window).size_full())
                     }),
