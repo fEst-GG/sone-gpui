@@ -4,7 +4,7 @@ use serde_json::json;
 use sone_store::Favorite;
 use tidal_client::tidal_api::FavoriteKind;
 
-use super::{build_layout, click, draw_frames, make_second_view, visit, Layout};
+use super::{build_layout, click, draw_frames, first_view, make_second_view, visit, Layout};
 use crate::collection::test_support::{connect_library, open_library, wait_until};
 use crate::collection::Library;
 use crate::navigation::{AppView, LibraryFilter, PlaylistSummary};
@@ -193,4 +193,30 @@ fn a_scroll_during_the_restore_keeps_the_new_position(cx: &mut TestAppContext) {
     });
 
     assert_eq!(read_offset(&layout, cx), 300.);
+}
+
+#[gpui_kit::test]
+fn forward_to_a_focused_album_restores_its_scroll_position_instead_of_centering_again(
+    cx: &mut TestAppContext,
+) {
+    let (_server, _) = serve_album(cx);
+    let (layout, cx) = build_layout(cx);
+    visit(
+        &layout,
+        cx,
+        &[first_view(), AppView::focus_track(5, "Discovery", 100)],
+    );
+    wait_for_rows(&layout, cx);
+    let centered = read_offset(&layout, cx);
+    scroll(cx, -2500.);
+    let scrolled = read_offset(&layout, cx);
+    assert_ne!(scrolled, centered);
+
+    click(cx, "header-back");
+    draw_frames(cx);
+    click(cx, "header-forward");
+    wait_for_rows(&layout, cx);
+    draw_frames(cx);
+
+    assert_eq!(read_offset(&layout, cx), scrolled);
 }
