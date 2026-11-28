@@ -195,3 +195,35 @@ fn a_file_that_fails_mid_track_continues_from_the_network_at_its_position(cx: &m
         assert_eq!(player.position_secs(), SAVED_SECS)
     });
 }
+
+#[gpui_kit::test]
+fn a_seek_before_play_moves_the_restored_start(cx: &mut TestAppContext) {
+    const SEEK_SECS: f32 = 42.;
+    let _server = connect_library(cx, |_| {});
+    let (player, events, cx) = open_streaming_player(cx);
+    play(&player, &[1], cx);
+    confirm_start(&player, &events, cx);
+    quit_at_saved_position(&player, cx);
+    let (_events, receiver) = unbounded_channel();
+    let player = cx.new(|cx| Player::new(receiver, 1., "LOSSLESS".into(), false, cx));
+    player.update(cx, |player, cx| {
+        player.restore(cx);
+        player.seek(SEEK_SECS, cx);
+    });
+    cx.executor().advance_clock(Duration::from_secs(2));
+    wait_until(cx, |cx| {
+        read_saved_position(cx) == Some(f64::from(SEEK_SECS))
+    });
+    let play_count = list_plays(cx).len();
+
+    player.update(cx, |player, cx| player.toggle_play(cx));
+
+    wait_until(cx, |cx| list_plays(cx).len() > play_count);
+    let Some(AudioCall::Play { start_secs, .. }) = list_plays(cx).pop() else {
+        unreachable!();
+    };
+    assert_eq!(start_secs, Some(SEEK_SECS));
+    player.read_with(cx, |player, _| {
+        assert_eq!(player.position_secs(), SEEK_SECS)
+    });
+}

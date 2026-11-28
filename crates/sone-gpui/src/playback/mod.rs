@@ -312,13 +312,18 @@ impl Player {
     }
 
     pub fn seek(&mut self, position_secs: f32, cx: &mut Context<Self>) {
-        if self.current_track().is_none() || self.is_stopped || self.is_starting {
+        if self.current_track().is_none() || self.is_starting {
             return;
         }
         self.position_generation += 1;
         self.position_secs = position_secs;
         cx.emit(Seeked { position_secs });
         cx.notify();
+        if self.is_stopped {
+            self.restored_position_secs = (position_secs > 0.).then_some(position_secs);
+            self.schedule_position_save(cx);
+            return;
+        }
         self.send_audio_command(cx, move |audio_player| audio_player.seek(position_secs));
     }
 
