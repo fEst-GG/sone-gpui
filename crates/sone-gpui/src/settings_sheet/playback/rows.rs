@@ -31,6 +31,7 @@ impl PlaybackTab {
         let gapless_settings = self.settings.clone();
         let normalize_settings = self.settings.clone();
         let lyrics_settings = self.settings.clone();
+        let unofficial_settings = self.settings.clone();
         let normalization_subtitle = match settings.bit_perfect {
             true => "Disabled while bit-perfect output is on",
             false => "Even out volume differences between tracks",
@@ -97,6 +98,22 @@ impl PlaybackTab {
                                     settings.set_extra_lyrics_sources(is_enabled, cx)
                                 })
                             }),
+                    ),
+            )
+            .child(
+                SettingRow::new("unofficial-lyrics", "Unofficial lyrics sources")
+                    .subtitle("Also ask NetEase; not an official service, so it may stop working")
+                    .control(
+                        Switch::new(
+                            "unofficial-lyrics-switch",
+                            settings.unofficial_lyrics_sources,
+                        )
+                        .on_toggle(move |_, cx| {
+                            unofficial_settings.update(cx, |settings, cx| {
+                                let is_enabled = !settings.get().unofficial_lyrics_sources;
+                                settings.set_unofficial_lyrics_sources(is_enabled, cx)
+                            })
+                        }),
                     ),
             )
     }

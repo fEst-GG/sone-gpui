@@ -349,3 +349,23 @@ fn the_extra_lyrics_switch_starts_on_and_saves_both_ways(cx: &mut TestAppContext
     click(cx, "extra-lyrics-switch");
     wait_until(cx, |cx| read_stored(cx).extra_lyrics_sources);
 }
+
+#[gpui_kit::test]
+fn the_unofficial_lyrics_switch_starts_off_and_saves_both_ways(cx: &mut TestAppContext) {
+    let (fixture, cx) = open(cx, |_| {});
+    fixture.sheet.read_with(cx, |sheet, _| {
+        sheet
+            .content_scroll
+            .set_offset(gpui_kit::point(gpui_kit::px(0.), gpui_kit::px(-5000.)))
+    });
+    draw(cx);
+    assert!(is_shown(cx, "unofficial-lyrics-switch"));
+    assert!(!read_stored(cx).unofficial_lyrics_sources);
+
+    click(cx, "unofficial-lyrics-switch");
+    wait_until(cx, |cx| read_stored(cx).unofficial_lyrics_sources);
+    settle(cx);
+
+    click(cx, "unofficial-lyrics-switch");
+    wait_until(cx, |cx| !read_stored(cx).unofficial_lyrics_sources);
+}
