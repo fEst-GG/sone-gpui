@@ -1,3 +1,4 @@
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     div, px, size, AppContext, Context, Entity, EventEmitter, IntoElement, Modifiers,
     ParentElement, Render, Styled, TestAppContext, VisualTestContext, Window,
@@ -15,6 +16,8 @@ use crate::window_layout::AdaptiveLayout;
 struct RowsPage {
     player: Entity<Player>,
     tracks: Vec<TidalTrack>,
+    columns: TrackColumns,
+    content_width: Option<f32>,
 }
 
 impl EventEmitter<ViewSelected> for RowsPage {}
@@ -22,14 +25,15 @@ impl EventEmitter<ViewSelected> for RowsPage {}
 impl Render for RowsPage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
-        let header = render_track_header(TrackColumns::PLAYLIST, &theme, cx);
+        let header = render_track_header(self.columns, &theme, cx);
         div()
             .w_full()
+            .when_some(self.content_width, |this, width| this.w(px(width)).px_8())
             .child(header)
             .children(self.tracks.iter().enumerate().map(|(index, track)| {
                 render_track_row(
                     RowContent::new(index, track),
-                    TrackColumns::PLAYLIST,
+                    self.columns,
                     RowPlayback {
                         player: self.player.clone(),
                         is_active: false,
@@ -78,7 +82,12 @@ fn click(cx: &mut VisualTestContext, selector: &'static str) {
 fn open_rows(cx: &mut TestAppContext) -> &mut VisualTestContext {
     let player = open_player(cx);
     let tracks = make_tracks(&[1, 2]);
-    let page = cx.new(|_| RowsPage { player, tracks });
+    let page = cx.new(|_| RowsPage {
+        player,
+        tracks,
+        columns: TrackColumns::PLAYLIST,
+        content_width: None,
+    });
     open_page(cx, page.into())
 }
 
@@ -144,4 +153,48 @@ fn the_mobile_more_button_opens_a_menu_that_reopens_after_closing(cx: &mut TestA
 
     click(cx, "track-more-0");
     assert!(cx.debug_bounds("context-menu").is_some());
+}
+
+#[gpui_kit::test]
+fn desktop_row_controls_stay_inside_the_row_at_every_desktop_width(cx: &mut TestAppContext) {
+    let player = open_player(cx);
+    let tracks = make_tracks(&[1, 2]);
+    let cases = [
+        (1100., 280.),
+        (960., 240.),
+        (900., 240.),
+        (840., 60.),
+        (760., 60.),
+    ];
+    let page = cx.new(|_| RowsPage {
+        player,
+        tracks,
+        columns: TrackColumns::FAVORITES,
+        content_width: None,
+    });
+    let cx = open_page(cx, page.clone().into());
+    let mut outside = Vec::new();
+    for (window_width, sidebar_width) in cases {
+        page.update(cx, |page, cx| {
+            page.content_width = Some(window_width - sidebar_width);
+            cx.notify();
+        });
+        resize_to(cx, window_width, 600.);
+        let row = cx.debug_bounds("track-row-0").expect("row");
+        let header = cx.debug_bounds("track-header").expect("header");
+        for selector in ["track-more-0", "heart-1-false"] {
+            match cx.debug_bounds(selector) {
+                Some(bounds) if bounds.right() <= row.right() => {}
+                other => {
+                    outside.push((window_width, selector, other.map(|b| f32::from(b.right()))))
+                }
+            }
+        }
+        assert_eq!(
+            f32::from(header.right()),
+            f32::from(row.right()),
+            "header at {window_width}"
+        );
+    }
+    assert!(outside.is_empty(), "outside the row: {outside:?}");
 }

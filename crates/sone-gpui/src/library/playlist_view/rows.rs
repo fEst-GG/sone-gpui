@@ -21,6 +21,11 @@ impl PlaylistView {
         if AdaptiveLayout::uses_mobile_shell(cx) {
             return div().into_any_element();
         }
+        let columns = TrackColumns {
+            has_date_added: self.is_user_playlist,
+            ..TrackColumns::PLAYLIST
+        }
+        .fit_to_layout(cx);
         let mut render_sort = |column, label| {
             render_sort_label(
                 column,
@@ -56,8 +61,10 @@ impl PlaylistView {
                     )
                     .child(render_cell(Column::Title).child(title))
                     .child(render_cell(Column::Artist).child(artist))
-                    .child(render_cell(Column::Album).child(album))
-                    .when(self.is_user_playlist, |this| {
+                    .when(columns.has_album, |this| {
+                        this.child(render_cell(Column::Album).child(album))
+                    })
+                    .when(columns.has_date_added, |this| {
                         this.child(
                             render_cell(Column::DateAdded)
                                 .child(render_sort(SortColumn::Date, "DATE ADDED")),

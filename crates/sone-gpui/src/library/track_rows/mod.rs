@@ -14,7 +14,7 @@ use crate::navigation::ViewSelected;
 use crate::offline::Downloads;
 use crate::pages::links::ArtistRef;
 use crate::playback::{is_video, ContentPrefs, Player};
-use crate::window_layout::AdaptiveLayout;
+use crate::window_layout::{AdaptiveLayout, LayoutClass};
 
 const UNPLAYABLE_OPACITY: f32 = 0.4;
 
@@ -55,6 +55,19 @@ impl TrackColumns {
     };
 }
 
+impl TrackColumns {
+    pub fn fit_to_layout(self, cx: &App) -> Self {
+        match AdaptiveLayout::current_class(cx) >= LayoutClass::Wide {
+            true => self,
+            false => Self {
+                has_album: false,
+                has_date_added: false,
+                ..self
+            },
+        }
+    }
+}
+
 pub struct RowPlayback {
     pub player: Entity<Player>,
     pub is_active: bool,
@@ -75,6 +88,7 @@ pub fn render_track_header(columns: TrackColumns, theme: &DerivedTheme, cx: &App
     if AdaptiveLayout::uses_mobile_shell(cx) {
         return div();
     }
+    let columns = columns.fit_to_layout(cx);
     let render_label = |text: &'static str| {
         div()
             .whitespace_nowrap()
@@ -205,7 +219,7 @@ pub fn render_track_row<V: EventEmitter<ViewSelected> + 'static>(
     cx: &mut Context<V>,
     on_play: impl Fn(&mut V, usize, &mut Window, &mut Context<V>) + 'static,
 ) -> Stateful<Div> {
-    let props = RowProps::new(content, columns, playback, theme, cx);
+    let props = RowProps::new(content, columns.fit_to_layout(cx), playback, theme, cx);
     match AdaptiveLayout::uses_mobile_shell(cx) {
         true => mobile::render_mobile_row(props, cx, on_play),
         false => desktop::render_desktop_row(props, cx, on_play),

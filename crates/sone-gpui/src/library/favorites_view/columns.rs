@@ -4,6 +4,7 @@ use super::FavoritesView;
 use crate::appearance::{render_tracked_line, DerivedTheme, TypeRole};
 use crate::library::sort_label::render_sort_label;
 use crate::library::track_list::{render_cell, render_page_column, render_track_grid, Column};
+use crate::library::track_rows::TrackColumns;
 use crate::library::track_sort::SortColumn;
 use crate::window_layout::AdaptiveLayout;
 
@@ -16,6 +17,7 @@ impl FavoritesView {
         if AdaptiveLayout::uses_mobile_shell(cx) {
             return div().into_any_element();
         }
+        let fitted_columns = TrackColumns::FAVORITES.fit_to_layout(cx);
         let columns = [
             (Column::Title, SortColumn::Name, "TITLE"),
             (Column::Artist, SortColumn::Artist, "ARTIST"),
@@ -25,6 +27,11 @@ impl FavoritesView {
         ];
         let cells: Vec<Div> = columns
             .into_iter()
+            .filter(|(cell, ..)| match cell {
+                Column::Album => fitted_columns.has_album,
+                Column::DateAdded => fitted_columns.has_date_added,
+                _ => true,
+            })
             .map(|(cell, column, label)| {
                 render_cell(cell).child(render_sort_label(
                     column,

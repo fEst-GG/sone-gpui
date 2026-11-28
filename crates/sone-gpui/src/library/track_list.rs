@@ -7,6 +7,7 @@ use tidal_client::tidal_api::{TidalArtist, TidalTrack};
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::collection::{HeartButton, HeartTarget};
 use crate::icon_button::{IconButton, IconTone};
+use crate::library::track_rows::TrackColumns;
 use crate::menu::{new_more_button, MenuHost, MenuTarget, TrackTarget};
 use crate::motion::render_bounce_bars;
 use crate::playback::is_video;
@@ -33,9 +34,9 @@ pub(crate) fn render_cell(kind: Column) -> Div {
     let cell = div().flex().items_center().min_w_0();
     match kind {
         Column::Number => cell.w(px(36.)).flex_shrink_0().justify_end(),
-        Column::Title => cell.flex_grow(4.).flex_basis(px(0.)).min_w(px(200.)),
-        Column::Artist | Column::Album => cell.flex_grow(2.).flex_basis(px(0.)).min_w(px(120.)),
-        Column::DateAdded => cell.flex_grow(1.).flex_basis(px(0.)).min_w(px(100.)),
+        Column::Title => cell.flex_grow(4.).flex_basis(px(0.)).min_w(px(140.)),
+        Column::Artist | Column::Album => cell.flex_grow(2.).flex_basis(px(0.)).min_w(px(90.)),
+        Column::DateAdded => cell.flex_grow(1.).flex_basis(px(0.)).min_w(px(80.)),
         Column::Duration => cell.w(px(72.)).flex_shrink_0().justify_end(),
         Column::Actions => cell.w(px(100.)).flex_shrink_0().justify_end(),
     }
@@ -165,6 +166,11 @@ pub(crate) fn render_skeleton_row(
             )
             .into_any_element();
     }
+    let columns = TrackColumns {
+        has_date_added: has_date_column,
+        ..TrackColumns::PLAYLIST
+    }
+    .fit_to_layout(cx);
     render_track_grid()
         .h(px(ROW_HEIGHT))
         .child(render_cell(Column::Number).child(render_bar(
@@ -193,8 +199,14 @@ pub(crate) fn render_skeleton_row(
                 ),
         )
         .child(render_cell(Column::Artist).child(render_bar(relative(0.6), 14., faint_color)))
-        .child(render_cell(Column::Album).child(render_bar(relative(0.6), 14., faint_color)))
-        .when(has_date_column, |this| {
+        .when(columns.has_album, |this| {
+            this.child(render_cell(Column::Album).child(render_bar(
+                relative(0.6),
+                14.,
+                faint_color,
+            )))
+        })
+        .when(columns.has_date_added, |this| {
             this.child(render_cell(Column::DateAdded).child(render_bar(
                 relative(0.4),
                 14.,

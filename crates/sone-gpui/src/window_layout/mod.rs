@@ -98,6 +98,10 @@ impl AdaptiveLayout {
         Self::try_global(cx).is_some_and(|layout| layout.read(cx).class().uses_mobile_shell())
     }
 
+    pub fn current_class(cx: &App) -> LayoutClass {
+        Self::try_global(cx).map_or(LayoutClass::Wide, |layout| layout.read(cx).class())
+    }
+
     pub fn class(&self) -> LayoutClass {
         self.size_class
             .map_or(LayoutClass::Wide, |size_class| size_class.layout)
