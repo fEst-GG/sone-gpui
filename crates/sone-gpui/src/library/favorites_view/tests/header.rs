@@ -3,6 +3,7 @@ use tidal_client::tidal_api::FavoriteKind;
 
 use super::{apply_window_size, click, mark_synced, open_view, settle, store_favorites};
 use crate::collection::test_support::open_library;
+use crate::pages::measure::ContentWidth;
 
 const SHORT_PAGE_HEIGHT: f32 = 698. - 32. - 64. - 90.;
 
@@ -155,4 +156,17 @@ fn a_tall_window_keeps_the_header(cx: &mut TestAppContext) {
             make_bounds(32., 528., 1326., 60.),
         ]
     );
+}
+
+#[gpui_kit::test]
+fn a_narrow_page_drops_the_artist_column_from_the_loved_tracks_header(cx: &mut TestAppContext) {
+    let cx = open_loved_tracks(cx);
+    assert!(cx.debug_bounds("sort-Artist").is_some());
+
+    cx.update(|window, cx| ContentWidth::set(window, 414., cx));
+    cx.refresh().unwrap();
+    settle(cx);
+
+    assert!(cx.debug_bounds("sort-Name").is_some());
+    assert!(cx.debug_bounds("sort-Artist").is_none());
 }

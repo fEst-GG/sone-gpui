@@ -1,6 +1,7 @@
 use gpui_kit::{px, size, TestAppContext, VisualTestContext};
 
 use super::open_playlist;
+use crate::pages::measure::ContentWidth;
 use crate::window_layout::AdaptiveLayout;
 
 const SHORT_PAGE_HEIGHT: f32 = 698. - 32. - 64. - 90.;
@@ -45,4 +46,18 @@ fn a_tall_window_keeps_the_header(cx: &mut TestAppContext) {
     let tops =
         ["detail-cover", "filter-input", "track-row-0"].map(|selector| read_top(cx, selector));
     assert_eq!(tops, [33., 383.5, 485.]);
+}
+
+#[gpui_kit::test]
+fn a_narrow_page_drops_the_artist_column_from_the_playlist_header(cx: &mut TestAppContext) {
+    let (view, cx) = open_playlist(cx);
+    assert!(cx.debug_bounds("sort-Artist").is_some());
+
+    cx.update(|window, cx| ContentWidth::set(window, 414., cx));
+    view.update(cx, |_, cx| cx.notify());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+
+    assert!(cx.debug_bounds("sort-Name").is_some());
+    assert!(cx.debug_bounds("sort-Artist").is_none());
+    assert!(cx.debug_bounds("sort-Album").is_none());
 }

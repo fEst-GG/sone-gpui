@@ -220,7 +220,13 @@ pub(crate) fn render_skeleton_row(
                         .child(render_bar(relative(0.4), 12., faint_color)),
                 ),
         )
-        .child(render_cell(Column::Artist).child(render_bar(relative(0.6), 14., faint_color)))
+        .when(columns.has_artist, |this| {
+            this.child(
+                render_cell(Column::Artist)
+                    .debug_selector(|| "skeleton-artist".to_string())
+                    .child(render_bar(relative(0.6), 14., faint_color)),
+            )
+        })
         .when(columns.has_album, |this| {
             this.child(render_cell(Column::Album).child(render_bar(
                 relative(0.6),

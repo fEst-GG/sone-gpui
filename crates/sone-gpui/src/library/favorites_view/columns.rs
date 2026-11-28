@@ -28,6 +28,7 @@ impl FavoritesView {
         let cells: Vec<Div> = columns
             .into_iter()
             .filter(|(cell, ..)| match cell {
+                Column::Artist => fitted_columns.has_artist,
                 Column::Album => fitted_columns.has_album,
                 Column::DateAdded => fitted_columns.has_date_added,
                 Column::Duration => fitted_columns.has_duration,

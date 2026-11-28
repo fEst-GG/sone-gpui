@@ -8,6 +8,7 @@ use tidal_client::tidal_api::TidalTrack;
 
 use super::{render_track_header, render_track_row, RowContent, RowPlayback, TrackColumns};
 use crate::appearance::DerivedTheme;
+use crate::library::track_list::render_skeleton_row;
 use crate::navigation::ViewSelected;
 use crate::pages::measure::ContentWidth;
 use crate::pages::test_support::{open_page, open_player};
@@ -31,6 +32,7 @@ impl Render for RowsPage {
             .w_full()
             .when_some(self.content_width, |this, width| this.w(px(width)).px_8())
             .child(header)
+            .child(render_skeleton_row(true, &theme, cx))
             .children(self.tracks.iter().enumerate().map(|(index, track)| {
                 render_track_row(
                     RowContent::new(index, track),
@@ -193,6 +195,11 @@ fn desktop_row_controls_stay_inside_the_row_at_every_desktop_width(cx: &mut Test
                 }
             }
         }
+        assert_eq!(
+            cx.debug_bounds("skeleton-artist").is_some(),
+            content_width > 600.,
+            "skeleton artist bar at {content_width}"
+        );
         assert_eq!(
             f32::from(header.right()),
             f32::from(row.right()),

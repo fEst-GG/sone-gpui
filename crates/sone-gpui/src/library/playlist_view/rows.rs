@@ -60,7 +60,9 @@ impl PlaylistView {
                         ),
                     )
                     .child(render_cell(Column::Title).child(title))
-                    .child(render_cell(Column::Artist).child(artist))
+                    .when(columns.has_artist, |this| {
+                        this.child(render_cell(Column::Artist).child(artist))
+                    })
                     .when(columns.has_album, |this| {
                         this.child(render_cell(Column::Album).child(album))
                     })
