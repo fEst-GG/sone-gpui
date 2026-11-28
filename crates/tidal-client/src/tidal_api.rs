@@ -1303,6 +1303,7 @@ pub struct DeviceAuthResponse {
 pub enum DevicePoll {
     Pending,
     SlowDown,
+    Expired,
     Authorized(AuthTokens),
 }
 
@@ -1617,6 +1618,9 @@ impl TidalClient {
             }
             if body.contains("authorization_pending") {
                 return Ok(DevicePoll::Pending);
+            }
+            if body.contains("expired_token") {
+                return Ok(DevicePoll::Expired);
             }
         }
 

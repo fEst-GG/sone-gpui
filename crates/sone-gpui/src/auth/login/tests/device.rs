@@ -51,12 +51,16 @@ fn poll_count(fixture: &Fixture) -> usize {
 
 fn wait_for_polls(fixture: &Fixture, cx: &mut VisualTestContext, count: usize) {
     wait_until(cx, |_| poll_count(fixture) == count);
-    settle(cx);
 }
 
-fn settle(cx: &mut VisualTestContext) {
-    std::thread::sleep(Duration::from_millis(100));
-    cx.run_until_parked();
+fn advance_until(
+    cx: &mut VisualTestContext,
+    mut is_met: impl FnMut(&mut VisualTestContext) -> bool,
+) {
+    wait_until(cx, |cx| {
+        cx.executor().advance_clock(Duration::from_secs(1));
+        is_met(cx)
+    });
 }
 
 fn wait_for_code(fixture: &Fixture, cx: &mut VisualTestContext) {
@@ -75,7 +79,7 @@ fn request_code(fixture: &Fixture, cx: &mut VisualTestContext) {
 
 fn advance(cx: &mut VisualTestContext, seconds: u64) {
     cx.executor().advance_clock(Duration::from_secs(seconds));
-    settle(cx);
+    cx.run_until_parked();
 }
 
 #[gpui_kit::test]
@@ -88,12 +92,13 @@ fn slow_down_adds_five_seconds_to_the_polling_interval(cx: &mut TestAppContext) 
 
     advance(cx, 5);
     wait_for_polls(&fixture, cx, 1);
-    advance(cx, 5);
-    assert_eq!(poll_count(&fixture), 1);
-    assert!(fixture.signed_in.borrow().is_empty());
+    wait_until(cx, |cx| {
+        fixture.login.read_with(cx, |login, _| {
+            login.poll_interval == Duration::from_secs(10)
+        })
+    });
 
-    advance(cx, 5);
-    wait_until(cx, |_| !fixture.signed_in.borrow().is_empty());
+    advance_until(cx, |_| !fixture.signed_in.borrow().is_empty());
     assert_eq!(poll_count(&fixture), 2);
 }
 
@@ -105,17 +110,45 @@ fn an_expired_code_stops_polling_and_offers_a_new_one(cx: &mut TestAppContext) {
     script_token_error(&fixture.server, "authorization_pending");
     request_code(&fixture, cx);
 
-    advance(cx, 5);
-    wait_for_polls(&fixture, cx, 1);
-    advance(cx, 5);
-    wait_for_polls(&fixture, cx, 2);
-    assert!(!is_shown(cx, "login-code-expired"));
+    advance_until(cx, |cx| is_shown(cx, "login-code-expired"));
+
+    assert!(is_shown(cx, "get-new-code"));
+    let polls = poll_count(&fixture);
+    assert!(polls <= 2);
+    advance(cx, 60);
+    assert_eq!(poll_count(&fixture), polls);
+}
+
+#[gpui_kit::test]
+fn the_code_lifetime_runs_on_the_clock_not_on_the_polls(cx: &mut TestAppContext) {
+    let (fixture, cx) = open_login(cx);
+    script_device_authorization(&fixture.server, "device", 12);
+    let held_reply = fixture.server.hold_next("POST", "/auth/token");
+    script_token_error(&fixture.server, "authorization_pending");
+    script_token_error(&fixture.server, "authorization_pending");
+    request_code(&fixture, cx);
 
     advance(cx, 5);
-    assert!(is_shown(cx, "login-code-expired"));
+    wait_until(cx, |_| fixture.server.held_count() == 0);
+    advance(cx, 7);
+    held_reply.release();
+    advance_until(cx, |cx| is_shown(cx, "login-code-expired"));
+
+    assert_eq!(poll_count(&fixture), 1);
+}
+
+#[gpui_kit::test]
+fn a_code_the_server_calls_expired_offers_a_new_one(cx: &mut TestAppContext) {
+    let (fixture, cx) = open_login(cx);
+    script_device_authorization(&fixture.server, "device", 300);
+    script_token_error(&fixture.server, "expired_token");
+    request_code(&fixture, cx);
+
+    advance(cx, 5);
+
+    wait_until(cx, |cx| is_shown(cx, "login-code-expired"));
     assert!(is_shown(cx, "get-new-code"));
-    advance(cx, 60);
-    assert_eq!(poll_count(&fixture), 2);
+    assert!(!is_shown(cx, "login-error"));
 }
 
 #[gpui_kit::test]

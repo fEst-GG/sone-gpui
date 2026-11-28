@@ -11,6 +11,8 @@ mod simple_view;
 mod tests;
 mod view;
 
+use std::time::Duration;
+
 use gpui_kit::*;
 use sone_core::SoneError;
 use tidal_client::embedded_config;
@@ -65,6 +67,7 @@ pub struct Login {
     credentials: Option<ClientCredentials>,
     pkce_attempt: Option<PkceAttempt>,
     poll_task: Option<Task<()>>,
+    poll_interval: Duration,
 }
 
 impl EventEmitter<SignedIn> for Login {}
@@ -90,6 +93,7 @@ impl Login {
             credentials: None,
             pkce_attempt: None,
             poll_task: None,
+            poll_interval: Duration::ZERO,
         }
     }
 

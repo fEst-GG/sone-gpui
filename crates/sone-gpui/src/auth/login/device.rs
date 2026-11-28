@@ -68,9 +68,9 @@ impl Login {
                 .as_deref()
                 .map(ensure_url)
                 .unwrap_or_else(|| verification_uri.clone());
-            let mut interval = Duration::from_secs(response.interval.max(MIN_POLL_INTERVAL_SECS));
-            let lifetime = Duration::from_secs(response.expires_in);
-            let mut elapsed = Duration::ZERO;
+            let poll_interval = Duration::from_secs(response.interval.max(MIN_POLL_INTERVAL_SECS));
+            let deadline =
+                cx.background_executor().now() + Duration::from_secs(response.expires_in);
             let device_code = response.device_code;
             this.update(cx, |this, cx| {
                 this.step = Step::DevicePending {
@@ -78,21 +78,19 @@ impl Login {
                     verification_uri: verification_uri.into(),
                 };
                 this.credentials = Some(credentials);
+                this.poll_interval = poll_interval;
                 cx.open_url(&browser_uri);
                 cx.notify();
             })
             .ok();
 
             loop {
+                let Ok(interval) = this.read_with(cx, |this, _| this.poll_interval) else {
+                    return;
+                };
                 cx.background_executor().timer(interval).await;
-                elapsed += interval;
-                if elapsed >= lifetime {
-                    this.update(cx, |this, cx| {
-                        this.poll_task = None;
-                        this.step = Step::DeviceExpired;
-                        cx.notify();
-                    })
-                    .ok();
+                if cx.background_executor().now() >= deadline {
+                    this.update(cx, |this, cx| this.expire_code(cx)).ok();
                     return;
                 }
                 let poll = cx.read_global(|state: &AppState, _| {
@@ -107,8 +105,13 @@ impl Login {
                     }
                     poll => match flatten(poll) {
                         Ok(DevicePoll::Pending) => continue,
+                        Ok(DevicePoll::Expired) => {
+                            this.update(cx, |this, cx| this.expire_code(cx)).ok();
+                            return;
+                        }
                         Ok(DevicePoll::SlowDown) => {
-                            interval += SLOW_DOWN_STEP;
+                            this.update(cx, |this, _| this.poll_interval += SLOW_DOWN_STEP)
+                                .ok();
                             continue;
                         }
                         Ok(DevicePoll::Authorized(tokens)) => {
@@ -126,6 +129,12 @@ impl Login {
                 }
             }
         }));
+    }
+
+    fn expire_code(&mut self, cx: &mut Context<Self>) {
+        self.poll_task = None;
+        self.step = Step::DeviceExpired;
+        cx.notify();
     }
 
     pub(super) fn restart_login_code(&mut self, cx: &mut Context<Self>) {

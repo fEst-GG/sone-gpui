@@ -177,7 +177,10 @@ async fn handle(context: ServerContext, request: Request<Body>) -> Response<Body
     context.arrivals.send_modify(|count| *count += 1);
     if request.path.starts_with("/auth/") {
         return match take_fault(&context, &request) {
-            Some(Fault::Status(status, body)) => respond(Reply::text(status, body)),
+            Some(Fault::Status(status, body)) => {
+                wait_for_release(&context, &request).await;
+                respond(Reply::text(status, body))
+            }
             Some(Fault::DropBeforeApply | Fault::DropAfterApply) => drop_connection(),
             None => respond(lock(&context.state).refresh_tokens(&request)),
         };
