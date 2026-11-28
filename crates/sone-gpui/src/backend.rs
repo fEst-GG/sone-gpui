@@ -16,6 +16,7 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::task::AbortHandle;
 
 use crate::artwork::ImageDiskCache;
+use crate::auth::load_client_unique_key;
 use crate::lyrics::TidalLyricsProvider;
 use crate::playback::AudioCommandQueue;
 use crate::privileges::ClientHost;
@@ -103,6 +104,7 @@ impl AppState {
                 log::warn!("[artwork] the image cache is unavailable: {e}");
             }
         });
+        tidal_client.set_client_unique_key(&load_client_unique_key(&settings_path, crypto.clone()));
         let (settings_file, settings_changes) =
             SettingsFile::new(settings_path.clone(), Arc::clone(&crypto));
         let (revoked, privilege_notices) = mpsc::unbounded_channel();
@@ -166,6 +168,7 @@ impl AppState {
         image_base_url: String,
     ) -> Self {
         let folder = self.settings_path.parent().unwrap().to_path_buf();
+        std::fs::create_dir_all(folder.join("connected")).unwrap();
         Self::with_client(
             Some(image_base_url),
             tidal_client,

@@ -55,7 +55,8 @@ impl Login {
         }
         self.poll_task = None;
         self.set_redirect_url(String::new(), window, cx);
-        let params = build_auth_params(&credentials.client_id);
+        let client_unique_key = AppState::global(cx).tidal_client.client_unique_key();
+        let params = build_auth_params(&credentials.client_id, &client_unique_key);
         cx.open_url(&params.authorize_url);
         self.pkce_attempt = Some(PkceAttempt {
             params,
@@ -122,12 +123,7 @@ impl Login {
         let exchange = AppState::global(cx).spawn(async move {
             client.set_credentials(&credentials.client_id, &credentials.client_secret);
             client
-                .exchange_pkce_code(
-                    &code,
-                    &params.code_verifier,
-                    REDIRECT_URI,
-                    &params.client_unique_key,
-                )
+                .exchange_pkce_code(&code, &params.code_verifier, REDIRECT_URI)
                 .await
         });
         self.error = None;

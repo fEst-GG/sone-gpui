@@ -238,7 +238,7 @@ async fn a_malformed_credential_response_is_reported_without_its_tokens() {
         fail_next("/auth/token");
         let device_token = client.poll_device_token("c").await.map(|_| ()).unwrap_err();
         fail_next("/auth/token");
-        let exchange = client.exchange_pkce_code("c", "v", "r", "k").await;
+        let exchange = client.exchange_pkce_code("c", "v", "r").await;
         let pkce_token = exchange.map(|_| ()).unwrap_err();
 
         for error in [refresh, device_code, device_token, pkce_token] {
@@ -252,11 +252,12 @@ async fn a_malformed_credential_response_is_reported_without_its_tokens() {
 async fn a_pkce_code_is_exchanged_with_exactly_these_fields() {
     let server = FakeTidal::start().await;
     let client = connect(&server, "token-0");
+    client.set_client_unique_key("SONE_00ff");
     let body = r#"{"access_token":"a","refresh_token":"r","expires_in":60,"token_type":"Bearer"}"#;
     server.fail_next("POST", "/auth/token", Fault::Status(200, body.into()));
 
     let tokens = client
-        .exchange_pkce_code("co/de", "verifier", REDIRECT_URI, "00ff")
+        .exchange_pkce_code("co/de", "verifier", REDIRECT_URI)
         .await
         .unwrap();
 
@@ -265,7 +266,25 @@ async fn a_pkce_code_is_exchanged_with_exactly_these_fields() {
         server.requests_to("POST", "/auth/token")[0].body,
         "code=co%2Fde&client_id=client&grant_type=authorization_code\
          &redirect_uri=https%3A%2F%2Ftidal.com%2Fandroid%2Flogin%2Fauth\
-         &scope=r_usr%2Bw_usr%2Bw_sub&code_verifier=verifier&client_unique_key=00ff"
+         &scope=r_usr%2Bw_usr%2Bw_sub&code_verifier=verifier&client_unique_key=SONE_00ff"
+    );
+}
+
+#[tokio::test]
+async fn a_device_code_is_polled_with_the_client_unique_key() {
+    let server = FakeTidal::start().await;
+    let client = connect(&server, "token-0");
+    client.set_client_unique_key("SONE_00ff");
+    let body = r#"{"access_token":"a","refresh_token":"r","expires_in":60,"token_type":"Bearer"}"#;
+    server.fail_next("POST", "/auth/token", Fault::Status(200, body.into()));
+
+    client.poll_device_token("co/de").await.map(|_| ()).unwrap();
+
+    assert_eq!(
+        server.requests_to("POST", "/auth/token")[0].body,
+        "client_id=client&device_code=co%2Fde\
+         &grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code\
+         &scope=r_usr+w_usr+w_sub&client_secret=secret&client_unique_key=SONE_00ff"
     );
 }
 

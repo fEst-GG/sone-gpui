@@ -11,11 +11,12 @@ struct AttemptSecrets {
 }
 
 fn read_attempt(fixture: &Fixture, cx: &mut VisualTestContext) -> AttemptSecrets {
+    let client_unique_key = read_settings(cx).client_unique_key;
     fixture.login.read_with(cx, |login, _| {
         let params = &login.pkce_attempt.as_ref().unwrap().params;
         AttemptSecrets {
             code_verifier: params.code_verifier.clone(),
-            client_unique_key: params.client_unique_key.clone(),
+            client_unique_key,
         }
     })
 }
@@ -97,6 +98,11 @@ fn signing_in_through_the_browser_exchanges_the_pasted_code(cx: &mut TestAppCont
     assert!(opened_url.starts_with("https://login.tidal.com/authorize?"));
     assert!(opened_url.contains(&format!("client_id={}&", embedded_config::stream_key_c())));
     assert!(!opened_url.contains(&attempt.code_verifier));
+    assert!(attempt.client_unique_key.starts_with("SONE_"));
+    assert!(opened_url.contains(&format!(
+        "&client_unique_key={}&",
+        attempt.client_unique_key
+    )));
     type_redirect_url(
         &fixture,
         cx,
@@ -123,7 +129,6 @@ fn signing_in_through_the_browser_exchanges_the_pasted_code(cx: &mut TestAppCont
     let stored_text = serde_json::to_string(&stored_settings).unwrap();
     assert!(stored_text.contains("pkce-refresh"));
     assert!(!stored_text.contains(&attempt.code_verifier));
-    assert!(!stored_text.contains(&attempt.client_unique_key));
     assert!(!stored_text.contains("c0de"));
 }
 

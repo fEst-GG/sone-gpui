@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::Path;
 
+use rand::RngExt;
 use serde::{Deserialize, Serialize};
 use sone_core::crypto::Crypto;
 use sone_core::SoneError;
@@ -136,6 +137,8 @@ pub struct Settings {
     pub extra_lyrics_sources: bool,
     #[serde(default)]
     pub unofficial_lyrics_sources: bool,
+    #[serde(default)]
+    pub client_unique_key: String,
 }
 
 impl Default for Settings {
@@ -170,8 +173,24 @@ impl Default for Settings {
             report_plays: true,
             extra_lyrics_sources: true,
             unofficial_lyrics_sources: false,
+            client_unique_key: String::new(),
         }
     }
+}
+
+pub fn generate_client_unique_key() -> String {
+    let mut bytes = rand::rng().random::<[u8; 16]>();
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+    format!(
+        "SONE_{}-{}-{}-{}-{}",
+        &hex[..8],
+        &hex[8..12],
+        &hex[12..16],
+        &hex[16..20],
+        &hex[20..]
+    )
 }
 
 /// Resolve credentials from saved settings, falling back to embedded defaults
@@ -231,7 +250,23 @@ pub fn persist_auth_tokens(path: &Path, crypto: &Crypto, tokens: &AuthTokens) {
 
 #[cfg(test)]
 mod tests {
-    use super::Settings;
+    use super::{generate_client_unique_key, Settings};
+
+    #[test]
+    fn a_client_unique_key_is_a_random_version_4_uuid_after_the_app_name() {
+        let first = generate_client_unique_key();
+        let second = generate_client_unique_key();
+
+        assert_ne!(first, second);
+        let uuid = first.strip_prefix("SONE_").unwrap();
+        let groups: Vec<usize> = uuid.split('-').map(str::len).collect();
+        assert_eq!(groups, [8, 4, 4, 4, 12]);
+        assert_eq!(&uuid[14..15], "4");
+        assert!("89ab".contains(&uuid[19..20]), "{uuid}");
+        assert!(uuid
+            .chars()
+            .all(|c| c == '-' || c.is_ascii_hexdigit() && !c.is_ascii_uppercase()));
+    }
 
     // Play reporting ships on. Existing configs predate the field, so the serde
     // default is what governs upgrades — not just Settings::default().

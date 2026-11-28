@@ -13,7 +13,6 @@ const AUTHORIZE_URL: &str = "https://login.tidal.com/authorize";
 pub struct PkceAuthParams {
     pub authorize_url: String,
     pub code_verifier: String,
-    pub client_unique_key: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -23,18 +22,15 @@ pub enum RedirectError {
     MissingCode,
 }
 
-pub fn build_auth_params(client_id: &str) -> PkceAuthParams {
-    let mut rng = rand::rng();
-    let code_verifier = URL_SAFE_NO_PAD.encode(rng.random::<[u8; 32]>());
-    let client_unique_key = format!("{:016x}", rng.random::<u64>());
+pub fn build_auth_params(client_id: &str, client_unique_key: &str) -> PkceAuthParams {
+    let code_verifier = URL_SAFE_NO_PAD.encode(rand::rng().random::<[u8; 32]>());
     PkceAuthParams {
         authorize_url: build_authorize_url(
             client_id,
-            &client_unique_key,
+            client_unique_key,
             &derive_challenge(&code_verifier),
         ),
         code_verifier,
-        client_unique_key,
     }
 }
 
@@ -45,10 +41,11 @@ fn derive_challenge(code_verifier: &str) -> String {
 fn build_authorize_url(client_id: &str, client_unique_key: &str, code_challenge: &str) -> String {
     format!(
         "{AUTHORIZE_URL}?response_type=code&redirect_uri={}&client_id={}&lang=EN&appMode=android\
-         &client_unique_key={client_unique_key}&code_challenge={code_challenge}\
+         &client_unique_key={}&code_challenge={code_challenge}\
          &code_challenge_method=S256&restrict_signup=true",
         percent::encode(REDIRECT_URI),
         percent::encode(client_id),
+        percent::encode(client_unique_key),
     )
 }
 
@@ -107,23 +104,23 @@ mod tests {
     }
 
     #[test]
-    fn every_attempt_has_its_own_verifier_and_key_and_the_url_carries_only_the_challenge() {
-        let first = build_auth_params("client");
-        let second = build_auth_params("client");
+    fn every_attempt_has_its_own_verifier_and_the_url_carries_the_given_key_and_only_the_challenge()
+    {
+        let first = build_auth_params("client", "SONE_key");
+        let second = build_auth_params("client", "SONE_key");
 
         assert_ne!(first.code_verifier, second.code_verifier);
-        assert_ne!(first.client_unique_key, second.client_unique_key);
         assert_eq!(first.code_verifier.len(), 43);
-        assert_eq!(first.client_unique_key.len(), 16);
         assert!(!first.authorize_url.contains(&first.code_verifier));
         assert_eq!(
             first.authorize_url,
             build_authorize_url(
                 "client",
-                &first.client_unique_key,
+                "SONE_key",
                 &derive_challenge(&first.code_verifier)
             )
         );
+        assert!(first.authorize_url.contains("&client_unique_key=SONE_key&"));
     }
 
     #[test]

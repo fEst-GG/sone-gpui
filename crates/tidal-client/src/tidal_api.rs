@@ -1593,6 +1593,7 @@ impl TidalClient {
             return Err(SoneError::NotConfigured("Client ID".into()));
         }
 
+        let client_unique_key = self.client_unique_key();
         let mut form_params = vec![
             ("client_id", credentials.client_id.as_str()),
             ("device_code", device_code),
@@ -1602,6 +1603,7 @@ impl TidalClient {
         if !credentials.client_secret.is_empty() {
             form_params.push(("client_secret", credentials.client_secret.as_str()));
         }
+        form_params.push(("client_unique_key", client_unique_key.as_str()));
 
         let (generation, client) = self.client_at()?;
         let request = client
@@ -1645,9 +1647,9 @@ impl TidalClient {
         code: &str,
         code_verifier: &str,
         redirect_uri: &str,
-        client_unique_key: &str,
     ) -> Result<AuthTokens, SoneError> {
         let credentials = self.credentials();
+        let client_unique_key = self.client_unique_key();
         if credentials.client_id.is_empty() {
             return Err(SoneError::NotConfigured("Client ID".into()));
         }
@@ -1662,7 +1664,7 @@ impl TidalClient {
                 ("redirect_uri", redirect_uri),
                 ("scope", "r_usr+w_usr+w_sub"),
                 ("code_verifier", code_verifier),
-                ("client_unique_key", client_unique_key),
+                ("client_unique_key", client_unique_key.as_str()),
             ]);
         let response = self.dispatch(generation, request).await?;
 

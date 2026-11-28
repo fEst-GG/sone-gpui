@@ -103,6 +103,25 @@ fn slow_down_adds_five_seconds_to_the_polling_interval(cx: &mut TestAppContext) 
 }
 
 #[gpui_kit::test]
+fn every_poll_sends_the_client_key_of_the_settings_file(cx: &mut TestAppContext) {
+    let (fixture, cx) = open_login(cx);
+    script_device_authorization(&fixture.server, "device", 300);
+    script_token_error(&fixture.server, "authorization_pending");
+    script_token_success(&fixture.server);
+    request_code(&fixture, cx);
+
+    advance_until(cx, |_| !fixture.signed_in.borrow().is_empty());
+
+    let client_unique_key = read_settings(cx).client_unique_key;
+    assert!(client_unique_key.starts_with("SONE_"));
+    let polls = fixture.server.requests_to("POST", "/auth/token");
+    assert_eq!(polls.len(), 2);
+    for poll in polls {
+        assert_eq!(poll.form("client_unique_key"), client_unique_key);
+    }
+}
+
+#[gpui_kit::test]
 fn an_expired_code_stops_polling_and_offers_a_new_one(cx: &mut TestAppContext) {
     let (fixture, cx) = open_login(cx);
     script_device_authorization(&fixture.server, "device", 12);

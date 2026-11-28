@@ -141,6 +141,8 @@ fn the_max_quality_reaches_the_player_the_downloads_and_the_file(cx: &mut TestAp
 #[gpui_kit::test]
 fn an_unknown_max_quality_changes_nothing(cx: &mut TestAppContext) {
     let (fixture, cx) = open(cx);
+    let path = cx.update(|_, cx| AppState::global(cx).settings_file.path().to_path_buf());
+    let stored_bytes = std::fs::read(&path).unwrap();
 
     let result = fixture
         .settings
@@ -153,7 +155,7 @@ fn an_unknown_max_quality_changes_nothing(cx: &mut TestAppContext) {
             .read_with(cx, |player, _| player.quality_ceiling().to_string()),
         "HI_RES_LOSSLESS"
     );
-    assert!(!cx.update(|_, cx| AppState::global(cx).settings_file.path().exists()));
+    assert_eq!(std::fs::read(&path).unwrap(), stored_bytes);
 }
 
 #[gpui_kit::test]

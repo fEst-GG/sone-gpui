@@ -56,6 +56,7 @@ pub(super) struct Session {
     credentials: RwLock<Credentials>,
     country_code: RwLock<String>,
     session_id: RwLock<Option<String>>,
+    client_unique_key: RwLock<String>,
 }
 
 impl Session {
@@ -68,6 +69,7 @@ impl Session {
             credentials: RwLock::default(),
             country_code: RwLock::new("US".into()),
             session_id: RwLock::default(),
+            client_unique_key: RwLock::default(),
         })
     }
 
@@ -130,6 +132,17 @@ impl TidalClient {
 
     pub(super) fn set_session_id(&self, session_id: Option<String>) {
         write(&self.session.session_id, session_id);
+    }
+
+    pub fn client_unique_key(&self) -> String {
+        read(&self.session.client_unique_key)
+    }
+
+    pub fn set_client_unique_key(&self, client_unique_key: &str) {
+        write(
+            &self.session.client_unique_key,
+            client_unique_key.to_string(),
+        );
     }
 
     pub fn set_tokens(&self, tokens: Option<AuthTokens>) {
