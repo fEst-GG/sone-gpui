@@ -1,4 +1,6 @@
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use sone_core::crypto::Crypto;
 use sone_net::proxy::{HostCaps, ProxyPlan};
@@ -127,7 +129,8 @@ fn make_fixture() -> Fixture {
         Arc::new(Crypto::for_tests()),
         dir.path(),
         make_http(),
-    );
+    )
+    .with_auth_recheck_delay(Duration::from_millis(1));
     Fixture {
         manager,
         notifier,
@@ -185,6 +188,7 @@ async fn assert_rejection_then_reconnect(
     stale: Box<dyn ScrobbleProvider>,
     fresh: Box<dyn ScrobbleProvider>,
     fresh_marker: &str,
+    rejection_requests: usize,
 ) {
     let manager = &fixture.manager;
     manager.add_provider(stale).await;
@@ -194,7 +198,7 @@ async fn assert_rejection_then_reconnect(
     manager.dispatch_scrobble(make_track()).await;
 
     assert_eq!(fixture.notifier.names(), [name]);
-    assert_eq!(server.request_count(), 1);
+    assert_eq!(server.request_count(), rejection_requests);
     assert_eq!(manager.queue_size().await, 2);
     let statuses = manager.provider_statuses().await;
     let status = statuses.iter().find(|status| status.name == name).unwrap();
@@ -204,7 +208,7 @@ async fn assert_rejection_then_reconnect(
     manager.drain_queue().await;
 
     assert_eq!(manager.queue_size().await, 0);
-    assert_eq!(server.request_count(), 2);
+    assert_eq!(server.request_count(), rejection_requests + 1);
     assert!(server.last_request().contains(fresh_marker));
     assert_eq!(fixture.notifier.names(), [name]);
     let statuses = manager.provider_statuses().await;
@@ -220,7 +224,17 @@ async fn a_rejected_audioscrobbler_session_prompts_once_and_a_reconnect_resends_
         let stale = make_audioscrobbler(name, &server, "stale").await;
         let fresh = make_audioscrobbler(name, &server, "fresh").await;
 
-        assert_rejection_then_reconnect(name, &fixture, &server, stale, fresh, "sk=fresh").await;
+        let rejection_requests = if name == "librefm" { 2 } else { 1 };
+        assert_rejection_then_reconnect(
+            name,
+            &fixture,
+            &server,
+            stale,
+            fresh,
+            "sk=fresh",
+            rejection_requests,
+        )
+        .await;
     }
 }
 
@@ -238,6 +252,7 @@ async fn a_rejected_listenbrainz_token_prompts_once_and_a_reconnect_resends_the_
         stale,
         fresh,
         "token fresh",
+        1,
     )
     .await;
 }
@@ -312,4 +327,59 @@ async fn removing_a_rejected_provider_forgets_the_rejection() {
     manager.dispatch_scrobble(make_track()).await;
 
     assert_eq!(fixture.notifier.names(), ["lastfm", "lastfm"]);
+}
+
+#[tokio::test]
+async fn a_librefm_session_error_that_clears_on_the_second_try_is_not_a_rejection() {
+    let fixture = make_fixture();
+    let attempts = Arc::new(AtomicUsize::new(0));
+    let counter = attempts.clone();
+    let server = FakeServer::start(move |_| match counter.fetch_add(1, Ordering::SeqCst) {
+        0 => (403, r#"{"error":9,"message":"Invalid session key"}"#.into()),
+        _ => (200, "{}".into()),
+    })
+    .await;
+    fixture
+        .manager
+        .add_provider(make_audioscrobbler("librefm", &server, "session").await)
+        .await;
+
+    fixture.manager.dispatch_scrobble(make_track()).await;
+
+    assert!(fixture.notifier.names().is_empty());
+    assert_eq!(server.request_count(), 2);
+    assert_eq!(fixture.manager.queue_size().await, 0);
+}
+
+#[tokio::test]
+async fn a_lastfm_session_error_is_not_asked_again_before_rejecting() {
+    let fixture = make_fixture();
+    let server = FakeServer::start(reject_stale_audioscrobbler).await;
+    fixture
+        .manager
+        .add_provider(make_audioscrobbler("lastfm", &server, "stale").await)
+        .await;
+
+    fixture.manager.dispatch_scrobble(make_track()).await;
+
+    assert_eq!(server.request_count(), 1);
+}
+
+#[tokio::test]
+async fn a_late_rejection_from_a_replaced_provider_does_not_reject_its_replacement() {
+    let fixture = make_fixture();
+    let server = FakeServer::start(|_| (200, "{}".into())).await;
+    let manager = &fixture.manager;
+    manager
+        .add_provider(make_audioscrobbler("lastfm", &server, "old").await)
+        .await;
+    let generation = manager.generation("lastfm");
+    manager
+        .add_provider(make_audioscrobbler("lastfm", &server, "new").await)
+        .await;
+
+    manager.reject("lastfm", generation, "late");
+
+    assert!(fixture.notifier.names().is_empty());
+    assert!(!manager.is_rejected("lastfm"));
 }

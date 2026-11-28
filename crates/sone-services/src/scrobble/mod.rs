@@ -8,7 +8,8 @@ mod queue;
 #[cfg(test)]
 mod tests;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::future::Future;
 use std::path::Path;
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::{Duration, Instant};
@@ -169,12 +170,21 @@ pub trait AuthErrorNotifier: Send + Sync {
     fn notify_auth_error(&self, provider: &str);
 }
 
+#[derive(Default)]
+struct Rejections {
+    names: HashSet<String>,
+    generations: HashMap<String, u64>,
+}
+
+const LIBREFM_RECHECK_DELAY: Duration = Duration::from_secs(2);
+
 pub struct ScrobbleManager {
     providers: RwLock<Vec<Box<dyn ScrobbleProvider>>>,
     queue: queue::ScrobbleQueue,
     current_track: Arc<Mutex<Option<TrackPlayback>>>,
     notifier: Arc<dyn AuthErrorNotifier>,
-    rejected: StdMutex<HashSet<String>>,
+    rejections: StdMutex<Rejections>,
+    auth_recheck_delay: Duration,
     mb_lookup: Arc<musicbrainz::MusicBrainzLookup>,
 }
 
@@ -191,9 +201,15 @@ impl ScrobbleManager {
             queue: queue::ScrobbleQueue::new(&queue_path, crypto),
             current_track: Arc::new(Mutex::new(None)),
             notifier,
-            rejected: StdMutex::new(HashSet::new()),
+            rejections: StdMutex::new(Rejections::default()),
+            auth_recheck_delay: LIBREFM_RECHECK_DELAY,
             mb_lookup: Arc::new(musicbrainz::MusicBrainzLookup::new(config_dir, http)),
         }
+    }
+
+    pub fn with_auth_recheck_delay(mut self, delay: Duration) -> Self {
+        self.auth_recheck_delay = delay;
+        self
     }
 
     pub async fn add_provider(&self, provider: Box<dyn ScrobbleProvider>) {
@@ -202,33 +218,71 @@ impl ScrobbleManager {
         let name = provider.name().to_string();
         providers.retain(|p| p.name() != name);
         providers.push(provider);
-        self.rejected.lock().unwrap().remove(&name);
+        self.forget_rejection(&name);
     }
 
     pub async fn remove_provider(&self, name: &str) {
         let mut providers = self.providers.write().await;
         providers.retain(|p| p.name() != name);
-        self.rejected.lock().unwrap().remove(name);
+        self.forget_rejection(name);
     }
 
     /// Remove all providers, clear the in-memory now-playing track, and wipe
     /// the retry queue. Used on logout to fully purge scrobbling state.
     pub async fn disconnect_all(&self) {
         self.providers.write().await.clear();
-        self.rejected.lock().unwrap().clear();
+        self.rejections.lock().unwrap().names.clear();
         *self.current_track.lock().await = None;
         self.queue.clear().await;
     }
 
     fn is_rejected(&self, name: &str) -> bool {
-        self.rejected.lock().unwrap().contains(name)
+        self.rejections.lock().unwrap().names.contains(name)
     }
 
-    fn reject(&self, name: &str, message: &str) {
+    fn forget_rejection(&self, name: &str) {
+        let mut rejections = self.rejections.lock().unwrap();
+        rejections.names.remove(name);
+        *rejections.generations.entry(name.to_string()).or_default() += 1;
+    }
+
+    fn generation(&self, name: &str) -> u64 {
+        let rejections = self.rejections.lock().unwrap();
+        rejections
+            .generations
+            .get(name)
+            .copied()
+            .unwrap_or_default()
+    }
+
+    fn reject(&self, name: &str, generation: u64, message: &str) {
+        let mut rejections = self.rejections.lock().unwrap();
+        let current = rejections
+            .generations
+            .get(name)
+            .copied()
+            .unwrap_or_default();
+        if current != generation {
+            return;
+        }
         log::warn!("{name} rejected the saved credentials: {message}");
-        if self.rejected.lock().unwrap().insert(name.to_string()) {
+        if rejections.names.insert(name.to_string()) {
+            drop(rejections);
             self.notifier.notify_auth_error(name);
         }
+    }
+
+    async fn call_confirming_auth<F, Fut>(&self, name: &str, mut call: F) -> ScrobbleResult
+    where
+        F: FnMut() -> Fut,
+        Fut: Future<Output = ScrobbleResult>,
+    {
+        let result = call().await;
+        if name != "librefm" || !matches!(result, ScrobbleResult::AuthError(_)) {
+            return result;
+        }
+        tokio::time::sleep(self.auth_recheck_delay).await;
+        call().await
     }
 
     async fn authenticated_names(&self) -> Vec<String> {
@@ -422,7 +476,10 @@ impl ScrobbleManager {
             let Some(provider) = providers.iter().find(|p| p.name() == name) else {
                 continue;
             };
-            let result = provider.scrobble(std::slice::from_ref(&track)).await;
+            let generation = self.generation(&name);
+            let result = self
+                .call_confirming_auth(&name, || provider.scrobble(std::slice::from_ref(&track)))
+                .await;
             drop(providers);
 
             match result {
@@ -430,7 +487,7 @@ impl ScrobbleManager {
                     log::debug!("Scrobbled to {name}: {} - {}", track.artist, track.track);
                 }
                 ScrobbleResult::AuthError(msg) => {
-                    self.reject(&name, &msg);
+                    self.reject(&name, generation, &msg);
                     self.queue.push(&name, track.clone()).await;
                 }
                 ScrobbleResult::Retryable(msg) => {
@@ -499,31 +556,39 @@ impl ScrobbleManager {
                     break;
                 }
 
-                let result = {
+                let (generation, result) = {
                     let providers = self.providers.read().await;
                     let provider = providers
                         .iter()
                         .find(|p| p.name() == provider_name)
                         .unwrap();
-                    tokio::time::timeout(Duration::from_secs(15), provider.scrobble(&tracks)).await
+                    let generation = self.generation(provider_name);
+                    let result = self
+                        .call_confirming_auth(provider_name, || async {
+                            tokio::time::timeout(
+                                Duration::from_secs(15),
+                                provider.scrobble(&tracks),
+                            )
+                            .await
+                            .unwrap_or_else(|_| ScrobbleResult::Retryable("timed out".into()))
+                        })
+                        .await;
+                    (generation, result)
                 };
 
                 match result {
-                    Ok(ScrobbleResult::Ok) => {
+                    ScrobbleResult::Ok => {
                         log::debug!("Retried {} scrobbles to {provider_name}", tracks.len());
                     }
                     _ => {
                         match &result {
-                            Ok(ScrobbleResult::AuthError(msg)) => {
-                                self.reject(provider_name, msg);
+                            ScrobbleResult::AuthError(msg) => {
+                                self.reject(provider_name, generation, msg);
                             }
-                            Ok(ScrobbleResult::Retryable(msg)) => {
+                            ScrobbleResult::Retryable(msg) => {
                                 log::warn!("Retry failed for {provider_name}: {msg}");
                             }
-                            Err(_) => {
-                                log::warn!("Timeout draining queue for {provider_name}");
-                            }
-                            _ => {}
+                            ScrobbleResult::Ok => {}
                         }
                         // Requeue current chunk + all remaining unprocessed chunks
                         failed.extend(chunk.iter().cloned());
@@ -559,20 +624,23 @@ impl ScrobbleManager {
             let Some(provider) = providers.iter().find(|p| p.name() == name) else {
                 continue;
             };
-            let result =
-                tokio::time::timeout(Duration::from_secs(5), provider.now_playing(track)).await;
+            let generation = self.generation(&name);
+            let result = self
+                .call_confirming_auth(&name, || async {
+                    tokio::time::timeout(Duration::from_secs(5), provider.now_playing(track))
+                        .await
+                        .unwrap_or_else(|_| ScrobbleResult::Retryable("timed out".into()))
+                })
+                .await;
             drop(providers);
 
             match result {
-                Ok(ScrobbleResult::Ok) => {
+                ScrobbleResult::Ok => {
                     log::debug!("Now playing sent to {name}");
                 }
-                Ok(ScrobbleResult::AuthError(msg)) => self.reject(&name, &msg),
-                Ok(ScrobbleResult::Retryable(msg)) => {
+                ScrobbleResult::AuthError(msg) => self.reject(&name, generation, &msg),
+                ScrobbleResult::Retryable(msg) => {
                     log::debug!("Now playing failed for {name} (non-critical): {msg}");
-                }
-                Err(_) => {
-                    log::debug!("Now playing timed out for {name}");
                 }
             }
         }

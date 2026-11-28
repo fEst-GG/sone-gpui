@@ -9,7 +9,7 @@ use sone_core::SoneError;
 
 use super::ScrobbleTrack;
 
-const MAX_ENTRIES: usize = 500;
+const MAX_ENTRIES_PER_PROVIDER: usize = 500;
 const MAX_ATTEMPTS: u32 = 10;
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -20,6 +20,22 @@ struct QueueEntry {
     last_attempt: Option<i64>,
     #[serde(default)]
     queued_at: i64,
+}
+
+fn trim_to_cap(entries: &mut Vec<QueueEntry>, provider: &str) {
+    let count = entries.iter().filter(|e| e.provider == provider).count();
+    let Some(mut excess) = count
+        .checked_sub(MAX_ENTRIES_PER_PROVIDER)
+        .filter(|n| *n > 0)
+    else {
+        return;
+    };
+    log::warn!("Scrobble queue for {provider} exceeded {MAX_ENTRIES_PER_PROVIDER} entries, dropping {excess} oldest");
+    entries.retain(|e| {
+        let is_excess = excess > 0 && e.provider == provider;
+        excess -= usize::from(is_excess);
+        !is_excess
+    });
 }
 
 pub struct ScrobbleQueue {
@@ -95,12 +111,7 @@ impl ScrobbleQueue {
             queued_at: sone_core::now_secs() as i64,
         });
 
-        // Cap at MAX_ENTRIES, drop oldest
-        if entries.len() > MAX_ENTRIES {
-            let excess = entries.len() - MAX_ENTRIES;
-            log::warn!("Scrobble queue exceeded {MAX_ENTRIES} entries, dropping {excess} oldest");
-            entries.drain(..excess);
-        }
+        trim_to_cap(&mut entries, provider);
 
         drop(entries);
         if let Err(e) = self.persist().await {
@@ -185,18 +196,54 @@ impl ScrobbleQueue {
             });
         }
 
-        // Cap at MAX_ENTRIES
-        if entries.len() > MAX_ENTRIES {
-            let excess = entries.len() - MAX_ENTRIES;
-            log::warn!(
-                "Scrobble queue exceeded {MAX_ENTRIES} entries after requeue, dropping {excess} oldest"
-            );
-            entries.drain(..excess);
-        }
+        trim_to_cap(&mut entries, provider);
 
         drop(entries);
         if let Err(e) = self.persist().await {
             log::warn!("Failed to persist scrobble queue after requeue: {e}");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn make_track() -> ScrobbleTrack {
+        ScrobbleTrack {
+            artist: "Artist".into(),
+            track: "Song".into(),
+            album: None,
+            album_artist: None,
+            duration_secs: 200,
+            track_number: None,
+            timestamp: 1,
+            chosen_by_user: true,
+            isrc: None,
+            track_id: None,
+            recording_mbid: None,
+            artist_primary: String::new(),
+            artist_mbids: Vec::new(),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_long_backlog_of_one_provider_does_not_evict_another_providers_entries() {
+        let dir = tempfile::tempdir().unwrap();
+        let queue =
+            ScrobbleQueue::new(&dir.path().join("queue.bin"), Arc::new(Crypto::for_tests()));
+        for _ in 0..3 {
+            queue.push("listenbrainz", make_track()).await;
+        }
+
+        for _ in 0..MAX_ENTRIES_PER_PROVIDER + 20 {
+            queue.push("librefm", make_track()).await;
+        }
+
+        assert_eq!(queue.take_for_provider("listenbrainz").await.len(), 3);
+        assert_eq!(
+            queue.take_for_provider("librefm").await.len(),
+            MAX_ENTRIES_PER_PROVIDER
+        );
     }
 }
