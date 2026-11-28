@@ -16,7 +16,7 @@ use tokio::sync::mpsc::unbounded_channel;
 
 use crate::backend::AppState;
 use crate::maximized_player::MaximizedPlayer;
-use crate::playback::{PipelineFailed, PipelineFinished, PlayEvent, Player, Seeked};
+use crate::playback::{PipelineFailed, PipelineFinished, PlaybackRequested, Player, Seeked};
 use frames::{FrameSignal, FrameSlot};
 use session::TransportCommand;
 pub use session::{VideoSession, VideoStatus};
@@ -56,10 +56,8 @@ impl VideoPlayer {
                     this.close(cx);
                 }
             }),
-            cx.subscribe(&player, |this, _, event: &PlayEvent, _| {
-                if matches!(event, PlayEvent::Started(_)) {
-                    this.lookup_task = None;
-                }
+            cx.subscribe(&player, |this, _, _: &PlaybackRequested, _| {
+                this.lookup_task = None;
             }),
             cx.subscribe(&player, |this, _, _: &PipelineFailed, cx| {
                 this.fail(UNAVAILABLE_MESSAGE, cx);

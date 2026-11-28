@@ -72,6 +72,9 @@ pub struct PipelineFailed {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PipelineFinished;
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PlaybackRequested;
+
 pub struct Player {
     model: QueueModel,
     random: SystemRandom,
@@ -117,6 +120,7 @@ impl EventEmitter<PositionChanged> for Player {}
 impl EventEmitter<PlayEvent> for Player {}
 impl EventEmitter<PipelineFailed> for Player {}
 impl EventEmitter<PipelineFinished> for Player {}
+impl EventEmitter<PlaybackRequested> for Player {}
 
 impl Player {
     pub fn new(
@@ -270,6 +274,7 @@ impl Player {
             return;
         }
         if self.is_stopped {
+            cx.emit(PlaybackRequested);
             self.resume_position_secs = self.restored_position_secs.take();
             self.start_current(true, cx);
             return;

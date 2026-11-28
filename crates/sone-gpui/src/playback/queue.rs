@@ -2,6 +2,7 @@ use gpui_kit::Context;
 use tidal_client::tidal_api::TidalTrack;
 
 use super::model::{AdvanceOptions, PlaybackSource};
+use super::PlaybackRequested;
 use super::Player;
 
 impl Player {
@@ -18,6 +19,7 @@ impl Player {
         source: PlaybackSource,
         cx: &mut Context<Self>,
     ) {
+        cx.emit(PlaybackRequested);
         let block_reason = queue
             .get(index)
             .and_then(|track| self.content_prefs().block_reason(track));
@@ -40,6 +42,7 @@ impl Player {
         is_shuffled: bool,
         cx: &mut Context<Self>,
     ) {
+        cx.emit(PlaybackRequested);
         let prefs = self.content_prefs();
         let reason = queue.iter().find_map(|track| prefs.block_reason(track));
         let pending = self
@@ -82,6 +85,7 @@ impl Player {
             self.notify_queue_changed(cx);
             return;
         }
+        cx.emit(PlaybackRequested);
         self.advance(AdvanceOptions::default(), cx);
     }
 

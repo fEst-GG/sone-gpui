@@ -2,6 +2,7 @@ use gpui_kit::Context;
 use tidal_client::tidal_api::TidalTrack;
 
 use super::model::{PendingPlay, PlaybackSource, QueueEntry};
+use super::PlaybackRequested;
 use super::Player;
 
 const HISTORY_SHOWN: usize = 10;
@@ -29,6 +30,7 @@ impl Player {
     }
 
     pub fn play_track(&mut self, track: TidalTrack, cx: &mut Context<Self>) {
+        cx.emit(PlaybackRequested);
         let entry = self.model.adopt(track);
         let pending_play = PendingPlay {
             entry,
@@ -40,6 +42,7 @@ impl Player {
 
     pub fn play_queue_entry(&mut self, index: usize, cx: &mut Context<Self>) {
         if let Some(pending) = self.model.play_at(index) {
+            cx.emit(PlaybackRequested);
             self.begin_pending(pending, cx);
         }
     }

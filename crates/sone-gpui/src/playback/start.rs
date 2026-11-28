@@ -4,6 +4,7 @@ use tidal_client::tidal_api::TidalTrack;
 
 use super::model::{AdvanceOptions, AdvanceResult, PendingPlay, StepBackResult};
 use super::source::resolve_stream;
+use super::PlaybackRequested;
 use super::{Player, RESTART_THRESHOLD_SECS};
 use crate::backend::AppState;
 use crate::collection::Library;
@@ -157,6 +158,7 @@ impl Player {
     }
 
     pub fn play_next(&mut self, cx: &mut Context<Self>) {
+        cx.emit(PlaybackRequested);
         let options = AdvanceOptions {
             is_explicit: true,
             is_context_first: false,
@@ -168,6 +170,7 @@ impl Player {
         if self.current_track().is_none() {
             return;
         }
+        cx.emit(PlaybackRequested);
         if self.position_secs > RESTART_THRESHOLD_SECS && !self.is_stopped {
             self.seek(0., cx);
             return;

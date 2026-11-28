@@ -2,7 +2,9 @@ use gpui_kit::{AppContext, Entity, TestAppContext};
 use tidal_client::tidal_api::TidalTrack;
 
 use super::audio_engine::AudioCall;
-use super::{AudioEvent, PipelineFailed, PipelineFinished, PlaybackSource, Player};
+use super::{
+    AudioEvent, PipelineFailed, PipelineFinished, PlaybackRequested, PlaybackSource, Player,
+};
 use crate::backend::AppState;
 use crate::collection::test_support::open_library;
 
@@ -473,4 +475,33 @@ fn stopping_a_stopped_player_leaves_the_engine_alone(cx: &mut TestAppContext) {
 
     let calls = cx.update(|cx| AppState::global(cx).audio_commands.calls());
     assert!(!calls.contains(&AudioCall::Stop), "{calls:?}");
+}
+
+#[gpui_kit::test]
+fn only_a_user_start_is_reported_as_requested(cx: &mut TestAppContext) {
+    let player = open_player(cx);
+    let count = std::rc::Rc::new(std::cell::Cell::new(0));
+    let _subscription = cx.update(|cx| {
+        let count = count.clone();
+        cx.subscribe(&player, move |_, _: &PlaybackRequested, _| {
+            count.set(count.get() + 1)
+        })
+    });
+
+    play(&player, &[1, 2], cx);
+    assert_eq!(count.get(), 1);
+    player.update(cx, |player, cx| {
+        player.force_position(10., true, cx);
+        let event = AudioEvent::Pipeline {
+            name: "track-finished".into(),
+            payload: "null".into(),
+        };
+        player.handle_audio_event(event, cx);
+    });
+
+    assert_eq!(
+        player.read_with(cx, |player, _| player.current_track().map(|track| track.id)),
+        Some(2)
+    );
+    assert_eq!(count.get(), 1);
 }

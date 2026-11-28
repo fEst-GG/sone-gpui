@@ -13,6 +13,7 @@ use crate::collection::test_support::wait_until;
 use crate::collection::Library;
 use crate::idle_inhibition::IdleInhibition;
 use crate::main_window::MainWindow;
+use crate::playback::tests::make_source;
 use crate::playback::{PlayEvent, PlayStart};
 use crate::shortcuts::{dismiss_topmost, run, ActionId};
 use crate::video::{VideoPlayer, VideoStatus};
@@ -86,7 +87,7 @@ fn a_like_and_a_stop_of_the_stopped_track_leave_the_open_video_alone(cx: &mut Te
 }
 
 #[gpui_kit::test]
-fn a_track_started_during_a_promo_lookup_cancels_it(cx: &mut TestAppContext) {
+fn only_a_track_the_user_asks_for_cancels_a_promo_lookup(cx: &mut TestAppContext) {
     let (server, player, cx) = open_view(cx);
     let _held_video = server.hold_next("GET", &format!("/videos/{VIDEO_ID}?"));
     let promo = json!({ "type": "VIDEO", "artifactId": VIDEO_ID.to_string() });
@@ -95,7 +96,6 @@ fn a_track_started_during_a_promo_lookup_cancels_it(cx: &mut TestAppContext) {
     let has_lookup = |cx: &mut gpui_kit::VisualTestContext| {
         video_player.read_with(cx, |video_player, _| video_player.lookup_task.is_some())
     };
-    assert!(has_lookup(cx));
 
     player.update(cx, |_, cx| {
         cx.emit(PlayEvent::Started(Rc::new(PlayStart {
@@ -105,6 +105,10 @@ fn a_track_started_during_a_promo_lookup_cancels_it(cx: &mut TestAppContext) {
             stream_info: None,
             is_chosen_by_user: true,
         })))
+    });
+    assert!(has_lookup(cx));
+    player.update(cx, |player, cx| {
+        player.play_queue(vec![make_track(2, "track")], 0, make_source(), cx)
     });
 
     assert!(!has_lookup(cx));
