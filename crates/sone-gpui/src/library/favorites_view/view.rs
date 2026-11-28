@@ -12,7 +12,9 @@ use crate::collection::Library;
 use crate::library::track_list::{render_page_column, render_skeleton_row, ROW_HEIGHT};
 use crate::library::track_rows::{render_track_row, RowContent, RowPlayback, TrackColumns};
 use crate::menu::TrackTarget;
-use crate::pages::detail_header::{is_scrolled_under, render_collapse_probe, HeaderMetrics};
+use crate::pages::detail_header::{
+    is_scrolled_under, render_collapse_probe, HeaderMetrics, STICKY_ROW_HEIGHT,
+};
 use crate::pages::page::page_side_padding;
 use crate::pages::page::render_list_backdrop;
 
@@ -67,6 +69,12 @@ impl FavoritesView {
         }
         let rows = self.videos.matches.chunks(self.video_column_count(cx));
         items.extend(rows.map(|row| ListItem::VideoRow(row.to_vec())));
+    }
+
+    pub(super) fn sticky_height(&self, cx: &App) -> f32 {
+        let metrics = HeaderMetrics::LOVED_TRACKS.resolve(cx);
+        let column_header = self.item_height(&ListItem::ColumnHeader, metrics, cx);
+        STICKY_ROW_HEIGHT + measure_filter_row(metrics) + measure_tabs(metrics) + column_header
     }
 
     fn item_height(&self, item: &ListItem, metrics: HeaderMetrics, cx: &App) -> f32 {
@@ -153,7 +161,10 @@ impl FavoritesView {
         );
         render_page_column()
             .px(page_side_padding(cx))
-            .child(self.focus.render_row(row, track_id, theme))
+            .child(
+                self.focus
+                    .render_row(row, track_id, self.scroll_handle.base_handle(), theme),
+            )
             .into_any_element()
     }
 }

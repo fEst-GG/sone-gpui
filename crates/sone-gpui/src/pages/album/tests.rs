@@ -268,7 +268,9 @@ fn a_focused_track_is_scrolled_into_view_once_the_album_arrives(cx: &mut TestApp
     let viewport = handle.bounds();
     assert!(handle.offset().y < px(0.));
     assert!(row.top() >= viewport.top() && row.bottom() <= viewport.bottom());
-    let centered = (row.center().y - viewport.center().y).abs();
+    let inset = px(cx.update(|_, cx| crate::pages::detail_header::page_sticky_height(cx)));
+    let visible_center = viewport.top() + inset + (viewport.size.height - inset) / 2.;
+    let centered = (row.center().y - visible_center).abs();
     assert!(centered < px(2.), "row is {centered:?} from the center");
 }
 

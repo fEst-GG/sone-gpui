@@ -139,7 +139,10 @@ impl PlaylistView {
         );
         render_page_column()
             .px(page_side_padding(cx))
-            .child(self.focus.render_row(row, track.id, theme))
+            .child(
+                self.focus
+                    .render_row(row, track.id, self.scroll_handle.base_handle(), theme),
+            )
             .into_any_element()
     }
 }

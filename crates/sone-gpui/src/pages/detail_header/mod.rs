@@ -8,7 +8,8 @@ use gpui_kit::*;
 
 pub use self::metrics::HeaderMetrics;
 pub use self::sticky::{
-    is_column_header_pinned, is_scrolled_under, render_collapse_probe, ControlSet, StickyHeader,
+    is_column_header_pinned, is_scrolled_under, page_sticky_height, render_collapse_probe,
+    ControlSet, StickyHeader, STICKY_ROW_HEIGHT,
 };
 use super::measure::MeasuredSize;
 use super::page::{page_side_padding, render_page_container};

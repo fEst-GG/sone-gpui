@@ -126,12 +126,7 @@ impl Render for ArtistTracksView {
                     cx,
                     move |this: &mut Self, _, _, cx| this.play(Some(track_id), false, cx),
                 );
-                list = list.child(self.focus.render_centered_row(
-                    row,
-                    track_id,
-                    &self.scroll.0,
-                    &theme,
-                ));
+                list = list.child(self.focus.render_row(row, track_id, &self.scroll.0, &theme));
             }
             if self.is_loading_more {
                 for _ in 0..5 {

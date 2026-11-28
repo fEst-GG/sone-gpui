@@ -8,7 +8,7 @@ use crate::pages::page::{page_side_padding, render_list_gradient, render_page_co
 use crate::redraw::notify_after_draw;
 use crate::window_layout::{AdaptiveLayout, LayoutClass};
 
-const STICKY_ROW_HEIGHT: f32 = 64.;
+pub const STICKY_ROW_HEIGHT: f32 = 64.;
 const COVER_SIZE: f32 = 40.;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -26,6 +26,13 @@ impl ControlSet {
             Some(LayoutClass::Narrow | LayoutClass::Rail) => Self::Essential,
             Some(LayoutClass::Wide) | None => Self::All,
         }
+    }
+}
+
+pub fn page_sticky_height(cx: &App) -> f32 {
+    match AdaptiveLayout::uses_mobile_shell(cx) {
+        true => STICKY_ROW_HEIGHT,
+        false => STICKY_ROW_HEIGHT + COLUMN_HEADER_HEIGHT,
     }
 }
 

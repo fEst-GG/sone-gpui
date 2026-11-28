@@ -14,6 +14,7 @@ pub struct TrackFocus {
     requested_id: Option<u64>,
     highlighted_id: Rc<Cell<Option<u64>>>,
     is_scroll_pending: Rc<Cell<bool>>,
+    top_inset: Pixels,
     _highlight_task: Option<Task<()>>,
 }
 
@@ -38,6 +39,7 @@ impl TrackFocus {
         &mut self,
         is_present: bool,
         scroll: &ScrollHandle,
+        top_inset: f32,
         cx: &mut Context<V>,
     ) -> bool {
         let track_id = self.requested_id.take();
@@ -47,6 +49,7 @@ impl TrackFocus {
         };
         let highlighted_id = self.highlighted_id.clone();
         highlighted_id.set(Some(track_id));
+        self.top_inset = px(top_inset);
         self.is_scroll_pending.set(true);
         self._highlight_task = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(HIGHLIGHT_DURATION).await;
@@ -60,32 +63,25 @@ impl TrackFocus {
         &self,
         row: Stateful<Div>,
         track_id: u64,
-        theme: &DerivedTheme,
-    ) -> AnyElement {
-        if self.highlighted_id.get() != Some(track_id) {
-            return row.into_any_element();
-        }
-        let color = theme.hl_med;
-        row.with_animation(
-            "track-highlight",
-            Animation::new(HIGHLIGHT_DURATION),
-            move |row, progress| row.bg(fade_highlight(color, progress)),
-        )
-        .into_any_element()
-    }
-
-    pub fn render_centered_row(
-        &self,
-        row: Stateful<Div>,
-        track_id: u64,
         scroll: &ScrollHandle,
         theme: &DerivedTheme,
     ) -> AnyElement {
         if self.highlighted_id.get() != Some(track_id) {
             return row.into_any_element();
         }
-        let centering = center_in_viewport(scroll.clone(), self.is_scroll_pending.clone());
-        self.render_row(row.child(centering), track_id, theme)
+        let centering = center_in_viewport(
+            scroll.clone(),
+            self.is_scroll_pending.clone(),
+            self.top_inset,
+        );
+        let color = theme.hl_med;
+        row.child(centering)
+            .with_animation(
+                "track-highlight",
+                Animation::new(HIGHLIGHT_DURATION),
+                move |row, progress| row.bg(fade_highlight(color, progress)),
+            )
+            .into_any_element()
     }
 }
 
@@ -97,7 +93,11 @@ pub(crate) fn fade_highlight(base: Rgba, progress: f32) -> Rgba {
     }
 }
 
-fn center_in_viewport(handle: ScrollHandle, is_pending: Rc<Cell<bool>>) -> impl IntoElement {
+fn center_in_viewport(
+    handle: ScrollHandle,
+    is_pending: Rc<Cell<bool>>,
+    top_inset: Pixels,
+) -> impl IntoElement {
     canvas(
         move |bounds, window, _| {
             if !is_pending.get() {
@@ -110,7 +110,9 @@ fn center_in_viewport(handle: ScrollHandle, is_pending: Rc<Cell<bool>>) -> impl 
             }
             is_pending.set(false);
             let offset = handle.offset();
-            let shift = bounds.center().y - viewport.center().y;
+            let visible_center =
+                viewport.top() + top_inset + (viewport.size.height - top_inset) / 2.;
+            let shift = bounds.center().y - visible_center;
             let y = (offset.y - shift).max(-handle.max_offset().y).min(px(0.));
             handle.set_offset(point(offset.x, y));
             window.refresh();

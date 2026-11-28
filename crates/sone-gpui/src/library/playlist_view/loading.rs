@@ -175,7 +175,8 @@ impl PlaylistView {
             return;
         }
         let scroll = self.scroll_handle.base_handle();
-        if self.focus.start(position.is_some(), scroll, cx) {
+        let top_inset = self.sticky_height(cx);
+        if self.focus.start(position.is_some(), scroll, top_inset, cx) {
             let item = LEADING_ITEM_COUNT + position.unwrap_or_default();
             self.scroll_handle
                 .scroll_to_item(item, ScrollStrategy::Center);

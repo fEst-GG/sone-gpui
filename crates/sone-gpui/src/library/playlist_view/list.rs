@@ -8,7 +8,9 @@ use super::PlaylistView;
 use crate::appearance::{render_scrollbar, DerivedTheme, TypeRole, SCROLLBAR_WIDTH};
 use crate::library::filter_input::FILTER_HEIGHT;
 use crate::library::track_list::{COLUMN_HEADER_HEIGHT, HEADER_HEIGHT, ROW_HEIGHT};
-use crate::pages::detail_header::{is_scrolled_under, render_collapse_probe, HeaderMetrics};
+use crate::pages::detail_header::{
+    is_scrolled_under, render_collapse_probe, HeaderMetrics, STICKY_ROW_HEIGHT,
+};
 use crate::pages::page::render_list_backdrop;
 use crate::pages::skeleton::{render_detail_skeleton, DetailKind};
 
@@ -43,6 +45,11 @@ impl PlaylistView {
                 .map(|height| size(px(0.), height)),
         );
         Rc::new(sizes)
+    }
+
+    pub(super) fn sticky_height(&self, cx: &App) -> f32 {
+        let sizes = self.item_sizes(cx);
+        STICKY_ROW_HEIGHT + f32::from(sizes[1].height) + f32::from(sizes[2].height)
     }
 
     fn render_item(

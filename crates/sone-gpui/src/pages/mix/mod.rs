@@ -3,6 +3,7 @@ use serde_json::Value;
 use tidal_client::tidal_api::{FavoriteKind, TidalTrack};
 
 use super::api;
+use super::detail_header::page_sticky_height;
 use super::json::JsonExt;
 use super::links::ArtistRef;
 use super::loading::{request, LoadState, PageError};
@@ -108,7 +109,8 @@ impl MixView {
             .tracks
             .iter()
             .any(|track| Some(track.id) == self.focus.requested_id());
-        self.focus.start(is_present, &self.scroll.0, cx);
+        let top_inset = page_sticky_height(cx);
+        self.focus.start(is_present, &self.scroll.0, top_inset, cx);
     }
 
     fn mix_type(&self) -> Option<&str> {

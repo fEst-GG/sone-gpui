@@ -1,5 +1,5 @@
 use fake_tidal::{FakeTidal, HeldReply};
-use gpui_kit::{Entity, TestAppContext, VisualTestContext};
+use gpui_kit::{px, size, Entity, TestAppContext, VisualTestContext};
 use serde_json::json;
 use sone_store::Favorite;
 use tidal_client::tidal_api::FavoriteKind;
@@ -17,6 +17,8 @@ const FOCUSED_TRACK_ID: u64 = 100;
 const MISSING_TRACK_ID: u64 = 9999;
 const LATER_PAGE_TRACK_ID: u64 = 130;
 const ALL_ROWS_DISTANCE: f32 = 8000.;
+const DESKTOP_WIDTH: f32 = 1200.;
+const MOBILE_WIDTH: f32 = 500.;
 const CENTER_TOLERANCE: f32 = 2.;
 const LOVED_LEADING_ITEMS: usize = 3;
 
@@ -54,7 +56,11 @@ fn distance_from_center(
 ) -> Option<f32> {
     let row = cx.debug_bounds(row_selector(row_index))?;
     let viewport = layout.read_with(cx, |layout, cx| layout.current_scroll_handle(cx).bounds());
-    Some(f32::from((row.center().y - viewport.center().y).abs()))
+    let bar_bottom = cx
+        .debug_bounds("sticky-header")
+        .map_or(viewport.top(), |bar| bar.bottom());
+    let visible_center = (bar_bottom + viewport.bottom()) / 2.;
+    Some(f32::from((row.center().y - visible_center).abs()))
 }
 
 fn wait_until_centered(layout: &Entity<Layout>, cx: &mut VisualTestContext, row_index: usize) {
@@ -111,15 +117,19 @@ fn loved_source(cx: &mut TestAppContext) -> (Option<FakeTidal>, Source) {
 
 fn check_source_opens_centered(
     open: fn(&mut TestAppContext) -> (Option<FakeTidal>, Source),
+    window_width: f32,
     cx: &mut TestAppContext,
 ) {
     let (_server, source) = open(cx);
     let (layout, cx) = build_layout(cx);
+    cx.simulate_resize(size(px(window_width), px(800.)));
+    draw_frames(cx);
     let focused_view = source.view.clone().with_track_focus(FOCUSED_TRACK_ID);
     visit(&layout, cx, &[first_view(), focused_view]);
 
     wait_until_centered(&layout, cx, source.row_index);
     assert!(read_offset(&layout, cx) > 0.);
+    assert!(cx.debug_bounds("sticky-header").is_some());
 }
 
 fn check_missing_track_opens_at_top(
@@ -197,7 +207,14 @@ macro_rules! source_tests {
             fn clicking_playing_from_opens_the_page_centered_on_the_current_track(
                 cx: &mut TestAppContext,
             ) {
-                check_source_opens_centered($open, cx);
+                check_source_opens_centered($open, DESKTOP_WIDTH, cx);
+            }
+
+            #[gpui_kit::test]
+            fn the_current_track_is_centered_below_the_sticky_bar_on_mobile(
+                cx: &mut TestAppContext,
+            ) {
+                check_source_opens_centered($open, MOBILE_WIDTH, cx);
             }
 
             #[gpui_kit::test]
