@@ -1,3 +1,5 @@
+#[cfg(test)]
+mod edge_tests;
 mod library;
 mod size;
 #[cfg(test)]

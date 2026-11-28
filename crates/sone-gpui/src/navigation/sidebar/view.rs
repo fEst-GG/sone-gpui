@@ -89,6 +89,8 @@ impl Sidebar {
     }
 }
 
+pub(super) const EDGE_WIDTH: f32 = 8.;
+
 struct EdgeDrag;
 
 struct EmptyDragView;
@@ -118,7 +120,8 @@ impl Sidebar {
             .top_0()
             .right_0()
             .h_full()
-            .w(px(8.))
+            .w(px(EDGE_WIDTH))
+            .occlude()
             .cursor_col_resize()
             .hover(move |style| style.bg(hover_bg))
             .on_drag(EdgeDrag, |_, _, _, cx| cx.new(|_| EmptyDragView))

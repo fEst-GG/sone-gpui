@@ -1,11 +1,13 @@
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
+use super::super::view::EDGE_WIDTH;
 use super::query::{LibraryQuery, Owner};
 use super::LibraryPanel;
 use crate::appearance::{new_tooltip, render_scrollbar, DerivedTheme};
 use crate::chip::Chip;
 use crate::menu::{MenuAnchor, MenuHost, MenuTarget};
+use crate::navigation::sidebar::SidebarMode;
 use crate::navigation::{AppView, LibraryFilter, ViewSelected};
 
 const MIN_COMPACT_LIST_HEIGHT: f32 = 120.;
@@ -168,7 +170,23 @@ impl Render for LibraryPanel {
                     )
                     .child(self.list_width.probe())
                     .child(self.smooth_scroll.render_listener())
-                    .child(render_scrollbar(&self.scroll_handle, &theme)),
+                    .child(
+                        div()
+                            .absolute()
+                            .top_0()
+                            .bottom_0()
+                            .left_0()
+                            .right(px(
+                                match self.can_resize && self.mode != SidebarMode::Fullscreen {
+                                    true => EDGE_WIDTH,
+                                    false => 0.,
+                                },
+                            ))
+                            .child(
+                                render_scrollbar(&self.scroll_handle, &theme)
+                                    .viewport_from_layout(),
+                            ),
+                    ),
             )
     }
 }
