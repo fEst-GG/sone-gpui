@@ -16,6 +16,7 @@ mod streaming_privileges;
 #[cfg(test)]
 pub(crate) mod test_support;
 mod transport;
+mod video_stream;
 
 pub use conditional::Conditional;
 pub use favorites::{FavoriteEntry, FavoriteKind, FavoritesPage};
@@ -24,6 +25,7 @@ pub use manifest::TrackManifest;
 pub use offline_devices::TidalDevice;
 pub use playlist_items::{PlaylistItem, PlaylistItemsPage};
 pub use transport::BaseUrls;
+pub use video_stream::VideoStreamInfo;
 
 /// Body for a synthesized 429. `retryAfterSecs` is machine-readable for the
 /// frontend; `userMessage` is what the user actually sees in an error banner.
@@ -614,15 +616,6 @@ pub struct StreamInfo {
     pub track_replay_gain: Option<f64>,
     #[serde(default)]
     pub track_peak_amplitude: Option<f64>,
-}
-
-#[derive(Debug, Serialize, Deserialize, Clone)]
-#[serde(rename_all = "camelCase")]
-pub struct VideoStreamInfo {
-    pub(crate) url: String,
-    pub(crate) video_quality: String,
-    pub(crate) manifest_mime_type: String,
-    pub(crate) video_id: u64,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -3701,66 +3694,6 @@ impl TidalClient {
             album_peak_amplitude: data.album_peak_amplitude,
             track_replay_gain: data.track_replay_gain,
             track_peak_amplitude: data.track_peak_amplitude,
-        })
-    }
-
-    pub async fn get_video_stream_url(
-        &self,
-        video_id: u64,
-        video_quality: &str,
-    ) -> Result<VideoStreamInfo, SoneError> {
-        let cc = self.country_code();
-        let body = self
-            .api_get_body(
-                &format!("/videos/{}/playbackinfopostpaywall", video_id),
-                &[
-                    ("countryCode", &cc),
-                    ("videoquality", video_quality),
-                    ("playbackmode", "STREAM"),
-                    ("assetpresentation", "FULL"),
-                ],
-            )
-            .await?;
-
-        #[derive(Deserialize)]
-        #[serde(rename_all = "camelCase")]
-        struct PlaybackInfo {
-            video_id: u64,
-            video_quality: String,
-            manifest_mime_type: String,
-            manifest: String,
-        }
-
-        let data = serde_json::from_str::<PlaybackInfo>(&body)
-            .map_err(|e| SoneError::Parse(describe_json_error(&e)))?;
-
-        use base64::Engine;
-        let manifest_bytes = base64::engine::general_purpose::STANDARD
-            .decode(&data.manifest)
-            .map_err(|e| SoneError::Parse(format!("Failed to decode manifest: {}", e)))?;
-        let manifest_str = String::from_utf8(manifest_bytes)
-            .map_err(|e| SoneError::Parse(format!("Invalid manifest encoding: {}", e)))?;
-
-        #[derive(Deserialize)]
-        #[serde(rename_all = "camelCase")]
-        struct EmuManifest {
-            urls: Vec<String>,
-        }
-
-        let manifest_data = serde_json::from_str::<EmuManifest>(&manifest_str)
-            .map_err(|e| SoneError::Parse(format!("{} - Manifest: {}", e, manifest_str)))?;
-
-        let url = manifest_data
-            .urls
-            .into_iter()
-            .next()
-            .ok_or(SoneError::Parse("No URL in video manifest".into()))?;
-
-        Ok(VideoStreamInfo {
-            url,
-            video_quality: data.video_quality,
-            manifest_mime_type: data.manifest_mime_type,
-            video_id: data.video_id,
         })
     }
 
