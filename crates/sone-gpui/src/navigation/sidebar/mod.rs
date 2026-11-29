@@ -24,7 +24,6 @@ use crate::redraw::render_cached;
 use crate::window_layout::{AdaptiveLayout, LayoutClass};
 use class_change::HeldMode;
 pub use library::{LibraryPanel, SizeRequest};
-pub use shell_change::render_leaving_sidebar;
 pub use size::SidebarMode;
 use size::{default_width, WIDTH_DURATION};
 
@@ -38,7 +37,7 @@ pub struct Sidebar {
     is_peeking: bool,
     open_width: f32,
     width: Transition,
-    is_overlaid: bool,
+    is_slot_clipped: bool,
     held_mode: Option<HeldMode>,
     nav_veil: Transition,
     panel_veil: Transition,
@@ -57,34 +56,27 @@ pub struct Sidebar {
 
 impl EventEmitter<ViewSelected> for Sidebar {}
 
-pub struct SidebarParts {
-    pub slot: Div,
-    pub overlay: Option<Div>,
-}
-
 const NAV_LABEL_VEIL_LEFT: f32 = 44.;
 
-pub fn render_sidebar(sidebar: &Entity<Sidebar>, window: &Window, cx: &App) -> SidebarParts {
+pub fn render_sidebar(sidebar: &Entity<Sidebar>, window: &Window, cx: &App) -> Div {
     let now = cx.background_executor().now();
     let state = sidebar.read(cx);
-    let width = state.width;
-    if width.is_running(now) || state.is_veiling(now) || state.held_mode.is_some() {
+    let edge = state.width.value(now);
+    if state.is_animating(now) {
         window.request_animation_frame();
     }
-    if !state.is_overlay_shown(now) {
-        let slot = render_cached(sidebar.clone(), window)
-            .w(px(width.value(now)))
+    if !state.is_clipped(now) && !state.is_veiling(now) {
+        return render_cached(sidebar.clone(), window)
+            .debug_selector(|| "sidebar-slot".into())
+            .w(px(edge))
             .h_full()
             .flex_shrink_0();
-        return SidebarParts {
-            slot,
-            overlay: None,
-        };
     }
-    SidebarParts {
-        slot: div().w(px(width.target())).h_full().flex_shrink_0(),
-        overlay: Some(state.render_overlay(sidebar, now, window, cx)),
-    }
+    let layout_width = match state.is_clipped(now) {
+        true => state.layout_width(),
+        false => edge,
+    };
+    state.render_slot(sidebar, edge, layout_width, now, window, cx)
 }
 
 impl Sidebar {
@@ -122,7 +114,7 @@ impl Sidebar {
             is_peeking: false,
             open_width: default_width(),
             width: Transition::new(default_width(), WIDTH_DURATION, Curve::InOut),
-            is_overlaid: false,
+            is_slot_clipped: false,
             held_mode: None,
             nav_veil: Transition::new(0., WIDTH_DURATION, Curve::Decelerate),
             panel_veil: Transition::new(0., WIDTH_DURATION, Curve::Decelerate),

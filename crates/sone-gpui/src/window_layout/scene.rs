@@ -13,7 +13,6 @@ pub struct ClassScene {
     viewport: Size<Pixels>,
     motion: Motion,
     elapsed: Duration,
-    veil: f32,
 }
 
 impl ClassScene {
@@ -30,7 +29,6 @@ impl ClassScene {
             viewport: layout.viewport().unwrap_or(change.from_viewport),
             motion,
             elapsed,
-            veil: change.compute_veil_fraction(motion, now),
         })
     }
 
@@ -58,10 +56,6 @@ impl ClassScene {
     pub fn fits_viewport(&self) -> bool {
         self.from_viewport.width <= self.viewport.width
             && self.from_viewport.height <= self.viewport.height
-    }
-
-    pub fn veil_fraction(&self) -> f32 {
-        self.veil
     }
 
     pub fn compute_enter_progress(&self, segment: Segment, curve: Curve) -> f32 {

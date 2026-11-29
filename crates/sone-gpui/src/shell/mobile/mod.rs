@@ -5,13 +5,13 @@ mod tab_bar;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
-use super::class_scene::{enter_from_below, render_content_veil};
+use super::class_scene::enter_from_below;
 use super::Layout;
 use crate::appearance::DerivedTheme;
 use crate::collection::Library;
 use crate::header::SearchBar;
 use crate::icon_button::{IconButton, IconTone};
-use crate::navigation::{AppView, FeedUnseen};
+use crate::navigation::{render_sidebar, AppView, FeedUnseen};
 use crate::now_playing::Drawer;
 use crate::offline::{render_mobile_status, Downloads};
 use crate::playback::Player;
@@ -104,6 +104,30 @@ impl Layout {
         let active_tab = NavigationTab::for_history(self.history.visited_views());
         let has_other_device = OtherDevice::global(cx).read(cx).session().is_some();
         let has_mini_bar = self.mobile.has_track && !Drawer::global(cx).read(cx).is_open();
+        let now = cx.background_executor().now();
+        let sidebar_slot = self
+            .sidebar
+            .read(cx)
+            .is_visible(now)
+            .then(|| render_sidebar(&self.sidebar, window, cx));
+        let body = div()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .children(sidebar_slot)
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .child(header)
+                    .when(is_search, |this| {
+                        this.child(div().flex_shrink_0().px_6().pb_2().child(search_bar))
+                    })
+                    .child(page.flex_1().min_h_0())
+                    .children(render_mobile_status(theme, cx)),
+            );
         let layout = div()
             .size_full()
             .flex()
@@ -111,17 +135,7 @@ impl Layout {
             .bg(theme.bg_base)
             .text_color(theme.text_primary)
             .overflow_hidden()
-            .child(header)
-            .when(is_search, |this| {
-                this.child(div().flex_shrink_0().px_6().pb_2().child(search_bar))
-            })
-            .child(
-                page.relative()
-                    .flex_1()
-                    .min_h_0()
-                    .children(render_content_veil(scene, theme)),
-            )
-            .children(render_mobile_status(theme, cx))
+            .child(body)
             .when(has_other_device, |this| {
                 this.child(
                     render_cached(self.other_device_bar.clone(), window)

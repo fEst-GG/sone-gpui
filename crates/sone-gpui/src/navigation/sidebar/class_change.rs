@@ -9,13 +9,13 @@ use crate::appearance::DerivedTheme;
 use crate::redraw::render_cached;
 use crate::window_layout::{ClassChange, LayoutClass, Shell};
 
-const WIDTH_SEGMENT: Segment = Segment {
+pub(super) const WIDTH_SEGMENT: Segment = Segment {
     start: 0.,
     end: 0.85,
 };
 const RAIL_WIDTH_SEGMENT: Segment = Segment {
     start: 0.25,
-    end: 0.8,
+    end: 1.,
 };
 const ENTER_WIDTH_SEGMENT: Segment = Segment {
     start: 0.2,
@@ -34,7 +34,7 @@ const PANEL_REVEAL_SEGMENT: Segment = Segment {
     end: 0.6,
 };
 const LABEL_REVEAL_SEGMENT: Segment = Segment {
-    start: 0.55,
+    start: 0.7,
     end: 1.,
 };
 
@@ -55,47 +55,49 @@ impl Sidebar {
             .map_or_else(|| self.target_width(), |held_mode| held_mode.width)
     }
 
-    pub(super) fn is_overlay_shown(&self, now: Instant) -> bool {
-        self.is_overlaid
-            && (self.width.is_running(now) || self.held_mode.is_some() || self.is_veiling(now))
+    pub(super) fn is_clipped(&self, now: Instant) -> bool {
+        self.is_slot_clipped && self.is_animating(now)
+    }
+
+    pub(super) fn is_animating(&self, now: Instant) -> bool {
+        self.width.is_running(now) || self.held_mode.is_some() || self.is_veiling(now)
     }
 
     pub(super) fn is_veiling(&self, now: Instant) -> bool {
         self.nav_veil.is_running(now) || self.panel_veil.is_running(now)
     }
 
-    pub(super) fn render_overlay(
+    pub fn is_visible(&self, now: Instant) -> bool {
+        self.width.value(now) > 0.
+    }
+
+    pub(super) fn render_slot(
         &self,
         sidebar: &Entity<Sidebar>,
+        edge: f32,
+        layout_width: f32,
         now: Instant,
         window: &Window,
         cx: &App,
     ) -> Div {
         let theme = DerivedTheme::global(cx);
-        let (edge, layout_width) = (self.width.value(now), self.layout_width());
         let nav_height = f32::from(self.nav_bounds.get().size.height);
         let render_veil = |opacity: f32| {
             (opacity > 0.).then(|| div().absolute().bg(theme.bg_sidebar).opacity(opacity))
         };
         div()
-            .w(px(edge.max(layout_width)))
+            .debug_selector(|| "sidebar-slot".into())
+            .relative()
+            .w(px(edge))
             .h_full()
-            .child(
-                div()
-                    .debug_selector(|| "sidebar-overlay".into())
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .h_full()
-                    .w(px(edge))
-                    .bg(theme.bg_sidebar)
-                    .border_r_1()
-                    .border_color(theme.border_subtle),
-            )
+            .flex_shrink_0()
+            .overflow_hidden()
+            .bg(theme.bg_sidebar)
             .child(
                 render_cached(sidebar.clone(), window)
                     .w(px(layout_width))
-                    .h_full(),
+                    .h_full()
+                    .flex_shrink_0(),
             )
             .when(layout_width < edge, |this| {
                 this.child(
@@ -106,6 +108,17 @@ impl Sidebar {
                         .left(px(layout_width - 1.))
                         .w(px(1.))
                         .bg(theme.bg_sidebar),
+                )
+            })
+            .when(layout_width != edge, |this| {
+                this.child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .right_0()
+                        .h_full()
+                        .w(px(1.))
+                        .bg(theme.border_subtle),
                 )
             })
             .children(render_veil(self.nav_veil.value(now)).map(|veil| {
@@ -122,17 +135,6 @@ impl Sidebar {
                     .left_0()
                     .w(px(layout_width))
             }))
-            .when(layout_width > edge, |this| {
-                this.child(
-                    div()
-                        .absolute()
-                        .top_0()
-                        .h_full()
-                        .left(px(edge))
-                        .w(px(layout_width - edge))
-                        .bg(theme.bg_overlay),
-                )
-            })
     }
 
     pub(super) fn set_layout(
@@ -149,30 +151,31 @@ impl Sidebar {
             width: self.layout_width(),
         };
         let was_shown = self.layout.shell() == Shell::Desktop;
+        let is_shown = layout.shell() == Shell::Desktop;
         self.layout = layout;
         self.is_peeking = false;
         let motion = Motion::read(cx);
         let now = cx.background_executor().now();
         let is_hidden_by_tiny = was_shown && layout.shell() == Shell::Tiny;
-        if change.is_none() || motion.duration().is_zero() || is_hidden_by_tiny {
+        let is_never_shown = !was_shown && !is_shown;
+        if change.is_none() || motion.duration().is_zero() || is_hidden_by_tiny || is_never_shown {
             self.settle(now);
             self.width.jump_to(self.target_width(), now);
             self.sync_panel(cx);
             cx.notify();
             return;
         }
-        let is_shown = layout.shell() == Shell::Desktop;
         if was_shown && !is_shown {
             self.hide(previous_mode, motion, now, cx);
             return;
         }
-        self.is_overlaid = true;
-        let target = self.target_width();
-        if !was_shown {
-            self.width.jump_to(0., now);
-        }
         let is_rail_change =
             was_shown && previous_mode.mode.is_rail() != self.shown_mode().is_rail();
+        self.is_slot_clipped = self.is_clipped(now) || is_rail_change || !was_shown;
+        let target = self.target_width();
+        if !was_shown && !self.width.is_running(now) {
+            self.width.jump_to(0., now);
+        }
         let width_segment = match (was_shown, is_rail_change, target < self.width.value(now)) {
             (false, ..) => ENTER_WIDTH_SEGMENT,
             (_, false, _) => WIDTH_SEGMENT,
@@ -192,7 +195,7 @@ impl Sidebar {
     pub(super) fn settle(&mut self, now: Instant) {
         self.held_mode = None;
         self._switch_task = None;
-        self.is_overlaid = false;
+        self.is_slot_clipped = false;
         self.nav_veil.jump_to(0., now);
         self.panel_veil.jump_to(0., now);
     }

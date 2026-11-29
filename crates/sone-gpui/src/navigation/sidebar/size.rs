@@ -7,7 +7,7 @@ use super::Sidebar;
 use crate::animation::{Curve, Motion, Transition};
 use crate::collection::Library;
 use crate::navigation::AppView;
-use crate::window_layout::{HeightChange, LayoutClass};
+use crate::window_layout::{HeightChange, LayoutClass, Shell};
 
 pub(super) const COLLAPSED_PREFERENCE: &str = "sidebar-collapsed";
 pub(super) const WIDTH_PREFERENCE: &str = "sidebar-width";
@@ -86,6 +86,9 @@ impl Sidebar {
     }
 
     pub(super) fn target_width(&self) -> f32 {
+        if self.layout.shell() != Shell::Desktop {
+            return 0.;
+        }
         match (self.shown_mode().is_rail(), self.is_adapted()) {
             (true, _) => COLLAPSED_WIDTH,
             (false, true) => MIN_WIDTH,
@@ -128,10 +131,15 @@ impl Sidebar {
     }
 
     pub(super) fn apply_mode(&mut self, cx: &mut Context<Self>) {
+        if self.layout.shell() != Shell::Desktop {
+            self.sync_panel(cx);
+            cx.notify();
+            return;
+        }
         let now = cx.background_executor().now();
-        let is_overlay_shown = self.is_overlay_shown(now);
+        let is_clipped = self.is_clipped(now);
         self.settle(now);
-        self.is_overlaid = is_overlay_shown;
+        self.is_slot_clipped = is_clipped;
         self.sync_panel(cx);
         let width = self.target_width();
         self.width.retarget(width, Motion::read(cx), now);

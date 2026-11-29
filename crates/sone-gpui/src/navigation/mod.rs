@@ -20,7 +20,7 @@ pub use library_items::{
 };
 #[cfg(test)]
 pub use sidebar::SidebarMode;
-pub use sidebar::{render_leaving_sidebar, render_sidebar, Sidebar, SidebarParts};
+pub use sidebar::{render_sidebar, Sidebar};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LibraryFilter {

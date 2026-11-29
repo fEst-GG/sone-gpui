@@ -84,7 +84,10 @@ impl Transition {
 
     pub fn retarget_with(&mut self, to: f32, timing: Timing, now: Instant) {
         let distance = (to - self.value(now)).abs();
-        let path = (to - self.from).abs().max((to - self.to).abs());
+        let path = match self.is_running(now) {
+            true => (to - self.from).abs().max((to - self.to).abs()),
+            false => distance,
+        };
         let ratio = match path > 0. {
             true => distance / path,
             false => 0.,

@@ -1,9 +1,9 @@
 use gpui_kit::*;
 
-use super::class_scene::{enter_from_below, render_content_veil, BAR_ENTER_SEGMENT};
+use super::class_scene::{enter_from_below, BAR_ENTER_SEGMENT};
 use super::Layout;
 use crate::appearance::DerivedTheme;
-use crate::navigation::{render_sidebar, SidebarParts};
+use crate::navigation::render_sidebar;
 use crate::now_playing::PLAYER_BAR_HEIGHT;
 use crate::privileges::{OtherDevice, OTHER_DEVICE_BAR_HEIGHT};
 use crate::redraw::render_cached;
@@ -22,9 +22,7 @@ impl Layout {
         let page_area = match sidebar.is_fullscreen() {
             true => render_cached(sidebar.panel().clone(), window),
             false => render_cached(self.page_area.clone(), window),
-        }
-        .relative()
-        .children(render_content_veil(scene, theme));
+        };
         let content = div()
             .size_full()
             .flex()
@@ -65,7 +63,7 @@ impl Layout {
 
 pub fn render_layout(
     theme: &DerivedTheme,
-    sidebar: SidebarParts,
+    sidebar: impl IntoElement,
     content: AnyElement,
     player_bar: impl IntoElement,
 ) -> Div {
@@ -78,12 +76,11 @@ pub fn render_layout(
         .overflow_hidden()
         .child(
             div()
-                .relative()
                 .flex()
                 .flex_1()
                 .min_h_0()
                 .overflow_hidden()
-                .child(sidebar.slot)
+                .child(sidebar)
                 .child(
                     div()
                         .flex_1()
@@ -92,11 +89,6 @@ pub fn render_layout(
                         .min_w_0()
                         .bg(theme.bg_base)
                         .child(content),
-                )
-                .children(
-                    sidebar
-                        .overlay
-                        .map(|overlay| overlay.absolute().top_0().left_0()),
                 ),
         )
         .child(player_bar)

@@ -5,9 +5,8 @@ use super::Layout;
 use crate::animation::{Curve, Segment};
 use crate::appearance::DerivedTheme;
 use crate::header::SearchBar;
-use crate::navigation::{render_leaving_sidebar, AppView};
+use crate::navigation::AppView;
 use crate::now_playing::PLAYER_BAR_HEIGHT;
-use crate::privileges::{OtherDevice, OTHER_DEVICE_BAR_HEIGHT};
 use crate::redraw::render_cached;
 use crate::window_layout::{ClassScene, Shell};
 
@@ -31,20 +30,7 @@ const TINY_LEAVE_SEGMENT: Segment = Segment {
     start: 0.,
     end: 0.3,
 };
-const CONTENT_VEIL_OPACITY: f32 = 0.6;
 const LEAVING_SEARCH_WIDTH: f32 = 256.;
-
-pub(super) fn render_content_veil(scene: Option<&ClassScene>, theme: &DerivedTheme) -> Option<Div> {
-    let veil = scene?.veil_fraction();
-    (veil > 0.).then(|| {
-        div()
-            .debug_selector(|| "content-veil".into())
-            .absolute()
-            .inset_0()
-            .bg(theme.bg_base)
-            .opacity(CONTENT_VEIL_OPACITY * veil)
-    })
-}
 
 pub(super) fn render_inert_cover() -> Div {
     div().absolute().inset_0().occlude()
@@ -139,23 +125,11 @@ impl Layout {
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         match (scene.previous_shell(), scene.shell()) {
-            (Shell::Desktop, Shell::Mobile) => {
-                let has_other_device = OtherDevice::global(cx).read(cx).session().is_some();
-                let bottom_inset =
-                    PLAYER_BAR_HEIGHT + f32::from(has_other_device) * OTHER_DEVICE_BAR_HEIGHT;
-                let sidebar = render_leaving_sidebar(
-                    &self.sidebar,
-                    scene.compute_leave_progress(LEAVE_SEGMENT),
-                    bottom_inset,
-                    window,
-                    cx,
-                );
-                [sidebar, self.render_leaving_player_bar(scene, window)]
-                    .into_iter()
-                    .flatten()
-                    .map(IntoElement::into_any_element)
-                    .collect()
-            }
+            (Shell::Desktop, Shell::Mobile) => self
+                .render_leaving_player_bar(scene, window)
+                .into_iter()
+                .map(IntoElement::into_any_element)
+                .collect(),
             (Shell::Mobile, Shell::Desktop) => self.render_leaving_mobile_chrome(scene, window, cx),
             (Shell::Tiny, _) => self
                 .render_leaving_tiny(scene)

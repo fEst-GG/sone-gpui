@@ -71,32 +71,6 @@ pub(super) fn make_settings(duration_ms: u32) -> MotionSettings {
 }
 
 #[gpui_kit::test]
-fn wide_to_narrow_glides_the_sidebar_over_content_already_at_its_final_width(
-    cx: &mut TestAppContext,
-) {
-    let cx = open_at(cx, 1240., MotionSettings::default());
-
-    jump_to(cx, 1000.);
-
-    assert_eq!(measure_width(cx, "sidebar-overlay"), Some(280.));
-    assert_eq!(measure_width(cx, "sidebar"), Some(240.));
-    let back_bounds = cx.debug_bounds("header-back").unwrap();
-    assert_eq!(f32::from(back_bounds.origin.x), 264.);
-    assert!(cx.debug_bounds("content-veil").is_some());
-
-    step(cx, 80);
-    let width = measure_width(cx, "sidebar-overlay").unwrap();
-    assert!(width > 240. && width < 280., "{width}");
-    assert_eq!(cx.debug_bounds("header-back"), Some(back_bounds));
-
-    step(cx, 300);
-    assert_eq!(measure_width(cx, "sidebar-overlay"), None);
-    assert_eq!(measure_width(cx, "sidebar"), Some(240.));
-    assert!(cx.debug_bounds("content-veil").is_none());
-    assert_eq!(cx.debug_bounds("header-back"), Some(back_bounds));
-}
-
-#[gpui_kit::test]
 fn the_transport_never_moves_while_the_secondary_buttons_cross_into_the_overflow_slot(
     cx: &mut TestAppContext,
 ) {
@@ -126,15 +100,15 @@ fn narrow_to_rail_veils_the_labels_before_the_width_clips_them(cx: &mut TestAppC
     step(cx, 40);
     assert!(cx.debug_bounds("library-title").is_some());
     assert!(cx.debug_bounds("sidebar-nav-veil").is_some());
-    let width = measure_width(cx, "sidebar-overlay").unwrap();
+    let width = measure_width(cx, "sidebar-slot").unwrap();
     assert!(width > 225., "{width}");
 
     step(cx, 20);
     assert!(cx.debug_bounds("library-title").is_none());
-    assert!(measure_width(cx, "sidebar-overlay").unwrap() > 60.);
+    assert!(measure_width(cx, "sidebar-slot").unwrap() > 60.);
 
     step(cx, 300);
-    assert_eq!(measure_width(cx, "sidebar-overlay"), None);
+    assert_eq!(measure_width(cx, "sidebar-slot"), Some(60.));
     assert_eq!(measure_width(cx, "sidebar"), Some(60.));
     assert!(cx.debug_bounds("sidebar-nav-veil").is_none());
     assert!(cx.debug_bounds("sidebar-panel-veil").is_none());
@@ -152,7 +126,7 @@ fn rail_to_narrow_reveals_the_labels_once_the_width_has_room(cx: &mut TestAppCon
     assert!(cx.debug_bounds("sidebar-nav-veil").is_some());
 
     step(cx, 90);
-    assert_eq!(measure_width(cx, "sidebar-overlay"), Some(240.));
+    assert_eq!(measure_width(cx, "sidebar-slot"), Some(240.));
     assert!(cx.debug_bounds("sidebar-nav-veil").is_some());
 
     step(cx, 300);
@@ -166,7 +140,7 @@ fn a_reversal_mid_flight_turns_the_sidebar_around_where_it_is(cx: &mut TestAppCo
     let cx = open_at(cx, 1240., make_settings(500));
     jump_to(cx, 1000.);
     step(cx, 150);
-    let reached_width = measure_width(cx, "sidebar-overlay").unwrap();
+    let reached_width = measure_width(cx, "sidebar-slot").unwrap();
     assert!(
         reached_width > 240. && reached_width < 280.,
         "{reached_width}"
@@ -174,14 +148,14 @@ fn a_reversal_mid_flight_turns_the_sidebar_around_where_it_is(cx: &mut TestAppCo
 
     jump_to(cx, 1240.);
 
-    let turned_width = measure_width(cx, "sidebar-overlay").unwrap();
+    let turned_width = measure_width(cx, "sidebar-slot").unwrap();
     assert!(
         (turned_width - reached_width).abs() < 1.,
         "{reached_width} -> {turned_width}"
     );
     step(cx, 500);
     assert_eq!(measure_width(cx, "sidebar"), Some(280.));
-    assert_eq!(measure_width(cx, "sidebar-overlay"), None);
+    assert_eq!(measure_width(cx, "sidebar-slot"), Some(280.));
 }
 
 #[gpui_kit::test]
@@ -196,7 +170,7 @@ fn without_stagger_narrow_to_rail_switches_the_panel_in_frame_0(cx: &mut TestApp
 
     assert!(cx.debug_bounds("library-title").is_none());
     assert!(cx.debug_bounds("sidebar-panel-veil").is_none());
-    assert_eq!(measure_width(cx, "sidebar-overlay"), Some(240.));
+    assert_eq!(measure_width(cx, "sidebar-slot"), Some(240.));
 }
 
 #[gpui_kit::test]
@@ -212,10 +186,11 @@ fn a_cramped_sidebar_veils_only_its_panel(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn a_collapse_during_the_glide_keeps_the_content_at_its_final_place(cx: &mut TestAppContext) {
-    let (layout, cx) = open_layout_at(cx, 1240., MotionSettings::default());
+fn a_collapse_during_the_glide_turns_the_sidebar_around_where_it_is(cx: &mut TestAppContext) {
+    let (layout, cx) = open_layout_at(cx, 1240., make_settings(500));
     jump_to(cx, 1000.);
-    step(cx, 80);
+    step(cx, 150);
+    let reached_width = measure_width(cx, "sidebar-slot").unwrap();
 
     layout.update(cx, |layout, cx| {
         layout
@@ -224,11 +199,17 @@ fn a_collapse_during_the_glide_keeps_the_content_at_its_final_place(cx: &mut Tes
     });
     cx.update(|window, cx| window.draw(cx).clear(cx));
 
-    let back_bounds = cx.debug_bounds("header-back").unwrap();
-    assert_eq!(f32::from(back_bounds.origin.x), 84.);
-    assert!(measure_width(cx, "sidebar-overlay").unwrap() > 60.);
-    step(cx, 400);
-    assert_eq!(cx.debug_bounds("header-back"), Some(back_bounds));
+    let turned_width = measure_width(cx, "sidebar-slot").unwrap();
+    assert!(
+        (turned_width - reached_width).abs() < 1.,
+        "{reached_width} {turned_width}"
+    );
+    step(cx, 800);
+    assert_eq!(measure_width(cx, "sidebar-slot"), Some(60.));
+    assert_eq!(
+        f32::from(cx.debug_bounds("header-back").unwrap().origin.x),
+        84.
+    );
 }
 
 #[gpui_kit::test]

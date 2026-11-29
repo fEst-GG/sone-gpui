@@ -21,7 +21,6 @@ impl Sidebar {
         if change.is_none() || motion.duration().is_zero() || self.is_veiling(now) {
             return;
         }
-        self.is_overlaid = true;
         self.panel_veil.jump_to(CRAMPED_VEIL_OPACITY, now);
         let timing = motion.scene_timing(CRAMPED_SEGMENT, Curve::Decelerate);
         self.panel_veil.retarget_with(0., timing, now);

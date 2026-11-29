@@ -16,10 +16,6 @@ const MOBILE_MIN_HEIGHT: f32 = 360.;
 const TALL_MIN_HEIGHT: f32 = 760.;
 const ROOMY_MIN_HEIGHT: f32 = 560.;
 const HYSTERESIS_MARGIN: f32 = 24.;
-const VEIL_SEGMENT: Segment = Segment {
-    start: 0.3,
-    end: 1.,
-};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum LayoutClass {
@@ -115,20 +111,11 @@ pub struct ClassChange {
     pub from: LayoutClass,
     pub from_viewport: Size<Pixels>,
     pub at: Instant,
-    veil_start: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HeightChange {
     pub at: Instant,
-}
-
-impl ClassChange {
-    pub fn compute_veil_fraction(&self, motion: Motion, now: Instant) -> f32 {
-        let timing = motion.scene_timing(VEIL_SEGMENT, Curve::Decelerate);
-        let elapsed = now.saturating_duration_since(self.at);
-        self.veil_start * (1. - timing.progress(elapsed))
-    }
 }
 
 impl HeightChange {
@@ -218,15 +205,10 @@ impl AdaptiveLayout {
                 self.cramped_change = Some(change);
             }
             if previous_class.layout != size_class.layout {
-                let motion = Motion::read(cx);
-                let remaining = self
-                    .class_change
-                    .map_or(0., |change| change.compute_veil_fraction(motion, now));
                 self.class_change = Some(ClassChange {
                     from: previous_class.layout,
                     from_viewport,
                     at: now,
-                    veil_start: if remaining > 0. { remaining } else { 1. },
                 });
             }
         }

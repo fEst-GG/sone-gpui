@@ -10,8 +10,7 @@ use crate::redraw::count_renders;
 const MOBILE_WIDTH: f32 = 600.;
 const RAIL_WIDTH: f32 = 820.;
 const TINY_SIZE: (f32, f32) = (300., 330.);
-const LEAVING: [&str; 5] = [
-    "sidebar-leaving",
+const LEAVING: [&str; 4] = [
     "player-bar-leaving",
     "tab-bar-leaving",
     "mini-bar-leaving",
@@ -30,7 +29,6 @@ fn assert_nothing_leaving(cx: &mut VisualTestContext) {
     for selector in LEAVING {
         assert!(!has(cx, selector), "{selector}");
     }
-    assert!(!has(cx, "content-veil"));
 }
 
 #[gpui_kit::test]
@@ -41,12 +39,12 @@ fn rail_to_mobile_sends_the_rail_and_the_bar_out_and_brings_the_tab_bar_in(
 
     jump_to(cx, MOBILE_WIDTH);
 
-    assert!(has(cx, "sidebar-leaving"));
+    assert_eq!(measure_width(cx, "sidebar-slot"), Some(60.));
     assert!(has(cx, "player-bar-leaving"));
-    assert!(has(cx, "content-veil"));
     let entering_top = top_of(cx, "tab-bar");
     step(cx, 100);
-    assert_eq!(measure_width(cx, "sidebar-leaving"), Some(60.));
+    let width = measure_width(cx, "sidebar-slot").unwrap();
+    assert!(width > 0. && width < 60., "{width}");
     step(cx, 600);
     assert_nothing_leaving(cx);
     assert!(entering_top > top_of(cx, "tab-bar"));
@@ -62,13 +60,12 @@ fn mobile_to_rail_brings_the_rail_and_the_bar_in_and_sends_the_tab_bar_out(
 
     assert!(has(cx, "tab-bar-leaving"));
     assert!(has(cx, "mini-bar-leaving"));
-    assert!(has(cx, "sidebar-overlay"));
     assert!(has(cx, "header-actions-leaving"));
     assert!(has(cx, "search-bar"));
     let entering_top = top_of(cx, "play-pause");
     step(cx, 700);
     assert_nothing_leaving(cx);
-    assert!(!has(cx, "sidebar-overlay"));
+    assert_eq!(measure_width(cx, "sidebar-slot"), Some(60.));
     assert!(entering_top > top_of(cx, "play-pause"));
 }
 
@@ -111,7 +108,7 @@ fn a_shell_change_inside_a_resize_stream_animates(cx: &mut TestAppContext) {
 
     jump_to(cx, MOBILE_WIDTH - 100.);
 
-    assert!(has(cx, "sidebar-leaving"));
+    assert!(has(cx, "sidebar-slot"));
     assert!(has(cx, "player-bar-leaving"));
 }
 

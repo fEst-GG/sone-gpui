@@ -30,7 +30,11 @@ const MORPH_SEGMENT: Segment = Segment {
     start: 0.,
     end: 0.85,
 };
-const TAB_BAR_VEIL_OPACITY: f32 = 0.6;
+const TAB_BAR_DIP_OPACITY: f32 = 0.6;
+const TAB_BAR_FADE_SEGMENT: Segment = Segment {
+    start: 0.3,
+    end: 1.,
+};
 
 pub struct DrawerView {
     pub(super) player: Entity<Player>,
@@ -215,7 +219,11 @@ impl DrawerView {
     ) -> impl IntoElement {
         let tab_bar_opacity = ClassScene::read(cx)
             .filter(|scene| scene.is_between(Shell::Desktop, Shell::Mobile))
-            .map(|scene| 1. - TAB_BAR_VEIL_OPACITY * scene.veil_fraction());
+            .map(|scene| {
+                let progress =
+                    scene.compute_enter_progress(TAB_BAR_FADE_SEGMENT, Curve::Decelerate);
+                1. - TAB_BAR_DIP_OPACITY * (1. - progress)
+            });
         let tint = track
             .album
             .as_ref()

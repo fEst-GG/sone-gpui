@@ -294,3 +294,38 @@ fn retarget_with_keeps_continuity_and_scales_the_rest_to_the_distance_left() {
     assert!(!transition.is_running(reversal + delay + rest));
     assert_eq!(transition.value(reversal + delay + rest), 280.);
 }
+
+#[test]
+fn retarget_with_after_a_finished_transition_takes_the_whole_timing() {
+    let start = Instant::now();
+    let timing = Timing {
+        delay: Duration::ZERO,
+        duration: Duration::from_millis(200),
+        ease: |progress| progress,
+    };
+    let mut transition = Transition::new(60., Duration::from_millis(300), Curve::Standard);
+    transition.retarget_with(240., timing, start);
+    let settled = start + Duration::from_millis(500);
+    assert_eq!(transition.value(settled), 240.);
+
+    transition.retarget_with(280., timing, settled);
+
+    assert!((transition.value(settled + Duration::from_millis(100)) - 260.).abs() < 0.01);
+    assert!(transition.is_running(settled + Duration::from_millis(199)));
+}
+
+#[test]
+fn retarget_with_after_a_jump_takes_the_whole_timing() {
+    let start = Instant::now();
+    let timing = Timing {
+        delay: Duration::ZERO,
+        duration: Duration::from_millis(200),
+        ease: |progress| progress,
+    };
+    let mut transition = Transition::new(240., Duration::from_millis(300), Curve::Standard);
+    transition.jump_to(0., start);
+
+    transition.retarget_with(100., timing, start);
+
+    assert!((transition.value(start + Duration::from_millis(100)) - 50.).abs() < 0.01);
+}
