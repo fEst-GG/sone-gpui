@@ -185,6 +185,24 @@ fn build_rows(page: &Value, cx: &App) -> Vec<PageRow> {
         .collect()
 }
 
+pub fn render_page_title(title: SharedString) -> Div {
+    div()
+        .debug_selector(|| "tv-page-title".into())
+        .px(px(EDGE_PADDING_PX))
+        .text_size(px(44.))
+        .font_weight(TypeRole::DisplaySmall.emphasized_weight())
+        .child(title)
+}
+
+pub fn render_empty_line(theme: &DerivedTheme) -> Div {
+    div()
+        .debug_selector(|| "tv-empty".into())
+        .px(px(EDGE_PADDING_PX))
+        .text_size(px(22.))
+        .text_color(theme.text_muted)
+        .child("Nothing to show here yet")
+}
+
 fn render_row_title(title: &SharedString) -> Div {
     div()
         .px(px(EDGE_PADDING_PX))
@@ -215,14 +233,7 @@ impl Render for TvPage {
             .flex()
             .flex_col()
             .gap(px(32.))
-            .child(
-                div()
-                    .debug_selector(|| "tv-page-title".into())
-                    .px(px(EDGE_PADDING_PX))
-                    .text_size(px(44.))
-                    .font_weight(TypeRole::DisplaySmall.emphasized_weight())
-                    .child(self.title.clone()),
-            )
+            .child(render_page_title(self.title.clone()))
             .child(body)
     }
 }

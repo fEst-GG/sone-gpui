@@ -1,6 +1,8 @@
 mod artist;
 mod button;
 mod card_row;
+mod collection;
+mod feed;
 mod focus;
 mod home;
 mod item_screen;
@@ -8,6 +10,7 @@ mod keys;
 mod mode;
 mod now_playing;
 mod page;
+mod profile;
 mod quick_access;
 mod shell;
 mod track_list;

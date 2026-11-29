@@ -1,4 +1,5 @@
 mod browsing;
+mod library;
 mod navigation;
 mod now_playing;
 mod pages;

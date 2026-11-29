@@ -19,9 +19,9 @@ use crate::navigation::{FeedUnseen, ViewSelected};
 use crate::playback::Player;
 use crate::window_layout::AdaptiveLayout;
 
-mod model;
+pub(crate) mod model;
 mod more_button;
-mod targets;
+pub(crate) mod targets;
 
 use self::model::{
     current_month_index, feed_subtitle, group_by_period, parse_feed, FeedEntry, FeedGroup,
@@ -29,7 +29,10 @@ use self::model::{
 use self::more_button::{open_row_menu, render_row_more_button};
 use self::targets::{build_entry_menu_target, resolve_entry_view};
 
-async fn resolve_user_id(client: &Client, user_id: Option<u64>) -> Result<u64, PageError> {
+pub(crate) async fn resolve_user_id(
+    client: &Client,
+    user_id: Option<u64>,
+) -> Result<u64, PageError> {
     match user_id {
         Some(user_id) => Ok(user_id),
         None => api::fetch_session_user_id(client.clone())

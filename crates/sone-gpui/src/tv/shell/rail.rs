@@ -3,6 +3,7 @@ use gpui_kit::*;
 
 use super::{TvShell, RAIL_WIDTH_PX};
 use crate::appearance::{DerivedTheme, TypeRole};
+use crate::navigation::AppView;
 use crate::tv::focus::FocusTarget;
 use crate::tv::mode::TvMode;
 
@@ -12,15 +13,21 @@ const ITEM_HEIGHT_PX: f32 = 56.;
 enum RailEntry {
     Home,
     Explore,
+    Feed,
+    Library,
     NowPlaying,
     Exit,
 }
+
+const ROOT_ENTRIES: [RailEntry; 3] = [RailEntry::Explore, RailEntry::Feed, RailEntry::Library];
 
 impl RailEntry {
     fn id(self) -> &'static str {
         match self {
             RailEntry::Home => "tv-rail-home",
             RailEntry::Explore => "tv-rail-explore",
+            RailEntry::Feed => "tv-rail-feed",
+            RailEntry::Library => "tv-rail-library",
             RailEntry::NowPlaying => "tv-rail-now-playing",
             RailEntry::Exit => "tv-rail-exit",
         }
@@ -30,8 +37,19 @@ impl RailEntry {
         match self {
             RailEntry::Home => "Home",
             RailEntry::Explore => "Explore",
+            RailEntry::Feed => "Feed",
+            RailEntry::Library => "Your Library",
             RailEntry::NowPlaying => "Now Playing",
             RailEntry::Exit => "Exit TV mode",
+        }
+    }
+
+    fn root_view(self) -> Option<AppView> {
+        match self {
+            RailEntry::Explore => Some(AppView::Explore),
+            RailEntry::Feed => Some(AppView::Feed),
+            RailEntry::Library => Some(AppView::Library),
+            RailEntry::Home | RailEntry::NowPlaying | RailEntry::Exit => None,
         }
     }
 
@@ -39,6 +57,8 @@ impl RailEntry {
         match self {
             RailEntry::Home => "icons/house.svg",
             RailEntry::Explore => "icons/compass.svg",
+            RailEntry::Feed => "icons/bell.svg",
+            RailEntry::Library => "icons/library.svg",
             RailEntry::NowPlaying => "icons/disc-3.svg",
             RailEntry::Exit => "icons/log-out.svg",
         }
@@ -51,14 +71,19 @@ impl TvShell {
         theme: &DerivedTheme,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let current_entry = match (self.is_now_playing_open, self.is_explore_shown()) {
-            (true, _) => RailEntry::NowPlaying,
-            (false, true) => RailEntry::Explore,
-            (false, false) => RailEntry::Home,
+        let current_root = self.current_root();
+        let current_entry = match self.is_now_playing_open {
+            true => RailEntry::NowPlaying,
+            false => ROOT_ENTRIES
+                .into_iter()
+                .find(|entry| entry.root_view().as_ref() == current_root)
+                .unwrap_or(RailEntry::Home),
         };
         let items = [
             RailEntry::Home,
             RailEntry::Explore,
+            RailEntry::Feed,
+            RailEntry::Library,
             RailEntry::NowPlaying,
             RailEntry::Exit,
         ]
@@ -102,8 +127,10 @@ impl TvShell {
                     RailEntry::Home => {
                         shell.update(cx, |shell, cx| shell.show_home(cx)).ok();
                     }
-                    RailEntry::Explore => {
-                        shell.update(cx, |shell, cx| shell.show_explore(cx)).ok();
+                    RailEntry::Explore | RailEntry::Feed | RailEntry::Library => {
+                        if let Some(view) = entry.root_view() {
+                            shell.update(cx, |shell, cx| shell.show_root(view, cx)).ok();
+                        }
                     }
                     RailEntry::NowPlaying => {
                         shell

@@ -65,6 +65,10 @@ impl CardRow {
         })
     }
 
+    pub fn items(&self) -> &[Value] {
+        &self.items
+    }
+
     pub fn cards(&self) -> &[CardContent] {
         &self.cards
     }

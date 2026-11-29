@@ -112,7 +112,7 @@ fn back_at_home_focuses_the_rail_and_only_its_exit_entry_leaves(cx: &mut TestApp
     assert_eq!(read_focus(&shell, cx).as_deref(), Some("tv-rail-home"));
     assert!(cx.update(|_, cx| TvMode::global(cx).read(cx).is_on()));
 
-    press(cx, "down down down escape");
+    press(cx, "down down down down down escape");
     assert_eq!(read_focus(&shell, cx).as_deref(), Some("tv-rail-exit"));
     press(cx, "enter");
 

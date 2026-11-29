@@ -6,11 +6,14 @@ mod tests;
 use gpui_kit::*;
 
 use super::artist::TvArtist;
+use super::collection::TvCollection;
+use super::feed::TvFeed;
 use super::focus::FocusRing;
 use super::home::TvHome;
 use super::item_screen::TvItemScreen;
 use super::now_playing::TvNowPlaying;
 use super::page::TvPage;
+use super::profile::TvProfile;
 use super::track_list::{resolve_track_target, TvTrackList};
 use super::TvRequest;
 use crate::appearance::DerivedTheme;
@@ -114,8 +117,8 @@ impl TvShell {
         cx.notify();
     }
 
-    fn show_explore(&mut self, cx: &mut Context<Self>) {
-        if self.is_explore_shown() {
+    fn show_root(&mut self, view: AppView, cx: &mut Context<Self>) {
+        if self.current_root() == Some(&view) {
             let focus = match self.stack.get(1) {
                 Some(above) => above.saved_focus.clone(),
                 None if self.is_now_playing_open => self.now_playing_saved_focus.clone(),
@@ -129,13 +132,11 @@ impl TvShell {
             return;
         }
         self.show_home(cx);
-        self.open(AppView::Explore, cx);
+        self.open(view, cx);
     }
 
-    fn is_explore_shown(&self) -> bool {
-        self.stack
-            .first()
-            .is_some_and(|entry| entry.view == AppView::Explore)
+    fn current_root(&self) -> Option<&AppView> {
+        self.stack.first().map(|entry| &entry.view)
     }
 
     fn go_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -171,6 +172,18 @@ impl TvShell {
             } => Some((api_path.clone(), title.clone().into())),
             _ => None,
         };
+        match &view {
+            AppView::Feed => return Self::subscribe_screen(cx.new(|cx| TvFeed::new(ring, cx)), cx),
+            AppView::Profile => {
+                let screen = cx.new(|cx| TvProfile::new(player, ring, cx));
+                return Self::subscribe_screen(screen, cx);
+            }
+            AppView::Library => {
+                let screen = cx.new(|cx| TvCollection::new(player, ring, cx));
+                return Self::subscribe_screen(screen, cx);
+            }
+            _ => {}
+        }
         if let Some((api_path, title)) = page {
             let screen = cx.new(|cx| TvPage::new(api_path, title, player, ring, cx));
             return Self::subscribe_screen(screen, cx);

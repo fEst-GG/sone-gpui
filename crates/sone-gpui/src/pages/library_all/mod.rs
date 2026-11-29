@@ -50,7 +50,7 @@ mod skeleton;
 mod sticky_header;
 
 use self::items::FolderPageItems;
-pub use self::items::{matches_filter, parse_folder_page_items};
+pub use self::items::{matches_filter, parse_folder_page_items, read_entry};
 
 pub struct LibraryAllView {
     filter: LibraryFilter,

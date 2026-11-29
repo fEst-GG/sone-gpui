@@ -20,7 +20,7 @@ pub fn parse_folder_page_items(body: &Value) -> FolderPageItems {
     }
 }
 
-fn read_entry(entry: &FolderEntry) -> Value {
+pub fn read_entry(entry: &FolderEntry) -> Value {
     match &entry.item {
         FolderItem::Folder(folder) => json!({
             "_itemType": "FOLDER",
