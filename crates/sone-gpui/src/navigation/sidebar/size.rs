@@ -11,6 +11,7 @@ use crate::window_layout::{HeightChange, LayoutClass, Shell};
 
 pub(super) const COLLAPSED_PREFERENCE: &str = "sidebar-collapsed";
 pub(super) const WIDTH_PREFERENCE: &str = "sidebar-width";
+const BORDER_WIDTH: f32 = 1.;
 pub(super) const WIDTH_DURATION: Duration = Duration::from_millis(300);
 pub(super) const COLLAPSED_WIDTH: f32 = 60.;
 const DEFAULT_WIDTH: f32 = 280.;
@@ -100,11 +101,12 @@ impl Sidebar {
         let can_collapse = !self.is_library_page();
         let (mode, can_resize) = (self.rendered_mode(), can_collapse && !self.is_adapted());
         let is_compact = self.is_compact();
+        let list_width = self.layout_width() - BORDER_WIDTH;
         self.panel.update(cx, |panel, cx| {
             panel.set_compact(is_compact, cx);
             panel.set_resizable(can_resize, cx);
             panel.set_collapsible(can_collapse, cx);
-            panel.set_mode(mode, cx)
+            panel.set_mode(mode, list_width, cx)
         });
     }
 

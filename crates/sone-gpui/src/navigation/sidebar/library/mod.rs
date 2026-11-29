@@ -169,7 +169,10 @@ impl LibraryPanel {
         self.is_compact
     }
 
-    pub fn set_mode(&mut self, mode: SidebarMode, cx: &mut Context<Self>) {
+    pub fn set_mode(&mut self, mode: SidebarMode, list_width: f32, cx: &mut Context<Self>) {
+        if self.mode != mode && list_width > 0. {
+            self.list_width.set(list_width);
+        }
         self.mode = mode;
         cx.notify();
     }

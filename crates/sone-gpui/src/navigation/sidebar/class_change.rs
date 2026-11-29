@@ -215,18 +215,21 @@ impl Sidebar {
         cx: &mut Context<Self>,
     ) {
         let veil_timing = motion.scene_timing(VEIL_SEGMENT, Curve::Accelerate);
-        let switch_delay = match previous_mode.width > self.target_width() {
-            true => veil_timing.length().min(width_timing.delay),
-            false => veil_timing.length(),
+        let is_growing = previous_mode.width < self.target_width();
+        let switch_delay = match is_growing {
+            true => width_timing.length(),
+            false => veil_timing.length().min(width_timing.delay),
         };
         let veil_timing = Timing {
             duration: switch_delay.min(veil_timing.duration),
             ..veil_timing
         };
         self.held_mode = Some(previous_mode);
-        self.panel_veil
-            .retarget_with(PANEL_VEIL_PEAK_OPACITY, veil_timing, now);
-        if !previous_mode.mode.is_rail() && !self.is_compact() {
+        if !is_growing {
+            self.panel_veil
+                .retarget_with(PANEL_VEIL_PEAK_OPACITY, veil_timing, now);
+        }
+        if !is_growing && !previous_mode.mode.is_rail() && !self.is_compact() {
             self.nav_veil.retarget_with(1., veil_timing, now);
         }
         let shift_to_switch = |segment: Segment| {
@@ -257,6 +260,7 @@ impl Sidebar {
         let now = cx.background_executor().now();
         self.held_mode = None;
         self._switch_task = None;
+        self.panel_veil.jump_to(PANEL_VEIL_PEAK_OPACITY, now);
         self.panel_veil.retarget_with(0., panel_reveal, now);
         self.nav_veil.jump_to(0., now);
         if !self.shown_mode().is_rail() && !self.is_compact() {

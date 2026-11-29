@@ -115,20 +115,23 @@ fn narrow_to_rail_veils_the_labels_before_the_width_clips_them(cx: &mut TestAppC
 }
 
 #[gpui_kit::test]
-fn rail_to_narrow_reveals_the_labels_once_the_width_has_room(cx: &mut TestAppContext) {
+fn rail_to_narrow_keeps_the_rail_whole_until_the_width_has_grown(cx: &mut TestAppContext) {
     let cx = open_at(cx, 820., MotionSettings::default());
 
     jump_to(cx, 1000.);
-    assert!(cx.debug_bounds("library-title").is_none());
+    let mut grown_width = measure_width(cx, "sidebar-slot").unwrap();
+    while grown_width < 240. {
+        assert!(cx.debug_bounds("library-title").is_none(), "{grown_width}");
+        assert!(
+            cx.debug_bounds("sidebar-panel-veil").is_none(),
+            "{grown_width}"
+        );
+        step(cx, 16);
+        grown_width = measure_width(cx, "sidebar-slot").unwrap();
+    }
 
-    step(cx, 60);
+    step(cx, 16);
     assert!(cx.debug_bounds("library-title").is_some());
-    assert!(cx.debug_bounds("sidebar-nav-veil").is_some());
-
-    step(cx, 90);
-    assert_eq!(measure_width(cx, "sidebar-slot"), Some(240.));
-    assert!(cx.debug_bounds("sidebar-nav-veil").is_some());
-
     step(cx, 300);
     assert_eq!(measure_width(cx, "sidebar"), Some(240.));
     assert!(cx.debug_bounds("sidebar-nav-veil").is_none());

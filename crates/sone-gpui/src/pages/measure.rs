@@ -13,6 +13,10 @@ impl MeasuredWidth {
         Some(self.0.get()).filter(|width| *width > 0.)
     }
 
+    pub fn set(&self, width: f32) {
+        self.0.set(width);
+    }
+
     pub fn probe(&self) -> impl IntoElement {
         let cell = self.0.clone();
         canvas(
