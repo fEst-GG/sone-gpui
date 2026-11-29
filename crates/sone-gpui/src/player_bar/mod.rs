@@ -115,7 +115,9 @@ impl Render for PlayerBar {
                 .current_track()
                 .and_then(|track| track.audio_quality.as_deref()),
         );
-        let layout = BarLayout::for_class(self.layout.read(cx).class());
+        let class = self.layout.read(cx).class();
+        let layout = BarLayout::for_class(class);
+        let now = cx.background_executor().now();
         let (inline_badge, overflow_badge) = match layout.has_inline_badge {
             true => (badge, None),
             false => (None, badge),
@@ -128,10 +130,7 @@ impl Render for PlayerBar {
             .bg(theme.bg_elevated)
             .border_t_1()
             .border_color(theme.border_subtle)
-            .map(|this| match layout.is_compact {
-                true => this.px_2(),
-                false => this.px_4(),
-            })
+            .px(px(self.secondary.compute_bar_padding(now)))
             .flex()
             .items_center()
             .justify_between()

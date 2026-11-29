@@ -16,7 +16,7 @@ pub(super) fn jump_to(cx: &mut VisualTestContext, width: f32) {
     jump_to_size(cx, width, HEIGHT);
 }
 
-fn jump_to_size(cx: &mut VisualTestContext, width: f32, height: f32) {
+pub(super) fn jump_to_size(cx: &mut VisualTestContext, width: f32, height: f32) {
     let viewport = size(px(width), px(height));
     cx.update(|_, cx| {
         AdaptiveLayout::global(cx).update(cx, |layout, cx| layout.apply_viewport_size(viewport, cx))
@@ -229,4 +229,37 @@ fn a_collapse_during_the_glide_keeps_the_content_at_its_final_place(cx: &mut Tes
     assert!(measure_width(cx, "sidebar-overlay").unwrap() > 60.);
     step(cx, 400);
     assert_eq!(cx.debug_bounds("header-back"), Some(back_bounds));
+}
+
+#[gpui_kit::test]
+fn the_leaving_wide_cluster_fades_in_place_without_being_cut(cx: &mut TestAppContext) {
+    let cx = open_at(cx, 1240., MotionSettings::default());
+    jump_to(cx, 1000.);
+
+    for _ in 0..3 {
+        let slot = cx.debug_bounds("player-secondary-slot").unwrap();
+        let lyrics = cx.debug_bounds("drawer-button-Lyrics-idle").unwrap();
+        assert!(lyrics.left() >= slot.left(), "{lyrics:?} {slot:?}");
+        step(cx, 16);
+    }
+}
+
+#[gpui_kit::test]
+fn the_cover_art_glides_while_the_bar_padding_narrows(cx: &mut TestAppContext) {
+    let cx = open_at(cx, 1240., make_settings(500));
+    let steady_x = f32::from(cx.debug_bounds("track-art").unwrap().origin.x);
+
+    jump_to(cx, 1000.);
+    let first_x = f32::from(cx.debug_bounds("track-art").unwrap().origin.x);
+    step(cx, 250);
+    let mid_x = f32::from(cx.debug_bounds("track-art").unwrap().origin.x);
+    step(cx, 400);
+    let last_x = f32::from(cx.debug_bounds("track-art").unwrap().origin.x);
+
+    assert_eq!(first_x, steady_x);
+    assert!(
+        mid_x < first_x && mid_x > last_x,
+        "{first_x} {mid_x} {last_x}"
+    );
+    assert_eq!(last_x, steady_x - 8.);
 }

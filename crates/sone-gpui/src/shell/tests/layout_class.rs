@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use gpui_kit::{
     point, px, size, Entity, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext,
 };
@@ -7,6 +5,7 @@ use gpui_kit::{
 use super::{
     build_layout, click, current_view, draw_frames, make_second_view, tall_view, visit, Layout,
 };
+use crate::animation::settle_frames;
 use crate::appearance::{apply_theme, DEFAULT_THEME};
 use crate::artwork::ArtworkCache;
 use crate::collection::test_support::connect_library;
@@ -31,9 +30,7 @@ pub(super) fn resize(cx: &mut VisualTestContext, width: f32, height: f32) {
         AdaptiveLayout::global(cx).update(cx, |layout, cx| layout.apply_viewport_size(viewport, cx))
     });
     cx.simulate_resize(viewport);
-    cx.run_until_parked();
-    cx.executor().advance_clock(Duration::from_secs(1));
-    cx.update(|window, cx| window.draw(cx).clear(cx));
+    settle_frames(cx);
 }
 
 pub(super) fn open_playing_layout(

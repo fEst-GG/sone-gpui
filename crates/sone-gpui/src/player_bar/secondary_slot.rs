@@ -22,10 +22,16 @@ const ENTER_SEGMENT: Segment = Segment {
     start: 0.25,
     end: 0.6,
 };
-const RESIZE_SEGMENT: Segment = Segment {
-    start: 0.,
+const SHRINK_SEGMENT: Segment = Segment {
+    start: 0.35,
     end: 0.6,
 };
+const GROW_SEGMENT: Segment = Segment {
+    start: 0.,
+    end: 0.35,
+};
+const WIDE_BAR_PADDING: f32 = 16.;
+const COMPACT_BAR_PADDING: f32 = 8.;
 const WIDE_GAP: f32 = 16.;
 const COMPACT_GAP: f32 = 8.;
 const UNUSED_DURATION: Duration = Duration::ZERO;
@@ -94,7 +100,11 @@ impl SecondarySlot {
         );
         self.start_width = start_width.unwrap_or_default();
         self.resize_progress.jump_to(0., now);
-        let resize_timing = motion.scene_timing(RESIZE_SEGMENT, Curve::Standard);
+        let resize_segment = match is_compact {
+            true => SHRINK_SEGMENT,
+            false => GROW_SEGMENT,
+        };
+        let resize_timing = motion.scene_timing(resize_segment, Curve::Standard);
         self.resize_progress.retarget_with(1., resize_timing, now);
     }
 
@@ -106,6 +116,17 @@ impl SecondarySlot {
         ]
         .iter()
         .any(|transition| transition.is_running(now))
+    }
+
+    pub fn compute_bar_padding(&self, now: Instant) -> f32 {
+        let (from, to) = match self.is_compact {
+            true => (WIDE_BAR_PADDING, COMPACT_BAR_PADDING),
+            false => (COMPACT_BAR_PADDING, WIDE_BAR_PADDING),
+        };
+        match self.resize_progress.is_running(now) {
+            true => from + (to - from) * self.resize_progress.value(now),
+            false => to,
+        }
     }
 
     fn measure_width(&self, now: Instant) -> Option<f32> {

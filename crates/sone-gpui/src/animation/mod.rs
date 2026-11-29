@@ -124,3 +124,12 @@ pub trait TimingExt: IntoElement + Sized + 'static {
 }
 
 impl<E: IntoElement + 'static> TimingExt for E {}
+
+#[cfg(test)]
+pub(crate) fn settle_frames(cx: &mut VisualTestContext) {
+    cx.run_until_parked();
+    cx.executor().advance_clock(Duration::from_secs(1));
+    cx.update(|window, cx| window.simulate_next_frame(cx));
+    cx.run_until_parked();
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+}
