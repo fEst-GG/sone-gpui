@@ -1,6 +1,8 @@
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use gpui_kit::*;
+
+use crate::animation::{Curve, Motion, Segment};
 
 const WIDE_MIN_WIDTH: f32 = 1100.;
 const NARROW_MIN_WIDTH: f32 = 900.;
@@ -10,7 +12,10 @@ const MOBILE_MIN_HEIGHT: f32 = 360.;
 const TALL_MIN_HEIGHT: f32 = 760.;
 const ROOMY_MIN_HEIGHT: f32 = 560.;
 const HYSTERESIS_MARGIN: f32 = 24.;
-const RESIZE_PAUSE: Duration = Duration::from_millis(100);
+const VEIL_SEGMENT: Segment = Segment {
+    start: 0.3,
+    end: 1.,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum LayoutClass {
@@ -86,18 +91,25 @@ struct GlobalAdaptiveLayout(Entity<AdaptiveLayout>);
 
 impl Global for GlobalAdaptiveLayout {}
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ClassChange {
     pub from: LayoutClass,
     pub at: Instant,
-    pub is_animated: bool,
+    veil_start: f32,
+}
+
+impl ClassChange {
+    pub fn compute_veil_fraction(&self, motion: Motion, now: Instant) -> f32 {
+        let timing = motion.scene_timing(VEIL_SEGMENT, Curve::Decelerate);
+        let elapsed = now.saturating_duration_since(self.at);
+        self.veil_start * (1. - timing.progress(elapsed))
+    }
 }
 
 #[derive(Default)]
 pub struct AdaptiveLayout {
     size_class: Option<SizeClass>,
     viewport: Option<Size<Pixels>>,
-    resized_at: Option<Instant>,
     class_change: Option<ClassChange>,
 }
 
@@ -141,13 +153,7 @@ impl AdaptiveLayout {
 
     pub fn apply_viewport_size(&mut self, viewport: Size<Pixels>, cx: &mut Context<Self>) {
         let now = cx.background_executor().now();
-        let is_after_pause = self
-            .resized_at
-            .is_none_or(|resized_at| now.saturating_duration_since(resized_at) >= RESIZE_PAUSE);
-        if self.viewport != Some(viewport) {
-            self.viewport = Some(viewport);
-            self.resized_at = Some(now);
-        }
+        self.viewport = Some(viewport);
         let size_class = SizeClass::select(viewport, self.size_class);
         if self.size_class == Some(size_class) {
             return;
@@ -156,10 +162,14 @@ impl AdaptiveLayout {
             .size_class
             .filter(|previous_class| previous_class.layout != size_class.layout)
         {
+            let motion = Motion::read(cx);
+            let remaining = self
+                .class_change
+                .map_or(0., |change| change.compute_veil_fraction(motion, now));
             self.class_change = Some(ClassChange {
                 from: previous_class.layout,
                 at: now,
-                is_animated: is_after_pause,
+                veil_start: if remaining > 0. { remaining } else { 1. },
             });
         }
         self.size_class = Some(size_class);

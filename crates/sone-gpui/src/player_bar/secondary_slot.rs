@@ -76,8 +76,7 @@ impl SecondarySlot {
             true => (&mut self.wide_opacity, &mut self.compact_opacity),
             false => (&mut self.compact_opacity, &mut self.wide_opacity),
         };
-        let is_animated = change.is_some_and(|change| change.is_animated);
-        if !is_animated || motion.duration().is_zero() {
+        if change.is_none() || motion.duration().is_zero() {
             leaving_opacity.jump_to(0., now);
             entering_opacity.jump_to(1., now);
             self.resize_progress.jump_to(1., now);

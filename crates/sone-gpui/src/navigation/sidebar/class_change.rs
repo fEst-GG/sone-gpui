@@ -148,8 +148,7 @@ impl Sidebar {
         self.is_peeking = false;
         let motion = Motion::read(cx);
         let now = cx.background_executor().now();
-        let is_animated = change.is_some_and(|change| change.is_animated);
-        if !is_animated || motion.duration().is_zero() {
+        if change.is_none() || motion.duration().is_zero() {
             self.settle(now);
             self.width.jump_to(self.target_width(), now);
             self.sync_panel(cx);

@@ -19,7 +19,7 @@ fn assert_switches_at_once(cx: &mut VisualTestContext) {
 }
 
 #[gpui_kit::test]
-fn a_class_change_inside_a_resize_stream_switches_at_once(cx: &mut TestAppContext) {
+fn a_class_change_inside_a_resize_stream_glides(cx: &mut TestAppContext) {
     let cx = open_at(cx, 1240., MotionSettings::default());
     jump_to(cx, 1200.);
     step(cx, 16);
@@ -28,7 +28,39 @@ fn a_class_change_inside_a_resize_stream_switches_at_once(cx: &mut TestAppContex
 
     jump_to(cx, 1000.);
 
-    assert_switches_at_once(cx);
+    assert_eq!(measure_width(cx, "sidebar-overlay"), Some(280.));
+    assert!(cx.debug_bounds("content-veil").is_some());
+    step(cx, 400);
+    assert_eq!(measure_width(cx, "sidebar-overlay"), None);
+    assert_eq!(measure_width(cx, "sidebar"), Some(240.));
+}
+
+#[gpui_kit::test]
+fn dragging_back_and_forth_across_a_threshold_keeps_the_sidebar_continuous(
+    cx: &mut TestAppContext,
+) {
+    let cx = open_at(cx, 1240., make_settings(500));
+    let mut reached_widths = Vec::new();
+    for width in [1090., 1130., 1090., 1130., 1090., 1130.] {
+        let before = measure_width(cx, "sidebar-overlay").unwrap_or(280.);
+        jump_to(cx, width);
+        let after = measure_width(cx, "sidebar-overlay").unwrap_or(280.);
+        assert!(
+            (after - before).abs() < 1.,
+            "{before} -> {after} at {width}"
+        );
+        reached_widths.push(after);
+        step(cx, 60);
+    }
+
+    assert!(
+        reached_widths
+            .iter()
+            .any(|width| *width > 240. && *width < 279.),
+        "{reached_widths:?}"
+    );
+    step(cx, 700);
+    assert_eq!(measure_width(cx, "sidebar-overlay"), None);
 }
 
 #[gpui_kit::test]

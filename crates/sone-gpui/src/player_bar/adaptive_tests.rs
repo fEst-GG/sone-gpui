@@ -62,6 +62,9 @@ fn resize(cx: &mut VisualTestContext, width: f32) {
         AdaptiveLayout::global(cx).update(cx, |layout, cx| layout.apply_viewport_size(viewport, cx))
     });
     cx.simulate_resize(viewport);
+    cx.run_until_parked();
+    cx.executor()
+        .advance_clock(std::time::Duration::from_secs(1));
     cx.update(|window, cx| window.draw(cx).clear(cx));
 }
 

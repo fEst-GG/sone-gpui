@@ -1,34 +1,23 @@
-use std::time::Instant;
-
 use gpui_kit::*;
 
 use super::Layout;
-use crate::animation::{Curve, Motion, Segment};
+use crate::animation::Motion;
 use crate::appearance::DerivedTheme;
 use crate::navigation::{render_sidebar, SidebarParts};
 use crate::now_playing::PLAYER_BAR_HEIGHT;
 use crate::privileges::{OtherDevice, OTHER_DEVICE_BAR_HEIGHT};
 use crate::redraw::render_cached;
-use crate::window_layout::{AdaptiveLayout, ClassChange};
+use crate::window_layout::AdaptiveLayout;
 
-const CONTENT_FADE_SEGMENT: Segment = Segment {
-    start: 0.3,
-    end: 1.,
-};
 const CONTENT_VEIL_OPACITY: f32 = 0.6;
-
-fn compute_veil_opacity(change: ClassChange, motion: Motion, now: Instant) -> f32 {
-    let timing = motion.scene_timing(CONTENT_FADE_SEGMENT, Curve::Decelerate);
-    let elapsed = now.saturating_duration_since(change.at);
-    CONTENT_VEIL_OPACITY * (1. - timing.progress(elapsed))
-}
 
 fn render_content_veil(theme: &DerivedTheme, window: &Window, cx: &App) -> Option<Div> {
     let change = AdaptiveLayout::try_global(cx)?.read(cx).class_change()?;
-    if !change.is_animated || change.from.uses_mobile_shell() {
+    if change.from.uses_mobile_shell() {
         return None;
     }
-    let opacity = compute_veil_opacity(change, Motion::read(cx), cx.background_executor().now());
+    let veil = change.compute_veil_fraction(Motion::read(cx), cx.background_executor().now());
+    let opacity = CONTENT_VEIL_OPACITY * veil;
     if opacity <= 0. {
         return None;
     }

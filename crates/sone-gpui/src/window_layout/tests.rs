@@ -5,6 +5,7 @@ use std::time::Duration;
 use gpui_kit::{px, size, TestAppContext};
 
 use super::{AdaptiveLayout, LayoutClass, SizeClass};
+use crate::animation::Motion;
 
 fn select(width: f32, height: f32, previous_class: Option<SizeClass>) -> SizeClass {
     SizeClass::select(size(px(width), px(height)), previous_class)
@@ -184,24 +185,27 @@ fn the_mobile_shell_check_follows_the_class(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn a_class_change_animates_only_after_a_pause_in_resizing(cx: &mut TestAppContext) {
+fn a_class_change_inside_a_scene_continues_the_veil(cx: &mut TestAppContext) {
     let layout = cx.update(AdaptiveLayout::global);
+    let motion = cx.update(|cx| Motion::read(cx));
     let mut resize_after = |pause_ms: u64, width: f32| {
         cx.executor().advance_clock(Duration::from_millis(pause_ms));
+        let now = cx.executor().now();
         layout.update(cx, |layout, cx| {
             layout.apply_viewport_size(size(px(width), px(800.)), cx)
         });
         layout.read_with(cx, |layout, _| {
             layout
                 .class_change()
-                .map(|change| (change.from, change.is_animated))
+                .map(|change| (change.from, change.compute_veil_fraction(motion, now)))
         })
     };
 
     assert_eq!(resize_after(0, 1240.), None);
-    assert_eq!(resize_after(16, 1180.), None);
-    assert_eq!(resize_after(16, 1080.), Some((LayoutClass::Wide, false)));
-    assert_eq!(resize_after(16, 860.), Some((LayoutClass::Narrow, false)));
-    assert_eq!(resize_after(400, 1240.), Some((LayoutClass::Rail, true)));
-    assert_eq!(resize_after(100, 1000.), Some((LayoutClass::Wide, true)));
+    assert_eq!(resize_after(16, 1080.), Some((LayoutClass::Wide, 1.)));
+    let (from, veil) = resize_after(150, 1240.).unwrap();
+    assert_eq!(from, LayoutClass::Narrow);
+    assert!(veil > 0. && veil < 1., "{veil}");
+    let (_, veil_after_pause) = resize_after(600, 1000.).unwrap();
+    assert_eq!(veil_after_pause, 1.);
 }
