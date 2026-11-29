@@ -1,0 +1,43 @@
+# Maintainer: fEst <https://github.com/fEst-GG>
+pkgname=sone-native-git
+_repo=sone-gpui
+pkgver=0.24.0.r0.g0000000
+pkgrel=1
+pkgdesc='Native TIDAL client with bit-perfect lossless and Hi-Res audio (git version)'
+arch=('x86_64')
+url='https://github.com/fEst-GG/sone-gpui'
+license=('GPL-3.0-only')
+depends=('alsa-lib' 'dbus' 'openssl' 'fontconfig' 'freetype2' 'libxkbcommon' 'libxkbcommon-x11' 'libxcb' 'wayland' 'vulkan-icd-loader' 'gstreamer' 'gst-plugins-base' 'gst-plugins-good' 'gst-plugins-bad' 'gst-libav')
+makedepends=('git' 'cargo' 'pkgconf')
+optdepends=('libpulse: signal-path panel reads the mixer state with pactl'
+            'gnome-keyring: stores the master key in the secret service instead of a file'
+            'discord: Rich Presence')
+provides=('sone-native')
+conflicts=('sone-native-bin')
+options=('!lto')
+source=("git+$url.git")
+sha256sums=('SKIP')
+
+pkgver() {
+  cd "$_repo"
+  git describe --long --tags --abbrev=7 | sed 's/^v//;s/\([^-]*-g\)/r\1/;s/-/./g'
+}
+
+prepare() {
+  cd "$_repo"
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+  cd "$_repo"
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR=target
+  cargo build --release --frozen -p sone-gpui
+}
+
+package() {
+  cd "$_repo"
+  DESTDIR="$pkgdir" packaging/install.sh
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

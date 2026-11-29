@@ -1,0 +1,23 @@
+# Maintainer: fEst <https://github.com/fEst-GG>
+pkgname=sone-native-bin
+_binary=sone-gpui
+pkgver=0.24.0
+pkgrel=1
+pkgdesc='Native TIDAL client with bit-perfect lossless and Hi-Res audio (prebuilt)'
+arch=('x86_64')
+url='https://github.com/fEst-GG/sone-gpui'
+license=('GPL-3.0-only')
+depends=('alsa-lib' 'dbus' 'openssl' 'fontconfig' 'freetype2' 'libxkbcommon' 'libxkbcommon-x11' 'libxcb' 'wayland' 'vulkan-icd-loader' 'gstreamer' 'gst-plugins-base' 'gst-plugins-good' 'gst-plugins-bad' 'gst-libav')
+optdepends=('libpulse: signal-path panel reads the mixer state with pactl'
+            'gnome-keyring: stores the master key in the secret service instead of a file'
+            'discord: Rich Presence')
+provides=('sone-native')
+conflicts=('sone-native-git')
+options=('!strip')
+source=("$_binary-$pkgver-x86_64-arch.tar.gz::$url/releases/download/v$pkgver/$_binary-$pkgver-x86_64-arch.tar.gz")
+sha256sums=('SKIP')
+
+package() {
+  cp -a usr "$pkgdir/"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
