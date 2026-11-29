@@ -11,6 +11,7 @@ const ITEM_HEIGHT_PX: f32 = 56.;
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum RailEntry {
     Home,
+    Explore,
     NowPlaying,
     Exit,
 }
@@ -19,6 +20,7 @@ impl RailEntry {
     fn id(self) -> &'static str {
         match self {
             RailEntry::Home => "tv-rail-home",
+            RailEntry::Explore => "tv-rail-explore",
             RailEntry::NowPlaying => "tv-rail-now-playing",
             RailEntry::Exit => "tv-rail-exit",
         }
@@ -27,6 +29,7 @@ impl RailEntry {
     fn label(self) -> &'static str {
         match self {
             RailEntry::Home => "Home",
+            RailEntry::Explore => "Explore",
             RailEntry::NowPlaying => "Now Playing",
             RailEntry::Exit => "Exit TV mode",
         }
@@ -35,6 +38,7 @@ impl RailEntry {
     fn icon(self) -> &'static str {
         match self {
             RailEntry::Home => "icons/house.svg",
+            RailEntry::Explore => "icons/compass.svg",
             RailEntry::NowPlaying => "icons/disc-3.svg",
             RailEntry::Exit => "icons/log-out.svg",
         }
@@ -47,11 +51,18 @@ impl TvShell {
         theme: &DerivedTheme,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let current_entry = match self.is_now_playing_open {
-            true => RailEntry::NowPlaying,
-            false => RailEntry::Home,
+        let current_entry = match (self.is_now_playing_open, self.is_explore_shown()) {
+            (true, _) => RailEntry::NowPlaying,
+            (false, true) => RailEntry::Explore,
+            (false, false) => RailEntry::Home,
         };
-        let items = [RailEntry::Home, RailEntry::NowPlaying, RailEntry::Exit].map(|entry| {
+        let items = [
+            RailEntry::Home,
+            RailEntry::Explore,
+            RailEntry::NowPlaying,
+            RailEntry::Exit,
+        ]
+        .map(|entry| {
             let is_current = entry == current_entry;
             let color = if is_current {
                 theme.accent
@@ -90,6 +101,9 @@ impl TvShell {
                 .on_press(move |_, cx| match entry {
                     RailEntry::Home => {
                         shell.update(cx, |shell, cx| shell.show_home(cx)).ok();
+                    }
+                    RailEntry::Explore => {
+                        shell.update(cx, |shell, cx| shell.show_explore(cx)).ok();
                     }
                     RailEntry::NowPlaying => {
                         shell

@@ -51,7 +51,7 @@ fn left_enters_the_rail_and_right_returns_to_the_card_left_there(cx: &mut TestAp
     let (shell, _, cx) = open_tv(cx, vec![build_row("First", build_albums(1..4))]);
     let steps = [
         ("left", "tv-rail-home"),
-        ("down", "tv-rail-now-playing"),
+        ("down", "tv-rail-explore"),
         ("right", "tv-home-0-0"),
         ("right left left", "tv-rail-home"),
         ("right", "tv-home-0-0"),
@@ -112,7 +112,7 @@ fn back_at_home_focuses_the_rail_and_only_its_exit_entry_leaves(cx: &mut TestApp
     assert_eq!(read_focus(&shell, cx).as_deref(), Some("tv-rail-home"));
     assert!(cx.update(|_, cx| TvMode::global(cx).read(cx).is_on()));
 
-    press(cx, "down down escape");
+    press(cx, "down down down escape");
     assert_eq!(read_focus(&shell, cx).as_deref(), Some("tv-rail-exit"));
     press(cx, "enter");
 

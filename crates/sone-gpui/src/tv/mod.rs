@@ -7,6 +7,8 @@ mod item_screen;
 mod keys;
 mod mode;
 mod now_playing;
+mod page;
+mod quick_access;
 mod shell;
 mod track_list;
 mod track_row;

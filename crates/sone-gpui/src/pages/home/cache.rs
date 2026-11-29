@@ -38,6 +38,14 @@ impl HomeFeedCache {
             .unwrap_or_else(|| DEFAULT_SLUG.to_string())
     }
 
+    pub fn tabs(&self) -> &[HomeTab] {
+        &self.tabs
+    }
+
+    pub fn cursor(&self, slug: &str) -> Option<&str> {
+        self.feeds.get(slug)?.cursor.as_deref()
+    }
+
     pub fn sections(&self, slug: &str) -> Option<Vec<Value>> {
         let feed = self.feeds.get(slug)?;
         Some(
@@ -69,7 +77,7 @@ pub(super) fn serialize_sections(page: &Value) -> impl Iterator<Item = Box<str>>
         .map(|section| section.to_string().into())
 }
 
-fn parse_tabs(value: &Value) -> Vec<HomeTab> {
+pub fn parse_tabs(value: &Value) -> Vec<HomeTab> {
     value
         .list("tabs")
         .iter()

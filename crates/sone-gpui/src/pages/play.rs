@@ -8,7 +8,7 @@ use crate::backend::AppState;
 use crate::library::play_loved_tracks;
 use crate::playback::{is_video, PlaybackSource, Player};
 
-const PAGE_SIZE: u32 = 100;
+pub(crate) const TRACK_PAGE_SIZE: u32 = 100;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum MediaTarget {
@@ -74,18 +74,42 @@ pub(crate) async fn fetch_first_tracks(
     target: MediaTarget,
 ) -> Result<Vec<TidalTrack>, SoneError> {
     match target {
-        MediaTarget::LovedTracks => Ok(Vec::new()),
-        MediaTarget::Album(id) => client
-            .get_album_tracks(id, 0, PAGE_SIZE)
-            .await
-            .map(|page| page.items),
-        MediaTarget::Playlist(uuid) => client
-            .get_playlist_tracks_page(&uuid, 0, PAGE_SIZE, None, None)
-            .await
-            .map(|page| page.items),
         MediaTarget::Mix(id) => client.get_mix_items(&id).await.map(|mix| mix.tracks),
-        MediaTarget::Artist(id) => client.get_artist_top_tracks(id, PAGE_SIZE).await,
+        MediaTarget::Artist(id) => client.get_artist_top_tracks(id, TRACK_PAGE_SIZE).await,
+        target => fetch_track_page(client, target, 0)
+            .await
+            .map(|page| page.tracks),
     }
+}
+
+pub(crate) struct TrackPage {
+    pub tracks: Vec<TidalTrack>,
+    pub total: u32,
+}
+
+pub(crate) async fn fetch_track_page(
+    client: Client,
+    target: MediaTarget,
+    offset: u32,
+) -> Result<TrackPage, SoneError> {
+    let page = match target {
+        MediaTarget::Album(id) => client.get_album_tracks(id, offset, TRACK_PAGE_SIZE).await?,
+        MediaTarget::Playlist(uuid) => {
+            client
+                .get_playlist_tracks_page(&uuid, offset, TRACK_PAGE_SIZE, None, None)
+                .await?
+        }
+        MediaTarget::LovedTracks | MediaTarget::Mix(_) | MediaTarget::Artist(_) => {
+            return Ok(TrackPage {
+                tracks: Vec::new(),
+                total: 0,
+            })
+        }
+    };
+    Ok(TrackPage {
+        tracks: page.items,
+        total: page.total_number_of_items,
+    })
 }
 
 pub fn play_media(target: MediaTarget, name: String, player: Entity<Player>, cx: &mut App) {

@@ -12,6 +12,7 @@ use crate::pages::cards::{card_content, CardOptions};
 use crate::pages::item::{self, ItemAction};
 use crate::pages::media_card::{CardContent, CardShape};
 use crate::pages::play::find_start_index;
+use crate::pages::PageScroll;
 use crate::pages::{collect_row_tracks, play_row_track, resolve_section_hint, CurrentUser};
 use crate::playback::Player;
 use crate::video::VideoPlayer;
@@ -19,6 +20,8 @@ use crate::video::VideoPlayer;
 const CARD_HEIGHT_PX: f32 = 200.;
 const CARD_GAP_PX: f32 = 24.;
 pub const EDGE_PADDING_PX: f32 = 48.;
+
+const LOAD_MORE_DISTANCE_PX: f32 = 600.;
 
 pub type CardPressHandler = Rc<dyn Fn(usize, &mut App)>;
 
@@ -60,6 +63,10 @@ impl CardRow {
             cards,
             scroll: ScrollHandle::new(),
         })
+    }
+
+    pub fn cards(&self) -> &[CardContent] {
+        &self.cards
     }
 
     pub fn activate<V: EventEmitter<TvRequest>>(
@@ -134,6 +141,27 @@ impl CardRow {
                     .gap(px(CARD_GAP_PX))
                     .children(cards),
             )
+    }
+}
+
+#[derive(Default)]
+pub struct BottomDetector {
+    is_content_drawn: bool,
+}
+
+impl BottomDetector {
+    pub fn reset(&mut self) {
+        self.is_content_drawn = false;
+    }
+
+    pub fn is_reached<V: 'static>(&mut self, scroll: &ScrollHandle, cx: &mut Context<V>) -> bool {
+        if !self.is_content_drawn {
+            self.is_content_drawn = true;
+            cx.notify();
+            return false;
+        }
+        let does_fit = scroll.max_offset().y <= px(0.);
+        does_fit || PageScroll(scroll.clone()).is_near_bottom(LOAD_MORE_DISTANCE_PX)
     }
 }
 

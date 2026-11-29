@@ -75,7 +75,7 @@ fn a_shortcut_track_plays_under_its_section_name(cx: &mut TestAppContext) {
     });
     let (_, player, cx) = open_tv(cx, vec![shortcuts]);
 
-    press(cx, "enter");
+    press(cx, "right enter");
     wait_until(cx, |cx| read_current_track(&player, cx) == Some(1));
 
     let source = player.read_with(cx, |player, _| {
@@ -89,7 +89,7 @@ fn the_transport_buttons_act_on_the_player(cx: &mut TestAppContext) {
     let _streams = hold_streams(cx);
     let (shell, player, cx) = open_tv(cx, vec![]);
     start_queue(&player, cx);
-    press(cx, "left down enter");
+    press(cx, "left down down enter");
     assert_eq!(read_focus(&shell, cx).as_deref(), Some("tv-play"));
 
     press(cx, "left left enter");
@@ -121,7 +121,7 @@ fn media_keys_reach_the_player_from_any_screen(cx: &mut TestAppContext) {
 fn nothing_playing_offers_the_way_home(cx: &mut TestAppContext) {
     let (shell, _, cx) = open_tv(cx, vec![build_row("First", super::build_albums(1..3))]);
 
-    press(cx, "left down enter");
+    press(cx, "left down down enter");
     assert_eq!(read_focus(&shell, cx).as_deref(), Some("tv-go-home"));
     press(cx, "enter");
 

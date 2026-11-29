@@ -6,7 +6,7 @@ mod tabs;
 use cache::serialize_sections;
 #[cfg(test)]
 use cache::Feed;
-pub use cache::{HomeFeedCache, HomeTab};
+pub use cache::{parse_tabs, HomeFeedCache, HomeTab};
 
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;

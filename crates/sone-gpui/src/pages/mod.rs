@@ -8,7 +8,7 @@ pub mod cards;
 pub mod controls;
 pub mod detail;
 pub mod detail_header;
-mod explore;
+pub(crate) mod explore;
 mod feed;
 mod grid_section;
 mod home;
@@ -43,7 +43,7 @@ use crate::navigation::{AppView, ViewReplaced, ViewSelected};
 use crate::playback::Player;
 
 pub(crate) use card_row::{collect_row_tracks, play_row_track, resolve_section_hint};
-pub(crate) use home::HomeFeedCache;
+pub(crate) use home::{parse_tabs, HomeFeedCache, HomeTab};
 pub use loading::CurrentUser;
 
 pub fn reset_caches(cx: &mut App) {

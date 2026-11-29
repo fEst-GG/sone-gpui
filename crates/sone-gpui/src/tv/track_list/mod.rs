@@ -3,20 +3,19 @@ use gpui_kit::*;
 use tidal_client::tidal_api::TidalTrack;
 
 use super::button::{render_button, render_load_failure, ButtonStyle};
-use super::card_row::EDGE_PADDING_PX;
+use super::card_row::{BottomDetector, EDGE_PADDING_PX};
 use super::focus::FocusRing;
 use super::track_row::{render_track_column, render_track_row};
 use super::TvRequest;
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::artwork::{to_tidal_image_url, ImageKind, TidalImage};
-use crate::backend::AppState;
-use crate::library::{build_loved_source, read_loved_tracks, track_cover_id};
+use crate::library::{build_loved_source, track_cover_id};
 use crate::navigation::AppView;
-use crate::pages::loading::{LoadState, PageError};
-use crate::pages::play::{
-    fetch_first_tracks, find_start_index, play_shuffled, play_tracks, MediaTarget,
-};
+use crate::pages::loading::LoadState;
+use crate::pages::play::{find_start_index, play_shuffled, play_tracks, MediaTarget};
 use crate::playback::{PlaybackSource, Player};
+
+mod load;
 
 const COVER_SIZE_PX: f32 = 240.;
 
@@ -38,7 +37,10 @@ pub struct TvTrackList {
     ring: FocusRing,
     scroll: ScrollHandle,
     state: LoadState<Vec<TidalTrack>>,
+    next_offset: Option<u32>,
+    bottom_detector: BottomDetector,
     _task: Option<Task<()>>,
+    _more_task: Option<Task<()>>,
     _subscription: Subscription,
 }
 
@@ -60,58 +62,14 @@ impl TvTrackList {
             ring,
             scroll: ScrollHandle::new(),
             state: LoadState::Loading,
+            next_offset: None,
+            bottom_detector: BottomDetector::default(),
             _task: None,
+            _more_task: None,
             _subscription: subscription,
         };
         list.load(cx);
         list
-    }
-
-    fn load(&mut self, cx: &mut Context<Self>) {
-        self.state = LoadState::Loading;
-        let tracks_task: Task<Result<Vec<TidalTrack>, PageError>> = match &self.target {
-            MediaTarget::LovedTracks => {
-                let read_task = read_loved_tracks(cx);
-                cx.spawn(async move |_, _| {
-                    read_task.await.map_err(|e| PageError::from(e.to_string()))
-                })
-            }
-            target => {
-                let state = AppState::global(cx);
-                let fetch_task = state.spawn(fetch_first_tracks(
-                    state.tidal_client.clone(),
-                    target.clone(),
-                ));
-                cx.spawn(async move |_, _| match fetch_task.await {
-                    Ok(Ok(tracks)) => Ok(tracks),
-                    Ok(Err(error)) => Err(PageError::from(error)),
-                    Err(message) => Err(PageError::from(message)),
-                })
-            }
-        };
-        self._task = Some(cx.spawn(async move |this, cx| {
-            let result = tracks_task.await;
-            this.update(cx, |this, cx| this.apply(result, cx)).ok();
-        }));
-        cx.notify();
-    }
-
-    fn apply(&mut self, result: Result<Vec<TidalTrack>, PageError>, cx: &mut Context<Self>) {
-        if let Err(error) = &result {
-            log::warn!("[tv] {:?} failed to load: {}", self.target, error.message);
-        }
-        let album_title = match (&self.target, &result) {
-            (MediaTarget::Album(_), Ok(tracks)) => tracks
-                .first()
-                .and_then(|track| track.album.as_ref())
-                .map(|album| album.title.clone()),
-            _ => None,
-        };
-        if let Some(album_title) = album_title.filter(|_| self.title.is_empty()) {
-            self.title = album_title.into();
-        }
-        self.state = LoadState::from_result(result);
-        cx.notify();
     }
 
     fn build_source(&self) -> PlaybackSource {
@@ -215,7 +173,10 @@ impl TvTrackList {
 }
 
 impl Render for TvTrackList {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.next_offset.is_some() && self.bottom_detector.is_reached(&self.scroll, cx) {
+            cx.defer_in(window, |list, _, cx| list.load_more(cx));
+        }
         let theme = *DerivedTheme::global(cx);
         let entity = cx.entity().downgrade();
         let current_id = self.player.read(cx).current_track().map(|track| track.id);

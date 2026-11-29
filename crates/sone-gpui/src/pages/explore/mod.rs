@@ -18,7 +18,7 @@ mod sub_view;
 
 pub use sub_view::ExploreSubView;
 
-const EXPLORE_PATH: &str = "pages/explore";
+pub const EXPLORE_PATH: &str = "pages/explore";
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct NavLink {
@@ -42,7 +42,7 @@ fn name_after_api_path(api_path: &str) -> String {
         .join(" ")
 }
 
-fn parse_nav_links(items: &[Value]) -> Vec<NavLink> {
+pub fn parse_nav_links(items: &[Value]) -> Vec<NavLink> {
     items
         .iter()
         .filter_map(|link| {

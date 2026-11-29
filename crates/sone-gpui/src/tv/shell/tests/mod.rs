@@ -1,6 +1,7 @@
 mod browsing;
 mod navigation;
 mod now_playing;
+mod pages;
 mod window;
 
 use gpui_kit::base::Root;
@@ -40,10 +41,19 @@ pub(super) fn open_tv(
     cx: &mut TestAppContext,
     sections: Vec<Value>,
 ) -> (Entity<TvShell>, Entity<Player>, &mut VisualTestContext) {
+    open_tv_with_home(cx, vec![("static", json!({ "sections": sections }))])
+}
+
+pub(super) fn open_tv_with_home<'a>(
+    cx: &'a mut TestAppContext,
+    pages: Vec<(&'static str, Value)>,
+) -> (Entity<TvShell>, Entity<Player>, &'a mut VisualTestContext) {
     let player = open_player(cx);
     cx.update(|cx| {
         let mut cache = HomeFeedCache::default();
-        cache.insert_page("static", &json!({ "sections": sections }));
+        for (slug, page) in &pages {
+            cache.insert_page(slug, page);
+        }
         cx.set_global(cache);
         TvMode::global(cx).update(cx, |mode, cx| mode.set_on(true, cx));
     });

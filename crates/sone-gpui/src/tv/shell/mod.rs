@@ -10,15 +10,18 @@ use super::focus::FocusRing;
 use super::home::TvHome;
 use super::item_screen::TvItemScreen;
 use super::now_playing::TvNowPlaying;
+use super::page::TvPage;
 use super::track_list::{resolve_track_target, TvTrackList};
 use super::TvRequest;
 use crate::appearance::DerivedTheme;
 use crate::navigation::AppView;
+use crate::pages::explore::EXPLORE_PATH;
 use crate::playback::Player;
 
 const RAIL_WIDTH_PX: f32 = 240.;
 
 struct StackEntry {
+    view: AppView,
     screen: AnyView,
     saved_focus: Option<SharedString>,
     _subscription: Subscription,
@@ -78,8 +81,9 @@ impl TvShell {
             false => self.ring.content_focus(),
         };
         self.is_now_playing_open = false;
-        let (screen, subscription) = self.build_screen(view, cx);
+        let (screen, subscription) = self.build_screen(view.clone(), cx);
         self.stack.push(StackEntry {
+            view,
             screen,
             saved_focus,
             _subscription: subscription,
@@ -110,6 +114,30 @@ impl TvShell {
         cx.notify();
     }
 
+    fn show_explore(&mut self, cx: &mut Context<Self>) {
+        if self.is_explore_shown() {
+            let focus = match self.stack.get(1) {
+                Some(above) => above.saved_focus.clone(),
+                None if self.is_now_playing_open => self.now_playing_saved_focus.clone(),
+                None => self.ring.content_focus(),
+            };
+            self.stack.truncate(1);
+            self.is_now_playing_open = false;
+            self.now_playing_saved_focus = None;
+            self.ring.focus(focus);
+            cx.notify();
+            return;
+        }
+        self.show_home(cx);
+        self.open(AppView::Explore, cx);
+    }
+
+    fn is_explore_shown(&self) -> bool {
+        self.stack
+            .first()
+            .is_some_and(|entry| entry.view == AppView::Explore)
+    }
+
     fn go_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if crate::shortcuts::dismiss_overlay(window, cx) {
             return;
@@ -129,6 +157,22 @@ impl TvShell {
         let (player, ring) = (self.player.clone(), self.ring.clone());
         if let Some(target) = resolve_track_target(&view) {
             let screen = cx.new(|cx| TvTrackList::new(target, view.title(), player, ring, cx));
+            return Self::subscribe_screen(screen, cx);
+        }
+        let page = match &view {
+            AppView::Explore => Some((EXPLORE_PATH.to_string(), view.title())),
+            AppView::ExplorePage { api_path, title } => {
+                Some((api_path.clone(), title.clone().into()))
+            }
+            AppView::ViewAll {
+                api_path,
+                title,
+                artist_id: None,
+            } => Some((api_path.clone(), title.clone().into())),
+            _ => None,
+        };
+        if let Some((api_path, title)) = page {
+            let screen = cx.new(|cx| TvPage::new(api_path, title, player, ring, cx));
             return Self::subscribe_screen(screen, cx);
         }
         if let AppView::Artist { artist_id, name } = &view {
