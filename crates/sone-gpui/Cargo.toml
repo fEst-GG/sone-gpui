@@ -1,7 +1,9 @@
 [package]
 name = "sone-gpui"
 version = "0.24.0"
+description = "Native TIDAL client with bit-perfect lossless and Hi-Res audio"
 license = "GPL-3.0-only"
+repository = "https://github.com/fEst-GG/sone-gpui"
 edition = "2021"
 publish = false
 
@@ -35,3 +37,54 @@ tempfile = "3"
 [lints]
 workspace = true
 
+
+[package.metadata.deb]
+name = "sone-native"
+section = "sound"
+priority = "optional"
+copyright = "SONE contributors"
+extended-description = "SONE is a native TIDAL client with a GPU-drawn interface, bit-perfect lossless FLAC and Hi-Res audio, offline downloads, themes, and scrobbling."
+depends = "$auto, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-plugins-bad, gstreamer1.0-libav, libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, libvulkan1"
+recommends = "gstreamer1.0-alsa, gstreamer1.0-pipewire, pulseaudio-utils, gnome-keyring"
+assets = [
+    ["target/release/sone-gpui", "usr/bin/sone-gpui", "755"],
+    ["../../data/io.github.fEst-GG.sone.desktop", "usr/share/applications/io.github.fEst-GG.sone.desktop", "644"],
+    ["../../data/io.github.fEst-GG.sone.metainfo.xml", "usr/share/metainfo/io.github.fEst-GG.sone.metainfo.xml", "644"],
+    ["../../data/icons/hicolor/16x16/apps/io.github.fEst-GG.sone.png", "usr/share/icons/hicolor/16x16/apps/io.github.fEst-GG.sone.png", "644"],
+    ["../../data/icons/hicolor/32x32/apps/io.github.fEst-GG.sone.png", "usr/share/icons/hicolor/32x32/apps/io.github.fEst-GG.sone.png", "644"],
+    ["../../data/icons/hicolor/48x48/apps/io.github.fEst-GG.sone.png", "usr/share/icons/hicolor/48x48/apps/io.github.fEst-GG.sone.png", "644"],
+    ["../../data/icons/hicolor/64x64/apps/io.github.fEst-GG.sone.png", "usr/share/icons/hicolor/64x64/apps/io.github.fEst-GG.sone.png", "644"],
+    ["../../data/icons/hicolor/128x128/apps/io.github.fEst-GG.sone.png", "usr/share/icons/hicolor/128x128/apps/io.github.fEst-GG.sone.png", "644"],
+    ["../../data/icons/hicolor/256x256/apps/io.github.fEst-GG.sone.png", "usr/share/icons/hicolor/256x256/apps/io.github.fEst-GG.sone.png", "644"],
+    ["../../data/icons/hicolor/512x512/apps/io.github.fEst-GG.sone.png", "usr/share/icons/hicolor/512x512/apps/io.github.fEst-GG.sone.png", "644"],
+]
+
+[package.metadata.generate-rpm]
+name = "sone-native"
+summary = "Native TIDAL client with bit-perfect lossless and Hi-Res audio"
+url = "https://github.com/fEst-GG/sone-gpui"
+assets = [
+    { source = "../../target/release/sone-gpui", dest = "/usr/bin/sone-gpui", mode = "755" },
+    { source = "../../data/io.github.fEst-GG.sone.desktop", dest = "/usr/share/applications/io.github.fEst-GG.sone.desktop", mode = "644" },
+    { source = "../../data/io.github.fEst-GG.sone.metainfo.xml", dest = "/usr/share/metainfo/io.github.fEst-GG.sone.metainfo.xml", mode = "644" },
+    { source = "../../data/icons/hicolor/16x16/apps/io.github.fEst-GG.sone.png", dest = "/usr/share/icons/hicolor/16x16/apps/io.github.fEst-GG.sone.png", mode = "644" },
+    { source = "../../data/icons/hicolor/32x32/apps/io.github.fEst-GG.sone.png", dest = "/usr/share/icons/hicolor/32x32/apps/io.github.fEst-GG.sone.png", mode = "644" },
+    { source = "../../data/icons/hicolor/48x48/apps/io.github.fEst-GG.sone.png", dest = "/usr/share/icons/hicolor/48x48/apps/io.github.fEst-GG.sone.png", mode = "644" },
+    { source = "../../data/icons/hicolor/64x64/apps/io.github.fEst-GG.sone.png", dest = "/usr/share/icons/hicolor/64x64/apps/io.github.fEst-GG.sone.png", mode = "644" },
+    { source = "../../data/icons/hicolor/128x128/apps/io.github.fEst-GG.sone.png", dest = "/usr/share/icons/hicolor/128x128/apps/io.github.fEst-GG.sone.png", mode = "644" },
+    { source = "../../data/icons/hicolor/256x256/apps/io.github.fEst-GG.sone.png", dest = "/usr/share/icons/hicolor/256x256/apps/io.github.fEst-GG.sone.png", mode = "644" },
+    { source = "../../data/icons/hicolor/512x512/apps/io.github.fEst-GG.sone.png", dest = "/usr/share/icons/hicolor/512x512/apps/io.github.fEst-GG.sone.png", mode = "644" },
+    { source = "../../LICENSE", dest = "/usr/share/licenses/sone-native/LICENSE", mode = "644", doc = false },
+]
+
+[package.metadata.generate-rpm.requires]
+gstreamer1-plugins-base = "*"
+gstreamer1-plugins-good = "*"
+gstreamer1-plugins-bad-free = "*"
+libxkbcommon-x11 = "*"
+vulkan-loader = "*"
+
+[package.metadata.generate-rpm.recommends]
+gstreamer1-plugin-libav = "*"
+pulseaudio-utils = "*"
+gnome-keyring = "*"
