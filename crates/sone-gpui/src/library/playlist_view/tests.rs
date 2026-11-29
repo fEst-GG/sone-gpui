@@ -14,9 +14,11 @@ use gpui_kit::{
     Render, ScrollDelta, ScrollEvent, Styled, TestAppContext, VisualTestContext, Window,
 };
 use sone_sync::{SyncMode, SyncScope};
+use tidal_client::settings::MotionSettings;
 use tidal_client::tidal_api::TidalTrack;
 
 use super::PlaylistView;
+use crate::animation::Motion;
 use crate::appearance::DerivedTheme;
 use crate::backend::AppState;
 use crate::collection::test_support::{connect_library, open_library, wait_until};
@@ -348,6 +350,72 @@ fn the_filter_placeholder_is_shown_only_while_the_filter_is_empty(cx: &mut TestA
     cx.update(|window, cx| window.draw(cx).clear(cx));
 
     assert!(cx.debug_bounds("input-placeholder").is_none());
+}
+
+#[gpui_kit::test]
+fn the_highlight_lasts_as_long_as_the_motion_duration_scales_it(cx: &mut TestAppContext) {
+    let (view, cx) = open_playlist(cx);
+    cx.update(|_, cx| {
+        Motion::apply(
+            MotionSettings {
+                duration_ms: 500,
+                ..MotionSettings::default()
+            },
+            cx,
+        )
+    });
+
+    view.update(cx, |view, cx| {
+        view.focus = TrackFocus::new(Some(150));
+        view.start_track_focus(true, cx);
+    });
+    cx.executor().advance_clock(Duration::from_millis(4900));
+    cx.run_until_parked();
+    assert_eq!(
+        view.read_with(cx, |view, _| view.focus.highlighted_id()),
+        Some(150)
+    );
+
+    cx.executor().advance_clock(Duration::from_millis(200));
+    cx.run_until_parked();
+    assert_eq!(
+        view.read_with(cx, |view, _| view.focus.highlighted_id()),
+        None
+    );
+}
+
+#[gpui_kit::test]
+fn a_focused_track_keeps_its_highlight_for_the_authored_time_at_zero_duration(
+    cx: &mut TestAppContext,
+) {
+    let (view, cx) = open_playlist(cx);
+    cx.update(|_, cx| {
+        Motion::apply(
+            MotionSettings {
+                duration_ms: 0,
+                ..MotionSettings::default()
+            },
+            cx,
+        )
+    });
+
+    view.update(cx, |view, cx| {
+        view.focus = TrackFocus::new(Some(150));
+        view.start_track_focus(true, cx);
+    });
+    cx.executor().advance_clock(Duration::from_millis(16));
+    cx.run_until_parked();
+    assert_eq!(
+        view.read_with(cx, |view, _| view.focus.highlighted_id()),
+        Some(150)
+    );
+
+    cx.executor().advance_clock(Duration::from_millis(2100));
+    cx.run_until_parked();
+    assert_eq!(
+        view.read_with(cx, |view, _| view.focus.highlighted_id()),
+        None
+    );
 }
 
 #[gpui_kit::test]

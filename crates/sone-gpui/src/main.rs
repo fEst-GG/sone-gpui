@@ -1,5 +1,6 @@
 mod about_modal;
 mod allocator;
+mod animation;
 mod appearance;
 mod artwork;
 mod assets;

@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 
 use gpui_kit::*;
 
+use crate::animation::{Curve, Motion};
 use crate::redraw::notify_after_draw;
 
 const EDGE_THRESHOLD: f32 = 10.;
@@ -70,13 +71,13 @@ impl HorizontalScroll {
         let max = f32::from(self.handle.max_offset().x);
         let target = (start - direction * page).clamp(-max, 0.);
         let started_at = Instant::now();
+        let timing = Motion::read(cx).timing(SCROLL_DURATION, Curve::Scroll);
         let handle = self.handle.clone();
         self.task = Some(cx.spawn(async move |this, cx| loop {
-            let progress =
-                (started_at.elapsed().as_secs_f32() / SCROLL_DURATION.as_secs_f32()).min(1.);
-            let eased_progress = 1. - (1. - progress).powi(3);
-            handle.set_offset(point(px(start + (target - start) * eased_progress), px(0.)));
-            if this.update(cx, |_, cx| cx.notify()).is_err() || progress >= 1. {
+            let elapsed = started_at.elapsed();
+            let progress = timing.progress(elapsed);
+            handle.set_offset(point(px(start + (target - start) * progress), px(0.)));
+            if this.update(cx, |_, cx| cx.notify()).is_err() || elapsed >= timing.length() {
                 break;
             }
             cx.background_executor().timer(FRAME_INTERVAL).await;

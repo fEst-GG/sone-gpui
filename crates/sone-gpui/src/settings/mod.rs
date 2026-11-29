@@ -49,6 +49,7 @@ pub use proxy::{can_route_dash_audio, is_proxy_submittable};
 pub use scrobble::{ConnectionStep, Scrobbler};
 pub use support::GaplessSupport;
 
+use crate::animation::Motion;
 use crate::backend::AppState;
 use crate::playback::Player;
 use crate::toast::{ToastKind, Toaster};
@@ -101,6 +102,7 @@ impl AppSettings {
             log::warn!("[settings] {message}");
             Settings::default()
         });
+        Motion::apply(current.motion, cx);
         let settings = cx.new(|cx| Self::new(file, current, player, changes, cx));
         cx.set_global(ActiveSettings(settings));
     }
@@ -211,6 +213,7 @@ impl AppSettings {
     }
 
     fn apply(&mut self, change: SettingsChange, cx: &mut Context<Self>) {
+        Motion::apply(change.settings.motion, cx);
         self.current = change.settings;
         cx.emit(SettingsChanged { keys: change.keys });
         cx.notify();

@@ -7,12 +7,13 @@ use gpui_kit::*;
 use tidal_client::tidal_api::TidalTrack;
 
 use super::tiers::Tier;
-use crate::appearance::{ease_in_out, DerivedTheme};
+use crate::animation::{Curve, Motion, Transition};
+use crate::appearance::DerivedTheme;
 use crate::lyrics::{
     find_active_line, find_active_word, read_cached_lyrics, request_lyrics, LrcLine, Lyrics,
     LyricsUpdate, PositionClock,
 };
-use crate::now_playing::{LineAnimation, Look, Transition};
+use crate::now_playing::{LineAnimation, Look};
 use crate::playback::{Player, PositionChanged, Seeked};
 use layout::RowLayout;
 
@@ -61,7 +62,7 @@ impl MaximizedLyrics {
             active_word: None,
             animations: Vec::new(),
             layout: None,
-            scroll_top: Transition::new(0., SCROLL_DURATION, ease_in_out),
+            scroll_top: Transition::new(0., SCROLL_DURATION, Curve::InOut),
             request: None,
             _tick: cx.spawn(async move |this, cx| loop {
                 cx.background_executor().timer(TICK_INTERVAL).await;
@@ -118,7 +119,7 @@ impl MaximizedLyrics {
         self.active_word = None;
         self.animations.clear();
         self.layout = None;
-        self.scroll_top = Transition::new(0., SCROLL_DURATION, ease_in_out);
+        self.scroll_top = Transition::new(0., SCROLL_DURATION, Curve::InOut);
         self.request = None;
         self.content = Content::Loading;
         if let Some(lyrics) = read_cached_lyrics(id, cx) {
@@ -230,7 +231,8 @@ impl MaximizedLyrics {
         self.active = active;
         self.active_word = active_word;
         if let (Some(index), Some(layout)) = (active, &self.layout) {
-            self.scroll_top.retarget(layout.scroll_top_for(index), now);
+            self.scroll_top
+                .retarget(layout.scroll_top_for(index), Motion::read(cx), now);
         }
         cx.notify();
     }

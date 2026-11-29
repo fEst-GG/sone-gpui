@@ -2,7 +2,7 @@ use std::time::{Duration, Instant};
 
 use gpui_kit::Rgba;
 
-use crate::appearance::ease_out;
+use crate::animation::{Curve, Motion, Timing};
 
 pub const INACTIVE_SIZE: f32 = 20.;
 pub const ACTIVE_SIZE: f32 = INACTIVE_SIZE * 1.22;
@@ -44,6 +44,7 @@ pub struct LineAnimation {
     from: Look,
     to: Look,
     started_at: Instant,
+    timing: Timing,
 }
 
 impl LineAnimation {
@@ -52,6 +53,7 @@ impl LineAnimation {
             from: look,
             to: look,
             started_at: now,
+            timing: Motion::default().timing(TRANSITION_DURATION, Curve::Decelerate),
         }
     }
 
@@ -61,12 +63,12 @@ impl LineAnimation {
 
     pub fn look_at(&self, now: Instant) -> Look {
         let elapsed = now.saturating_duration_since(self.started_at);
-        let progress = (elapsed.as_secs_f32() / TRANSITION_DURATION.as_secs_f32()).min(1.);
-        self.from.blend(self.to, ease_out(progress))
+        self.from.blend(self.to, self.timing.progress(elapsed))
     }
 
     pub fn is_running(&self, now: Instant) -> bool {
-        now.saturating_duration_since(self.started_at) < TRANSITION_DURATION && self.from != self.to
+        now.saturating_duration_since(self.started_at) < self.timing.length()
+            && self.from != self.to
     }
 
     #[cfg(test)]
@@ -74,10 +76,11 @@ impl LineAnimation {
         self.from = self.to;
     }
 
-    pub fn retarget(&mut self, to: Look, now: Instant) {
+    pub fn retarget(&mut self, to: Look, motion: Motion, now: Instant) {
         self.from = self.look_at(now);
         self.to = to;
         self.started_at = now;
+        self.timing = motion.timing(TRANSITION_DURATION, Curve::Decelerate);
     }
 }
 
@@ -87,6 +90,8 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use gpui_kit::Rgba;
+
+    use crate::animation::Motion;
 
     use super::{
         LineAnimation, Look, ACTIVE_SIZE, GROWTH_STEP_COUNT, INACTIVE_SIZE, TRANSITION_DURATION,
@@ -115,18 +120,18 @@ mod tests {
     fn a_line_grows_and_brightens_over_half_a_second_and_a_retarget_continues_from_there() {
         let start = Instant::now();
         let mut animation = LineAnimation::new(FUTURE, start);
-        animation.retarget(ACTIVE, start);
+        animation.retarget(ACTIVE, Motion::default(), start);
         assert_eq!(animation.look_at(start).size(), INACTIVE_SIZE);
         let midway = start + Duration::from_millis(250);
         let look = animation.look_at(midway);
         assert!(look.growth > 0.5 && look.growth < 1.);
         assert!(animation.is_running(midway));
-        animation.retarget(FUTURE, midway);
+        animation.retarget(FUTURE, Motion::default(), midway);
         assert_eq!(animation.look_at(midway).growth, look.growth);
         let end = midway + Duration::from_millis(500);
         assert_eq!(animation.look_at(end), FUTURE);
         assert!(!animation.is_running(end));
-        animation.retarget(ACTIVE, end);
+        animation.retarget(ACTIVE, Motion::default(), end);
         assert_eq!(
             animation.look_at(end + Duration::from_secs(1)).size(),
             ACTIVE_SIZE
@@ -137,7 +142,7 @@ mod tests {
     fn an_animation_goes_through_a_fixed_set_of_sizes() {
         let start = Instant::now();
         let mut animation = LineAnimation::new(FUTURE, start);
-        animation.retarget(ACTIVE, start);
+        animation.retarget(ACTIVE, Motion::default(), start);
         let sizes: HashSet<u32> = (0..=1000)
             .map(|step| start + TRANSITION_DURATION.mul_f32(step as f32 / 1000.))
             .map(|now| animation.look_at(now).size().to_bits())

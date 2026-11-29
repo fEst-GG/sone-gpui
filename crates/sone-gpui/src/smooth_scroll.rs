@@ -4,6 +4,8 @@ use std::time::{Duration, Instant};
 
 use gpui_kit::*;
 
+use crate::animation::{Curve, Motion, Timing};
+
 const NOTCH_DISTANCE_PX: f32 = 186.;
 const LINES_PER_NOTCH: f32 = 3.;
 const SCROLL_DURATION: Duration = Duration::from_millis(250);
@@ -13,6 +15,7 @@ struct Animation {
     target: f32,
     last_offset: f32,
     started_at: Instant,
+    timing: Timing,
     is_running: bool,
 }
 
@@ -20,15 +23,6 @@ struct Animation {
 pub struct SmoothScroll {
     handle: ScrollHandle,
     animation: Rc<RefCell<Animation>>,
-}
-
-fn ease_out(progress: f32) -> f32 {
-    1. - (1. - progress).powi(3)
-}
-
-fn compute_offset(from: f32, target: f32, elapsed: Duration) -> f32 {
-    let progress = (elapsed.as_secs_f32() / SCROLL_DURATION.as_secs_f32()).min(1.);
-    from + (target - from) * ease_out(progress)
 }
 
 impl SmoothScroll {
@@ -40,6 +34,7 @@ impl SmoothScroll {
                 target: 0.,
                 last_offset: 0.,
                 started_at: Instant::now(),
+                timing: Motion::default().timing(SCROLL_DURATION, Curve::Scroll),
                 is_running: false,
             })),
         }
@@ -65,7 +60,7 @@ impl SmoothScroll {
         (base + delta).clamp(-max, 0.) != base.clamp(-max, 0.)
     }
 
-    fn scroll_by(&self, delta: f32) {
+    fn scroll_by(&self, delta: f32, motion: Motion) {
         let max = f32::from(self.handle.max_offset().y);
         let mut animation = self.animation.borrow_mut();
         let current = f32::from(self.handle.offset().y);
@@ -74,6 +69,7 @@ impl SmoothScroll {
         animation.target = (base + delta).clamp(-max, 0.);
         animation.last_offset = current;
         animation.started_at = Instant::now();
+        animation.timing = motion.timing(SCROLL_DURATION, Curve::Scroll);
         animation.is_running = true;
     }
 
@@ -98,11 +94,12 @@ impl SmoothScroll {
         let max = f32::from(self.handle.max_offset().y);
         let target = animation.target.clamp(-max, 0.);
         let elapsed = animation.started_at.elapsed();
-        let offset = compute_offset(animation.from, target, elapsed);
+        let offset =
+            animation.from + (target - animation.from) * animation.timing.progress(elapsed);
         self.handle
             .set_offset(point(self.handle.offset().x, px(offset)));
         animation.last_offset = offset;
-        animation.is_running = elapsed < SCROLL_DURATION;
+        animation.is_running = elapsed < animation.timing.length();
         true
     }
 
@@ -128,7 +125,7 @@ impl SmoothScroll {
                             if !smooth.can_scroll_by(delta) {
                                 return;
                             }
-                            smooth.scroll_by(delta);
+                            smooth.scroll_by(delta, Motion::read(cx));
                         }
                         ScrollDelta::Pixels(pixels) if pixels.y != px(0.) => {
                             if !smooth.can_scroll_by(f32::from(pixels.y)) {
@@ -161,7 +158,8 @@ mod tests {
         StyleRefinement, Styled, TestAppContext, Window,
     };
 
-    use super::{compute_offset, SmoothScroll, NOTCH_DISTANCE_PX};
+    use super::{SmoothScroll, NOTCH_DISTANCE_PX, SCROLL_DURATION};
+    use crate::animation::{Curve, Motion};
 
     struct Harness {
         handle: ScrollHandle,
@@ -264,7 +262,8 @@ mod tests {
 
     #[test]
     fn the_offset_eases_out_from_the_start_to_the_target() {
-        let at = |millis| compute_offset(0., -100., Duration::from_millis(millis));
+        let timing = Motion::default().timing(SCROLL_DURATION, Curve::Scroll);
+        let at = |millis| -100. * timing.progress(Duration::from_millis(millis));
         assert_eq!(at(0), 0.);
         assert!(at(60) < -50.);
         assert_eq!(at(250), -100.);

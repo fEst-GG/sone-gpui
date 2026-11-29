@@ -24,7 +24,7 @@ pub fn ease_in_out(progress: f32) -> f32 {
     evaluate_bezier(parameter.clamp(0., 1.), 0., 1.)
 }
 
-fn cubic_bezier(progress: f32, x1: f32, y1: f32, x2: f32, y2: f32) -> f32 {
+pub(crate) fn cubic_bezier(progress: f32, x1: f32, y1: f32, x2: f32, y2: f32) -> f32 {
     let x = progress.clamp(0., 1.);
     let (mut low, mut high) = (0_f32, 1_f32);
     for _ in 0..24 {

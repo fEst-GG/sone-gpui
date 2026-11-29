@@ -10,9 +10,9 @@ use super::cursor::hide_cursor;
 use super::lyrics::MaximizedLyrics;
 use super::state::MaximizedPlayer;
 use super::tiers::Tier;
-use crate::appearance::{ease_standard, DerivedTheme};
+use crate::animation::{Curve, Motion, Transition};
+use crate::appearance::DerivedTheme;
 use crate::library::track_cover_id;
-use crate::now_playing::Transition;
 use crate::playback::Player;
 use crate::player_bar::{TransportControls, TransportStyle, VolumeSlider};
 
@@ -60,7 +60,7 @@ impl MaximizedView {
             transport,
             volume,
             controls: ControlsVisibility::new(),
-            controls_fade: Transition::new(1., FADE_DURATION, ease_standard),
+            controls_fade: Transition::new(1., FADE_DURATION, Curve::Standard),
             hide_task: None,
             lyrics: None,
             cover: CoverLayers::default(),
@@ -102,7 +102,7 @@ impl MaximizedView {
         }
         self.controls = ControlsVisibility::new();
         self.was_dragging = false;
-        self.controls_fade = Transition::new(1., FADE_DURATION, ease_standard);
+        self.controls_fade = Transition::new(1., FADE_DURATION, Curve::Standard);
         self.schedule_hide(window, cx);
     }
 
@@ -127,7 +127,8 @@ impl MaximizedView {
             return;
         }
         if !was_visible {
-            self.controls_fade.retarget(1., Instant::now());
+            self.controls_fade
+                .retarget(1., Motion::read(cx), Instant::now());
             cx.notify();
         }
         self.schedule_hide(window, cx);
@@ -149,7 +150,8 @@ impl MaximizedView {
         let is_dragging = self.is_dragging(cx);
         self.controls.expire(is_dragging);
         if !self.controls.is_visible() {
-            self.controls_fade.retarget(0., Instant::now());
+            self.controls_fade
+                .retarget(0., Motion::read(cx), Instant::now());
             window.defer(cx, hide_cursor);
         }
         cx.notify();

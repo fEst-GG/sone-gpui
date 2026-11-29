@@ -6,6 +6,7 @@ use gpui_kit::*;
 use super::layout::{LyricsLayout, BOTTOM_SPACER, PROVIDER_PADDING};
 use super::style::{LineAnimation, Look, LINE_GAP, ROW_HEIGHT};
 use super::{states, Content, LyricsView};
+use crate::animation::{Curve, Motion, TimingExt};
 use crate::appearance::{render_scrollbar, DerivedTheme, TypeRole, SCROLLBAR_WIDTH};
 use crate::lyrics::{read_word_progress, split_rows, WordPiece, WordProgress};
 
@@ -79,10 +80,11 @@ impl LyricsView {
                 .map(|index| LineAnimation::new(choose_look(self.active, index, theme), now))
                 .collect();
         }
+        let motion = Motion::read(cx);
         for (index, animation) in self.animations.iter_mut().enumerate() {
             let look = choose_look(self.active, index, theme);
             if animation.target() != look {
-                animation.retarget(look, now);
+                animation.retarget(look, motion, now);
             }
             is_animating |= animation.is_running(now);
         }
@@ -97,7 +99,7 @@ impl LyricsView {
             if self.is_scroll_wanted && !self.scroll.is_suspended() {
                 if let Some(active) = self.active {
                     let target = layout.compute_scroll_top(active, viewport_height);
-                    self.scroll.follow(current_top, target, now);
+                    self.scroll.follow(current_top, target, motion, now);
                 }
                 self.is_scroll_wanted = false;
             }
@@ -175,10 +177,12 @@ impl LyricsView {
                         this.child(
                             states::render_sync_button(theme)
                                 .on_click(cx.listener(|this, _, _, cx| this.resume_following(cx)))
-                                .with_animation(
+                                .with_timing(
                                     "lyrics-sync-fade",
-                                    Animation::new(std::time::Duration::from_millis(200))
-                                        .with_easing(crate::appearance::ease_out),
+                                    Motion::read(cx).timing(
+                                        std::time::Duration::from_millis(200),
+                                        Curve::Decelerate,
+                                    ),
                                     |this, delta| {
                                         this.opacity(delta).bottom(px(16. - 8. * (1. - delta)))
                                     },

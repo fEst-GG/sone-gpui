@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use crate::appearance::ease_in_out;
+use crate::animation::{Curve, Motion, Timing};
 
 const SCROLL_DURATION: Duration = Duration::from_millis(400);
 const MANUAL_TOLERANCE: f32 = 1.;
@@ -8,7 +8,7 @@ const MANUAL_TOLERANCE: f32 = 1.;
 pub struct AutoScroll {
     is_suspended: bool,
     expected_top: f32,
-    animation: Option<(f32, f32, Instant)>,
+    animation: Option<(f32, f32, Instant, Timing)>,
 }
 
 impl AutoScroll {
@@ -39,8 +39,9 @@ impl AutoScroll {
         self.animation = None;
     }
 
-    pub fn follow(&mut self, current_top: f32, target_top: f32, now: Instant) {
-        self.animation = Some((current_top, target_top, now));
+    pub fn follow(&mut self, current_top: f32, target_top: f32, motion: Motion, now: Instant) {
+        let timing = motion.timing(SCROLL_DURATION, Curve::InOut);
+        self.animation = Some((current_top, target_top, now, timing));
     }
 
     pub fn accept_resize(&mut self, current_top: f32) {
@@ -54,12 +55,11 @@ impl AutoScroll {
             self.expected_top = current_top;
             return None;
         }
-        let (from, target, started_at) = self.animation?;
+        let (from, target, started_at, timing) = self.animation?;
         let elapsed = now.saturating_duration_since(started_at);
-        let progress = (elapsed.as_secs_f32() / SCROLL_DURATION.as_secs_f32()).min(1.);
-        let top = (from + (target - from) * ease_in_out(progress)).min(max_top);
+        let top = (from + (target - from) * timing.progress(elapsed)).min(max_top);
         self.expected_top = top;
-        if progress >= 1. {
+        if elapsed >= timing.length() {
             self.animation = None;
         }
         Some(top)
@@ -71,12 +71,13 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use super::AutoScroll;
+    use crate::animation::Motion;
 
     #[test]
     fn the_scroll_follows_its_animation_and_ends_on_the_target() {
         let start = Instant::now();
         let mut scroll = AutoScroll::new();
-        scroll.follow(0., 100., start);
+        scroll.follow(0., 100., Motion::default(), start);
         let midway = scroll
             .advance(0., f32::INFINITY, start + Duration::from_millis(200))
             .unwrap();
@@ -93,7 +94,7 @@ mod tests {
     fn an_offset_the_scroll_did_not_set_suspends_it_until_it_is_resumed() {
         let start = Instant::now();
         let mut scroll = AutoScroll::new();
-        scroll.follow(0., 100., start);
+        scroll.follow(0., 100., Motion::default(), start);
         scroll
             .advance(0., f32::INFINITY, start + Duration::from_millis(100))
             .unwrap();
@@ -110,7 +111,7 @@ mod tests {
     fn a_target_beyond_the_real_end_of_the_content_is_not_taken_for_a_manual_scroll() {
         let start = Instant::now();
         let mut scroll = AutoScroll::new();
-        scroll.follow(0., 500., start);
+        scroll.follow(0., 500., Motion::default(), start);
         let end = start + Duration::from_millis(500);
         assert_eq!(scroll.advance(0., 300., end), Some(300.));
         assert!(scroll.advance(300., 300., end).is_none());

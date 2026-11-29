@@ -7,6 +7,7 @@ use gpui_kit::*;
 
 use super::item::MENU_WIDTH;
 use super::{MenuAnchor, MenuEntry, MenuHost, OpenMenu, OpenPicker};
+use crate::animation::{Curve, Motion, TimingExt};
 use crate::appearance::DerivedTheme;
 use crate::popup_menu::{render_menu_divider, render_menu_panel, MenuRow};
 
@@ -86,11 +87,11 @@ impl MenuHost {
                 let menu_bounds = layer.bounds.clone();
                 move |bounds, _, _| menu_bounds.set(bounds)
             })
-            .with_animation(
+            .with_timing(
                 "context-menu",
-                Animation::new(FADE_DURATION).with_easing(ease_out_quint()),
+                Motion::read(cx).timing(FADE_DURATION, Curve::Popup),
                 |this, delta| {
-                    this.opacity(delta)
+                    this.opacity(delta.min(1.))
                         .relative()
                         .top(px(FADE_OFFSET * (1. - delta)))
                 },

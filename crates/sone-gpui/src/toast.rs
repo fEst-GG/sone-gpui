@@ -3,6 +3,7 @@ use std::time::Duration;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
+use crate::animation::{Curve, Motion, TimingExt};
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::privileges::{OtherDevice, OTHER_DEVICE_BAR_HEIGHT};
 
@@ -225,11 +226,11 @@ impl Toaster {
                     )
                     .on_click(cx.listener(move |this, _, _, cx| this.dismiss(id, cx))),
             )
-            .with_animation(
+            .with_timing(
                 ("toast-enter", id),
-                Animation::new(ENTER_DURATION).with_easing(ease_out_quint()),
+                Motion::read(cx).timing(ENTER_DURATION, Curve::Popup),
                 |this, delta| {
-                    this.opacity(delta)
+                    this.opacity(delta.min(1.))
                         .relative()
                         .top(px(ENTER_OFFSET * (1. - delta)))
                 },

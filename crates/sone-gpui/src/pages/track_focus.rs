@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use gpui_kit::*;
 
+use crate::animation::{Curve, Motion, TimingExt};
 use crate::appearance::DerivedTheme;
 
 const HIGHLIGHT_DURATION: Duration = Duration::from_secs(2);
@@ -15,6 +16,7 @@ pub struct TrackFocus {
     highlighted_id: Rc<Cell<Option<u64>>>,
     is_scroll_pending: Rc<Cell<bool>>,
     top_inset: Pixels,
+    motion: Motion,
     _highlight_task: Option<Task<()>>,
 }
 
@@ -51,8 +53,13 @@ impl TrackFocus {
         highlighted_id.set(Some(track_id));
         self.top_inset = px(top_inset);
         self.is_scroll_pending.set(true);
+        self.motion = Motion::read(cx);
+        let duration = self
+            .motion
+            .scale(HIGHLIGHT_DURATION)
+            .max(HIGHLIGHT_DURATION);
         self._highlight_task = Some(cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(HIGHLIGHT_DURATION).await;
+            cx.background_executor().timer(duration).await;
             highlighted_id.set(None);
             this.update(cx, |_, cx| cx.notify()).ok();
         }));
@@ -76,9 +83,9 @@ impl TrackFocus {
         );
         let color = theme.hl_med;
         row.child(centering)
-            .with_animation(
+            .with_timing(
                 "track-highlight",
-                Animation::new(HIGHLIGHT_DURATION),
+                self.motion.timing(HIGHLIGHT_DURATION, Curve::Linear),
                 move |row, progress| row.bg(fade_highlight(color, progress)),
             )
             .into_any_element()

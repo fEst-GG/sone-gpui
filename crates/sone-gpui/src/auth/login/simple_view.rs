@@ -5,8 +5,8 @@ use gpui_kit::*;
 
 use super::view::{render_error, render_primary_button, render_status_row};
 use super::{Login, Step, View};
-use crate::appearance::{blend_colors, ease_out, DerivedTheme, TypeRole};
-use crate::now_playing::Transition;
+use crate::animation::{Curve, Motion, Transition};
+use crate::appearance::{blend_colors, DerivedTheme, TypeRole};
 
 const TAB_DURATION: Duration = Duration::from_millis(300);
 const TABS_WIDTH: f32 = 260.;
@@ -41,7 +41,7 @@ impl SimpleTabs {
         Self {
             has_pkce,
             selected,
-            position: Transition::new(selected.position(), TAB_DURATION, ease_out),
+            position: Transition::new(selected.position(), TAB_DURATION, Curve::Decelerate),
         }
     }
 }
@@ -51,7 +51,7 @@ impl Login {
         self.simple_tabs.selected = tab;
         self.simple_tabs
             .position
-            .retarget(tab.position(), Instant::now());
+            .retarget(tab.position(), Motion::read(cx), Instant::now());
         self.error = None;
         self.has_credential_error = false;
         cx.notify();

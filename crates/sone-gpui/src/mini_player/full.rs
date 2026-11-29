@@ -11,6 +11,7 @@ use super::layout::{fit_full_art, Metrics};
 use super::text::TextSizes;
 use super::view::MiniView;
 use super::volume::VolumeAxis;
+use crate::animation::Motion;
 use crate::artwork::{to_tidal_image_url, ImageKind, TidalImage};
 use crate::library::track_cover_id;
 
@@ -129,8 +130,11 @@ impl MiniView {
                 self.overlay.value(now)
             })
             .on_hover(cx.listener(|this, is_hovered: &bool, _, cx| {
-                this.overlay
-                    .retarget(f32::from(u8::from(*is_hovered)), Instant::now());
+                this.overlay.retarget(
+                    f32::from(u8::from(*is_hovered)),
+                    Motion::read(cx),
+                    Instant::now(),
+                );
                 cx.notify();
             }))
             .child(

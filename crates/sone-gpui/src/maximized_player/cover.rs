@@ -4,7 +4,8 @@ use std::time::{Duration, Instant};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
-use crate::appearance::{ease_out, DerivedTheme};
+use crate::animation::{Curve, Motion};
+use crate::appearance::DerivedTheme;
 use crate::artwork::{
     read_image_status, render_image, to_tidal_image_url, ImageKind, ImageStatus, TidalImage,
 };
@@ -17,6 +18,7 @@ pub struct CoverLayers {
     cover_id: Option<String>,
     low: Option<Arc<RenderImage>>,
     high: Option<(Arc<RenderImage>, Instant)>,
+    motion: Motion,
 }
 
 impl CoverLayers {
@@ -25,8 +27,10 @@ impl CoverLayers {
         cover_id: Option<&str>,
         low: Option<Arc<RenderImage>>,
         high: Option<Arc<RenderImage>>,
+        motion: Motion,
         now: Instant,
     ) {
+        self.motion = motion;
         if self.cover_id.as_deref() != cover_id {
             self.cover_id = cover_id.map(str::to_string);
             self.high = None;
@@ -51,13 +55,15 @@ impl CoverLayers {
             return 0.;
         };
         let elapsed = now.saturating_duration_since(*shown_at);
-        ease_out((elapsed.as_secs_f32() / FADE_DURATION.as_secs_f32()).min(1.))
+        self.motion
+            .timing(FADE_DURATION, Curve::Decelerate)
+            .progress(elapsed)
     }
 
     pub fn is_fading(&self, now: Instant) -> bool {
-        self.high
-            .as_ref()
-            .is_some_and(|(_, shown_at)| now.saturating_duration_since(*shown_at) < FADE_DURATION)
+        self.high.as_ref().is_some_and(|(_, shown_at)| {
+            now.saturating_duration_since(*shown_at) < self.motion.scale(FADE_DURATION)
+        })
     }
 
     pub fn reset(&mut self) {
@@ -81,7 +87,7 @@ pub fn read_layers(
         }
     };
     let (low, high) = (read(160), read(1280));
-    layers.update(cover_id, low, high, now);
+    layers.update(cover_id, low, high, Motion::read(cx), now);
 }
 
 fn render_cover_image(image: &Arc<RenderImage>) -> Img {
@@ -142,6 +148,7 @@ mod tests {
     use gpui_kit::{rems, RenderImage, Styled};
 
     use super::{render_cover_image, CoverLayers};
+    use crate::animation::Motion;
 
     fn make_image() -> Arc<RenderImage> {
         Arc::new(RenderImage::new(Vec::new()))
@@ -152,10 +159,10 @@ mod tests {
         let (old, new) = (make_image(), make_image());
         let mut layers = CoverLayers::default();
         let now = Instant::now();
-        layers.update(Some("a"), Some(old.clone()), None, now);
-        layers.update(Some("b"), None, None, now);
+        layers.update(Some("a"), Some(old.clone()), None, Motion::default(), now);
+        layers.update(Some("b"), None, None, Motion::default(), now);
         assert!(Arc::ptr_eq(layers.low.as_ref().unwrap(), &old));
-        layers.update(Some("b"), Some(new.clone()), None, now);
+        layers.update(Some("b"), Some(new.clone()), None, Motion::default(), now);
         assert!(Arc::ptr_eq(layers.low.as_ref().unwrap(), &new));
     }
 
@@ -163,7 +170,13 @@ mod tests {
     fn a_cover_change_drops_the_high_cover_and_the_next_one_fades_in_over_700_ms() {
         let mut layers = CoverLayers::default();
         let start = Instant::now();
-        layers.update(Some("a"), Some(make_image()), Some(make_image()), start);
+        layers.update(
+            Some("a"),
+            Some(make_image()),
+            Some(make_image()),
+            Motion::default(),
+            start,
+        );
         assert!(layers.is_high_shown());
         assert!(layers.high_opacity(start) < 0.001);
         assert!(layers.is_fading(start));
@@ -171,7 +184,7 @@ mod tests {
         assert!(layers.high_opacity(done) > 0.999);
         assert!(!layers.is_fading(done));
 
-        layers.update(Some("b"), Some(make_image()), None, done);
+        layers.update(Some("b"), Some(make_image()), None, Motion::default(), done);
         assert!(!layers.is_high_shown());
         assert_eq!(layers.high_opacity(done), 0.);
     }
@@ -181,9 +194,21 @@ mod tests {
         let (smaller_image, larger_image) = (make_image(), make_image());
         let mut layers = CoverLayers::default();
         let start = Instant::now();
-        layers.update(Some("a"), None, Some(smaller_image), start);
+        layers.update(
+            Some("a"),
+            None,
+            Some(smaller_image),
+            Motion::default(),
+            start,
+        );
         let done = start + Duration::from_millis(700);
-        layers.update(Some("a"), None, Some(larger_image.clone()), done);
+        layers.update(
+            Some("a"),
+            None,
+            Some(larger_image.clone()),
+            Motion::default(),
+            done,
+        );
         assert!(Arc::ptr_eq(&layers.high.as_ref().unwrap().0, &larger_image));
         assert!(!layers.is_fading(done));
     }
@@ -192,8 +217,14 @@ mod tests {
     fn a_track_without_a_cover_shows_no_cover() {
         let mut layers = CoverLayers::default();
         let now = Instant::now();
-        layers.update(Some("a"), Some(make_image()), Some(make_image()), now);
-        layers.update(None, None, None, now);
+        layers.update(
+            Some("a"),
+            Some(make_image()),
+            Some(make_image()),
+            Motion::default(),
+            now,
+        );
+        layers.update(None, None, None, Motion::default(), now);
         assert!(layers.low.is_none());
         assert!(!layers.is_high_shown());
     }

@@ -11,10 +11,9 @@ mod view;
 use gpui_kit::*;
 
 use super::{AppView, FeedUnseen, ViewSelected};
-use crate::appearance::ease_in_out;
+use crate::animation::{Curve, Transition};
 use crate::backend::AppState;
 use crate::collection::Library;
-use crate::now_playing::Transition;
 use crate::offline::Downloads;
 use crate::playback::Player;
 use crate::redraw::render_cached;
@@ -92,7 +91,7 @@ impl Sidebar {
             is_cramped: adaptive_layout.read(cx).is_cramped(),
             is_peeking: false,
             open_width: default_width(),
-            width: Transition::new(default_width(), WIDTH_DURATION, ease_in_out),
+            width: Transition::new(default_width(), WIDTH_DURATION, Curve::InOut),
             _persist_task: None,
             feed_unseen: feed_unseen.clone(),
             _restore_task: None,

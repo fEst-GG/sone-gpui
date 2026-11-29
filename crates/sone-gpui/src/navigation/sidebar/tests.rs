@@ -8,7 +8,10 @@ use gpui_kit::{
 use serde_json::json;
 use sone_store::{FolderContents, FolderEntry, FolderItem, LibraryStore, Playlist, ROOT_FOLDER_ID};
 
+use tidal_client::settings::MotionSettings;
+
 use super::{render_sidebar, Sidebar};
+use crate::animation::Motion;
 use crate::appearance::DerivedTheme;
 use crate::collection::test_support::{open_library, sync_library};
 use crate::collection::Library;
@@ -188,6 +191,39 @@ fn the_sidebar_collapses_at_once_with_reduced_motion(cx: &mut TestAppContext) {
     cx.simulate_click(toggle, Modifiers::default());
 
     assert_eq!(measure_sidebar_width(cx), 60.);
+}
+
+#[gpui_kit::test]
+fn the_collapse_follows_the_motion_duration(cx: &mut TestAppContext) {
+    cx.update(|cx| Motion::apply(build_settings(500), cx));
+    let (_, cx) = open_sidebar(cx, |_| {});
+    let toggle = cx.debug_bounds("library-collapse").unwrap().center();
+
+    cx.simulate_click(toggle, Modifiers::default());
+    cx.executor().advance_clock(Duration::from_millis(400));
+    let width = measure_sidebar_width(cx);
+    assert!(width > 60. && width < 280., "{width}");
+
+    cx.executor().advance_clock(Duration::from_millis(400));
+    assert_eq!(measure_sidebar_width(cx), 60.);
+}
+
+#[gpui_kit::test]
+fn the_sidebar_collapses_at_once_at_zero_duration(cx: &mut TestAppContext) {
+    cx.update(|cx| Motion::apply(build_settings(0), cx));
+    let (_, cx) = open_sidebar(cx, |_| {});
+    let toggle = cx.debug_bounds("library-collapse").unwrap().center();
+
+    cx.simulate_click(toggle, Modifiers::default());
+
+    assert_eq!(measure_sidebar_width(cx), 60.);
+}
+
+fn build_settings(duration_ms: u32) -> MotionSettings {
+    MotionSettings {
+        duration_ms,
+        ..MotionSettings::default()
+    }
 }
 
 #[gpui_kit::test]

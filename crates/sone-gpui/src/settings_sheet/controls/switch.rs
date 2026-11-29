@@ -5,7 +5,8 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::Handler;
-use crate::appearance::{blend_colors, ease_standard, DerivedTheme};
+use crate::animation::{self, Curve, TimingExt};
+use crate::appearance::{blend_colors, DerivedTheme};
 use crate::appearance::{is_ring_visible, render_focus_ring, use_focus_handle};
 
 const TRACK_WIDTH: f32 = 32.;
@@ -102,9 +103,9 @@ impl RenderOnce for Switch {
                     false => ((on_color, KNOB_ON_LEFT), (off_color, KNOB_OFF_LEFT)),
                 };
                 track
-                    .with_animation(
+                    .with_timing(
                         SharedString::from(format!("{id}-transition-{generation}")),
-                        Animation::new(TRANSITION).with_easing(ease_standard),
+                        animation::Motion::read(cx).timing(TRANSITION, Curve::Standard),
                         move |track, progress| {
                             let color = blend_colors(from.0, to.0, progress);
                             place(track, color, from.1 + (to.1 - from.1) * progress)

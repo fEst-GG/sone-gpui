@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use gpui_kit::*;
 
+use crate::animation::{Curve, Motion, TimingExt};
 use crate::appearance::DerivedTheme;
 use crate::artwork::{lookup_backdrop, render_image, TidalImage};
 
@@ -110,9 +111,9 @@ pub fn render_cover_banner(
                 linear_color_stop(page_edge.alpha(0.), fade_start),
                 linear_color_stop(page_edge, 1.),
             )))
-            .with_animation(
+            .with_timing(
                 SharedString::from(format!("banner-fade-{url}")),
-                Animation::new(Duration::from_millis(300)),
+                Motion::read(cx).timing(Duration::from_millis(300), Curve::Linear),
                 |this, delta| this.opacity(delta),
             ),
     )

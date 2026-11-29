@@ -5,12 +5,13 @@ use gpui_kit::*;
 
 use super::layout::{mask_alpha, RowLayout};
 use super::{Content, MaximizedLyrics, SCROLL_DURATION};
-use crate::appearance::{ease_in_out, DerivedTheme, TypeRole};
+use crate::animation::{Curve, Motion, Transition};
+use crate::appearance::{DerivedTheme, TypeRole};
 use crate::button::Button;
 use crate::empty_state::{EmptySize, EmptyState};
 use crate::lyrics::{read_word_progress, split_rows, WordProgress};
 use crate::motion::SKELETON_MAX_FPS;
-use crate::now_playing::{LineAnimation, Transition};
+use crate::now_playing::LineAnimation;
 
 const SKELETON_WIDTHS: [f32; 7] = [72., 55., 85., 40., 68., 90., 50.];
 const SKELETON_DELAY: f32 = 0.08;
@@ -48,7 +49,7 @@ impl Render for MaximizedLyrics {
                     window.request_animation_frame();
                 }
                 frame
-                    .child(self.render_lines(height, &theme, now))
+                    .child(self.render_lines(height, &theme, Motion::read(cx), now))
                     .into_any_element()
             }
         }
@@ -70,7 +71,7 @@ impl MaximizedLyrics {
         if is_stale {
             let layout = RowLayout::measure(self.lines(), width, line_size, line_height, cx);
             let top = self.active.map_or(0., |index| layout.scroll_top_for(index));
-            self.scroll_top = Transition::new(top, SCROLL_DURATION, ease_in_out);
+            self.scroll_top = Transition::new(top, SCROLL_DURATION, Curve::InOut);
             self.layout = Some(layout);
         }
         let count = self.lines().len();
@@ -90,7 +91,13 @@ impl MaximizedLyrics {
                 .any(|animation| animation.is_running(now))
     }
 
-    fn render_lines(&mut self, height: f32, theme: &DerivedTheme, now: Instant) -> Div {
+    fn render_lines(
+        &mut self,
+        height: f32,
+        theme: &DerivedTheme,
+        motion: Motion,
+        now: Instant,
+    ) -> Div {
         let Some(layout) = &self.layout else {
             return div();
         };
@@ -112,7 +119,7 @@ impl MaximizedLyrics {
         for (index, rows) in layout.rows.iter().enumerate() {
             let look = self.look_of(index, theme);
             if self.animations[index].target() != look {
-                self.animations[index].retarget(look, now);
+                self.animations[index].retarget(look, motion, now);
             }
             let color = self.animations[index].look_at(now).color;
             let weight = match self.active == Some(index) {

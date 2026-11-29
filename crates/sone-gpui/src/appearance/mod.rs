@@ -20,6 +20,7 @@ use gpui_kit::{px, App, Global, SharedString};
 
 pub use color::blend_colors;
 pub use cover_glow::cover_glow;
+pub(crate) use easing::cubic_bezier;
 pub use easing::{ease_drawer, ease_emphasized, ease_in_out, ease_out, ease_standard};
 pub use focus_ring::{is_ring_visible, render_focus_ring, use_focus_handle};
 pub use font::{new_tooltip, open_window, ui_font};

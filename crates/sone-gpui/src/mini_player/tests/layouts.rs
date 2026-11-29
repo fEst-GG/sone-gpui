@@ -1,6 +1,8 @@
 use gpui_kit::{px, size, TestAppContext};
+use tidal_client::settings::MotionSettings;
 
 use super::{open_fixture, play_tracks, toggle, view_of, visual_of};
+use crate::animation::Motion;
 use crate::collection::test_support::wait_until;
 use crate::now_playing::test_support::draw;
 
@@ -146,6 +148,30 @@ fn the_layout_fades_out_and_back_in_when_the_tier_changes(cx: &mut TestAppContex
         .executor()
         .advance_clock(std::time::Duration::from_millis(31));
     visual.run_until_parked();
+    assert_eq!(
+        view.read_with(&visual, |view, _| view.tier_fade.target()),
+        1.
+    );
+}
+
+#[gpui_kit::test]
+fn the_layout_switches_tier_without_a_fade_at_zero_duration(cx: &mut TestAppContext) {
+    let fixture = open_fixture(cx, &[1]);
+    cx.update(|cx| {
+        Motion::apply(
+            MotionSettings {
+                duration_ms: 0,
+                ..MotionSettings::default()
+            },
+            cx,
+        )
+    });
+    toggle(&fixture, cx);
+    let view = view_of(&fixture, cx);
+    let mut visual = visual_of(cx);
+
+    resize(&mut visual, 348., 76.);
+
     assert_eq!(
         view.read_with(&visual, |view, _| view.tier_fade.target()),
         1.

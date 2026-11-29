@@ -4,10 +4,9 @@ use gpui_kit::*;
 use serde_json::json;
 
 use super::Sidebar;
-use crate::appearance::ease_in_out;
+use crate::animation::{Curve, Motion, Transition};
 use crate::collection::Library;
 use crate::navigation::AppView;
-use crate::now_playing::Transition;
 use crate::window_layout::LayoutClass;
 
 pub(super) const COLLAPSED_PREFERENCE: &str = "sidebar-collapsed";
@@ -130,10 +129,8 @@ impl Sidebar {
     pub(super) fn apply_mode(&mut self, cx: &mut Context<Self>) {
         self.sync_panel(cx);
         let width = self.target_width();
-        match cx.reduce_motion() {
-            true => self.width = Transition::new(width, WIDTH_DURATION, ease_in_out),
-            false => self.width.retarget(width, cx.background_executor().now()),
-        }
+        let now = cx.background_executor().now();
+        self.width.retarget(width, Motion::read(cx), now);
         cx.notify();
     }
 
@@ -213,7 +210,7 @@ impl Sidebar {
             self.open_width = clamp_width(width);
         }
         self.sync_panel(cx);
-        self.width = Transition::new(self.target_width(), WIDTH_DURATION, ease_in_out);
+        self.width = Transition::new(self.target_width(), WIDTH_DURATION, Curve::InOut);
         let (collapsed, open_width) = (self.is_collapsed, self.open_width);
         self._persist_task = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(PERSIST_DELAY).await;
@@ -265,7 +262,7 @@ impl Sidebar {
                     Err(e) => log::warn!("[sidebar] {e}"),
                 }
                 this.sync_panel(cx);
-                this.width = Transition::new(this.target_width(), WIDTH_DURATION, ease_in_out);
+                this.width = Transition::new(this.target_width(), WIDTH_DURATION, Curve::InOut);
                 cx.notify();
             })
             .ok();

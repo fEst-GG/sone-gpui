@@ -7,7 +7,8 @@ use std::time::Duration;
 
 use gpui_kit::*;
 
-use crate::appearance::{ease_out, DerivedTheme};
+use crate::animation::{Curve, Motion, TimingExt};
+use crate::appearance::DerivedTheme;
 
 pub use close_button::{CloseButton, ModalHeader};
 
@@ -76,9 +77,9 @@ impl RenderOnce for Modal {
             .styles
             .into_iter()
             .fold(panel, |panel, style| style(panel));
-        let panel = panel.children(self.children).with_animation(
+        let panel = panel.children(self.children).with_timing(
             (ElementId::from(id), "panel"),
-            Animation::new(SLIDE_DURATION).with_easing(ease_out),
+            Motion::read(cx).timing(SLIDE_DURATION, Curve::Decelerate),
             |this, progress| {
                 this.opacity(progress)
                     .relative()
@@ -116,9 +117,9 @@ impl RenderOnce for Modal {
             })
             .child(panel)
             .children(self.overlay)
-            .with_animation(
+            .with_timing(
                 (ElementId::from(id), "backdrop"),
-                Animation::new(FADE_DURATION).with_easing(ease_out),
+                Motion::read(cx).timing(FADE_DURATION, Curve::Decelerate),
                 |this, progress| this.opacity(progress),
             )
     }

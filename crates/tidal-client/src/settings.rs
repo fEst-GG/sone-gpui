@@ -7,6 +7,10 @@ use sone_core::crypto::Crypto;
 use sone_core::SoneError;
 use sone_net::ProxySettings;
 
+mod motion;
+
+pub use motion::{MotionCharacter, MotionSettings};
+
 use crate::embedded_config;
 use crate::tidal_api::AuthTokens;
 
@@ -141,6 +145,8 @@ pub struct Settings {
     pub client_unique_key: String,
     #[serde(default = "defaults::yes")]
     pub offline_device_registration: bool,
+    #[serde(default)]
+    pub motion: MotionSettings,
 }
 
 impl Default for Settings {
@@ -177,6 +183,7 @@ impl Default for Settings {
             unofficial_lyrics_sources: false,
             client_unique_key: String::new(),
             offline_device_registration: true,
+            motion: MotionSettings::default(),
         }
     }
 }

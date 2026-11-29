@@ -19,12 +19,10 @@ mod tab_tests;
 pub(crate) mod test_support;
 #[cfg(test)]
 mod tests;
-mod transition;
 mod view;
 
 pub(crate) use cover_column::parse_vibrant_color;
 pub(crate) use lyrics::{LineAnimation, Look};
 pub(crate) use source_link::resolve_source_view;
 pub use state::{Drawer, DrawerTab};
-pub(crate) use transition::Transition;
 pub use view::{DrawerView, PLAYER_BAR_HEIGHT};

@@ -4,13 +4,14 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::{PlayerBar, COVER_ZOOM_DURATION};
-use crate::appearance::{ease_standard, DerivedTheme, TypeRole};
+use crate::animation::{Curve, Motion, Transition};
+use crate::appearance::{DerivedTheme, TypeRole};
 use crate::artwork::{to_tidal_image_url, ImageKind, TidalImage};
 use crate::library::{
     collect_track_artist_refs, format_display_title, render_ai_badge, render_explicit_badge,
 };
 use crate::navigation::{AppView, ViewSelected};
-use crate::now_playing::{resolve_source_view, Drawer, Transition};
+use crate::now_playing::{resolve_source_view, Drawer};
 use crate::pages::links::render_artist_links;
 
 const COVER_ZOOM_INSET: f32 = 0.05;
@@ -24,7 +25,7 @@ impl PlayerBar {
     ) -> AnyElement {
         let player = self.player.read(cx);
         let Some(track) = player.current_track() else {
-            self.cover_zoom = Transition::new(0., COVER_ZOOM_DURATION, ease_standard);
+            self.cover_zoom = Transition::new(0., COVER_ZOOM_DURATION, Curve::Standard);
             return div().into_any_element();
         };
         let drawer = Drawer::global(cx);
@@ -60,8 +61,11 @@ impl PlayerBar {
                     .cursor_pointer()
                     .on_click(move |_, _, cx| drawer.update(cx, |drawer, cx| drawer.toggle(cx)))
                     .on_hover(cx.listener(|this, is_hovered: &bool, _, cx| {
-                        this.cover_zoom
-                            .retarget(f32::from(u8::from(*is_hovered)), Instant::now());
+                        this.cover_zoom.retarget(
+                            f32::from(u8::from(*is_hovered)),
+                            Motion::read(cx),
+                            Instant::now(),
+                        );
                         cx.notify();
                     }))
                     .rounded_md()

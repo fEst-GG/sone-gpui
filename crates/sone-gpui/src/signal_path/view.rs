@@ -5,9 +5,9 @@ use gpui_kit::*;
 use super::diagram::render_diagram;
 use super::flow::{signal_summary, Verdict};
 use super::model::SignalPathPanel;
-use crate::appearance::{ease_emphasized, DerivedTheme};
+use crate::animation::{Curve, Motion, Transition};
+use crate::appearance::DerivedTheme;
 use crate::modal::{CloseButton, Modal};
-use crate::now_playing::Transition;
 use crate::playback::Player;
 
 pub const GREEN: u32 = 0x4ade80;
@@ -40,7 +40,8 @@ impl SignalPathView {
                             true => EXPANDED_WIDTH,
                             false => COMPACT_WIDTH,
                         };
-                        this.width.retarget(target, Instant::now());
+                        this.width
+                            .retarget(target, Motion::read(cx), Instant::now());
                     }
                     cx.notify();
                 }),
@@ -48,7 +49,7 @@ impl SignalPathView {
             ],
             player,
             panel,
-            width: Transition::new(COMPACT_WIDTH, WIDTH_DURATION, ease_emphasized),
+            width: Transition::new(COMPACT_WIDTH, WIDTH_DURATION, Curve::Emphasized),
             is_expanded: false,
         }
     }

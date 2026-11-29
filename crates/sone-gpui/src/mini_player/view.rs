@@ -9,10 +9,10 @@ use super::layout::Metrics;
 use super::progress::MiniProgress;
 use super::volume::MiniVolume;
 use super::MiniPlayer;
-use crate::appearance::{blend_colors, ease_standard};
+use crate::animation::{Curve, Motion, Transition};
+use crate::appearance::blend_colors;
 use crate::artwork::ArtworkCache;
 use crate::collection::Library;
-use crate::now_playing::Transition;
 use crate::pages::measure::MeasuredSize;
 use crate::playback::Player;
 use crate::shell::pointer_exit::render_pointer_exit_listener;
@@ -83,7 +83,7 @@ impl MiniView {
             ],
             volume,
             progress,
-            overlay: Transition::new(0., INSET_DURATION, ease_standard),
+            overlay: Transition::new(0., INSET_DURATION, Curve::Standard),
             error: None,
             last_error_id: Toaster::global(cx)
                 .read(cx)
@@ -92,11 +92,11 @@ impl MiniView {
             error_task: None,
             player,
             focus_handle,
-            chrome: Transition::new(0., CHROME_DURATION, ease_standard),
-            inset: Transition::new(0., INSET_DURATION, ease_standard),
-            tier_fade: Transition::new(1., CHROME_DURATION, ease_standard),
+            chrome: Transition::new(0., CHROME_DURATION, Curve::Standard),
+            inset: Transition::new(0., INSET_DURATION, Curve::Standard),
+            tier_fade: Transition::new(1., CHROME_DURATION, Curve::Standard),
             tier: Tier::Compact,
-            tint: Transition::new(1., TINT_DURATION, ease_standard),
+            tint: Transition::new(1., TINT_DURATION, Curve::Standard),
             tint_from: tint,
             tint_to: tint,
             fade_task: None,
@@ -106,8 +106,8 @@ impl MiniView {
 
     fn follow_hover(&mut self, is_hovered: bool, cx: &mut Context<Self>) {
         let (now, target) = (Instant::now(), f32::from(u8::from(is_hovered)));
-        self.chrome.retarget(target, now);
-        self.inset.retarget(target, now);
+        self.chrome.retarget(target, Motion::read(cx), now);
+        self.inset.retarget(target, Motion::read(cx), now);
         cx.notify();
     }
 
@@ -141,23 +141,28 @@ impl MiniView {
             return;
         }
         self.tier = tier;
-        self.tier_fade = Transition::new(0., CHROME_DURATION, ease_standard);
+        if Motion::read(cx).duration().is_zero() {
+            self.tier_fade = Transition::new(1., CHROME_DURATION, Curve::Standard);
+            return;
+        }
+        self.tier_fade = Transition::new(0., CHROME_DURATION, Curve::Standard);
         self.fade_task = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(TIER_FADE_DELAY).await;
             this.update(cx, |this, cx| {
-                this.tier_fade.retarget(1., Instant::now());
+                this.tier_fade
+                    .retarget(1., Motion::read(cx), Instant::now());
                 cx.notify();
             })
             .ok();
         }));
     }
 
-    fn follow_tint(&mut self, target: Rgba, now: Instant) -> Rgba {
+    fn follow_tint(&mut self, target: Rgba, motion: Motion, now: Instant) -> Rgba {
         if target != self.tint_to {
             self.tint_from = blend_colors(self.tint_from, self.tint_to, self.tint.value(now));
             self.tint_to = target;
-            self.tint = Transition::new(0., TINT_DURATION, ease_standard);
-            self.tint.retarget(1., now);
+            self.tint = Transition::new(0., TINT_DURATION, Curve::Standard);
+            self.tint.retarget(1., motion, now);
         }
         blend_colors(self.tint_from, self.tint_to, self.tint.value(now))
     }
@@ -195,7 +200,7 @@ impl Render for MiniView {
         self.follow_tier(tier, cx);
         let track = self.player.read(cx).current_track().cloned();
         let colors = VibrantColors::for_track(track.as_ref());
-        let tint = self.follow_tint(colors.tint, now);
+        let tint = self.follow_tint(colors.tint, Motion::read(cx), now);
         let (chrome, inset) = (self.chrome.value(now), self.inset.value(now));
         let is_animating = [
             &self.chrome,

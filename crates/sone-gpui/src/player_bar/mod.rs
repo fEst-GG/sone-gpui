@@ -15,14 +15,15 @@ use std::time::Duration;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
-use crate::appearance::{ease_standard, DerivedTheme};
+use crate::animation::{Curve, Transition};
+use crate::appearance::DerivedTheme;
 use crate::collection::{HeartButton, HeartTarget, Library};
 use crate::icon_button::IconButton;
 use crate::maximized_player::MaximizedPlayer;
 use crate::menu::{new_more_button, MenuTarget, TrackTarget};
 use crate::mini_player::MiniPlayer;
 use crate::navigation::ViewSelected;
-use crate::now_playing::{Drawer, DrawerTab, Transition, PLAYER_BAR_HEIGHT};
+use crate::now_playing::{Drawer, DrawerTab, PLAYER_BAR_HEIGHT};
 use crate::pages::measure::MeasuredBounds;
 use crate::pages::CurrentUser;
 use crate::playback::Player;
@@ -76,7 +77,7 @@ impl PlayerBar {
             transport: cx
                 .new(|cx| TransportControls::new(player.clone(), TransportStyle::PLAYER_BAR, cx)),
             player,
-            cover_zoom: Transition::new(0., COVER_ZOOM_DURATION, ease_standard),
+            cover_zoom: Transition::new(0., COVER_ZOOM_DURATION, Curve::Standard),
             _player_observation: player_observation,
             _library_observation: library_observation,
             _drawer_observation: drawer_observation,
