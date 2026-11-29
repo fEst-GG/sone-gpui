@@ -8,7 +8,7 @@ use crate::collection::Library;
 use crate::playback::{GaplessSettings, PlaybackSource, Player};
 use crate::tv::TvShell;
 
-fn open_now_playing(
+pub(super) fn open_now_playing(
     cx: &mut TestAppContext,
 ) -> (
     HeldStreams,
@@ -24,7 +24,7 @@ fn open_now_playing(
     (streams, shell, player, cx)
 }
 
-fn focus(shell: &Entity<TvShell>, id: &'static str, cx: &mut VisualTestContext) {
+pub(super) fn focus(shell: &Entity<TvShell>, id: &'static str, cx: &mut VisualTestContext) {
     shell.update(cx, |shell, _| shell.ring.focus(Some(id.into())));
     press(cx, "");
 }

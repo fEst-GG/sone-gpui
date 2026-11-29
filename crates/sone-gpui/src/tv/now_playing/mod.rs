@@ -1,3 +1,4 @@
+mod actions;
 mod controls;
 mod queue;
 
@@ -5,15 +6,15 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use tidal_client::tidal_api::TidalTrack;
 
-use self::controls::{add_arrow_steps, render_bar, render_toggle, render_transport};
+use self::controls::{add_arrow_steps, render_bar, render_transport};
 use self::queue::render_queue;
 use super::button::{render_button, ButtonStyle};
 use super::focus::FocusRing;
-use super::keys::{MediaCommand, SEEK_STEP_SECS, VOLUME_STEP};
+use super::keys::{MediaCommand, SEEK_STEP_SECS};
 use super::TvRequest;
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::artwork::{to_tidal_image_url, ImageKind, TidalImage};
-use crate::collection::{HeartTarget, Library};
+use crate::collection::Library;
 use crate::format::format_time;
 use crate::library::{format_artist_names, track_cover_id};
 use crate::now_playing::lyrics::LyricsView;
@@ -98,74 +99,6 @@ impl TvNowPlaying {
                 frame.child(TidalImage::new(cover_url, ImageKind::Album).rounded(px(12.)))
             }
         }
-    }
-
-    fn render_actions(
-        &self,
-        track: &TidalTrack,
-        theme: &DerivedTheme,
-        cx: &mut Context<Self>,
-    ) -> Div {
-        let heart = HeartTarget::for_track(track);
-        let like_icon = match heart.is_favorite(cx) {
-            true => "icons/heart-filled.svg",
-            false => "icons/heart.svg",
-        };
-        let like_button = render_toggle(
-            &self.ring,
-            "tv-like",
-            like_icon,
-            heart.is_favorite(cx),
-            theme,
-        )
-        .scroller(&self.scroll)
-        .on_press(move |_, cx| heart.toggle(cx));
-        let entity = cx.entity().downgrade();
-        let lyrics_button = render_toggle(
-            &self.ring,
-            "tv-lyrics-toggle",
-            "icons/mic-vocal.svg",
-            self.lyrics.is_some(),
-            theme,
-        )
-        .scroller(&self.scroll)
-        .on_press(move |_, cx| {
-            entity
-                .update(cx, |screen, cx| screen.toggle_lyrics(cx))
-                .ok();
-        });
-        div()
-            .flex()
-            .items_center()
-            .gap_4()
-            .child(like_button)
-            .child(lyrics_button)
-    }
-
-    fn render_volume(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> Option<Div> {
-        let player = self.player.read(cx);
-        if player.is_bit_perfect() {
-            return None;
-        }
-        let volume_bar = add_arrow_steps(
-            render_bar(&self.ring, "tv-volume", player.volume(), theme),
-            &self.player,
-            MediaCommand::VolumeBy,
-            VOLUME_STEP,
-        )
-        .scroller(&self.scroll);
-        let icon = svg()
-            .path("icons/volume-2.svg")
-            .size(px(24.))
-            .text_color(theme.text_muted);
-        Some(
-            div()
-                .flex()
-                .items_center()
-                .gap_4()
-                .child(icon)
-                .child(div().w(px(320.)).child(volume_bar)),
-        )
     }
 
     fn render_track(

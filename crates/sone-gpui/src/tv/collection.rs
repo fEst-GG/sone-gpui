@@ -156,7 +156,7 @@ impl Render for TvCollection {
             });
             let prefix = format!("tv-collection-{}", filter.label().to_lowercase());
             row.cards
-                .render(&self.ring, &prefix, &self.scroll, false, on_press, &theme)
+                .render(&self.ring, &prefix, &self.scroll, false, on_press, cx)
         });
         let is_empty = self.rows.is_empty() && !self.is_loading;
         div()

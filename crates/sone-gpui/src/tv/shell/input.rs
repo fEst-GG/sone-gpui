@@ -2,9 +2,10 @@ use gpui_kit::*;
 
 use super::TvShell;
 use crate::shortcuts;
-use crate::tv::keys::{resolve_key, TvKey};
+use crate::tv::focus::Direction;
+use crate::tv::keys::{resolve_key, MediaCommand, TvKey, SEEK_STEP_SECS};
 use crate::tv::media::run_media;
-use crate::video::VideoPlayer;
+use crate::tv::menu::open_focused_menu;
 
 impl TvShell {
     pub(super) fn handle_key(
@@ -33,10 +34,22 @@ impl TvShell {
                     cx.notify();
                 }
             }
+            TvKey::Move(direction @ (Direction::Left | Direction::Right))
+                if shortcuts::find_topmost_video(cx).is_some() =>
+            {
+                let step = match direction {
+                    Direction::Left => -SEEK_STEP_SECS,
+                    _ => SEEK_STEP_SECS,
+                };
+                run_media(MediaCommand::SeekBy(step), &self.player, window, cx);
+            }
+            TvKey::Menu if !is_covered => {
+                if !open_focused_menu(&self.ring, window, cx) && self.is_now_playing_open {
+                    self.open_track_menu(window, cx);
+                }
+            }
             TvKey::Press if is_covered => {
-                if let Some(video) =
-                    VideoPlayer::try_global(cx).filter(|video| video.read(cx).is_open())
-                {
+                if let Some(video) = shortcuts::find_topmost_video(cx) {
                     video.update(cx, |video, cx| video.toggle_play(cx));
                 }
             }
@@ -49,7 +62,7 @@ impl TvShell {
             }
             TvKey::Back => self.go_back(window, cx),
             TvKey::Media(command) => run_media(command, &self.player, window, cx),
-            TvKey::Move(_) | TvKey::HeldRepeat => {}
+            TvKey::Move(_) | TvKey::Menu | TvKey::HeldRepeat => {}
         }
     }
 }

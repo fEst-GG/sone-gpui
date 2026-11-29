@@ -15,7 +15,7 @@ mod tests;
 pub use action::{ActionId, ESCAPE, REGISTRY};
 pub use bindings::{BindingError, Bindings};
 pub use combo::KeyCombo;
-pub use dismiss::{dismiss_overlay, dismiss_topmost, has_overlay};
+pub use dismiss::{dismiss_overlay, dismiss_topmost, find_topmost_video, has_overlay};
 pub use dispatch::{resolve, run};
 pub use keystroke::parse_keystroke;
 

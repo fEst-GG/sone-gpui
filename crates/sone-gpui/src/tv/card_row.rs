@@ -11,6 +11,7 @@ use crate::artwork::{ImageKind, TidalImage};
 use crate::pages::cards::{card_content, CardOptions};
 use crate::pages::item::{self, ItemAction};
 use crate::pages::media_card::{CardContent, CardShape};
+use crate::pages::menu_target::build_menu_target;
 use crate::pages::play::find_start_index;
 use crate::pages::PageScroll;
 use crate::pages::{collect_row_tracks, play_row_track, resolve_section_hint, CurrentUser};
@@ -106,8 +107,9 @@ impl CardRow {
         page_scroll: &ScrollHandle,
         is_default: bool,
         on_press: CardPressHandler,
-        theme: &DerivedTheme,
+        cx: &App,
     ) -> Div {
+        let theme = DerivedTheme::global(cx);
         let cards = self.cards.iter().enumerate().map(|(index, card)| {
             let on_press = on_press.clone();
             FocusTarget::new(
@@ -117,6 +119,11 @@ impl CardRow {
             )
             .group(id_prefix.to_string())
             .with_group_memory()
+            .menu(build_menu_target(
+                &self.items[index],
+                self.hint.as_deref(),
+                cx,
+            ))
             .scroller(&self.scroll)
             .scroller(page_scroll)
             .with_default(is_default && index == 0)

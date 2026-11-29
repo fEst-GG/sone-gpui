@@ -6,6 +6,7 @@ use super::focus::{FocusRing, FocusTarget};
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::format::format_time;
 use crate::library::{format_artist_names, format_display_title};
+use crate::menu::{MenuTarget, TrackTarget};
 
 const ROW_HEIGHT_PX: f32 = 64.;
 
@@ -66,7 +67,13 @@ pub fn render_track_row(
                 .text_color(theme.text_muted)
                 .child(format_time(track.duration as f32)),
         );
-    FocusTarget::new(ring, id, content).group("tv-tracks")
+    let menu = MenuTarget::Track(Box::new(TrackTarget {
+        track: track.clone(),
+        playlist: None,
+    }));
+    FocusTarget::new(ring, id, content)
+        .group("tv-tracks")
+        .menu(Some(menu))
 }
 
 pub fn render_track_column(rows: impl IntoIterator<Item = FocusTarget>) -> Div {

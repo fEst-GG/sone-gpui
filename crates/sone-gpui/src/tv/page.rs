@@ -158,7 +158,7 @@ impl TvPage {
                     &self.scroll,
                     row_index == 0,
                     on_press,
-                    theme,
+                    cx,
                 )
             }
         });

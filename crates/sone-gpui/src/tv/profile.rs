@@ -115,7 +115,7 @@ impl Render for TvProfile {
                         &self.scroll,
                         true,
                         on_press,
-                        &theme,
+                        cx,
                     )
                 });
                 div()

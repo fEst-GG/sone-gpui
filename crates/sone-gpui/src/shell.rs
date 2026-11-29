@@ -91,7 +91,9 @@ impl Layout {
         });
         let menu_subscription =
             cx.subscribe(&MenuHost::global(cx), |this, _, ViewSelected(view), cx| {
-                this.navigate(view.clone(), cx);
+                if !TvMode::global(cx).read(cx).is_on() {
+                    this.navigate(view.clone(), cx);
+                }
             });
         let library_subscription = cx.subscribe(&Library::global(cx), |this, _, change, cx| {
             this.leave_removed_view(change, cx);

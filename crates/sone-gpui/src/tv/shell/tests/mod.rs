@@ -2,6 +2,7 @@ mod browsing;
 mod library;
 mod navigation;
 mod now_playing;
+mod overlays;
 mod pages;
 mod playing;
 mod window;
@@ -15,6 +16,7 @@ use serde_json::{json, Value};
 
 use super::TvShell;
 use crate::collection::test_support::{connect_library, wait_until};
+use crate::menu::MenuHost;
 use crate::pages::test_support::open_player;
 use crate::pages::HomeFeedCache;
 use crate::playback::Player;
@@ -25,8 +27,12 @@ struct Harness {
 }
 
 impl Render for Harness {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div().size_full().child(self.shell.clone())
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .relative()
+            .size_full()
+            .child(self.shell.clone())
+            .child(MenuHost::global(cx))
     }
 }
 

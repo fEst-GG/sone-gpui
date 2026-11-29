@@ -10,6 +10,7 @@ pub enum TvKey {
     Move(Direction),
     Press,
     Back,
+    Menu,
     Media(MediaCommand),
     HeldRepeat,
 }
@@ -43,6 +44,7 @@ pub fn resolve_key(keystroke: &Keystroke, is_held: bool) -> Option<TvKey> {
         "right" => TvKey::Move(Direction::Right),
         "enter" => TvKey::Press,
         "escape" | "backspace" | "back" => TvKey::Back,
+        "menu" => TvKey::Menu,
         name => TvKey::Media(resolve_media_key(name)?),
     };
     let is_repeatable = match key {
@@ -91,6 +93,7 @@ mod tests {
             ("escape", Some(TvKey::Back)),
             ("backspace", Some(TvKey::Back)),
             ("back", Some(TvKey::Back)),
+            ("menu", Some(TvKey::Menu)),
             ("shift-down", Some(TvKey::Move(Direction::Down))),
             (
                 "xf86audioplay",
@@ -122,6 +125,7 @@ mod tests {
             ),
             ("enter", TvKey::HeldRepeat),
             ("escape", TvKey::HeldRepeat),
+            ("menu", TvKey::HeldRepeat),
             ("xf86audioplay", TvKey::HeldRepeat),
             ("xf86audionext", TvKey::HeldRepeat),
         ];

@@ -8,6 +8,7 @@ mod home;
 mod item_screen;
 mod keys;
 mod media;
+mod menu;
 mod mode;
 mod now_playing;
 mod page;

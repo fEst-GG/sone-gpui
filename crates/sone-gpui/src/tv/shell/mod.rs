@@ -1,4 +1,5 @@
 mod input;
+mod mini_bar;
 mod rail;
 #[cfg(test)]
 mod tests;
@@ -17,9 +18,12 @@ use super::profile::TvProfile;
 use super::track_list::{resolve_track_target, TvTrackList};
 use super::TvRequest;
 use crate::appearance::DerivedTheme;
-use crate::navigation::AppView;
+use crate::menu::{MenuAnchor, MenuHost, MenuTarget, TrackTarget};
+use crate::navigation::{AppView, ViewSelected};
 use crate::pages::explore::EXPLORE_PATH;
 use crate::playback::Player;
+use crate::shortcuts;
+use crate::video::VideoPlayer;
 
 const RAIL_WIDTH_PX: f32 = 240.;
 
@@ -40,7 +44,8 @@ pub struct TvShell {
     is_now_playing_open: bool,
     now_playing_saved_focus: Option<SharedString>,
     needs_focus: bool,
-    _subscriptions: [Subscription; 2],
+    is_video_open: bool,
+    _subscriptions: Vec<Subscription>,
 }
 
 impl TvShell {
@@ -48,14 +53,23 @@ impl TvShell {
         let ring = FocusRing::default();
         let home = cx.new(|cx| TvHome::new(player.clone(), ring.clone(), cx));
         let now_playing = cx.new(|cx| TvNowPlaying::new(player.clone(), ring.clone(), cx));
-        let subscriptions = [
+        let mut subscriptions = vec![
             cx.subscribe(&home, |this, _, request, cx| {
                 this.handle_request(request, cx)
             }),
             cx.subscribe(&now_playing, |this, _, request, cx| {
                 this.handle_request(request, cx)
             }),
+            cx.subscribe(&MenuHost::global(cx), |this, _, ViewSelected(view), cx| {
+                this.open(view.clone(), cx)
+            }),
+            cx.observe(&player, |_, _, cx| cx.notify()),
         ];
+        let video = VideoPlayer::try_global(cx);
+        let is_video_open = video.as_ref().is_some_and(|video| video.read(cx).is_open());
+        if let Some(video) = video {
+            subscriptions.push(cx.observe(&video, Self::maximize_new_video));
+        }
         Self {
             player,
             ring,
@@ -66,8 +80,31 @@ impl TvShell {
             is_now_playing_open: false,
             now_playing_saved_focus: None,
             needs_focus: true,
+            is_video_open,
             _subscriptions: subscriptions,
         }
+    }
+
+    fn open_track_menu(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let (Some(track), Some(bounds)) = (
+            self.player.read(cx).current_track().cloned(),
+            self.ring.current_bounds(),
+        ) else {
+            return;
+        };
+        let target = MenuTarget::Track(Box::new(TrackTarget {
+            track,
+            playlist: None,
+        }));
+        MenuHost::open(target, MenuAnchor::Button(bounds), window, cx);
+    }
+
+    fn maximize_new_video(&mut self, video: Entity<VideoPlayer>, cx: &mut Context<Self>) {
+        let is_open = video.read(cx).is_open();
+        if is_open && !self.is_video_open {
+            video.update(cx, |video, cx| video.set_maximized(true, cx));
+        }
+        self.is_video_open = is_open;
     }
 
     fn handle_request(&mut self, request: &TvRequest, cx: &mut Context<Self>) {
@@ -140,7 +177,11 @@ impl TvShell {
     }
 
     fn go_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if crate::shortcuts::dismiss_overlay(window, cx) {
+        if let Some(video) = shortcuts::find_topmost_video(cx) {
+            video.update(cx, |video, cx| video.close(cx));
+            return;
+        }
+        if shortcuts::dismiss_overlay(window, cx) {
             return;
         }
         if self.is_now_playing_open {
@@ -241,7 +282,10 @@ impl Render for TvShell {
                     .bottom_0()
                     .right_0()
                     .left(px(RAIL_WIDTH_PX))
-                    .child(self.render_screen()),
+                    .flex()
+                    .flex_col()
+                    .child(div().flex_1().min_h_0().child(self.render_screen()))
+                    .children(self.render_mini_bar(&theme, cx)),
             )
             .child(self.render_rail(&theme, cx))
             .child(self.ring.render_frame_end())

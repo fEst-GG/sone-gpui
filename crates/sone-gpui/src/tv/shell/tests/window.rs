@@ -1,7 +1,9 @@
-use gpui_kit::{px, size, AppContext, Bounds, Pixels, TestAppContext, VisualTestContext};
+use gpui_kit::{px, size, AppContext, Bounds, Entity, Pixels, TestAppContext, VisualTestContext};
 
 use crate::collection::test_support::connect_library;
 use crate::deep_link::DeepLinks;
+use crate::menu::MenuHost;
+use crate::navigation::{AppView, ViewSelected};
 use crate::pages::test_support::click;
 use crate::playback::Player;
 use crate::settings::AppSettings;
@@ -88,4 +90,26 @@ fn leaving_tv_mode_keeps_the_fullscreen_the_user_chose(cx: &mut TestAppContext) 
 
     assert!(!is_tv_shown(cx));
     assert!(cx.update(|window, _| window.is_fullscreen()));
+}
+
+#[gpui_kit::test]
+fn a_page_chosen_from_a_menu_in_tv_mode_leaves_the_desktop_where_it_was(cx: &mut TestAppContext) {
+    let cx = open_root(cx);
+    let read_view = |root: &Entity<RootView>, cx: &mut VisualTestContext| {
+        root.read_with(cx, |root, cx| {
+            root.layout().unwrap().read(cx).current_view().clone()
+        })
+    };
+    let root = cx.update(|window, _| window.root::<RootView>().flatten().unwrap());
+    let desktop_view = read_view(&root, cx);
+    cx.update(|_, cx| TvMode::global(cx).update(cx, |mode, cx| mode.set_on(true, cx)));
+    let album = AppView::Album {
+        album_id: 2,
+        title: "Album 2".into(),
+    };
+
+    cx.update(|_, cx| MenuHost::global(cx).update(cx, |_, cx| cx.emit(ViewSelected(album))));
+    draw(cx);
+
+    assert_eq!(read_view(&root, cx), desktop_view);
 }

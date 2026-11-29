@@ -213,14 +213,7 @@ impl TvHome {
             });
             let is_default = row_index == 0 && self.quick_access.is_none();
             let prefix = format!("tv-home-{row_index}");
-            row.render(
-                &self.ring,
-                &prefix,
-                &self.scroll,
-                is_default,
-                on_press,
-                theme,
-            )
+            row.render(&self.ring, &prefix, &self.scroll, is_default, on_press, cx)
         });
         div()
             .flex()

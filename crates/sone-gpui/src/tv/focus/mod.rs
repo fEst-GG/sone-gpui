@@ -9,6 +9,8 @@ use std::rc::Rc;
 
 use gpui_kit::*;
 
+use crate::menu::MenuTarget;
+
 pub use geometry::Direction;
 use geometry::{calculate_reveal_offset, is_beside, pick_next};
 pub use target::FocusTarget;
@@ -27,6 +29,7 @@ struct Target {
     is_default: bool,
     on_press: Option<PressHandler>,
     on_arrow: Option<ArrowHandler>,
+    menu: Option<MenuTarget>,
 }
 
 #[derive(Default)]
@@ -185,6 +188,16 @@ impl FocusRing {
         let id = next_target.id.clone();
         state.set_current(id);
         true
+    }
+
+    pub fn current_bounds(&self) -> Option<Bounds<Pixels>> {
+        self.0.borrow().current_target().map(|target| target.bounds)
+    }
+
+    pub fn current_menu(&self) -> Option<(MenuTarget, Bounds<Pixels>)> {
+        let state = self.0.borrow();
+        let target = state.current_target()?;
+        Some((target.menu.clone()?, target.bounds))
     }
 
     pub fn arrow_handler(&self) -> Option<ArrowHandler> {

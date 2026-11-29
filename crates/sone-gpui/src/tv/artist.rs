@@ -236,7 +236,7 @@ impl TvArtist {
                 &self.scroll,
                 false,
                 on_press,
-                theme,
+                cx,
             )
         });
         div()

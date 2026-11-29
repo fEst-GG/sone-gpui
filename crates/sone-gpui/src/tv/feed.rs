@@ -134,7 +134,7 @@ impl Render for TvFeed {
                             &self.scroll,
                             row_index == 0,
                             on_press,
-                            &theme,
+                            cx,
                         )
                     }))
             }

@@ -5,6 +5,7 @@ use gpui_kit::*;
 
 use super::{ArrowHandler, Direction, FocusRing, PressHandler, Target};
 use crate::appearance::DerivedTheme;
+use crate::menu::MenuTarget;
 
 const RING_WIDTH_PX: f32 = 3.;
 const RING_GAP_PX: f32 = 3.;
@@ -22,6 +23,7 @@ pub struct FocusTarget {
     radius: Pixels,
     on_press: Option<PressHandler>,
     on_arrow: Option<ArrowHandler>,
+    menu: Option<MenuTarget>,
     child: AnyElement,
 }
 
@@ -39,6 +41,7 @@ impl FocusTarget {
             radius: px(8.),
             on_press: None,
             on_arrow: None,
+            menu: None,
             child: child.into_any_element(),
         }
     }
@@ -50,6 +53,11 @@ impl FocusTarget {
 
     pub fn with_group_memory(mut self) -> Self {
         self.is_group_remembered = true;
+        self
+    }
+
+    pub fn menu(mut self, menu: Option<MenuTarget>) -> Self {
+        self.menu = menu;
         self
     }
 
@@ -112,6 +120,7 @@ impl RenderOnce for FocusTarget {
             radius,
             on_press,
             on_arrow,
+            menu,
             child,
         } = self;
         let probe = canvas(
@@ -127,6 +136,7 @@ impl RenderOnce for FocusTarget {
                     is_default,
                     on_press,
                     on_arrow,
+                    menu,
                 });
             },
             |_, _, _, _| {},

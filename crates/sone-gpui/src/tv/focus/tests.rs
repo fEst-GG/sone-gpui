@@ -123,6 +123,7 @@ fn register(ring: &FocusRing, specs: Vec<Spec>) {
             is_default: false,
             on_press: None,
             on_arrow: None,
+            menu: None,
         });
     }
 }

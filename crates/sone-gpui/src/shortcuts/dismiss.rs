@@ -47,6 +47,13 @@ pub fn has_overlay(cx: &App) -> bool {
     find_overlay(cx).is_some()
 }
 
+pub fn find_topmost_video(cx: &App) -> Option<Entity<VideoPlayer>> {
+    match find_overlay(cx)? {
+        Overlay::Video(video) => Some(video),
+        _ => None,
+    }
+}
+
 pub fn dismiss_overlay(window: &mut Window, cx: &mut App) -> bool {
     let Some(overlay) = find_overlay(cx) else {
         return false;
