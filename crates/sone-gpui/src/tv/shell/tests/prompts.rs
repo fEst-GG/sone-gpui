@@ -170,3 +170,17 @@ fn the_menu_key_does_nothing_over_a_prompt(cx: &mut TestAppContext) {
 
     assert!(!cx.update(|_, cx| MenuHost::global(cx).read(cx).is_open()));
 }
+
+#[gpui_kit::test]
+fn an_opened_prompt_shows_its_focus_ring_without_a_key_press(cx: &mut TestAppContext) {
+    let (_server, shell, cx) = open_tv_with_prompts(cx);
+    let draft = PlaylistDraft::New {
+        track_ids: Vec::new(),
+        folder_id: None,
+    };
+
+    cx.update(|window, cx| MenuHost::open_playlist_dialog(draft, window, cx));
+
+    assert_eq!(read_focus(&shell, cx).as_deref(), Some("tv-key-a"));
+    assert!(cx.debug_bounds("tv-focus-ring").is_some());
+}

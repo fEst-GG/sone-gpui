@@ -173,3 +173,14 @@ fn a_search_view_with_a_query_searches_it(cx: &mut TestAppContext) {
     press(cx, "left");
     assert_eq!(read_focus(&shell, cx).as_deref(), Some("tv-rail-search"));
 }
+
+#[gpui_kit::test]
+fn search_opened_from_the_rail_shows_its_focus_ring_without_a_key_press(cx: &mut TestAppContext) {
+    let (shell, _, cx) = open_tv(cx, vec![]);
+    press(cx, "left down down down down");
+
+    cx.simulate_keystrokes("enter");
+
+    assert_eq!(read_focus(&shell, cx).as_deref(), Some("tv-key-a"));
+    assert!(cx.debug_bounds("tv-focus-ring").is_some());
+}

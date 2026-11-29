@@ -10,6 +10,7 @@ use std::rc::Rc;
 use gpui_kit::*;
 
 use crate::menu::MenuTarget;
+use crate::redraw::notify_after_draw;
 
 pub use geometry::Direction;
 use geometry::{calculate_reveal_offset, is_beside, pick_next};
@@ -250,7 +251,7 @@ impl FocusRing {
     pub fn render_frame_end(&self) -> impl IntoElement {
         let ring = self.clone();
         canvas(
-            move |_, window, _| {
+            move |_, window, cx| {
                 let mut state = ring.0.borrow_mut();
                 if state.current_target().is_some() {
                     return;
@@ -262,7 +263,7 @@ impl FocusRing {
                     .map(|target| target.id.clone());
                 if let Some(id) = fallback {
                     state.set_current(id);
-                    window.refresh();
+                    notify_after_draw(window, cx);
                 }
             },
             |_, _, _, _| {},

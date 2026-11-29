@@ -208,6 +208,9 @@ impl Render for TvPrompt {
                 let field = div()
                     .debug_selector(|| "tv-prompt-text".into())
                     .text_size(px(32.))
+                    .pb_2()
+                    .border_b_2()
+                    .border_color(theme.text_muted)
                     .child(self.text.clone());
                 let keyboard = render_keyboard(&self.ring, &self.scroll, on_edit, &theme);
                 div().flex().flex_col().gap_6().child(field).child(keyboard)
