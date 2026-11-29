@@ -37,6 +37,7 @@ const LABEL_REVEAL_SEGMENT: Segment = Segment {
     start: 0.7,
     end: 1.,
 };
+const PANEL_VEIL_PEAK_OPACITY: f32 = 0.6;
 
 #[derive(Clone, Copy)]
 pub(super) struct HeldMode {
@@ -69,6 +70,11 @@ impl Sidebar {
 
     pub fn is_visible(&self, now: Instant) -> bool {
         self.width.value(now) > 0.
+    }
+
+    #[cfg(test)]
+    pub(crate) fn panel_veil_opacity(&self, now: Instant) -> f32 {
+        self.panel_veil.value(now)
     }
 
     pub(super) fn render_slot(
@@ -218,7 +224,8 @@ impl Sidebar {
             ..veil_timing
         };
         self.held_mode = Some(previous_mode);
-        self.panel_veil.retarget_with(1., veil_timing, now);
+        self.panel_veil
+            .retarget_with(PANEL_VEIL_PEAK_OPACITY, veil_timing, now);
         if !previous_mode.mode.is_rail() && !self.is_compact() {
             self.nav_veil.retarget_with(1., veil_timing, now);
         }

@@ -257,3 +257,22 @@ fn a_cramped_height_veils_the_sidebar_panel_for_a_moment(cx: &mut TestAppContext
     assert!(cx.debug_bounds("sidebar-panel-veil").is_none());
     assert_eq!(measure_width(cx, "sidebar"), Some(280.));
 }
+
+#[gpui_kit::test]
+fn narrow_to_rail_dims_the_panel_without_blacking_it_out(cx: &mut TestAppContext) {
+    let (layout, cx) = open_layout_at(cx, 1000., make_settings(500));
+
+    jump_to(cx, 820.);
+    let mut peak: f32 = 0.;
+    for _ in 0..40 {
+        step(cx, 16);
+        let opacity = cx.update(|_, cx| {
+            let now = cx.background_executor().now();
+            layout.read(cx).sidebar.read(cx).panel_veil_opacity(now)
+        });
+        peak = peak.max(opacity);
+    }
+
+    assert!(peak > 0.3, "{peak}");
+    assert!(peak < 0.8, "{peak}");
+}
