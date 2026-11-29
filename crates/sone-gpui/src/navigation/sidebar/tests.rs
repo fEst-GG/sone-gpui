@@ -269,3 +269,26 @@ fn a_sidebar_built_in_a_short_window_starts_compact(cx: &mut TestAppContext) {
 
     assert!(sidebar.read_with(cx, |sidebar, cx| sidebar.panel().read(cx).is_compact()));
 }
+
+#[gpui_kit::test]
+fn a_wheel_over_the_compact_chips_scrolls_them_sideways(cx: &mut TestAppContext) {
+    let (sidebar, cx) = open_sidebar(cx, |_| {});
+    sidebar.update(cx, |sidebar, cx| {
+        sidebar
+            .panel()
+            .update(cx, |panel, cx| panel.set_compact(true, cx))
+    });
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    let chips = cx.debug_bounds("library-chips").unwrap();
+    let initial_x = cx.debug_bounds("library-chip-downloaded").unwrap().origin.x;
+
+    cx.simulate_event(ScrollEvent {
+        position: chips.center(),
+        delta: ScrollDelta::Pixels(point(px(0.), px(-120.))),
+        ..Default::default()
+    });
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+
+    let scrolled_x = cx.debug_bounds("library-chip-downloaded").unwrap().origin.x;
+    assert!(scrolled_x < initial_x, "{initial_x:?} -> {scrolled_x:?}");
+}

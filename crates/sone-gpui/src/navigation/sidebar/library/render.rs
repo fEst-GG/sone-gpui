@@ -96,19 +96,44 @@ impl LibraryPanel {
                 }));
         div()
             .id("library-chips")
+            .debug_selector(|| "library-chips".into())
             .px_2()
             .pb_2()
             .flex()
             .items_center()
             .gap(px(6.))
             .map(|this| match self.is_compact {
-                true => this.overflow_x_scroll().restrict_scroll_to_axis(),
+                true => this
+                    .overflow_x_scroll()
+                    .restrict_scroll_to_axis()
+                    .track_scroll(&self.chips_scroll)
+                    .on_scroll(cx.listener(Self::scroll_chips_sideways)),
                 false => this.flex_wrap(),
             })
             .when(query.has_chips(), |this| this.child(clear))
             .children(kinds)
             .children(owners)
             .child(downloaded)
+    }
+
+    fn scroll_chips_sideways(
+        &mut self,
+        event: &ScrollEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let delta = event.delta.pixel_delta(window.line_height());
+        if delta.y.abs() <= delta.x.abs() {
+            return;
+        }
+        let offset = self.chips_scroll.offset();
+        let x = (offset.x + delta.y).clamp(-self.chips_scroll.max_offset().x, px(0.));
+        if x == offset.x {
+            return;
+        }
+        self.chips_scroll.set_offset(point(x, offset.y));
+        cx.stop_propagation();
+        cx.notify();
     }
 
     fn render_tools(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> Div {

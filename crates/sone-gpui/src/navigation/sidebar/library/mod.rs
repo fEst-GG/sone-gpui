@@ -72,6 +72,7 @@ pub struct LibraryPanel {
     is_search_open: bool,
     list_width: MeasuredWidth,
     scroll_handle: VirtualListScrollHandle,
+    chips_scroll: ScrollHandle,
     revision: u64,
     listing: Option<listing::Listing>,
     #[cfg(test)]
@@ -115,6 +116,7 @@ impl LibraryPanel {
             _search_subscription: None,
             list_width: MeasuredWidth::default(),
             smooth_scroll: SmoothScroll::new(scroll_handle.base_handle()),
+            chips_scroll: ScrollHandle::new(),
             scroll_handle,
             revision: 0,
             listing: None,
