@@ -104,17 +104,17 @@ fn a_wheel_over_the_library_scrolls_the_sidebar(cx: &mut TestAppContext) {
         .map(|index| format!("Playlist {index}"))
         .collect();
     let (sidebar, cx) = open_sidebar(cx, |store| store_playlists(store, &titles));
-    let initial_bounds = cx.debug_bounds("sidebar-playlist-p40").unwrap();
+    let initial_bounds = cx.debug_bounds("sidebar-playlist-p5").unwrap();
 
     cx.simulate_event(ScrollEvent {
         position: point(px(140.), px(400.)),
-        delta: ScrollDelta::Pixels(point(px(0.), px(-600.))),
+        delta: ScrollDelta::Pixels(point(px(0.), px(-120.))),
         ..Default::default()
     });
     sidebar.update(cx, |_, cx| cx.notify());
     cx.update(|window, cx| window.draw(cx).clear(cx));
 
-    let scrolled_bounds = cx.debug_bounds("sidebar-playlist-p40").unwrap();
+    let scrolled_bounds = cx.debug_bounds("sidebar-playlist-p5").unwrap();
     assert!(
         scrolled_bounds.origin.y < initial_bounds.origin.y,
         "the library list did not scroll: {initial_bounds:?} -> {scrolled_bounds:?}"

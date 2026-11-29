@@ -23,7 +23,9 @@ fn count_cell_rows(cx: &mut VisualTestContext) -> (usize, f32) {
     selectors.extend((0..PLAYLISTS).map(|index| format!("sidebar-playlist-p{index}")));
     for selector in selectors {
         let selector: &'static str = Box::leak(selector.into_boxed_str());
-        let bounds = cx.debug_bounds(selector).expect(selector);
+        let Some(bounds) = cx.debug_bounds(selector) else {
+            continue;
+        };
         tops.push(f32::from(bounds.top()).round() as i64);
         rightmost = rightmost.max(f32::from(bounds.right()));
     }
@@ -88,7 +90,7 @@ fn the_fullscreen_compact_grid_wraps_to_the_page_width(cx: &mut TestAppContext) 
 }
 
 fn measure_cell_width(cx: &mut VisualTestContext) -> f32 {
-    f32::from(cx.debug_bounds("sidebar-playlist-p0").unwrap().size.width)
+    f32::from(cx.debug_bounds("sidebar-loved-tracks").unwrap().size.width)
 }
 
 enum Entry {

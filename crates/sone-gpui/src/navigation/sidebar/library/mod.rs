@@ -8,6 +8,7 @@ mod entry_row;
 mod folder_tests;
 mod header;
 mod list;
+mod listing;
 #[cfg(test)]
 mod loved_tests;
 mod picker;
@@ -25,8 +26,12 @@ mod tests;
 mod view_mode;
 #[cfg(test)]
 mod view_tests;
+mod virtual_rows;
+#[cfg(test)]
+mod virtual_tests;
 
 use gpui_kit::component::input::InputState;
+use gpui_kit::component::VirtualListScrollHandle;
 use gpui_kit::*;
 use sone_store::{FolderItem, ROOT_FOLDER_ID};
 
@@ -66,7 +71,11 @@ pub struct LibraryPanel {
     search_input: Option<Entity<InputState>>,
     is_search_open: bool,
     list_width: MeasuredWidth,
-    scroll_handle: ScrollHandle,
+    scroll_handle: VirtualListScrollHandle,
+    revision: u64,
+    listing: Option<listing::Listing>,
+    #[cfg(test)]
+    listing_build_count: usize,
     smooth_scroll: SmoothScroll,
     _library_observation: Subscription,
     _downloads_observation: Subscription,
@@ -84,7 +93,7 @@ impl LibraryPanel {
         mode: SidebarMode,
         cx: &mut Context<Self>,
     ) -> Self {
-        let scroll_handle = ScrollHandle::new();
+        let scroll_handle = VirtualListScrollHandle::new();
         let mut panel = Self {
             current_view,
             user_id,
@@ -105,10 +114,20 @@ impl LibraryPanel {
             is_search_open: false,
             _search_subscription: None,
             list_width: MeasuredWidth::default(),
-            smooth_scroll: SmoothScroll::new(&scroll_handle),
+            smooth_scroll: SmoothScroll::new(scroll_handle.base_handle()),
             scroll_handle,
-            _library_observation: cx.observe(&Library::global(cx), |_, _, cx| cx.notify()),
-            _downloads_observation: cx.observe(&Downloads::global(cx), |_, _, cx| cx.notify()),
+            revision: 0,
+            listing: None,
+            #[cfg(test)]
+            listing_build_count: 0,
+            _library_observation: cx.observe(&Library::global(cx), |this, _, cx| {
+                this.revision += 1;
+                cx.notify()
+            }),
+            _downloads_observation: cx.observe(&Downloads::global(cx), |this, _, cx| {
+                this.revision += 1;
+                cx.notify()
+            }),
         };
         panel.restore_arrangement(cx);
         panel
@@ -175,14 +194,18 @@ impl LibraryPanel {
 
     fn open_folder(&mut self, folder: PlaylistFolder, cx: &mut Context<Self>) {
         self.folder_path.push(folder);
-        self.scroll_handle.set_offset(point(px(0.), px(0.)));
+        self.scroll_handle
+            .base_handle()
+            .set_offset(point(px(0.), px(0.)));
         self.query.clear_chips();
         cx.notify();
     }
 
     fn leave_folder(&mut self, cx: &mut Context<Self>) {
         self.folder_path.pop();
-        self.scroll_handle.set_offset(point(px(0.), px(0.)));
+        self.scroll_handle
+            .base_handle()
+            .set_offset(point(px(0.), px(0.)));
         cx.notify();
     }
 

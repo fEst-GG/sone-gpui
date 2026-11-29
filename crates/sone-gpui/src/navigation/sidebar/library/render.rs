@@ -131,6 +131,7 @@ impl Render for LibraryPanel {
         let window_width = f32::from(window.viewport_size().width);
         let theme = *DerivedTheme::global(cx);
         self.refresh_folder_path(cx);
+        let entries = self.listing(cx);
         div()
             .flex()
             .flex_col()
@@ -157,17 +158,7 @@ impl Render for LibraryPanel {
                             .overflow_hidden(),
                         false => this.flex_1().min_h_0(),
                     })
-                    .child(
-                        div()
-                            .id("library-list")
-                            .debug_selector(|| "library-list".into())
-                            .size_full()
-                            .overflow_y_scroll()
-                            .track_scroll(&self.scroll_handle)
-                            .px(px(6.))
-                            .pb_2()
-                            .child(self.render_items(window_width, &theme, cx)),
-                    )
+                    .child(self.render_library_list(&entries, window_width, &theme, cx))
                     .child(self.list_width.probe())
                     .child(self.smooth_scroll.render_listener())
                     .child(

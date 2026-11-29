@@ -38,6 +38,17 @@ fn list_top(cx: &mut VisualTestContext) -> Pixels {
     cx.debug_bounds("library-list").unwrap().top()
 }
 
+fn rendered_rows(cx: &mut VisualTestContext) -> Vec<usize> {
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    (0..60)
+        .filter(|index| {
+            let selector: &'static str =
+                Box::leak(format!("sidebar-playlist-p{index}").into_boxed_str());
+            cx.debug_bounds(selector).is_some()
+        })
+        .collect()
+}
+
 fn row_top(cx: &mut VisualTestContext) -> Pixels {
     cx.debug_bounds("sidebar-playlist-p0").unwrap().top()
 }
@@ -70,11 +81,15 @@ fn the_scrollbar_thumb_outside_the_edge_still_drags_the_list(cx: &mut TestAppCon
     let cx = open_long_library(cx);
     let edge = cx.debug_bounds("sidebar-edge").unwrap();
     let width_before = measure_sidebar_width(cx);
-    let row_before = row_top(cx);
+    let rows_before = rendered_rows(cx);
 
     let y = list_top(cx) + px(40.);
     drag_from(cx, edge.left() - px(4.), y);
 
     assert_eq!(measure_sidebar_width(cx), width_before);
-    assert!(row_top(cx) < row_before, "the thumb did not drag the list");
+    assert_ne!(
+        rendered_rows(cx),
+        rows_before,
+        "the thumb did not drag the list"
+    );
 }

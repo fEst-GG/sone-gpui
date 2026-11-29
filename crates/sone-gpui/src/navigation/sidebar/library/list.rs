@@ -1,10 +1,12 @@
+use std::rc::Rc;
+
 use gpui_kit::*;
 
-use super::collect::{collect_entries, collect_folder_entries, collect_loved_entry};
-use super::entry::EntryTarget;
+use super::entry::{EntryTarget, LibraryEntry};
 use super::render::render_list;
 use super::row::render_skeleton_row;
 use super::view_mode::ListView;
+use super::virtual_rows::HEADER_HEIGHT;
 use super::LibraryPanel;
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::button::Button;
@@ -13,7 +15,6 @@ use crate::empty_state::{EmptySize, EmptyState};
 use crate::menu::{MenuHost, PlaylistDraft};
 use crate::navigation::sidebar::SidebarMode;
 use crate::navigation::LibraryFilter;
-use crate::offline::Downloads;
 use crate::window_layout::AdaptiveLayout;
 
 pub(super) const DATE_WIDTH: f32 = 90.;
@@ -32,10 +33,15 @@ pub(super) fn render_column(text: String, width: f32, theme: &DerivedTheme) -> D
 }
 
 impl LibraryPanel {
-    fn render_column_headers(&self, theme: &DerivedTheme) -> Div {
+    pub(super) fn has_column_headers(&self) -> bool {
+        self.mode.has_columns() && self.view == ListView::List && !self.is_collapsed()
+    }
+
+    pub(super) fn render_column_headers(&self, theme: &DerivedTheme) -> Div {
         div()
             .debug_selector(|| "library-column-headers".into())
             .w_full()
+            .h(px(HEADER_HEIGHT))
             .flex()
             .items_center()
             .gap(px(10.))
@@ -53,7 +59,7 @@ impl LibraryPanel {
             .child(render_column("Creator".into(), CREATOR_WIDTH, theme))
     }
 
-    fn measure_cells(&self, window_width: f32, cx: &App) -> (f32, usize) {
+    pub(super) fn measure_cells(&self, window_width: f32, cx: &App) -> (f32, usize) {
         let min_size = match (self.view, self.mode == SidebarMode::Fullscreen) {
             (ListView::CompactGrid, false) => 52.,
             (ListView::CompactGrid, true) => 96.,
@@ -91,38 +97,47 @@ impl LibraryPanel {
             )
     }
 
-    pub(super) fn render_items(
+    pub(super) fn render_library_list(
         &self,
+        entries: &Rc<Vec<LibraryEntry>>,
+        window_width: f32,
+        theme: &DerivedTheme,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let list = div()
+            .id("library-list")
+            .debug_selector(|| "library-list".into())
+            .size_full();
+        let is_loading = Library::global(cx).read(cx).is_loading();
+        let is_empty = entries
+            .iter()
+            .all(|entry| matches!(entry.target, EntryTarget::Loved));
+        if !is_loading && !is_empty {
+            return list.child(self.render_virtual_items(entries.clone(), window_width, theme, cx));
+        }
+        list.overflow_y_scroll()
+            .track_scroll(self.scroll_handle.base_handle())
+            .px(px(6.))
+            .pb_2()
+            .child(self.render_short_items(entries, is_loading, is_empty, window_width, theme, cx))
+    }
+
+    fn render_short_items(
+        &self,
+        entries: &[LibraryEntry],
+        is_loading: bool,
+        is_empty: bool,
         window_width: f32,
         theme: &DerivedTheme,
         cx: &mut Context<Self>,
     ) -> Div {
-        let library = Library::global(cx);
-        let library = library.read(cx);
-        let is_loading = library.is_loading();
-        let downloads = Downloads::global(cx);
-        let downloads = downloads.read(cx);
-        let mut entries = match (self.current_folder(), is_loading) {
-            (Some(folder), _) => {
-                collect_folder_entries(library, downloads, &folder.id, self.user_id)
-            }
-            (None, true) => collect_loved_entry(library, downloads),
-            (None, false) => collect_entries(library, downloads, self.user_id),
-        };
-        self.sort
-            .sort(&mut entries, library, self.current_folder().is_none());
-        entries.retain(|entry| self.query.matches(entry));
-        let is_empty = entries
-            .iter()
-            .all(|entry| matches!(entry.target, EntryTarget::Loved));
         let (cell_size, _) = self.measure_cells(window_width, cx);
         let rows: Vec<_> = entries
             .iter()
             .map(|entry| self.render_entry(entry, cell_size, theme, cx))
             .collect();
         let is_grid = self.view.is_grid() && !self.is_collapsed();
-        let has_headers =
-            self.mode.has_columns() && self.view == ListView::List && !self.is_collapsed();
+        let has_headers = self.has_column_headers();
         let list = match is_grid {
             true => render_list()
                 .flex_row()
