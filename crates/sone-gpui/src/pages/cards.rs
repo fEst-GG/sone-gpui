@@ -4,6 +4,7 @@ use super::item::{self, ItemKind};
 use super::json::JsonExt;
 use super::media_card::{CardContent, CardShape};
 use super::play::MediaTarget;
+use crate::window_layout::Shell;
 
 const SQUARE_CARD_COLUMNS: [(f32, usize); 7] = [
     (1824., 8),
@@ -18,20 +19,24 @@ const VIDEO_CARD_COLUMNS: [(f32, usize); 4] = [(1800., 6), (1500., 5), (1200., 4
 const PROMO_CARD_COLUMNS: [(f32, usize); 3] = [(2000., 4), (1400., 3), (800., 2)];
 pub const CARD_GAP: f32 = 16.;
 
-pub fn count_card_columns(shape: CardShape, width: f32) -> usize {
-    let (steps, fallback): (&[(f32, usize)], usize) = match shape {
-        CardShape::Square => (&SQUARE_CARD_COLUMNS, 2),
-        CardShape::Video => (&VIDEO_CARD_COLUMNS, 2),
-        CardShape::Promo => (&PROMO_CARD_COLUMNS, 1),
+pub fn count_card_columns(shape: CardShape, width: f32, shell: Shell) -> usize {
+    let (steps, fallback, desktop_minimum): (&[(f32, usize)], usize, usize) = match shape {
+        CardShape::Square => (&SQUARE_CARD_COLUMNS, 2, 3),
+        CardShape::Video => (&VIDEO_CARD_COLUMNS, 2, 3),
+        CardShape::Promo => (&PROMO_CARD_COLUMNS, 1, 2),
     };
-    steps
+    let columns = steps
         .iter()
         .find(|(min_width, _)| width >= *min_width)
-        .map_or(fallback, |(_, columns)| *columns)
+        .map_or(fallback, |(_, columns)| *columns);
+    match shell {
+        Shell::Desktop => columns.max(desktop_minimum),
+        Shell::Mobile | Shell::Tiny => columns,
+    }
 }
 
-pub fn measure_card_width(shape: CardShape, container_width: f32) -> f32 {
-    let columns = count_card_columns(shape, container_width) as f32;
+pub fn measure_card_width(shape: CardShape, container_width: f32, shell: Shell) -> f32 {
+    let columns = count_card_columns(shape, container_width, shell) as f32;
     ((container_width - (columns - 1.) * CARD_GAP) / columns).max(0.)
 }
 
@@ -141,23 +146,37 @@ mod tests {
         card_content, count_card_columns, measure_card_width, resolve_card_shape, CardOptions,
     };
     use crate::pages::media_card::CardShape;
+    use crate::window_layout::Shell;
 
     #[test]
-    fn the_column_count_follows_the_row_width_like_the_web_breakpoints() {
-        assert_eq!(count_card_columns(CardShape::Square, 500.), 2);
-        assert_eq!(count_card_columns(CardShape::Square, 801.), 2);
-        assert_eq!(count_card_columns(CardShape::Square, 802.), 3);
-        assert_eq!(count_card_columns(CardShape::Square, 1300.), 5);
-        assert_eq!(count_card_columns(CardShape::Square, 3000.), 8);
-        assert_eq!(count_card_columns(CardShape::Video, 1000.), 3);
-        assert_eq!(count_card_columns(CardShape::Promo, 500.), 1);
-        assert_eq!(count_card_columns(CardShape::Promo, 1400.), 3);
+    fn a_mobile_row_follows_its_width_like_the_web_breakpoints() {
+        let count = |shape, width| count_card_columns(shape, width, Shell::Mobile);
+        assert_eq!(count(CardShape::Square, 500.), 2);
+        assert_eq!(count(CardShape::Square, 801.), 2);
+        assert_eq!(count(CardShape::Square, 802.), 3);
+        assert_eq!(count(CardShape::Square, 1300.), 5);
+        assert_eq!(count(CardShape::Square, 3000.), 8);
+        assert_eq!(count(CardShape::Video, 1000.), 3);
+        assert_eq!(count(CardShape::Promo, 500.), 1);
+        assert_eq!(count(CardShape::Promo, 1400.), 3);
+    }
+
+    #[test]
+    fn a_desktop_row_keeps_a_minimum_and_adds_cards_when_they_fit() {
+        let count = |shape, width| count_card_columns(shape, width, Shell::Desktop);
+        assert_eq!(count(CardShape::Square, 500.), 3);
+        assert_eq!(count(CardShape::Square, 801.), 3);
+        assert_eq!(count(CardShape::Square, 1016.), 4);
+        assert_eq!(count(CardShape::Video, 600.), 3);
+        assert_eq!(count(CardShape::Video, 1200.), 4);
+        assert_eq!(count(CardShape::Promo, 500.), 2);
+        assert_eq!(count(CardShape::Promo, 1400.), 3);
     }
 
     #[test]
     fn cards_split_the_row_width_minus_the_gaps() {
         assert_eq!(
-            measure_card_width(CardShape::Square, 1100.),
+            measure_card_width(CardShape::Square, 1100., Shell::Desktop),
             (1100. - 3. * 16.) / 4.
         );
     }

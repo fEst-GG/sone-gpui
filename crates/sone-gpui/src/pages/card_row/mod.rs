@@ -18,6 +18,7 @@ use crate::appearance::DerivedTheme;
 use crate::navigation::{AppView, ViewSelected};
 use crate::playback::{PlaybackSource, Player};
 use crate::video::VideoPlayer;
+use crate::window_layout::AdaptiveLayout;
 
 mod header;
 
@@ -149,6 +150,7 @@ impl CardRow {
 
     fn render_cards(&self, container_width: f32, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let hint = self.section_type_hint.as_deref();
+        let shell = AdaptiveLayout::global(cx).read(cx).class().shell();
         let options = CardOptions {
             user_id: cx.try_global::<CurrentUser>().and_then(|user| user.0),
             subtitle: None,
@@ -175,7 +177,7 @@ impl CardRow {
                     ElementId::NamedInteger(self.id.clone(), index as u64),
                     content,
                 )
-                .width(measure_card_width(shape, container_width))
+                .width(measure_card_width(shape, container_width, shell))
                 .selector(format!("{}-{index}", self.id))
                 .on_click(cx.listener(move |this, _, _, cx| this.activate(&item, cx)));
                 if let Some(target) = menu {
