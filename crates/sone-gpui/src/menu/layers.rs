@@ -3,7 +3,8 @@ use gpui_kit::*;
 use super::dialogs::{ConfirmDialog, DeletionTarget, DialogEvent};
 use super::picker::{Picker, PickerEvent, PickerPurpose};
 use super::{
-    FolderDialog, FolderDraft, MenuHost, OpenDialog, OpenPicker, PlaylistDialog, PlaylistDraft,
+    DialogRequest, FolderDialog, FolderDraft, MenuHost, OpenDialog, OpenPicker, PlaylistDialog,
+    PlaylistDraft,
 };
 
 impl MenuHost {
@@ -64,6 +65,11 @@ impl MenuHost {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.is_dialog_handed_off {
+            self.close(window, cx);
+            cx.emit(DialogRequest::Playlist(draft));
+            return;
+        }
         let dialog = cx.new(|cx| PlaylistDialog::new(draft, window, cx));
         self.show_dialog(dialog, false, window, cx);
     }
@@ -84,6 +90,11 @@ impl MenuHost {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.is_dialog_handed_off {
+            self.close(window, cx);
+            cx.emit(DialogRequest::Confirmation(target));
+            return;
+        }
         let dialog = cx.new(|cx| ConfirmDialog::new(target, window, cx));
         self.show_dialog(dialog, true, window, cx);
     }

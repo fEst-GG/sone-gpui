@@ -2,7 +2,7 @@ use gpui_kit::{px, size, AppContext, Bounds, Entity, Pixels, TestAppContext, Vis
 
 use crate::collection::test_support::connect_library;
 use crate::deep_link::DeepLinks;
-use crate::menu::MenuHost;
+use crate::menu::{MenuHost, PlaylistDraft};
 use crate::navigation::{AppView, ViewSelected};
 use crate::pages::test_support::click;
 use crate::playback::Player;
@@ -115,4 +115,30 @@ fn a_page_chosen_from_a_menu_in_tv_mode_leaves_the_desktop_where_it_was(cx: &mut
     draw(cx);
 
     assert_eq!(read_view(&root, cx), desktop_view);
+}
+
+#[gpui_kit::test]
+fn playlist_dialogs_become_tv_prompts_only_in_tv_mode(cx: &mut TestAppContext) {
+    let cx = open_root(cx);
+    let open_dialog = |cx: &mut VisualTestContext| {
+        let draft = PlaylistDraft::New {
+            track_ids: Vec::new(),
+            folder_id: None,
+        };
+        cx.update(|window, cx| MenuHost::open_playlist_dialog(draft, window, cx));
+        draw(cx);
+    };
+    let is_menu_host_open =
+        |cx: &mut VisualTestContext| cx.update(|_, cx| MenuHost::global(cx).read(cx).is_open());
+    cx.update(|_, cx| TvMode::global(cx).update(cx, |mode, cx| mode.set_on(true, cx)));
+    assert!(is_tv_shown(cx));
+
+    open_dialog(cx);
+    assert!(!is_menu_host_open(cx));
+    assert!(cx.debug_bounds("tv-prompt").is_some());
+    cx.update(|_, cx| TvMode::global(cx).update(cx, |mode, cx| mode.set_on(false, cx)));
+    draw(cx);
+    open_dialog(cx);
+
+    assert!(is_menu_host_open(cx));
 }

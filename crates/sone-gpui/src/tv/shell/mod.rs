@@ -5,14 +5,16 @@ mod screens;
 #[cfg(test)]
 mod tests;
 
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::focus::FocusRing;
 use super::home::TvHome;
 use super::now_playing::TvNowPlaying;
+use super::prompt::{PromptClosed, TvPrompt};
 use super::TvRequest;
 use crate::appearance::DerivedTheme;
-use crate::menu::{MenuAnchor, MenuHost, MenuTarget, TrackTarget};
+use crate::menu::{DialogRequest, MenuAnchor, MenuHost, MenuTarget, TrackTarget};
 use crate::navigation::{AppView, ViewSelected};
 use crate::playback::Player;
 use crate::shortcuts;
@@ -22,6 +24,12 @@ const RAIL_WIDTH_PX: f32 = 240.;
 
 fn is_same_root(root: &AppView, view: &AppView) -> bool {
     std::mem::discriminant(root) == std::mem::discriminant(view)
+}
+
+struct OpenPrompt {
+    prompt: Entity<TvPrompt>,
+    saved_focus: Option<SharedString>,
+    _subscription: Subscription,
 }
 
 struct StackEntry {
@@ -42,6 +50,7 @@ pub struct TvShell {
     now_playing_saved_focus: Option<SharedString>,
     needs_focus: bool,
     is_video_open: bool,
+    prompt: Option<OpenPrompt>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -57,6 +66,10 @@ impl TvShell {
             cx.subscribe(&now_playing, |this, _, request, cx| {
                 this.handle_request(request, cx)
             }),
+            cx.subscribe(
+                &MenuHost::global(cx),
+                |this, _, request: &DialogRequest, cx| this.open_prompt(request, cx),
+            ),
             cx.subscribe(&MenuHost::global(cx), |this, _, ViewSelected(view), cx| {
                 this.open(view.clone(), cx)
             }),
@@ -78,6 +91,7 @@ impl TvShell {
             now_playing_saved_focus: None,
             needs_focus: true,
             is_video_open,
+            prompt: None,
             _subscriptions: subscriptions,
         }
     }
@@ -176,12 +190,47 @@ impl TvShell {
         self.stack.first().map(|entry| &entry.view)
     }
 
+    fn open_prompt(&mut self, request: &DialogRequest, cx: &mut Context<Self>) {
+        if self.prompt.is_some() {
+            return;
+        }
+        let prompt = cx.new(|_| TvPrompt::new(request, self.ring.clone()));
+        let subscription = cx.subscribe(&prompt, |this, _, _: &PromptClosed, cx| {
+            this.close_prompt(cx)
+        });
+        self.prompt = Some(OpenPrompt {
+            prompt,
+            saved_focus: self.ring.current(),
+            _subscription: subscription,
+        });
+        self.ring.focus(None);
+        cx.notify();
+    }
+
+    fn close_prompt(&mut self, cx: &mut Context<Self>) {
+        let is_busy = self
+            .prompt
+            .as_ref()
+            .is_some_and(|open| open.prompt.read(cx).is_busy());
+        if is_busy {
+            return;
+        }
+        if let Some(open) = self.prompt.take() {
+            self.ring.focus(open.saved_focus);
+            cx.notify();
+        }
+    }
+
     fn go_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(video) = shortcuts::find_topmost_video(cx) {
             video.update(cx, |video, cx| video.close(cx));
             return;
         }
         if shortcuts::dismiss_overlay(window, cx) {
+            return;
+        }
+        if self.prompt.is_some() {
+            self.close_prompt(cx);
             return;
         }
         if self.is_now_playing_open {
@@ -232,10 +281,18 @@ impl Render for TvShell {
                     .left(px(RAIL_WIDTH_PX))
                     .flex()
                     .flex_col()
-                    .child(div().flex_1().min_h_0().child(self.render_screen()))
-                    .children(self.render_mini_bar(&theme, cx)),
+                    .child(div().flex_1().min_h_0().child(match &self.prompt {
+                        Some(open) => open.prompt.clone().into(),
+                        None => self.render_screen(),
+                    }))
+                    .children(
+                        self.render_mini_bar(&theme, cx)
+                            .filter(|_| self.prompt.is_none()),
+                    ),
             )
-            .child(self.render_rail(&theme, cx))
+            .when(self.prompt.is_none(), |this| {
+                this.child(self.render_rail(&theme, cx))
+            })
             .child(self.ring.render_frame_end())
     }
 }

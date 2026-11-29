@@ -5,6 +5,7 @@ mod now_playing;
 mod overlays;
 mod pages;
 mod playing;
+mod prompts;
 mod search;
 mod window;
 

@@ -72,6 +72,7 @@ pub struct MenuHost {
     dialog: Option<OpenDialog>,
     focus_handle: FocusHandle,
     previous_focus: Option<FocusHandle>,
+    is_dialog_handed_off: bool,
 }
 
 struct GlobalMenuHost(Entity<MenuHost>);
@@ -79,6 +80,12 @@ struct GlobalMenuHost(Entity<MenuHost>);
 impl Global for GlobalMenuHost {}
 
 impl EventEmitter<ViewSelected> for MenuHost {}
+impl EventEmitter<DialogRequest> for MenuHost {}
+
+pub enum DialogRequest {
+    Playlist(PlaylistDraft),
+    Confirmation(DeletionTarget),
+}
 
 impl MenuHost {
     pub fn init(player: Entity<Player>, cx: &mut App) {
@@ -89,12 +96,17 @@ impl MenuHost {
             dialog: None,
             focus_handle: cx.focus_handle(),
             previous_focus: None,
+            is_dialog_handed_off: false,
         });
         cx.set_global(GlobalMenuHost(host));
     }
 
     pub fn global(cx: &App) -> Entity<Self> {
         cx.global::<GlobalMenuHost>().0.clone()
+    }
+
+    pub fn set_dialog_handed_off(&mut self, is_handed_off: bool) {
+        self.is_dialog_handed_off = is_handed_off;
     }
 
     pub fn open(target: MenuTarget, anchor: MenuAnchor, window: &mut Window, cx: &mut App) {

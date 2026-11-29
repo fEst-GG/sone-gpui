@@ -54,7 +54,7 @@ impl TvShell {
                 };
                 run_media(MediaCommand::SeekBy(step), &self.player, window, cx);
             }
-            TvKey::Menu if !is_covered => {
+            TvKey::Menu if !is_covered && self.prompt.is_none() => {
                 if !open_focused_menu(&self.ring, window, cx) && self.is_now_playing_open {
                     self.open_track_menu(window, cx);
                 }
@@ -87,6 +87,10 @@ fn resolve_text_edit(keystroke: &Keystroke) -> Option<TextEdit> {
         return Some(TextEdit::DeleteBack);
     }
     let text = keystroke.key_char.as_ref()?;
-    let is_printable = !text.is_empty() && text.chars().all(|character| !character.is_control());
+    let mut characters = text.chars();
+    let is_printable = match (characters.next(), characters.next()) {
+        (Some(character), None) => !character.is_control(),
+        _ => false,
+    };
     is_printable.then(|| TextEdit::Insert(text.clone()))
 }

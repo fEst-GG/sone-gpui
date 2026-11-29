@@ -14,12 +14,163 @@ use crate::toast::{ToastKind, Toaster};
 const MAX_DESCRIPTION_LENGTH: usize = 500;
 const DESCRIPTION_ROWS: usize = 4;
 
+#[derive(Clone)]
 pub enum PlaylistDraft {
     New {
         track_ids: Vec<u64>,
         folder_id: Option<String>,
     },
     Existing(PlaylistSummary),
+}
+
+impl PlaylistDraft {
+    pub fn heading(&self) -> &'static str {
+        match self {
+            PlaylistDraft::New { .. } => "Create playlist",
+            PlaylistDraft::Existing(_) => "Edit playlist",
+        }
+    }
+
+    pub fn initial_title(&self) -> String {
+        match self {
+            PlaylistDraft::New { .. } => String::new(),
+            PlaylistDraft::Existing(playlist) => playlist.title.clone(),
+        }
+    }
+
+    pub fn initial_details(&self) -> (String, bool) {
+        match self {
+            PlaylistDraft::New { .. } => (String::new(), false),
+            PlaylistDraft::Existing(playlist) => (
+                playlist.description.clone().unwrap_or_default(),
+                playlist.is_public,
+            ),
+        }
+    }
+
+    pub fn failure_message(&self) -> &'static str {
+        match self {
+            PlaylistDraft::New { .. } => "Failed to create playlist",
+            PlaylistDraft::Existing(_) => "Failed to update playlist",
+        }
+    }
+
+    pub fn save(
+        &self,
+        title: String,
+        description: String,
+        is_public: bool,
+        cx: &mut App,
+    ) -> Task<Result<(), ErrorKind>> {
+        match self {
+            PlaylistDraft::New {
+                track_ids,
+                folder_id,
+            } => create_playlist(
+                title,
+                description,
+                is_public,
+                track_ids.clone(),
+                folder_id.clone(),
+                cx,
+            ),
+            PlaylistDraft::Existing(playlist) => {
+                update_playlist(playlist.uuid.clone(), title, description, is_public, cx)
+            }
+        }
+    }
+}
+
+fn create_playlist(
+    title: String,
+    description: String,
+    is_public: bool,
+    track_ids: Vec<u64>,
+    folder_id: Option<String>,
+    cx: &mut App,
+) -> Task<Result<(), ErrorKind>> {
+    let draft = NewPlaylist {
+        title: title.clone(),
+        description,
+        is_public,
+    };
+    let edit = Library::global(cx).read(cx).run_edit(
+        move |collection| async move {
+            let playlist = collection.create_playlist(&draft).await?;
+            let uuid = playlist.uuid;
+            let tracks = match track_ids.is_empty() {
+                true => Ok(()),
+                false => collection
+                    .add_tracks(&uuid, &track_ids, OnDupes::Add)
+                    .await
+                    .map(|_| ()),
+            };
+            let folder = match &folder_id {
+                Some(folder_id) => collection.move_playlist(&uuid, folder_id).await,
+                None => Ok(()),
+            };
+            let to_kind = |result: Result<(), sone_sync::CollectionError>| {
+                result.err().map(|error| error.kind())
+            };
+            Ok((uuid, to_kind(tracks), to_kind(folder)))
+        },
+        cx,
+    );
+    cx.spawn(async move |cx| {
+        let (uuid, tracks_error, folder_error) = edit.await?;
+        cx.update(|cx| {
+            Library::global(cx).update(cx, |library, cx| {
+                library.push_recent(RecentKind::Playlists, &uuid, cx)
+            });
+            Toaster::show(
+                format!("Created playlist \"{title}\""),
+                ToastKind::Success,
+                cx,
+            );
+            if let Some(kind) = tracks_error {
+                show_failure(kind, "Failed to add tracks", cx);
+            }
+            if let Some(kind) = folder_error {
+                show_failure(
+                    kind,
+                    "Playlist created but could not be moved to folder",
+                    cx,
+                );
+            }
+        });
+        Ok(())
+    })
+}
+
+fn update_playlist(
+    uuid: String,
+    title: String,
+    description: String,
+    is_public: bool,
+    cx: &mut App,
+) -> Task<Result<(), ErrorKind>> {
+    let edit = Library::global(cx).read(cx).run_edit(
+        {
+            let title = title.clone();
+            move |collection| async move {
+                collection
+                    .update_playlist(&uuid, &title, &description, is_public)
+                    .await
+            }
+        },
+        cx,
+    );
+    cx.spawn(async move |cx| {
+        edit.await?;
+        cx.update(|cx| {
+            Toaster::show(
+                format!("Updated playlist \"{title}\""),
+                ToastKind::Success,
+                cx,
+            )
+        });
+        Ok(())
+    })
 }
 
 pub struct PlaylistDialog {
@@ -37,14 +188,8 @@ impl EventEmitter<DialogEvent> for PlaylistDialog {}
 
 impl PlaylistDialog {
     pub fn new(draft: PlaylistDraft, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let (title_text, description_text, is_public) = match &draft {
-            PlaylistDraft::New { .. } => (String::new(), String::new(), false),
-            PlaylistDraft::Existing(playlist) => (
-                playlist.title.clone(),
-                playlist.description.clone().unwrap_or_default(),
-                playlist.is_public,
-            ),
-        };
+        let title_text = draft.initial_title();
+        let (description_text, is_public) = draft.initial_details();
         let title = cx.new(|cx| {
             InputState::new(window, cx)
                 .placeholder("Title")
@@ -109,114 +254,11 @@ impl PlaylistDialog {
         self.is_saving = true;
         cx.notify();
         let description = self.description_text.trim().to_string();
-        match &self.draft {
-            PlaylistDraft::New {
-                track_ids,
-                folder_id,
-            } => {
-                let (track_ids, folder_id) = (track_ids.clone(), folder_id.clone());
-                self.create(title, description, track_ids, folder_id, cx);
-            }
-            PlaylistDraft::Existing(playlist) => {
-                let uuid = playlist.uuid.clone();
-                self.update_existing(uuid, title, description, cx);
-            }
-        }
-    }
-
-    fn create(
-        &mut self,
-        title: String,
-        description: String,
-        track_ids: Vec<u64>,
-        folder_id: Option<String>,
-        cx: &mut Context<Self>,
-    ) {
-        let draft = NewPlaylist {
-            title: title.clone(),
-            description,
-            is_public: self.is_public,
-        };
-        let edit = Library::global(cx).read(cx).run_edit(
-            move |collection| async move {
-                let playlist = collection.create_playlist(&draft).await?;
-                let uuid = playlist.uuid;
-                let tracks = match track_ids.is_empty() {
-                    true => Ok(()),
-                    false => collection
-                        .add_tracks(&uuid, &track_ids, OnDupes::Add)
-                        .await
-                        .map(|_| ()),
-                };
-                let folder = match &folder_id {
-                    Some(folder_id) => collection.move_playlist(&uuid, folder_id).await,
-                    None => Ok(()),
-                };
-                let to_kind = |result: Result<(), sone_sync::CollectionError>| {
-                    result.err().map(|error| error.kind())
-                };
-                Ok((uuid, to_kind(tracks), to_kind(folder)))
-            },
-            cx,
-        );
+        let save = self.draft.save(title, description, self.is_public, cx);
+        let failure = self.draft.failure_message();
         cx.spawn(async move |this, cx| {
-            let result = edit.await;
-            cx.update(|cx| {
-                if let Ok((uuid, tracks_error, folder_error)) = &result {
-                    Library::global(cx).update(cx, |library, cx| {
-                        library.push_recent(RecentKind::Playlists, uuid, cx)
-                    });
-                    Toaster::show(
-                        format!("Created playlist \"{title}\""),
-                        ToastKind::Success,
-                        cx,
-                    );
-                    if let Some(kind) = tracks_error {
-                        show_failure(*kind, "Failed to add tracks", cx);
-                    }
-                    if let Some(kind) = folder_error {
-                        let message = "Playlist created but could not be moved to folder";
-                        show_failure(*kind, message, cx);
-                    }
-                }
-                let error = result.err();
-                Self::finish(&this, error, "Failed to create playlist", cx);
-            });
-        })
-        .detach();
-    }
-
-    fn update_existing(
-        &mut self,
-        uuid: String,
-        title: String,
-        description: String,
-        cx: &mut Context<Self>,
-    ) {
-        let is_public = self.is_public;
-        let edit = Library::global(cx).read(cx).run_edit(
-            {
-                let title = title.clone();
-                move |collection| async move {
-                    collection
-                        .update_playlist(&uuid, &title, &description, is_public)
-                        .await
-                }
-            },
-            cx,
-        );
-        cx.spawn(async move |this, cx| {
-            let error = edit.await.err();
-            cx.update(|cx| {
-                if error.is_none() {
-                    Toaster::show(
-                        format!("Updated playlist \"{title}\""),
-                        ToastKind::Success,
-                        cx,
-                    );
-                }
-                Self::finish(&this, error, "Failed to update playlist", cx);
-            });
+            let error = save.await.err();
+            cx.update(|cx| Self::finish(&this, error, failure, cx));
         })
         .detach();
     }

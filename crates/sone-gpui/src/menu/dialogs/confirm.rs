@@ -13,6 +13,7 @@ use crate::toast::{ToastKind, Toaster};
 
 const CONFIRM_WIDTH: f32 = 400.;
 
+#[derive(Clone)]
 pub enum DeletionTarget {
     Playlist {
         uuid: String,
@@ -30,7 +31,7 @@ pub enum DeletionTarget {
 }
 
 impl DeletionTarget {
-    fn question(&self) -> &'static str {
+    pub fn question(&self) -> &'static str {
         match self {
             Self::Playlist { .. } => "Delete playlist?",
             Self::Folder { .. } => "Delete folder?",
@@ -39,7 +40,7 @@ impl DeletionTarget {
         }
     }
 
-    fn consequence(&self) -> String {
+    pub fn consequence(&self) -> String {
         match self {
             Self::Playlist { title: label, .. } | Self::Folder { name: label, .. } => {
                 format!("Are you sure you want to delete \"{label}\"? This can't be undone.")
@@ -54,7 +55,7 @@ impl DeletionTarget {
         }
     }
 
-    fn button_labels(&self) -> (&'static str, &'static str) {
+    pub fn button_labels(&self) -> (&'static str, &'static str) {
         match self {
             Self::Playlist { .. } | Self::Folder { .. } => ("Delete", "Deleting…"),
             Self::Download { .. } | Self::AllDownloads => ("Remove", "Removing…"),
@@ -79,6 +80,19 @@ impl DeletionTarget {
             Self::Folder { .. } => "Failed to delete folder",
             Self::Download { .. } | Self::AllDownloads => "Failed to remove the downloads",
         }
+    }
+
+    pub fn delete_with_notice(&self, cx: &mut App) -> Task<()> {
+        let edit = self.delete(cx);
+        let success_message = self.success_message();
+        let failure_message = self.failure_message();
+        cx.spawn(async move |cx| {
+            let result = edit.await;
+            cx.update(|cx| match result {
+                Ok(()) => Toaster::show(success_message, ToastKind::Success, cx),
+                Err(kind) => show_failure(kind, failure_message, cx),
+            });
+        })
     }
 
     fn delete(&self, cx: &mut App) -> Task<Result<(), ErrorKind>> {
@@ -132,15 +146,9 @@ impl ConfirmDialog {
     fn delete(&mut self, cx: &mut Context<Self>) {
         self.is_deleting = true;
         cx.notify();
-        let edit = self.target.delete(cx);
-        let success_message = self.target.success_message();
-        let failure_message = self.target.failure_message();
+        let deletion = self.target.delete_with_notice(cx);
         cx.spawn(async move |this, cx| {
-            let result = edit.await;
-            cx.update(|cx| match result {
-                Ok(()) => Toaster::show(success_message, ToastKind::Success, cx),
-                Err(kind) => show_failure(kind, failure_message, cx),
-            });
+            deletion.await;
             this.update(cx, |_, cx| cx.emit(DialogEvent::Completed))
                 .ok();
         })

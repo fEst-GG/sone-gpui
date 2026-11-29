@@ -14,6 +14,7 @@ mod mode;
 mod now_playing;
 mod page;
 mod profile;
+mod prompt;
 mod quick_access;
 mod search;
 mod shell;

@@ -2,7 +2,7 @@ use gpui_kit::component::input::{Input, Textarea};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
-use super::{PlaylistDialog, PlaylistDraft, MAX_DESCRIPTION_LENGTH};
+use super::{PlaylistDialog, MAX_DESCRIPTION_LENGTH};
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::menu::dialogs::frame::{
     render_dialog, render_error, render_field, render_footer, render_save, render_title,
@@ -66,10 +66,7 @@ impl PlaylistDialog {
 impl Render for PlaylistDialog {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
-        let title = match self.draft {
-            PlaylistDraft::New { .. } => "Create playlist",
-            PlaylistDraft::Existing(_) => "Edit playlist",
-        };
+        let title = self.draft.heading();
         let is_title_focused = self.title.read(cx).focus_handle(cx).is_focused(window);
         let is_description_focused = self
             .description
