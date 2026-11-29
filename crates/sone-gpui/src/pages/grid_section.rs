@@ -17,10 +17,12 @@ use crate::media_row::{MediaRow, RowStyle};
 use crate::navigation::{AppView, ViewSelected};
 use crate::playback::{ContentPrefs, PlaybackSource, Player};
 use crate::section_header::{SectionHeader, ViewAll, ViewAllStyle};
+use crate::window_layout::{AdaptiveLayout, Shell};
 
 const MIN_COLUMN_WIDTH: f32 = 288.;
 const COLUMN_GAP: f32 = 24.;
-const MAX_COLUMNS: usize = 3;
+const MAX_MOBILE_COLUMNS: usize = 3;
+const MIN_DESKTOP_COLUMNS: usize = 3;
 const GRID_ROWS: usize = 3;
 const IDLE_ROW_DELAY: Duration = Duration::from_millis(0);
 
@@ -38,12 +40,15 @@ pub struct GridSpec {
     pub kind: GridKind,
 }
 
-pub fn compute_column_count(width: f32) -> usize {
-    if width <= 0. {
-        return 1;
+pub fn compute_column_count(width: f32, shell: Shell) -> usize {
+    let fitting_columns = match width > 0. {
+        true => ((width + COLUMN_GAP) / (MIN_COLUMN_WIDTH + COLUMN_GAP)).floor() as usize,
+        false => 1,
+    };
+    match shell {
+        Shell::Desktop => fitting_columns.max(MIN_DESKTOP_COLUMNS),
+        Shell::Mobile | Shell::Tiny => fitting_columns.clamp(1, MAX_MOBILE_COLUMNS),
     }
-    let fits = ((width + COLUMN_GAP) / (MIN_COLUMN_WIDTH + COLUMN_GAP)).floor() as usize;
-    fits.clamp(1, MAX_COLUMNS)
 }
 
 pub struct GridSection {
@@ -207,7 +212,8 @@ impl Render for GridSection {
         let _ = IDLE_ROW_DELAY;
         let width = self.width.get().unwrap_or(0.);
         let needed_columns = self.spec.items.len().div_ceil(GRID_ROWS).max(1);
-        let columns = compute_column_count(width).min(needed_columns);
+        let shell = AdaptiveLayout::global(cx).read(cx).class().shell();
+        let columns = compute_column_count(width, shell).min(needed_columns);
         let visible = self
             .spec
             .items
@@ -256,13 +262,23 @@ impl Render for GridSection {
 #[cfg(test)]
 mod tests {
     use super::compute_column_count;
+    use crate::window_layout::Shell;
 
     #[test]
-    fn the_grid_drops_columns_as_the_width_shrinks() {
-        assert_eq!(compute_column_count(0.), 1);
-        assert_eq!(compute_column_count(300.), 1);
-        assert_eq!(compute_column_count(600.), 2);
-        assert_eq!(compute_column_count(1000.), 3);
-        assert_eq!(compute_column_count(3000.), 3);
+    fn a_mobile_grid_drops_columns_as_the_width_shrinks() {
+        assert_eq!(compute_column_count(0., Shell::Mobile), 1);
+        assert_eq!(compute_column_count(300., Shell::Mobile), 1);
+        assert_eq!(compute_column_count(600., Shell::Mobile), 2);
+        assert_eq!(compute_column_count(1000., Shell::Mobile), 3);
+        assert_eq!(compute_column_count(3000., Shell::Mobile), 3);
+    }
+
+    #[test]
+    fn a_desktop_grid_keeps_at_least_three_columns_and_adds_more_when_they_fit() {
+        for width in [0., 300., 600., 776., 911., 1000., 1223.] {
+            assert_eq!(compute_column_count(width, Shell::Desktop), 3, "{width}");
+        }
+        assert_eq!(compute_column_count(1224., Shell::Desktop), 4);
+        assert_eq!(compute_column_count(1536., Shell::Desktop), 5);
     }
 }
