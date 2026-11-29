@@ -25,7 +25,7 @@ use crate::collection::test_support::{connect_library, open_library, wait_until}
 use crate::collection::{Library, PlaylistItemRemoved};
 use crate::library::filter_input::FILTER_HEIGHT;
 use crate::library::track_list::{COLUMN_HEADER_HEIGHT, HEADER_HEIGHT};
-use crate::navigation::{AppView, PlaylistSummary, ViewSelected};
+use crate::navigation::{AppView, PlaylistSummary, SidebarParts, ViewSelected};
 use crate::pages::track_focus::TrackFocus;
 use crate::playback::Player;
 use crate::shell::render_layout;
@@ -42,7 +42,10 @@ impl Render for Harness {
         let theme = *DerivedTheme::global(cx);
         div().size_full().child(render_layout(
             &theme,
-            div().w(px(280.)),
+            SidebarParts {
+                slot: div().w(px(280.)),
+                overlay: None,
+            },
             div()
                 .flex_1()
                 .min_h_0()

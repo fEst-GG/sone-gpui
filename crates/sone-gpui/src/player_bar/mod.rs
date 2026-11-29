@@ -4,6 +4,7 @@ mod drawer_buttons;
 mod mini_button;
 mod overflow;
 pub(crate) mod quality_badge;
+mod secondary_slot;
 #[cfg(test)]
 mod tests;
 mod track_info;
@@ -15,23 +16,21 @@ use std::time::Duration;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
-use crate::animation::{Curve, Transition};
+use crate::animation::{Curve, Motion, Transition};
 use crate::appearance::DerivedTheme;
 use crate::collection::{HeartButton, HeartTarget, Library};
-use crate::icon_button::IconButton;
 use crate::maximized_player::MaximizedPlayer;
 use crate::menu::{new_more_button, MenuTarget, TrackTarget};
 use crate::mini_player::MiniPlayer;
 use crate::navigation::ViewSelected;
-use crate::now_playing::{Drawer, DrawerTab, PLAYER_BAR_HEIGHT};
+use crate::now_playing::{Drawer, PLAYER_BAR_HEIGHT};
 use crate::pages::measure::MeasuredBounds;
 use crate::pages::CurrentUser;
 use crate::playback::Player;
 use crate::window_layout::AdaptiveLayout;
-use drawer_buttons::render_drawer_button;
-use mini_button::{render_mini_player_button, toggle_mini_player};
 use overflow::BarLayout;
 use quality_badge::{render_quality_badge, resolve_quality_badge};
+use secondary_slot::SecondarySlot;
 pub(crate) use transport::{TransportControls, TransportStyle};
 pub(crate) use volume_slider::VolumeSlider;
 
@@ -46,6 +45,7 @@ pub struct PlayerBar {
     overflow_bounds: MeasuredBounds,
     transport: Entity<TransportControls>,
     cover_zoom: Transition,
+    secondary: SecondarySlot,
     _player_observation: Subscription,
     _library_observation: Subscription,
     _drawer_observation: Subscription,
@@ -64,10 +64,17 @@ impl PlayerBar {
         let mini_player_observation = cx.observe(&MiniPlayer::global(cx), |_, _, cx| cx.notify());
         let user_observation = cx.observe_global::<CurrentUser>(|_, cx| cx.notify());
         let layout = AdaptiveLayout::global(cx);
-        let layout_observation = cx.observe(&layout, |this, _, cx| {
+        let layout_observation = cx.observe(&layout, |this, layout, cx| {
             this.is_overflow_open = false;
+            let (class, change) =
+                layout.read_with(cx, |layout, _| (layout.class(), layout.class_change()));
+            let is_compact = BarLayout::for_class(class).is_compact;
+            let now = cx.background_executor().now();
+            this.secondary
+                .follow(is_compact, change, Motion::read(cx), now);
             cx.notify();
         });
+        let is_compact = BarLayout::for_class(layout.read(cx).class()).is_compact;
         Self {
             compact_volume_slider: cx.new(|cx| VolumeSlider::new_compact(player.clone(), cx)),
             layout,
@@ -78,6 +85,7 @@ impl PlayerBar {
                 .new(|cx| TransportControls::new(player.clone(), TransportStyle::PLAYER_BAR, cx)),
             player,
             cover_zoom: Transition::new(0., COVER_ZOOM_DURATION, Curve::Standard),
+            secondary: SecondarySlot::new(is_compact),
             _player_observation: player_observation,
             _library_observation: library_observation,
             _drawer_observation: drawer_observation,
@@ -160,39 +168,18 @@ impl Render for PlayerBar {
                     .flex()
                     .items_center()
                     .justify_end()
-                    .map(|this| match layout.is_compact {
-                        true => this.gap_2().min_w_0(),
-                        false => this.gap_4(),
-                    })
+                    .when(layout.is_compact, |this| this.min_w_0())
                     .when_some(inline_badge, |this, badge| {
                         this.child(render_quality_badge(&badge, &theme))
                     })
-                    .map(|this| match layout.is_compact {
-                        true => this.child(self.compact_volume_slider.clone()).child(
-                            self.render_overflow_menu(
-                                overflow_badge.as_ref(),
-                                has_track,
-                                is_mini_player_open,
-                                &theme,
-                                cx,
-                            ),
-                        ),
-                        false => this
-                            .child(render_drawer_button(DrawerTab::Lyrics, "Lyrics", cx))
-                            .child(self.volume_slider.clone())
-                            .child(render_drawer_button(DrawerTab::Queue, "Play queue", cx))
-                            .when(has_track, |this| {
-                                this.child(
-                                    render_mini_player_button(is_mini_player_open)
-                                        .on_click(|_, _, cx| toggle_mini_player(cx)),
-                                )
-                                .child(
-                                    IconButton::new("maximize", "icons/maximize-2.svg")
-                                        .tooltip("Fullscreen player")
-                                        .on_click(|_, _, cx| open_maximized_player(cx)),
-                                )
-                            }),
-                    }),
+                    .child(self.render_secondary_slot(
+                        overflow_badge.as_ref(),
+                        has_track,
+                        is_mini_player_open,
+                        &theme,
+                        window,
+                        cx,
+                    )),
             )
     }
 }

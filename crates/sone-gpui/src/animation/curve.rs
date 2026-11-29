@@ -1,7 +1,8 @@
 use tidal_client::settings::MotionCharacter;
 
 use crate::appearance::{
-    cubic_bezier, ease_drawer, ease_emphasized, ease_in_out, ease_out, ease_standard,
+    cubic_bezier, ease_accelerate, ease_drawer, ease_emphasized, ease_in_out, ease_out,
+    ease_standard,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -9,6 +10,7 @@ pub enum Curve {
     Standard,
     Emphasized,
     Decelerate,
+    Accelerate,
     InOut,
     Drawer,
     Popup,
@@ -40,6 +42,7 @@ impl Curve {
             Self::Standard => ease_standard,
             Self::Emphasized => ease_emphasized,
             Self::Decelerate => ease_out,
+            Self::Accelerate => ease_accelerate,
             Self::InOut => ease_in_out,
             Self::Drawer => ease_drawer,
             Self::Popup => ease_out_quint,
@@ -53,6 +56,7 @@ impl Curve {
             Self::Standard => |progress| cubic_bezier(progress, 0.2, 0., 0., 1.),
             Self::Emphasized => |progress| cubic_bezier(progress, 0.05, 0.9, 0.05, 1.),
             Self::Decelerate => |progress| cubic_bezier(progress, 0., 0., 0., 1.),
+            Self::Accelerate => |progress| cubic_bezier(progress, 0.4, 0., 1., 1.),
             Self::InOut => |progress| cubic_bezier(progress, 0.65, 0., 0.35, 1.),
             Self::Drawer => |progress| cubic_bezier(progress, 0.2, 0.9, 0., 1.),
             Self::Popup => |progress| cubic_bezier(progress, 0.16, 1., 0.3, 1.),

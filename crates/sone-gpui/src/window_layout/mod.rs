@@ -1,3 +1,5 @@
+use std::time::{Duration, Instant};
+
 use gpui_kit::*;
 
 const WIDE_MIN_WIDTH: f32 = 1100.;
@@ -8,6 +10,7 @@ const MOBILE_MIN_HEIGHT: f32 = 360.;
 const TALL_MIN_HEIGHT: f32 = 760.;
 const ROOMY_MIN_HEIGHT: f32 = 560.;
 const HYSTERESIS_MARGIN: f32 = 24.;
+const RESIZE_PAUSE: Duration = Duration::from_millis(100);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum LayoutClass {
@@ -83,9 +86,19 @@ struct GlobalAdaptiveLayout(Entity<AdaptiveLayout>);
 
 impl Global for GlobalAdaptiveLayout {}
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ClassChange {
+    pub from: LayoutClass,
+    pub at: Instant,
+    pub is_animated: bool,
+}
+
 #[derive(Default)]
 pub struct AdaptiveLayout {
     size_class: Option<SizeClass>,
+    viewport: Option<Size<Pixels>>,
+    resized_at: Option<Instant>,
+    class_change: Option<ClassChange>,
 }
 
 impl AdaptiveLayout {
@@ -122,10 +135,32 @@ impl AdaptiveLayout {
             .is_some_and(|size_class| size_class.is_cramped)
     }
 
+    pub fn class_change(&self) -> Option<ClassChange> {
+        self.class_change
+    }
+
     pub fn apply_viewport_size(&mut self, viewport: Size<Pixels>, cx: &mut Context<Self>) {
+        let now = cx.background_executor().now();
+        let is_after_pause = self
+            .resized_at
+            .is_none_or(|resized_at| now.saturating_duration_since(resized_at) >= RESIZE_PAUSE);
+        if self.viewport != Some(viewport) {
+            self.viewport = Some(viewport);
+            self.resized_at = Some(now);
+        }
         let size_class = SizeClass::select(viewport, self.size_class);
         if self.size_class == Some(size_class) {
             return;
+        }
+        if let Some(previous_class) = self
+            .size_class
+            .filter(|previous_class| previous_class.layout != size_class.layout)
+        {
+            self.class_change = Some(ClassChange {
+                from: previous_class.layout,
+                at: now,
+                is_animated: is_after_pause,
+            });
         }
         self.size_class = Some(size_class);
         cx.notify();

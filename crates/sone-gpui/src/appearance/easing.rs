@@ -54,9 +54,13 @@ pub fn ease_standard(progress: f32) -> f32 {
     cubic_bezier(progress, 0.4, 0., 0.2, 1.)
 }
 
+pub fn ease_accelerate(progress: f32) -> f32 {
+    cubic_bezier(progress, 0.3, 0., 0.8, 0.15)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{ease_drawer, ease_in_out, ease_standard};
+    use super::{ease_accelerate, ease_drawer, ease_in_out, ease_standard};
 
     #[test]
     fn the_drawer_curves_follow_their_css_cubic_beziers() {
@@ -66,6 +70,15 @@ mod tests {
         assert!((ease_standard(0.5) - 0.776).abs() < 0.01);
         assert!(ease_standard(0.).abs() < 0.001);
         assert!((ease_standard(1.) - 1.).abs() < 0.001);
+    }
+
+    #[test]
+    fn the_accelerate_curve_starts_slow_and_ends_fast() {
+        assert!(ease_accelerate(0.).abs() < 0.001);
+        assert!((ease_accelerate(1.) - 1.).abs() < 0.001);
+        assert!((ease_accelerate(0.5) - 0.154).abs() < 0.01);
+        let late_step = ease_accelerate(0.9) - ease_accelerate(0.8);
+        assert!(late_step > ease_accelerate(0.2) - ease_accelerate(0.1));
     }
 
     #[test]

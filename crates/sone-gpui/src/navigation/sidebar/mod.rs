@@ -1,3 +1,4 @@
+mod class_change;
 #[cfg(test)]
 mod edge_tests;
 mod library;
@@ -15,9 +16,11 @@ use crate::animation::{Curve, Transition};
 use crate::backend::AppState;
 use crate::collection::Library;
 use crate::offline::Downloads;
+use crate::pages::measure::MeasuredBounds;
 use crate::playback::Player;
 use crate::redraw::render_cached;
 use crate::window_layout::{AdaptiveLayout, LayoutClass};
+use class_change::HeldMode;
 pub use library::{LibraryPanel, SizeRequest};
 pub use size::SidebarMode;
 use size::{default_width, WIDTH_DURATION};
@@ -32,6 +35,12 @@ pub struct Sidebar {
     is_peeking: bool,
     open_width: f32,
     width: Transition,
+    is_overlaid: bool,
+    held_mode: Option<HeldMode>,
+    nav_veil: Transition,
+    panel_veil: Transition,
+    nav_bounds: MeasuredBounds,
+    _switch_task: Option<Task<()>>,
     _persist_task: Option<Task<()>>,
     feed_unseen: Entity<FeedUnseen>,
     _restore_task: Option<Task<()>>,
@@ -45,16 +54,34 @@ pub struct Sidebar {
 
 impl EventEmitter<ViewSelected> for Sidebar {}
 
-pub fn render_sidebar(sidebar: &Entity<Sidebar>, window: &Window, cx: &App) -> Div {
+pub struct SidebarParts {
+    pub slot: Div,
+    pub overlay: Option<Div>,
+}
+
+const NAV_LABEL_VEIL_LEFT: f32 = 44.;
+
+pub fn render_sidebar(sidebar: &Entity<Sidebar>, window: &Window, cx: &App) -> SidebarParts {
     let now = cx.background_executor().now();
-    let width = sidebar.read(cx).width;
-    if width.is_running(now) {
+    let state = sidebar.read(cx);
+    let width = state.width;
+    if width.is_running(now) || state.is_veiling(now) || state.held_mode.is_some() {
         window.request_animation_frame();
     }
-    render_cached(sidebar.clone(), window)
-        .w(px(width.value(now)))
-        .h_full()
-        .flex_shrink_0()
+    if !state.is_overlay_shown(now) {
+        let slot = render_cached(sidebar.clone(), window)
+            .w(px(width.value(now)))
+            .h_full()
+            .flex_shrink_0();
+        return SidebarParts {
+            slot,
+            overlay: None,
+        };
+    }
+    SidebarParts {
+        slot: div().w(px(width.target())).h_full().flex_shrink_0(),
+        overlay: Some(state.render_overlay(sidebar, now, window, cx)),
+    }
 }
 
 impl Sidebar {
@@ -92,6 +119,12 @@ impl Sidebar {
             is_peeking: false,
             open_width: default_width(),
             width: Transition::new(default_width(), WIDTH_DURATION, Curve::InOut),
+            is_overlaid: false,
+            held_mode: None,
+            nav_veil: Transition::new(0., WIDTH_DURATION, Curve::Decelerate),
+            panel_veil: Transition::new(0., WIDTH_DURATION, Curve::Decelerate),
+            nav_bounds: MeasuredBounds::default(),
+            _switch_task: None,
             _persist_task: None,
             feed_unseen: feed_unseen.clone(),
             _restore_task: None,
@@ -100,9 +133,10 @@ impl Sidebar {
             _downloads_observation: cx.observe(&Downloads::global(cx), |_, _, cx| cx.notify()),
             _feed_observation: cx.observe(&feed_unseen, |_, _, cx| cx.notify()),
             _layout_observation: cx.observe(&adaptive_layout, |this, layout, cx| {
-                let (class, is_cramped) =
-                    layout.read_with(cx, |layout, _| (layout.class(), layout.is_cramped()));
-                this.set_layout(class, cx);
+                let (class, change, is_cramped) = layout.read_with(cx, |layout, _| {
+                    (layout.class(), layout.class_change(), layout.is_cramped())
+                });
+                this.set_layout(class, change, cx);
                 this.set_cramped(is_cramped, cx)
             }),
             _panel_subscriptions: panel_subscriptions,

@@ -1,11 +1,47 @@
+use std::time::Instant;
+
 use gpui_kit::*;
 
 use super::Layout;
+use crate::animation::{Curve, Motion, Segment};
 use crate::appearance::DerivedTheme;
-use crate::navigation::render_sidebar;
+use crate::navigation::{render_sidebar, SidebarParts};
 use crate::now_playing::PLAYER_BAR_HEIGHT;
 use crate::privileges::{OtherDevice, OTHER_DEVICE_BAR_HEIGHT};
 use crate::redraw::render_cached;
+use crate::window_layout::{AdaptiveLayout, ClassChange};
+
+const CONTENT_FADE_SEGMENT: Segment = Segment {
+    start: 0.3,
+    end: 1.,
+};
+const CONTENT_VEIL_OPACITY: f32 = 0.6;
+
+fn compute_veil_opacity(change: ClassChange, motion: Motion, now: Instant) -> f32 {
+    let timing = motion.scene_timing(CONTENT_FADE_SEGMENT, Curve::Decelerate);
+    let elapsed = now.saturating_duration_since(change.at);
+    CONTENT_VEIL_OPACITY * (1. - timing.progress(elapsed))
+}
+
+fn render_content_veil(theme: &DerivedTheme, window: &Window, cx: &App) -> Option<Div> {
+    let change = AdaptiveLayout::try_global(cx)?.read(cx).class_change()?;
+    if !change.is_animated || change.from.uses_mobile_shell() {
+        return None;
+    }
+    let opacity = compute_veil_opacity(change, Motion::read(cx), cx.background_executor().now());
+    if opacity <= 0. {
+        return None;
+    }
+    window.request_animation_frame();
+    Some(
+        div()
+            .debug_selector(|| "content-veil".into())
+            .absolute()
+            .inset_0()
+            .bg(theme.bg_base)
+            .opacity(opacity),
+    )
+}
 
 impl Layout {
     pub(super) fn render_desktop(
@@ -19,7 +55,9 @@ impl Layout {
         let page_area = match sidebar.is_fullscreen() {
             true => render_cached(sidebar.panel().clone(), window),
             false => render_cached(self.page_area.clone(), window),
-        };
+        }
+        .relative()
+        .children(render_content_veil(theme, window, cx));
         let content = div()
             .size_full()
             .flex()
@@ -56,7 +94,7 @@ impl Layout {
 
 pub fn render_layout(
     theme: &DerivedTheme,
-    sidebar: impl IntoElement,
+    sidebar: SidebarParts,
     content: AnyElement,
     player_bar: impl IntoElement,
 ) -> Div {
@@ -69,11 +107,12 @@ pub fn render_layout(
         .overflow_hidden()
         .child(
             div()
+                .relative()
                 .flex()
                 .flex_1()
                 .min_h_0()
                 .overflow_hidden()
-                .child(sidebar)
+                .child(sidebar.slot)
                 .child(
                     div()
                         .flex_1()
@@ -82,6 +121,11 @@ pub fn render_layout(
                         .min_w_0()
                         .bg(theme.bg_base)
                         .child(content),
+                )
+                .children(
+                    sidebar
+                        .overlay
+                        .map(|overlay| overlay.absolute().top_0().left_0()),
                 ),
         )
         .child(player_bar)

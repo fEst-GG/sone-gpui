@@ -30,6 +30,10 @@ pub enum SidebarMode {
 }
 
 impl SidebarMode {
+    pub fn is_rail(self) -> bool {
+        matches!(self, SidebarMode::Collapsed | SidebarMode::Fullscreen)
+    }
+
     pub fn has_columns(self) -> bool {
         matches!(self, SidebarMode::Expanded | SidebarMode::Fullscreen)
     }
@@ -78,14 +82,11 @@ impl Sidebar {
     }
 
     pub(super) fn is_rail(&self) -> bool {
-        matches!(
-            self.shown_mode(),
-            SidebarMode::Collapsed | SidebarMode::Fullscreen
-        )
+        self.rendered_mode().is_rail()
     }
 
-    fn target_width(&self) -> f32 {
-        match (self.is_rail(), self.is_adapted()) {
+    pub(super) fn target_width(&self) -> f32 {
+        match (self.shown_mode().is_rail(), self.is_adapted()) {
             (true, _) => COLLAPSED_WIDTH,
             (false, true) => MIN_WIDTH,
             (false, false) => self.open_width,
@@ -94,7 +95,7 @@ impl Sidebar {
 
     pub(super) fn sync_panel(&self, cx: &mut Context<Self>) {
         let can_collapse = !self.is_library_page();
-        let (mode, can_resize) = (self.shown_mode(), can_collapse && !self.is_adapted());
+        let (mode, can_resize) = (self.rendered_mode(), can_collapse && !self.is_adapted());
         let is_compact = self.is_compact();
         self.panel.update(cx, |panel, cx| {
             panel.set_compact(is_compact, cx);
@@ -117,19 +118,13 @@ impl Sidebar {
         cx.notify();
     }
 
-    pub(super) fn set_layout(&mut self, layout: LayoutClass, cx: &mut Context<Self>) {
-        if self.layout == layout {
-            return;
-        }
-        self.layout = layout;
-        self.is_peeking = false;
-        self.apply_mode(cx);
-    }
-
     pub(super) fn apply_mode(&mut self, cx: &mut Context<Self>) {
+        let now = cx.background_executor().now();
+        let is_overlay_shown = self.is_overlay_shown(now);
+        self.settle(now);
+        self.is_overlaid = is_overlay_shown;
         self.sync_panel(cx);
         let width = self.target_width();
-        let now = cx.background_executor().now();
         self.width.retarget(width, Motion::read(cx), now);
         cx.notify();
     }

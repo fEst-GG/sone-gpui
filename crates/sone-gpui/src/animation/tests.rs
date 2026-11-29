@@ -6,13 +6,14 @@ use gpui_kit::{div, Context, IntoElement, Render, TestAppContext, Window};
 
 use tidal_client::settings::{MotionCharacter, MotionSettings};
 
-use super::{Curve, Motion, TimingExt, Transition};
+use super::{Curve, Motion, Segment, Timing, TimingExt, Transition};
 use crate::appearance::{ease_drawer, ease_emphasized, ease_in_out, ease_out, ease_standard};
 
-const CURVES: [Curve; 8] = [
+const CURVES: [Curve; 9] = [
     Curve::Standard,
     Curve::Emphasized,
     Curve::Decelerate,
+    Curve::Accelerate,
     Curve::InOut,
     Curve::Drawer,
     Curve::Popup,
@@ -37,6 +38,11 @@ fn make_calm(duration_ms: u32) -> Motion {
 
 fn is_same_curve(first: fn(f32) -> f32, second: fn(f32) -> f32) -> bool {
     (0..=20).all(|step| (first(step as f32 / 20.) - second(step as f32 / 20.)).abs() < 1e-6)
+}
+
+fn convert_to_millis(timing: Timing) -> (u64, u64) {
+    let round = |duration: Duration| (duration.as_secs_f64() * 1000.).round() as u64;
+    (round(timing.delay), round(timing.duration))
 }
 
 fn find_peak(ease: fn(f32) -> f32) -> f32 {
@@ -128,6 +134,7 @@ fn snappy_curves_get_closer_to_the_end_sooner() {
         );
         match curve {
             Curve::Linear => assert_eq!(snappy_ease(0.4), calm_ease(0.4)),
+            Curve::Accelerate => assert!(snappy_ease(0.8) > calm_ease(0.8), "{curve:?}"),
             Curve::InOut => {
                 assert!(snappy_ease(0.3) < calm_ease(0.3) && snappy_ease(0.7) > calm_ease(0.7))
             }
@@ -209,4 +216,81 @@ fn an_element_shown_at_zero_duration_does_not_replay_when_the_duration_returns(
     });
 
     assert_eq!(progress.get(), 1.);
+}
+
+#[test]
+fn scene_segments_follow_the_stagger() {
+    let early_segment = Segment {
+        start: 0.,
+        end: 0.35,
+    };
+    let late_segment = Segment {
+        start: 0.25,
+        end: 0.6,
+    };
+    let tail_segment = Segment {
+        start: 0.55,
+        end: 1.,
+    };
+    let default_motion = make_calm(400);
+    assert_eq!(
+        convert_to_millis(default_motion.scene_timing(early_segment, Curve::Accelerate)),
+        (0, 140)
+    );
+    assert_eq!(
+        convert_to_millis(default_motion.scene_timing(late_segment, Curve::Decelerate)),
+        (100, 140)
+    );
+    let wide_stagger_motion = make_motion(400, MotionCharacter::Calm, 40);
+    assert_eq!(
+        convert_to_millis(wide_stagger_motion.scene_timing(late_segment, Curve::Decelerate)),
+        (160, 140)
+    );
+    assert_eq!(
+        convert_to_millis(wide_stagger_motion.scene_timing(tail_segment, Curve::Decelerate)),
+        (220, 180)
+    );
+    let no_stagger_motion = make_motion(400, MotionCharacter::Calm, 0);
+    assert_eq!(
+        convert_to_millis(no_stagger_motion.scene_timing(late_segment, Curve::Decelerate)),
+        (0, 140)
+    );
+}
+
+#[test]
+fn a_short_scene_plays_every_segment_over_the_whole_duration() {
+    let late_segment = Segment {
+        start: 0.25,
+        end: 0.6,
+    };
+    let timing = make_calm(125).scene_timing(late_segment, Curve::Accelerate);
+    assert_eq!(convert_to_millis(timing), (0, 125));
+    assert!(is_same_curve(timing.ease, ease_out));
+    let instant_timing = make_calm(0).scene_timing(late_segment, Curve::Standard);
+    assert!(instant_timing.length().is_zero());
+}
+
+#[test]
+fn retarget_with_keeps_continuity_and_scales_the_rest_to_the_distance_left() {
+    let start = Instant::now();
+    let timing = Timing {
+        delay: Duration::from_millis(40),
+        duration: Duration::from_millis(200),
+        ease: |progress| progress,
+    };
+    let mut transition = Transition::new(280., Duration::from_millis(300), Curve::Standard);
+    transition.retarget_with(240., timing, start);
+    assert_eq!(transition.value(start + Duration::from_millis(40)), 280.);
+    let reversal = start + Duration::from_millis(90);
+    let reached_value = transition.value(reversal);
+    assert!((reached_value - 270.).abs() < 0.01);
+
+    transition.retarget_with(280., timing, reversal);
+
+    assert!((transition.value(reversal) - reached_value).abs() < 0.01);
+    let (delay, rest) = (Duration::from_millis(10), Duration::from_millis(50));
+    assert!((transition.value(reversal + delay + rest / 2) - 275.).abs() < 0.1);
+    assert!(transition.is_running(reversal + delay + rest - Duration::from_millis(1)));
+    assert!(!transition.is_running(reversal + delay + rest));
+    assert_eq!(transition.value(reversal + delay + rest), 280.);
 }

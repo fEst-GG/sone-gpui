@@ -43,7 +43,7 @@ impl Render for Harness {
             .relative()
             .size_full()
             .flex()
-            .child(render_sidebar(&self.sidebar, window, cx))
+            .child(render_sidebar(&self.sidebar, window, cx).slot)
             .child(div().flex_1().min_w_0().child((self.page)()))
             .child(self.host.clone())
     }

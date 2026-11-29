@@ -172,7 +172,10 @@ impl Sidebar {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let nav = self.render_nav(theme, cx);
+        let nav = div()
+            .relative()
+            .child(self.render_nav(theme, cx))
+            .child(self.nav_bounds.probe());
         let status = render_sidebar_status(self.is_rail(), self.is_compact(), theme, cx);
         if self.is_compact() {
             return div()

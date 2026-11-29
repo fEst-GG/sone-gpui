@@ -1,3 +1,5 @@
+mod class_motion;
+mod class_switch;
 mod deep_link;
 mod layout_class;
 mod mobile;

@@ -10,6 +10,14 @@ pub struct Timing {
 }
 
 impl Timing {
+    fn scale(self, ratio: f32) -> Self {
+        Self {
+            delay: self.delay.mul_f32(ratio),
+            duration: self.duration.mul_f32(ratio),
+            ease: self.ease,
+        }
+    }
+
     pub fn length(&self) -> Duration {
         self.delay + self.duration
     }
@@ -57,7 +65,6 @@ impl Transition {
         self.from + (self.to - self.from) * progress
     }
 
-    #[cfg(test)]
     pub fn target(&self) -> f32 {
         self.to
     }
@@ -73,6 +80,22 @@ impl Transition {
             false => motion.timing(self.base_duration, self.curve),
         };
         self.start(to, timing, now);
+    }
+
+    pub fn retarget_with(&mut self, to: f32, timing: Timing, now: Instant) {
+        let distance = (to - self.value(now)).abs();
+        let path = (to - self.from).abs().max((to - self.to).abs());
+        let ratio = match path > 0. {
+            true => distance / path,
+            false => 0.,
+        };
+        self.start(to, timing.scale(ratio), now);
+    }
+
+    pub fn jump_to(&mut self, value: f32, now: Instant) {
+        self.from = value;
+        self.to = value;
+        self.started_at = now;
     }
 
     fn start(&mut self, to: f32, timing: Timing, now: Instant) {

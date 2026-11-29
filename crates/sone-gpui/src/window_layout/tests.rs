@@ -1,5 +1,6 @@
 use std::cell::Cell;
 use std::rc::Rc;
+use std::time::Duration;
 
 use gpui_kit::{px, size, TestAppContext};
 
@@ -180,4 +181,27 @@ fn the_mobile_shell_check_follows_the_class(cx: &mut TestAppContext) {
         shell_usage.push(cx.update(|cx| AdaptiveLayout::uses_mobile_shell(cx)));
     }
     assert_eq!(shell_usage, [true, false, false]);
+}
+
+#[gpui_kit::test]
+fn a_class_change_animates_only_after_a_pause_in_resizing(cx: &mut TestAppContext) {
+    let layout = cx.update(AdaptiveLayout::global);
+    let mut resize_after = |pause_ms: u64, width: f32| {
+        cx.executor().advance_clock(Duration::from_millis(pause_ms));
+        layout.update(cx, |layout, cx| {
+            layout.apply_viewport_size(size(px(width), px(800.)), cx)
+        });
+        layout.read_with(cx, |layout, _| {
+            layout
+                .class_change()
+                .map(|change| (change.from, change.is_animated))
+        })
+    };
+
+    assert_eq!(resize_after(0, 1240.), None);
+    assert_eq!(resize_after(16, 1180.), None);
+    assert_eq!(resize_after(16, 1080.), Some((LayoutClass::Wide, false)));
+    assert_eq!(resize_after(16, 860.), Some((LayoutClass::Narrow, false)));
+    assert_eq!(resize_after(400, 1240.), Some((LayoutClass::Rail, true)));
+    assert_eq!(resize_after(100, 1000.), Some((LayoutClass::Wide, true)));
 }

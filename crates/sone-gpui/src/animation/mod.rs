@@ -14,11 +14,19 @@ pub use transition::{Timing, Transition};
 pub const MAX_DURATION_MS: u32 = 500;
 pub const MAX_STAGGER_PERCENT: u32 = 40;
 const AUTHORED_DURATION_MS: f32 = 200.;
+const AUTHORED_STAGGER_PERCENT: f32 = 25.;
+const MIN_STAGGERED_DURATION: Duration = Duration::from_millis(150);
 const INSTANT_DURATION: Duration = Duration::from_nanos(1);
 
 struct GlobalMotion(MotionSettings);
 
 impl Global for GlobalMotion {}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Segment {
+    pub start: f32,
+    pub end: f32,
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Motion {
@@ -48,6 +56,10 @@ impl Motion {
         }
     }
 
+    pub fn is_staggered(&self) -> bool {
+        self.duration() >= MIN_STAGGERED_DURATION && self.settings.stagger_percent > 0
+    }
+
     pub fn scale(&self, base: Duration) -> Duration {
         base.mul_f32(self.duration().as_millis() as f32 / AUTHORED_DURATION_MS)
     }
@@ -56,6 +68,29 @@ impl Motion {
         Timing {
             delay: Duration::ZERO,
             duration: self.scale(base),
+            ease: curve.ease(self.settings.character),
+        }
+    }
+
+    pub fn scene_timing(&self, segment: Segment, curve: Curve) -> Timing {
+        let duration = self.duration();
+        let is_short = duration < MIN_STAGGERED_DURATION;
+        let curve = match (is_short, curve) {
+            (true, Curve::Accelerate) => Curve::Decelerate,
+            _ => curve,
+        };
+        let length = segment.end - segment.start;
+        let (start, length) = match is_short {
+            true => (0., 1.),
+            false => {
+                let stagger = self.settings.stagger_percent.min(MAX_STAGGER_PERCENT) as f32;
+                let start = segment.start * stagger / AUTHORED_STAGGER_PERCENT;
+                (start.min(1. - length), length)
+            }
+        };
+        Timing {
+            delay: duration.mul_f32(start),
+            duration: duration.mul_f32(length),
             ease: curve.ease(self.settings.character),
         }
     }
