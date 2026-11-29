@@ -136,6 +136,19 @@ Measured in a QEMU/KVM VM with a virtio GPU, window 2550×1390, the same account
 
 The native version renders on the GPU through Vulkan and holds about 60 MB of GPU memory at the sign-in screen and 100–170 MB in daily use on an NVIDIA card; the Tauri version's WebKit renderer could not be measured under the same conditions.
 
+## Installing a package
+
+Release builds are attached to each [GitHub release](https://github.com/fEst-GG/sone-gpui/releases) with a `SHA256SUMS` file. The binary is `sone-gpui`; the application id is `io.github.fEst-GG.sone`; settings and data live in `~/.config/sone` and `~/.local/share/sone`.
+
+| Format | How |
+| --- | --- |
+| Arch (AUR) | `sone-native-bin` (release build) or `sone-native-git` (builds the latest source) |
+| Debian / Ubuntu | `sudo apt install ./sone-native_<version>-1_amd64.deb` |
+| Fedora / openSUSE | `sudo dnf install ./sone-native-<version>-1.x86_64.rpm` |
+| Any distribution | `chmod +x sone-gpui-<version>-x86_64.AppImage && ./sone-gpui-<version>-x86_64.AppImage` |
+
+Dependencies per format and the AppImage contents are described in [packaging/README.md](packaging/README.md).
+
 ## Building from source
 
 **Rust** (stable):
@@ -207,15 +220,13 @@ cargo build --release -p sone-gpui
 ./target/release/sone-gpui
 ```
 
-The binary is `target/release/sone-gpui`. To start it from your application menu and open `tidal://` links with it, install it for your user:
+The binary is `target/release/sone-gpui`. To install it system-wide with its desktop entry, icons, and metainfo:
 
 ```bash
-install -Dm755 target/release/sone-gpui ~/.local/bin/sone-gpui
-install -Dm644 data/io.github.lullabyX.sone.desktop ~/.local/share/applications/io.github.lullabyX.sone.desktop
-install -Dm644 sone.png ~/.local/share/icons/hicolor/512x512/apps/io.github.lullabyX.sone.png
+sudo packaging/install.sh
 ```
 
-`~/.local/bin` has to be on your `PATH`.
+`PREFIX` (default `/usr`) and `DESTDIR` are honored. For a single user, `PREFIX=$HOME/.local` installs under `~/.local` and `~/.local/bin` has to be on your `PATH`.
 
 **Development:**
 
