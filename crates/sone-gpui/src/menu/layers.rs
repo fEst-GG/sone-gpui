@@ -80,6 +80,11 @@ impl MenuHost {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.is_dialog_handed_off {
+            self.close(window, cx);
+            cx.emit(DialogRequest::Folder(draft));
+            return;
+        }
         let dialog = cx.new(|cx| FolderDialog::new(draft, window, cx));
         self.show_dialog(dialog, false, window, cx);
     }

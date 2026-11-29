@@ -1,5 +1,6 @@
 mod input;
 mod mini_bar;
+mod prompts;
 mod rail;
 mod screens;
 #[cfg(test)]
@@ -8,10 +9,10 @@ mod tests;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
+use self::prompts::OpenPrompt;
 use super::focus::FocusRing;
 use super::home::TvHome;
 use super::now_playing::TvNowPlaying;
-use super::prompt::{PromptClosed, TvPrompt};
 use super::TvRequest;
 use crate::appearance::DerivedTheme;
 use crate::menu::{DialogRequest, MenuAnchor, MenuHost, MenuTarget, TrackTarget};
@@ -24,12 +25,6 @@ const RAIL_WIDTH_PX: f32 = 240.;
 
 fn is_same_root(root: &AppView, view: &AppView) -> bool {
     std::mem::discriminant(root) == std::mem::discriminant(view)
-}
-
-struct OpenPrompt {
-    prompt: Entity<TvPrompt>,
-    saved_focus: Option<SharedString>,
-    _subscription: Subscription,
 }
 
 struct StackEntry {
@@ -188,37 +183,6 @@ impl TvShell {
 
     fn current_root(&self) -> Option<&AppView> {
         self.stack.first().map(|entry| &entry.view)
-    }
-
-    fn open_prompt(&mut self, request: &DialogRequest, cx: &mut Context<Self>) {
-        if self.prompt.is_some() {
-            return;
-        }
-        let prompt = cx.new(|_| TvPrompt::new(request, self.ring.clone()));
-        let subscription = cx.subscribe(&prompt, |this, _, _: &PromptClosed, cx| {
-            this.close_prompt(cx)
-        });
-        self.prompt = Some(OpenPrompt {
-            prompt,
-            saved_focus: self.ring.current(),
-            _subscription: subscription,
-        });
-        self.ring.focus(None);
-        cx.notify();
-    }
-
-    fn close_prompt(&mut self, cx: &mut Context<Self>) {
-        let is_busy = self
-            .prompt
-            .as_ref()
-            .is_some_and(|open| open.prompt.read(cx).is_busy());
-        if is_busy {
-            return;
-        }
-        if let Some(open) = self.prompt.take() {
-            self.ring.focus(open.saved_focus);
-            cx.notify();
-        }
     }
 
     fn go_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {

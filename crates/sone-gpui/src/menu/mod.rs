@@ -23,9 +23,9 @@ use entries::list_entries;
 use item::{MenuAction, MenuEntry, MenuItem};
 use picker::{Picker, PickerPurpose};
 
-use dialogs::{FolderDialog, FolderDraft, PlaylistDialog};
+use dialogs::{FolderDialog, PlaylistDialog};
 
-pub use dialogs::{DeletionTarget, PlaylistDraft};
+pub use dialogs::{DeletionTarget, FolderDraft, PlaylistDraft};
 pub use item::render_spinner;
 pub use picker::{add_tracks_to_playlist, format_add_failure};
 pub use target::{
@@ -84,6 +84,7 @@ impl EventEmitter<DialogRequest> for MenuHost {}
 
 pub enum DialogRequest {
     Playlist(PlaylistDraft),
+    Folder(FolderDraft),
     Confirmation(DeletionTarget),
 }
 

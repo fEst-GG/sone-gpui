@@ -1,6 +1,7 @@
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
+use sone_core::ErrorKind;
 
 use super::frame::{
     render_dialog, render_error, render_field, render_footer, render_save, render_title,
@@ -13,9 +14,73 @@ use crate::menu::picker::show_moved_toast;
 use crate::navigation::{PlaylistFolder, PlaylistSummary};
 use crate::toast::{ToastKind, Toaster};
 
+#[derive(Clone)]
 pub enum FolderDraft {
     New(PlaylistSummary),
     Existing(PlaylistFolder),
+}
+
+impl FolderDraft {
+    pub fn heading(&self) -> &'static str {
+        match self {
+            FolderDraft::New(_) => "Create folder",
+            FolderDraft::Existing(_) => "Rename folder",
+        }
+    }
+
+    pub fn initial_name(&self) -> String {
+        match self {
+            FolderDraft::New(_) => String::new(),
+            FolderDraft::Existing(folder) => folder.name.clone(),
+        }
+    }
+
+    pub fn is_changed(&self, name: &str) -> bool {
+        match self {
+            FolderDraft::New(_) => true,
+            FolderDraft::Existing(folder) => folder.name != name,
+        }
+    }
+
+    pub fn failure_message(&self) -> &'static str {
+        match self {
+            FolderDraft::New(_) => "Failed to create folder",
+            FolderDraft::Existing(_) => "Failed to rename folder",
+        }
+    }
+
+    pub fn save(&self, name: String, cx: &mut App) -> Task<Result<(), ErrorKind>> {
+        let library = Library::global(cx);
+        let (edit, moved_title) = match self {
+            FolderDraft::New(playlist) => {
+                let (uuid, name) = (playlist.uuid.clone(), name.clone());
+                let edit =
+                    library.read(cx).run_edit(
+                        move |collection| async move {
+                            collection.create_folder(&name, Some(&uuid)).await
+                        },
+                        cx,
+                    );
+                (edit, Some(playlist.title.clone()))
+            }
+            FolderDraft::Existing(folder) => {
+                let (id, name) = (folder.id.clone(), name.clone());
+                let edit = library.read(cx).run_edit(
+                    move |collection| async move { collection.rename_folder(&id, &name).await },
+                    cx,
+                );
+                (edit, None)
+            }
+        };
+        cx.spawn(async move |cx| {
+            edit.await?;
+            cx.update(|cx| match &moved_title {
+                Some(title) => show_moved_toast(title, Some(&name), cx),
+                None => Toaster::show(format!("Renamed to \"{name}\""), ToastKind::Success, cx),
+            });
+            Ok(())
+        })
+    }
 }
 
 pub struct FolderDialog {
@@ -30,10 +95,7 @@ impl EventEmitter<DialogEvent> for FolderDialog {}
 
 impl FolderDialog {
     pub fn new(draft: FolderDraft, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let current_name = match &draft {
-            FolderDraft::New(_) => String::new(),
-            FolderDraft::Existing(folder) => folder.name.clone(),
-        };
+        let current_name = draft.initial_name();
         let name = cx.new(|cx| {
             InputState::new(window, cx)
                 .placeholder("Folder name")
@@ -65,11 +127,7 @@ impl FolderDialog {
 
     fn can_save(&self, cx: &App) -> bool {
         let name = self.name_text(cx);
-        let is_changed = match &self.draft {
-            FolderDraft::New(_) => true,
-            FolderDraft::Existing(folder) => folder.name != name,
-        };
-        !name.is_empty() && is_changed && !self.is_saving
+        !name.is_empty() && self.draft.is_changed(&name) && !self.is_saving
     }
 
     fn save(&mut self, cx: &mut Context<Self>) {
@@ -80,43 +138,11 @@ impl FolderDialog {
         self.error = None;
         self.is_saving = true;
         cx.notify();
-        let library = Library::global(cx);
-        let (edit, failure) = match &self.draft {
-            FolderDraft::New(playlist) => {
-                let (uuid, name) = (playlist.uuid.clone(), name.clone());
-                let edit =
-                    library.read(cx).run_edit(
-                        move |collection| async move {
-                            collection.create_folder(&name, Some(&uuid)).await
-                        },
-                        cx,
-                    );
-                (edit, "Failed to create folder")
-            }
-            FolderDraft::Existing(folder) => {
-                let (id, name) = (folder.id.clone(), name.clone());
-                let edit = library.read(cx).run_edit(
-                    move |collection| async move { collection.rename_folder(&id, &name).await },
-                    cx,
-                );
-                (edit, "Failed to rename folder")
-            }
-        };
-        let moved_title = match &self.draft {
-            FolderDraft::New(playlist) => Some(playlist.title.clone()),
-            FolderDraft::Existing(_) => None,
-        };
+        let save = self.draft.save(name, cx);
+        let failure = self.draft.failure_message();
         cx.spawn(async move |this, cx| {
-            let result = edit.await;
+            let result = save.await;
             cx.update(|cx| {
-                if result.is_ok() {
-                    match &moved_title {
-                        Some(title) => show_moved_toast(title, Some(&name), cx),
-                        None => {
-                            Toaster::show(format!("Renamed to \"{name}\""), ToastKind::Success, cx)
-                        }
-                    }
-                }
                 let is_shown = this
                     .update(cx, |this, cx| match result {
                         Ok(()) => cx.emit(DialogEvent::Completed),
@@ -139,10 +165,7 @@ impl FolderDialog {
 impl Render for FolderDialog {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
-        let title = match self.draft {
-            FolderDraft::New(_) => "Create folder",
-            FolderDraft::Existing(_) => "Rename folder",
-        };
+        let title = self.draft.heading();
         let is_focused = self.name.read(cx).focus_handle(cx).is_focused(window);
         let is_enabled = self.can_save(cx);
         render_dialog("folder-dialog", DIALOG_WIDTH, cx)

@@ -9,12 +9,14 @@ use super::track_row::{render_track_column, render_track_row};
 use super::TvRequest;
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::artwork::{to_tidal_image_url, ImageKind, TidalImage};
+use crate::collection::Library;
 use crate::library::{build_loved_source, track_cover_id};
-use crate::navigation::AppView;
+use crate::navigation::{AppView, PlaylistSummary};
 use crate::pages::loading::LoadState;
 use crate::pages::play::{find_start_index, play_shuffled, play_tracks, MediaTarget};
 use crate::playback::{PlaybackSource, Player};
 
+mod edit;
 mod load;
 
 const COVER_SIZE_PX: f32 = 240.;
@@ -38,10 +40,11 @@ pub struct TvTrackList {
     scroll: ScrollHandle,
     state: LoadState<Vec<TidalTrack>>,
     next_offset: Option<u32>,
+    own_playlist: Option<PlaylistSummary>,
     bottom_detector: BottomDetector,
     _task: Option<Task<()>>,
     _more_task: Option<Task<()>>,
-    _subscription: Subscription,
+    _subscriptions: [Subscription; 2],
 }
 
 impl EventEmitter<TvRequest> for TvTrackList {}
@@ -54,7 +57,12 @@ impl TvTrackList {
         ring: FocusRing,
         cx: &mut Context<Self>,
     ) -> Self {
-        let subscription = cx.observe(&player, |_, _, cx| cx.notify());
+        let subscriptions = [
+            cx.observe(&player, |_, _, cx| cx.notify()),
+            cx.observe(&Library::global(cx), |list, _, cx| {
+                list.refresh_own_playlist(cx)
+            }),
+        ];
         let mut list = Self {
             target,
             title,
@@ -63,11 +71,13 @@ impl TvTrackList {
             scroll: ScrollHandle::new(),
             state: LoadState::Loading,
             next_offset: None,
+            own_playlist: None,
             bottom_detector: BottomDetector::default(),
             _task: None,
             _more_task: None,
-            _subscription: subscription,
+            _subscriptions: subscriptions,
         };
+        list.refresh_own_playlist(cx);
         list.load(cx);
         list
     }
@@ -112,6 +122,12 @@ impl TvTrackList {
             .first()
             .and_then(track_cover_id)
             .and_then(|id| to_tidal_image_url(id, 640));
+        let own_playlist = self.own_playlist.clone();
+        let title: SharedString = match &own_playlist {
+            Some(playlist) => playlist.title.clone().into(),
+            None => self.title.clone(),
+        };
+        let edit_buttons = own_playlist.map(|playlist| self.render_edit_buttons(playlist, theme));
         let build_button = |id: &'static str, icon, label: &'static str, style, is_shuffled| {
             let entity = cx.entity().downgrade();
             render_button(&self.ring, id, Some(icon), Some(label.into()), style, theme)
@@ -150,24 +166,30 @@ impl TvTrackList {
                             .text_size(px(44.))
                             .font_weight(TypeRole::DisplaySmall.emphasized_weight())
                             .truncate()
-                            .child(self.title.clone()),
+                            .child(title),
                     )
-                    .child(div().flex().gap_4().when(!tracks.is_empty(), |this| {
-                        this.child(build_button(
-                            "tv-list-play",
-                            "icons/play.svg",
-                            "Play",
-                            ButtonStyle::Primary,
-                            false,
-                        ))
-                        .child(build_button(
-                            "tv-list-shuffle",
-                            "icons/shuffle.svg",
-                            "Shuffle",
-                            ButtonStyle::Plain,
-                            true,
-                        ))
-                    })),
+                    .child(
+                        div()
+                            .flex()
+                            .gap_4()
+                            .when(!tracks.is_empty(), |this| {
+                                this.child(build_button(
+                                    "tv-list-play",
+                                    "icons/play.svg",
+                                    "Play",
+                                    ButtonStyle::Primary,
+                                    false,
+                                ))
+                                .child(build_button(
+                                    "tv-list-shuffle",
+                                    "icons/shuffle.svg",
+                                    "Shuffle",
+                                    ButtonStyle::Plain,
+                                    true,
+                                ))
+                            })
+                            .children(edit_buttons.into_iter().flatten()),
+                    ),
             )
     }
 }

@@ -82,7 +82,7 @@ impl DeletionTarget {
         }
     }
 
-    pub fn delete_with_notice(&self, cx: &mut App) -> Task<()> {
+    pub fn delete_with_notice(&self, cx: &mut App) -> Task<bool> {
         let edit = self.delete(cx);
         let success_message = self.success_message();
         let failure_message = self.failure_message();
@@ -92,6 +92,7 @@ impl DeletionTarget {
                 Ok(()) => Toaster::show(success_message, ToastKind::Success, cx),
                 Err(kind) => show_failure(kind, failure_message, cx),
             });
+            result.is_ok()
         })
     }
 

@@ -10,15 +10,19 @@ use super::keyboard::{apply_edit, render_keyboard};
 use super::page::render_page_title;
 use crate::appearance::DerivedTheme;
 use crate::collection::describe_failure;
-use crate::menu::{DeletionTarget, DialogRequest, PlaylistDraft};
+use crate::menu::{DeletionTarget, DialogRequest, FolderDraft, PlaylistDraft};
 
 const CANCEL_LABEL: &str = "Cancel";
 const SAVE_LABEL: &str = "Save";
 
-pub struct PromptClosed;
+#[derive(Default)]
+pub struct PromptClosed {
+    pub deleted_playlist: Option<String>,
+}
 
 enum PromptKind {
     Playlist(PlaylistDraft),
+    Folder(FolderDraft),
     Confirmation(DeletionTarget),
 }
 
@@ -38,6 +42,9 @@ impl TvPrompt {
         let (kind, text) = match request {
             DialogRequest::Playlist(draft) => {
                 (PromptKind::Playlist(draft.clone()), draft.initial_title())
+            }
+            DialogRequest::Folder(draft) => {
+                (PromptKind::Folder(draft.clone()), draft.initial_name())
             }
             DialogRequest::Confirmation(target) => {
                 (PromptKind::Confirmation(target.clone()), String::new())
@@ -70,56 +77,74 @@ impl TvPrompt {
     }
 
     fn confirm(&mut self, cx: &mut Context<Self>) {
-        if self.is_busy {
-            return;
-        }
         let title = self.text.trim().to_string();
-        let task = match &self.kind {
-            PromptKind::Playlist(_) if title.is_empty() => return,
+        let (save_task, failure) = match &self.kind {
+            _ if self.is_busy => return,
+            PromptKind::Playlist(_) | PromptKind::Folder(_) if title.is_empty() => return,
+            PromptKind::Folder(draft) if !draft.is_changed(&title) => return,
             PromptKind::Playlist(draft) => {
                 let (description, is_public) = draft.initial_details();
-                let failure = draft.failure_message();
-                let save = draft.save(title, description, is_public, cx);
-                cx.spawn(async move |this, cx| {
-                    let error = save.await.err();
-                    this.update(cx, |prompt, cx| match error {
-                        None => {
-                            prompt.is_busy = false;
-                            cx.emit(PromptClosed);
-                        }
-                        Some(kind) => {
-                            prompt.is_busy = false;
-                            prompt.error = Some(describe_failure(kind, failure).unwrap_or(failure));
-                            cx.notify();
-                        }
-                    })
-                    .ok();
-                })
+                (
+                    draft.save(title, description, is_public, cx),
+                    draft.failure_message(),
+                )
             }
+            PromptKind::Folder(draft) => (draft.save(title, cx), draft.failure_message()),
             PromptKind::Confirmation(target) => {
+                let deleted_playlist = match target {
+                    DeletionTarget::Playlist { uuid, .. } => Some(uuid.clone()),
+                    _ => None,
+                };
                 let deletion = target.delete_with_notice(cx);
-                cx.spawn(async move |this, cx| {
-                    deletion.await;
+                self.start(cx, async move |this, cx| {
+                    let is_deleted = deletion.await;
                     this.update(cx, |prompt, cx| {
                         prompt.is_busy = false;
-                        cx.emit(PromptClosed);
+                        cx.emit(PromptClosed {
+                            deleted_playlist: deleted_playlist.filter(|_| is_deleted),
+                        });
                     })
                     .ok();
-                })
+                });
+                return;
             }
         };
+        self.start(cx, async move |this, cx| {
+            let error = save_task.await.err();
+            this.update(cx, |prompt, cx| {
+                prompt.is_busy = false;
+                match error {
+                    None => cx.emit(PromptClosed::default()),
+                    Some(kind) => {
+                        prompt.error = Some(describe_failure(kind, failure).unwrap_or(failure));
+                        cx.notify();
+                    }
+                }
+            })
+            .ok();
+        });
+    }
+
+    fn start(
+        &mut self,
+        cx: &mut Context<Self>,
+        work: impl AsyncFnOnce(WeakEntity<Self>, &mut AsyncApp) + 'static,
+    ) {
         self.is_busy = true;
         self.error = None;
-        task.detach();
+        cx.spawn(work).detach();
         cx.notify();
     }
 
     fn render_actions(&self, theme: &DerivedTheme, cx: &mut Context<Self>) -> Div {
         let (confirm_label, confirm_style) = match &self.kind {
-            PromptKind::Playlist(_) if self.text.trim().is_empty() => {
+            PromptKind::Playlist(_) | PromptKind::Folder(_) if self.text.trim().is_empty() => {
                 (SAVE_LABEL, ButtonStyle::Plain)
             }
-            PromptKind::Playlist(_) => (SAVE_LABEL, ButtonStyle::Primary),
+            PromptKind::Folder(draft) if !draft.is_changed(self.text.trim()) => {
+                (SAVE_LABEL, ButtonStyle::Plain)
+            }
+            PromptKind::Playlist(_) | PromptKind::Folder(_) => (SAVE_LABEL, ButtonStyle::Primary),
             PromptKind::Confirmation(target) => match self.is_busy {
                 true => (target.button_labels().1, ButtonStyle::Primary),
                 false => (target.button_labels().0, ButtonStyle::Primary),
@@ -155,7 +180,7 @@ impl TvPrompt {
             entity
                 .update(cx, |prompt, cx| {
                     if !prompt.is_busy {
-                        cx.emit(PromptClosed);
+                        cx.emit(PromptClosed::default());
                     }
                 })
                 .ok();
@@ -167,8 +192,13 @@ impl TvPrompt {
 impl Render for TvPrompt {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
-        let (heading, body) = match &self.kind {
-            PromptKind::Playlist(draft) => {
+        let heading = match &self.kind {
+            PromptKind::Playlist(draft) => draft.heading(),
+            PromptKind::Folder(draft) => draft.heading(),
+            PromptKind::Confirmation(target) => target.question(),
+        };
+        let body = match &self.kind {
+            PromptKind::Playlist(_) | PromptKind::Folder(_) => {
                 let entity = cx.entity().downgrade();
                 let on_edit = Rc::new(move |edit, cx: &mut App| {
                     entity
@@ -180,18 +210,12 @@ impl Render for TvPrompt {
                     .text_size(px(32.))
                     .child(self.text.clone());
                 let keyboard = render_keyboard(&self.ring, &self.scroll, on_edit, &theme);
-                (
-                    draft.heading(),
-                    div().flex().flex_col().gap_6().child(field).child(keyboard),
-                )
+                div().flex().flex_col().gap_6().child(field).child(keyboard)
             }
-            PromptKind::Confirmation(target) => (
-                target.question(),
-                div()
-                    .text_size(px(22.))
-                    .text_color(theme.text_secondary)
-                    .child(target.consequence()),
-            ),
+            PromptKind::Confirmation(target) => div()
+                .text_size(px(22.))
+                .text_color(theme.text_secondary)
+                .child(target.consequence()),
         };
         let actions = self.render_actions(&theme, cx);
         div()
