@@ -9,6 +9,7 @@ use crate::animation::Motion;
 use crate::redraw::count_renders;
 
 const RAIL_SWITCH_RENDERS: usize = 2;
+const SHELL_SWITCH_RENDERS: usize = 2;
 
 fn assert_switches_at_once(cx: &mut VisualTestContext) {
     assert_eq!(measure_width(cx, "sidebar-overlay"), None);
@@ -82,7 +83,7 @@ fn a_zero_duration_switches_the_class_at_once(cx: &mut TestAppContext) {
     assert_switches_at_once(cx);
 }
 
-fn count_view_renders(views: &[EntityId], cx: &mut VisualTestContext) -> Vec<usize> {
+pub(super) fn count_view_renders(views: &[EntityId], cx: &mut VisualTestContext) -> Vec<usize> {
     cx.update(|_, cx| views.iter().map(|view| count_renders(*view, cx)).collect())
 }
 
@@ -140,4 +141,28 @@ fn an_animated_class_change_relayouts_the_lists_at_most_once_more_than_an_instan
         step(cx, 16);
     }
     assert_eq!(count_view_renders(&views, cx), settled_counts);
+}
+
+#[gpui_kit::test]
+fn a_shell_change_relayouts_the_lists_at_most_once_more_than_an_instant_one(
+    cx: &mut TestAppContext,
+) {
+    let (layout, cx) = open_layout_at(cx, 820., make_settings(0));
+    let lists = layout.read_with(cx, |layout, cx| {
+        [
+            layout.page_area.entity_id(),
+            layout.sidebar.read(cx).panel().entity_id(),
+        ]
+    });
+    let widths = [600., 820.];
+
+    let instant_renders = count_switch_renders(&lists, widths, make_settings(0), cx);
+    resize(cx, 820., HEIGHT);
+    let animated_renders = count_switch_renders(&lists, widths, MotionSettings::default(), cx);
+
+    assert_eq!(animated_renders[0], instant_renders[0]);
+    assert!(
+        animated_renders[1] <= instant_renders[1] + SHELL_SWITCH_RENDERS * widths.len(),
+        "{animated_renders:?} {instant_renders:?}"
+    );
 }

@@ -3,6 +3,7 @@ mod class_change;
 mod edge_tests;
 mod height_change;
 mod library;
+mod shell_change;
 mod size;
 #[cfg(test)]
 mod size_tests;
@@ -23,6 +24,7 @@ use crate::redraw::render_cached;
 use crate::window_layout::{AdaptiveLayout, LayoutClass};
 use class_change::HeldMode;
 pub use library::{LibraryPanel, SizeRequest};
+pub use shell_change::render_leaving_sidebar;
 pub use size::SidebarMode;
 use size::{default_width, WIDTH_DURATION};
 

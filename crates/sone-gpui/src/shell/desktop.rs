@@ -1,41 +1,19 @@
 use gpui_kit::*;
 
+use super::class_scene::{enter_from_below, render_content_veil, BAR_ENTER_SEGMENT};
 use super::Layout;
-use crate::animation::Motion;
 use crate::appearance::DerivedTheme;
 use crate::navigation::{render_sidebar, SidebarParts};
 use crate::now_playing::PLAYER_BAR_HEIGHT;
 use crate::privileges::{OtherDevice, OTHER_DEVICE_BAR_HEIGHT};
 use crate::redraw::render_cached;
-use crate::window_layout::AdaptiveLayout;
-
-const CONTENT_VEIL_OPACITY: f32 = 0.6;
-
-fn render_content_veil(theme: &DerivedTheme, window: &Window, cx: &App) -> Option<Div> {
-    let change = AdaptiveLayout::try_global(cx)?.read(cx).class_change()?;
-    if change.from.uses_mobile_shell() {
-        return None;
-    }
-    let veil = change.compute_veil_fraction(Motion::read(cx), cx.background_executor().now());
-    let opacity = CONTENT_VEIL_OPACITY * veil;
-    if opacity <= 0. {
-        return None;
-    }
-    window.request_animation_frame();
-    Some(
-        div()
-            .debug_selector(|| "content-veil".into())
-            .absolute()
-            .inset_0()
-            .bg(theme.bg_base)
-            .opacity(opacity),
-    )
-}
+use crate::window_layout::ClassScene;
 
 impl Layout {
     pub(super) fn render_desktop(
         &self,
         header: Div,
+        scene: Option<&ClassScene>,
         theme: &DerivedTheme,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -46,7 +24,7 @@ impl Layout {
             false => render_cached(self.page_area.clone(), window),
         }
         .relative()
-        .children(render_content_veil(theme, window, cx));
+        .children(render_content_veil(scene, theme));
         let content = div()
             .size_full()
             .flex()
@@ -61,15 +39,19 @@ impl Layout {
                 .h(px(OTHER_DEVICE_BAR_HEIGHT))
                 .flex_shrink_0()
         });
-        let player_bar = div()
-            .w_full()
-            .flex_shrink_0()
-            .child(
-                render_cached(self.player_bar.clone(), window)
-                    .w_full()
-                    .h(px(PLAYER_BAR_HEIGHT)),
-            )
-            .children(other_device_bar);
+        let player_bar = enter_from_below(
+            scene,
+            BAR_ENTER_SEGMENT,
+            PLAYER_BAR_HEIGHT,
+            div()
+                .w_full()
+                .child(
+                    render_cached(self.player_bar.clone(), window)
+                        .w_full()
+                        .h(px(PLAYER_BAR_HEIGHT)),
+                )
+                .children(other_device_bar),
+        );
         let bars_height = PLAYER_BAR_HEIGHT + f32::from(has_other_device) * OTHER_DEVICE_BAR_HEIGHT;
         let layout = render_layout(
             theme,

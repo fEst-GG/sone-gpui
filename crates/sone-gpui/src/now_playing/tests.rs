@@ -63,5 +63,5 @@ pub(super) fn apply_window_size(cx: &mut VisualTestContext, width: f32, height: 
         AdaptiveLayout::global(cx).update(cx, |layout, cx| layout.apply_viewport_size(viewport, cx))
     });
     cx.simulate_resize(viewport);
-    draw(cx);
+    crate::animation::settle_frames(cx);
 }

@@ -1,9 +1,11 @@
 mod mini_bar;
+pub(super) mod scene;
 mod tab_bar;
 
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
+use super::class_scene::{enter_from_below, render_content_veil};
 use super::Layout;
 use crate::appearance::DerivedTheme;
 use crate::collection::Library;
@@ -15,8 +17,9 @@ use crate::offline::{render_mobile_status, Downloads};
 use crate::playback::Player;
 use crate::privileges::{OtherDevice, OTHER_DEVICE_BAR_HEIGHT};
 use crate::redraw::render_cached;
-use crate::window_layout::AdaptiveLayout;
+use crate::window_layout::{AdaptiveLayout, ClassScene};
 use mini_bar::{MiniBar, MINI_BAR_HEIGHT};
+use scene::{MINI_BAR_ENTER_SEGMENT, MINI_BAR_SLIDE, TAB_BAR_ENTER_SEGMENT};
 use tab_bar::{NavigationTab, TabBar, TAB_BAR_HEIGHT};
 
 pub struct MobileShell {
@@ -87,6 +90,7 @@ impl Layout {
         &self,
         header: Div,
         search_bar: Entity<SearchBar>,
+        scene: Option<&ClassScene>,
         theme: &DerivedTheme,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -100,39 +104,51 @@ impl Layout {
         let active_tab = NavigationTab::for_history(self.history.visited_views());
         let has_other_device = OtherDevice::global(cx).read(cx).session().is_some();
         let has_mini_bar = self.mobile.has_track && !Drawer::global(cx).read(cx).is_open();
-        let layout =
-            div()
-                .size_full()
-                .flex()
-                .flex_col()
-                .bg(theme.bg_base)
-                .text_color(theme.text_primary)
-                .overflow_hidden()
-                .child(header)
-                .when(is_search, |this| {
-                    this.child(div().flex_shrink_0().px_6().pb_2().child(search_bar))
-                })
-                .child(page.flex_1().min_h_0())
-                .children(render_mobile_status(theme, cx))
-                .when(has_other_device, |this| {
-                    this.child(
-                        render_cached(self.other_device_bar.clone(), window)
-                            .w_full()
-                            .h(px(OTHER_DEVICE_BAR_HEIGHT))
-                            .flex_shrink_0(),
-                    )
-                })
-                .when(has_mini_bar, |this| {
-                    this.child(
-                        render_cached(self.mobile.mini_bar.clone(), window)
-                            .w_full()
-                            .h(px(MINI_BAR_HEIGHT))
-                            .flex_shrink_0(),
-                    )
-                })
-                .child(TabBar::new(active_tab).on_select(
+        let layout = div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(theme.bg_base)
+            .text_color(theme.text_primary)
+            .overflow_hidden()
+            .child(header)
+            .when(is_search, |this| {
+                this.child(div().flex_shrink_0().px_6().pb_2().child(search_bar))
+            })
+            .child(
+                page.relative()
+                    .flex_1()
+                    .min_h_0()
+                    .children(render_content_veil(scene, theme)),
+            )
+            .children(render_mobile_status(theme, cx))
+            .when(has_other_device, |this| {
+                this.child(
+                    render_cached(self.other_device_bar.clone(), window)
+                        .w_full()
+                        .h(px(OTHER_DEVICE_BAR_HEIGHT))
+                        .flex_shrink_0(),
+                )
+            })
+            .when(has_mini_bar, |this| {
+                this.child(enter_from_below(
+                    scene,
+                    MINI_BAR_ENTER_SEGMENT,
+                    MINI_BAR_SLIDE,
+                    render_cached(self.mobile.mini_bar.clone(), window)
+                        .w_full()
+                        .h(px(MINI_BAR_HEIGHT))
+                        .flex_shrink_0(),
+                ))
+            })
+            .child(enter_from_below(
+                scene,
+                TAB_BAR_ENTER_SEGMENT,
+                TAB_BAR_HEIGHT,
+                TabBar::new(active_tab).on_select(
                     cx.listener(|this, tab, window, cx| this.select_tab(*tab, window, cx)),
-                ));
+                ),
+            ));
         let bar_height = f32::from(has_other_device) * OTHER_DEVICE_BAR_HEIGHT;
         (layout, TAB_BAR_HEIGHT + bar_height)
     }

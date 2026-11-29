@@ -7,7 +7,7 @@ use super::{Sidebar, SidebarMode, NAV_LABEL_VEIL_LEFT};
 use crate::animation::{Curve, Motion, Segment, Timing};
 use crate::appearance::DerivedTheme;
 use crate::redraw::render_cached;
-use crate::window_layout::{ClassChange, LayoutClass};
+use crate::window_layout::{ClassChange, LayoutClass, Shell};
 
 const WIDTH_SEGMENT: Segment = Segment {
     start: 0.,
@@ -16,6 +16,10 @@ const WIDTH_SEGMENT: Segment = Segment {
 const RAIL_WIDTH_SEGMENT: Segment = Segment {
     start: 0.25,
     end: 0.8,
+};
+const ENTER_WIDTH_SEGMENT: Segment = Segment {
+    start: 0.2,
+    end: 0.75,
 };
 const OPEN_WIDTH_SEGMENT: Segment = Segment {
     start: 0.,
@@ -144,24 +148,36 @@ impl Sidebar {
             mode: self.rendered_mode(),
             width: self.layout_width(),
         };
+        let was_shown = self.layout.shell() == Shell::Desktop;
         self.layout = layout;
         self.is_peeking = false;
         let motion = Motion::read(cx);
         let now = cx.background_executor().now();
-        if change.is_none() || motion.duration().is_zero() {
+        let is_hidden_by_tiny = was_shown && layout.shell() == Shell::Tiny;
+        if change.is_none() || motion.duration().is_zero() || is_hidden_by_tiny {
             self.settle(now);
             self.width.jump_to(self.target_width(), now);
             self.sync_panel(cx);
             cx.notify();
             return;
         }
+        let is_shown = layout.shell() == Shell::Desktop;
+        if was_shown && !is_shown {
+            self.hide(previous_mode, motion, now, cx);
+            return;
+        }
         self.is_overlaid = true;
         let target = self.target_width();
-        let is_rail_change = previous_mode.mode.is_rail() != self.shown_mode().is_rail();
-        let width_segment = match (is_rail_change, target < self.width.value(now)) {
-            (false, _) => WIDTH_SEGMENT,
-            (true, true) => RAIL_WIDTH_SEGMENT,
-            (true, false) => OPEN_WIDTH_SEGMENT,
+        if !was_shown {
+            self.width.jump_to(0., now);
+        }
+        let is_rail_change =
+            was_shown && previous_mode.mode.is_rail() != self.shown_mode().is_rail();
+        let width_segment = match (was_shown, is_rail_change, target < self.width.value(now)) {
+            (false, ..) => ENTER_WIDTH_SEGMENT,
+            (_, false, _) => WIDTH_SEGMENT,
+            (_, true, true) => RAIL_WIDTH_SEGMENT,
+            (_, true, false) => OPEN_WIDTH_SEGMENT,
         };
         let width_timing = motion.scene_timing(width_segment, Curve::Standard);
         self.width.retarget_with(target, width_timing, now);

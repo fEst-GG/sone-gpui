@@ -1,4 +1,4 @@
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -11,17 +11,26 @@ use super::player_tab::PlayerTabView;
 use super::queue::QueueView;
 use super::state::{Drawer, DrawerTab};
 use super::suggested::SuggestedView;
+use crate::animation::{Curve, Motion, Segment, Transition};
 use crate::appearance::DerivedTheme;
 use crate::navigation::ViewSelected;
 use crate::pages::measure::{MeasuredSize, MeasuredWidth};
 use crate::pages::CurrentUser;
 use crate::playback::Player;
-use crate::window_layout::AdaptiveLayout;
+use crate::window_layout::{AdaptiveLayout, ClassScene, Shell};
 
 pub const PLAYER_BAR_HEIGHT: f32 = 90.;
 const BACKDROP_ALPHA: f32 = 0.8;
 const GRADIENT_ALPHA: f32 = 0.28;
 const GRADIENT_END: f32 = 0.9;
+const DESKTOP_TAB_COLUMN_WIDTH: f32 = 0.55;
+const MOBILE_TAB_COLUMN_WIDTH: f32 = 1.;
+const MORPH_DURATION: Duration = Duration::from_millis(250);
+const MORPH_SEGMENT: Segment = Segment {
+    start: 0.,
+    end: 0.85,
+};
+const TAB_BAR_VEIL_OPACITY: f32 = 0.6;
 
 pub struct DrawerView {
     pub(super) player: Entity<Player>,
@@ -31,6 +40,7 @@ pub struct DrawerView {
     pub(super) labeled_tabs: MeasuredWidth,
     tab_content: Option<(DrawerTab, AnyView, Subscription)>,
     pub(super) is_mobile: bool,
+    tab_column_width: Transition,
     _drawer_observation: Subscription,
     _player_observation: Subscription,
     _user_observation: Subscription,
@@ -43,13 +53,20 @@ impl DrawerView {
     pub fn new(player: Entity<Player>, cx: &mut Context<Self>) -> Self {
         let drawer = Drawer::global(cx);
         let layout = AdaptiveLayout::global(cx);
+        let is_mobile = layout.read(cx).class().uses_mobile_shell();
         Self {
-            is_mobile: layout.read(cx).class().uses_mobile_shell(),
+            is_mobile,
+            tab_column_width: Transition::new(
+                Self::compute_tab_column_width(is_mobile),
+                MORPH_DURATION,
+                Curve::Drawer,
+            ),
             _layout_observation: cx.observe(&layout, |this, layout, cx| {
                 let is_mobile = layout.read(cx).class().uses_mobile_shell();
                 if this.is_mobile != is_mobile {
                     this.is_mobile = is_mobile;
                     this.labeled_tabs = MeasuredWidth::default();
+                    this.morph(cx);
                     cx.notify();
                 }
             }),
@@ -66,6 +83,29 @@ impl DrawerView {
     }
 }
 
+impl DrawerView {
+    fn compute_tab_column_width(is_mobile: bool) -> f32 {
+        match is_mobile {
+            true => MOBILE_TAB_COLUMN_WIDTH,
+            false => DESKTOP_TAB_COLUMN_WIDTH,
+        }
+    }
+
+    fn morph(&mut self, cx: &mut Context<Self>) {
+        let motion = Motion::read(cx);
+        let now = cx.background_executor().now();
+        let target = Self::compute_tab_column_width(self.is_mobile);
+        let is_shown = self.drawer.read(cx).is_shown(now);
+        match ClassScene::read(cx) {
+            Some(_) if is_shown => {
+                let timing = motion.scene_timing(MORPH_SEGMENT, Curve::Drawer);
+                self.tab_column_width.retarget_with(target, timing, now);
+            }
+            _ => self.tab_column_width.jump_to(target, now),
+        }
+    }
+}
+
 impl Render for DrawerView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         #[cfg(test)]
@@ -78,7 +118,12 @@ impl Render for DrawerView {
             self.tab_content = None;
             return div().into_any_element();
         };
-        if drawer.is_animating(now) {
+        let tab_column_width = self.tab_column_width.value(cx.background_executor().now());
+        if drawer.is_animating(now)
+            || self
+                .tab_column_width
+                .is_running(cx.background_executor().now())
+        {
             window.request_animation_frame();
         }
         let tab = drawer.tab(cx);
@@ -102,7 +147,7 @@ impl Render for DrawerView {
                         this.drawer.update(cx, |drawer, cx| drawer.close(cx));
                     })),
             )
-            .child(self.render_panel(&track, slide, &theme, cx))
+            .child(self.render_panel(&track, slide, tab_column_width, &theme, cx))
             .into_any_element()
     }
 }
@@ -164,9 +209,13 @@ impl DrawerView {
         &self,
         track: &TidalTrack,
         slide: f32,
+        tab_column_width: f32,
         theme: &DerivedTheme,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        let tab_bar_opacity = ClassScene::read(cx)
+            .filter(|scene| scene.is_between(Shell::Desktop, Shell::Mobile))
+            .map(|scene| 1. - TAB_BAR_VEIL_OPACITY * scene.veil_fraction());
         let tint = track
             .album
             .as_ref()
@@ -197,22 +246,23 @@ impl DrawerView {
                         ))),
                 )
             })
-            .when(!self.is_mobile, |this| {
-                this.child(self.render_cover_column(track, theme))
+            .when(tab_column_width < MOBILE_TAB_COLUMN_WIDTH, |this| {
+                this.child(self.render_cover_column(track, tab_column_width, theme))
             })
             .child(
                 div()
                     .relative()
-                    .w(relative(match self.is_mobile {
-                        true => 1.,
-                        false => 0.55,
-                    }))
+                    .w(relative(tab_column_width))
                     .min_w_0()
                     .flex()
                     .flex_col()
                     .border_l_1()
                     .border_color(theme.border_subtle)
-                    .child(self.render_tab_bar(theme, cx))
+                    .child(
+                        div()
+                            .when_some(tab_bar_opacity, |this, opacity| this.opacity(opacity))
+                            .child(self.render_tab_bar(theme, cx)),
+                    )
                     .child(self.render_tab_content()),
             )
     }

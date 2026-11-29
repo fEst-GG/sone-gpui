@@ -18,8 +18,9 @@ use crate::settings_sheet::{SettingsHost, TabId};
 use crate::shortcuts::{self, ActionId};
 use crate::shortcuts_modal::ShortcutsModal;
 use crate::tv::TvMode;
-use crate::window_layout::{AdaptiveLayout, LayoutClass};
+use crate::window_layout::{AdaptiveLayout, ClassScene, LayoutClass, Shell};
 
+mod class_scene;
 mod deep_link;
 mod desktop;
 mod mobile;
@@ -214,6 +215,8 @@ impl Layout {
 
 impl Render for Layout {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        #[cfg(test)]
+        crate::redraw::record_render(cx);
         let theme = *DerivedTheme::global(cx);
         if self.is_favorites_pending {
             self.show_favorites(window, cx);
@@ -225,7 +228,11 @@ impl Render for Layout {
         let class = AdaptiveLayout::global(cx).read(cx).class();
         let is_mobile = class.uses_mobile_shell();
         let is_tiny = class == LayoutClass::Tiny;
-        if !is_tiny {
+        let scene = ClassScene::read(cx);
+        if scene.is_some() {
+            window.request_animation_frame();
+        }
+        if !is_tiny && scene.is_none_or(|scene| scene.previous_shell() != Shell::Tiny) {
             self.tiny_view = None;
         }
         let search_shortcut = search_bar.clone();
@@ -233,10 +240,7 @@ impl Render for Layout {
             view @ AppView::Search { .. } => view.title(),
             _ => SharedString::default(),
         };
-        let actions = match is_mobile {
-            true => self.render_mobile_actions(&theme, cx),
-            false => search_bar.clone().into_any_element(),
-        };
+        let actions = self.render_header_actions(scene.as_ref(), &search_bar, &theme, cx);
         let header = render_header(
             title,
             actions,
@@ -246,10 +250,13 @@ impl Render for Layout {
             &theme,
         );
         let (layout, drawer_inset) = match (is_tiny, is_mobile) {
-            (true, _) => (self.render_tiny(window, cx), 0.),
-            (_, true) => self.render_mobile(header, search_bar, &theme, window, cx),
-            _ => self.render_desktop(header, &theme, window, cx),
+            (true, _) => (self.render_tiny(scene.as_ref(), window, cx), 0.),
+            (_, true) => self.render_mobile(header, search_bar, scene.as_ref(), &theme, window, cx),
+            _ => self.render_desktop(header, scene.as_ref(), &theme, window, cx),
         };
+        let leaving_chrome = scene
+            .map(|scene| self.render_leaving_chrome(&scene, window, cx))
+            .unwrap_or_default();
         let layout = layout
             .relative()
             .track_focus(&self.focus_handle)
@@ -311,6 +318,7 @@ impl Render for Layout {
                 cx.listener(|this, _, _, cx| this.go_forward(cx)),
             );
         layout
+            .children(leaving_chrome)
             .children((!is_tiny).then(|| {
                 render_cached(self.drawer_view.clone(), window)
                     .absolute()

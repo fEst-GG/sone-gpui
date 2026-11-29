@@ -1,4 +1,5 @@
 mod class_motion;
+mod class_scenes;
 mod class_switch;
 mod deep_link;
 mod layout_class;

@@ -4,6 +4,10 @@ use gpui_kit::*;
 
 use crate::animation::{Curve, Motion, Segment};
 
+mod scene;
+
+pub use scene::ClassScene;
+
 const WIDE_MIN_WIDTH: f32 = 1100.;
 const NARROW_MIN_WIDTH: f32 = 900.;
 const RAIL_MIN_WIDTH: f32 = 760.;
@@ -26,9 +30,24 @@ pub enum LayoutClass {
     Wide,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shell {
+    Desktop,
+    Mobile,
+    Tiny,
+}
+
 impl LayoutClass {
     pub fn uses_mobile_shell(self) -> bool {
         matches!(self, Self::Mobile)
+    }
+
+    pub fn shell(self) -> Shell {
+        match self {
+            Self::Wide | Self::Narrow | Self::Rail => Shell::Desktop,
+            Self::Mobile => Shell::Mobile,
+            Self::Tiny => Shell::Tiny,
+        }
     }
 
     fn min_size(self) -> Size<f32> {
@@ -94,6 +113,7 @@ impl Global for GlobalAdaptiveLayout {}
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ClassChange {
     pub from: LayoutClass,
+    pub from_viewport: Size<Pixels>,
     pub at: Instant,
     veil_start: f32,
 }
@@ -177,8 +197,13 @@ impl AdaptiveLayout {
         self.cramped_change
     }
 
+    pub fn viewport(&self) -> Option<Size<Pixels>> {
+        self.viewport
+    }
+
     pub fn apply_viewport_size(&mut self, viewport: Size<Pixels>, cx: &mut Context<Self>) {
         let now = cx.background_executor().now();
+        let from_viewport = self.viewport.unwrap_or(viewport);
         self.viewport = Some(viewport);
         let size_class = SizeClass::select(viewport, self.size_class);
         if self.size_class == Some(size_class) {
@@ -199,6 +224,7 @@ impl AdaptiveLayout {
                     .map_or(0., |change| change.compute_veil_fraction(motion, now));
                 self.class_change = Some(ClassChange {
                     from: previous_class.layout,
+                    from_viewport,
                     at: now,
                     veil_start: if remaining > 0. { remaining } else { 1. },
                 });

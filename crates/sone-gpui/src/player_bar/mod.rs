@@ -27,7 +27,7 @@ use crate::now_playing::{Drawer, PLAYER_BAR_HEIGHT};
 use crate::pages::measure::MeasuredBounds;
 use crate::pages::CurrentUser;
 use crate::playback::Player;
-use crate::window_layout::AdaptiveLayout;
+use crate::window_layout::{AdaptiveLayout, ClassScene, Shell};
 use overflow::BarLayout;
 use quality_badge::{render_quality_badge, resolve_quality_badge};
 use secondary_slot::SecondarySlot;
@@ -115,7 +115,10 @@ impl Render for PlayerBar {
                 .current_track()
                 .and_then(|track| track.audio_quality.as_deref()),
         );
-        let class = self.layout.read(cx).class();
+        let class = match ClassScene::read(cx) {
+            Some(scene) if scene.shell() != Shell::Desktop => scene.previous_class(),
+            _ => self.layout.read(cx).class(),
+        };
         let layout = BarLayout::for_class(class);
         let now = cx.background_executor().now();
         let (inline_badge, overflow_badge) = match layout.has_inline_badge {

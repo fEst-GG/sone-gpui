@@ -22,6 +22,7 @@ fn tiny_changes_only_the_content_of_the_window(cx: &mut TestAppContext) {
         cx.simulate_window_resize(handle, size(px(width), px(height)));
         cx.run_until_parked();
         let mut visual = visual_of(cx);
+        crate::animation::settle_frames(&mut visual);
 
         assert_eq!(
             (

@@ -10,6 +10,7 @@ use crate::library::{
     track_cover_id,
 };
 
+const COVER_COLUMN_WIDTH: f32 = 0.45;
 const COLUMN_PADDING: f32 = 40.;
 const COVER_TEXT_GAP: f32 = 24.;
 const MAX_COVER_SIZE: f32 = 640.;
@@ -37,6 +38,7 @@ impl DrawerView {
     pub(super) fn render_cover_column(
         &self,
         track: &TidalTrack,
+        tab_column_width: f32,
         theme: &DerivedTheme,
     ) -> impl IntoElement {
         let cover_size = self
@@ -46,7 +48,8 @@ impl DrawerView {
         let cover_url = track_cover_id(track).and_then(|id| to_tidal_image_url(id, 640));
         div()
             .relative()
-            .w(relative(0.45))
+            .w(relative(1. - tab_column_width))
+            .opacity(((1. - tab_column_width) / COVER_COLUMN_WIDTH).min(1.))
             .flex_shrink_0()
             .flex()
             .flex_col()
