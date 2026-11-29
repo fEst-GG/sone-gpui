@@ -1,7 +1,7 @@
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
-use super::{TvShell, RAIL_WIDTH_PX};
+use super::{is_same_root, TvShell, RAIL_WIDTH_PX};
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::navigation::AppView;
 use crate::tv::focus::FocusTarget;
@@ -15,11 +15,17 @@ enum RailEntry {
     Explore,
     Feed,
     Library,
+    Search,
     NowPlaying,
     Exit,
 }
 
-const ROOT_ENTRIES: [RailEntry; 3] = [RailEntry::Explore, RailEntry::Feed, RailEntry::Library];
+const ROOT_ENTRIES: [RailEntry; 4] = [
+    RailEntry::Explore,
+    RailEntry::Feed,
+    RailEntry::Library,
+    RailEntry::Search,
+];
 
 impl RailEntry {
     fn id(self) -> &'static str {
@@ -28,6 +34,7 @@ impl RailEntry {
             RailEntry::Explore => "tv-rail-explore",
             RailEntry::Feed => "tv-rail-feed",
             RailEntry::Library => "tv-rail-library",
+            RailEntry::Search => "tv-rail-search",
             RailEntry::NowPlaying => "tv-rail-now-playing",
             RailEntry::Exit => "tv-rail-exit",
         }
@@ -39,6 +46,7 @@ impl RailEntry {
             RailEntry::Explore => "Explore",
             RailEntry::Feed => "Feed",
             RailEntry::Library => "Your Library",
+            RailEntry::Search => "Search",
             RailEntry::NowPlaying => "Now Playing",
             RailEntry::Exit => "Exit TV mode",
         }
@@ -49,6 +57,10 @@ impl RailEntry {
             RailEntry::Explore => Some(AppView::Explore),
             RailEntry::Feed => Some(AppView::Feed),
             RailEntry::Library => Some(AppView::Library),
+            RailEntry::Search => Some(AppView::Search {
+                query: String::new(),
+                tab: None,
+            }),
             RailEntry::Home | RailEntry::NowPlaying | RailEntry::Exit => None,
         }
     }
@@ -59,6 +71,7 @@ impl RailEntry {
             RailEntry::Explore => "icons/compass.svg",
             RailEntry::Feed => "icons/bell.svg",
             RailEntry::Library => "icons/library.svg",
+            RailEntry::Search => "icons/search.svg",
             RailEntry::NowPlaying => "icons/disc-3.svg",
             RailEntry::Exit => "icons/log-out.svg",
         }
@@ -76,7 +89,11 @@ impl TvShell {
             true => RailEntry::NowPlaying,
             false => ROOT_ENTRIES
                 .into_iter()
-                .find(|entry| entry.root_view().as_ref() == current_root)
+                .find(|entry| {
+                    let view = entry.root_view();
+                    view.zip(current_root)
+                        .is_some_and(|(view, root)| is_same_root(root, &view))
+                })
                 .unwrap_or(RailEntry::Home),
         };
         let items = [
@@ -84,6 +101,7 @@ impl TvShell {
             RailEntry::Explore,
             RailEntry::Feed,
             RailEntry::Library,
+            RailEntry::Search,
             RailEntry::NowPlaying,
             RailEntry::Exit,
         ]
@@ -127,7 +145,10 @@ impl TvShell {
                     RailEntry::Home => {
                         shell.update(cx, |shell, cx| shell.show_home(cx)).ok();
                     }
-                    RailEntry::Explore | RailEntry::Feed | RailEntry::Library => {
+                    RailEntry::Explore
+                    | RailEntry::Feed
+                    | RailEntry::Library
+                    | RailEntry::Search => {
                         if let Some(view) = entry.root_view() {
                             shell.update(cx, |shell, cx| shell.show_root(view, cx)).ok();
                         }

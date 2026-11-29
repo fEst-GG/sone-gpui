@@ -2,7 +2,7 @@ use gpui_kit::*;
 
 use super::TvShell;
 use crate::shortcuts;
-use crate::tv::focus::Direction;
+use crate::tv::focus::{Direction, TextEdit};
 use crate::tv::keys::{resolve_key, MediaCommand, TvKey, SEEK_STEP_SECS};
 use crate::tv::media::run_media;
 use crate::tv::menu::open_focused_menu;
@@ -14,6 +14,17 @@ impl TvShell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let edit = resolve_text_edit(&event.keystroke);
+        let handler = self
+            .ring
+            .text_handler()
+            .filter(|_| !shortcuts::has_overlay(cx));
+        if let (Some(edit), Some(handler)) = (edit, handler) {
+            if handler(edit, cx) {
+                cx.stop_propagation();
+                return;
+            }
+        }
         let Some(key) = resolve_key(&event.keystroke, event.is_held) else {
             if let Some(action) = shortcuts::resolve(event, &self.focus_handle, window, cx) {
                 cx.stop_propagation();
@@ -65,4 +76,17 @@ impl TvShell {
             TvKey::Move(_) | TvKey::Menu | TvKey::HeldRepeat => {}
         }
     }
+}
+
+fn resolve_text_edit(keystroke: &Keystroke) -> Option<TextEdit> {
+    let modifiers = &keystroke.modifiers;
+    if modifiers.control || modifiers.alt || modifiers.platform || modifiers.function {
+        return None;
+    }
+    if keystroke.key == "backspace" {
+        return Some(TextEdit::DeleteBack);
+    }
+    let text = keystroke.key_char.as_ref()?;
+    let is_printable = !text.is_empty() && text.chars().all(|character| !character.is_control());
+    is_printable.then(|| TextEdit::Insert(text.clone()))
 }

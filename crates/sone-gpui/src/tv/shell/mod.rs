@@ -1,31 +1,28 @@
 mod input;
 mod mini_bar;
 mod rail;
+mod screens;
 #[cfg(test)]
 mod tests;
 
 use gpui_kit::*;
 
-use super::artist::TvArtist;
-use super::collection::TvCollection;
-use super::feed::TvFeed;
 use super::focus::FocusRing;
 use super::home::TvHome;
-use super::item_screen::TvItemScreen;
 use super::now_playing::TvNowPlaying;
-use super::page::TvPage;
-use super::profile::TvProfile;
-use super::track_list::{resolve_track_target, TvTrackList};
 use super::TvRequest;
 use crate::appearance::DerivedTheme;
 use crate::menu::{MenuAnchor, MenuHost, MenuTarget, TrackTarget};
 use crate::navigation::{AppView, ViewSelected};
-use crate::pages::explore::EXPLORE_PATH;
 use crate::playback::Player;
 use crate::shortcuts;
 use crate::video::VideoPlayer;
 
 const RAIL_WIDTH_PX: f32 = 240.;
+
+fn is_same_root(root: &AppView, view: &AppView) -> bool {
+    std::mem::discriminant(root) == std::mem::discriminant(view)
+}
 
 struct StackEntry {
     view: AppView,
@@ -155,7 +152,10 @@ impl TvShell {
     }
 
     fn show_root(&mut self, view: AppView, cx: &mut Context<Self>) {
-        if self.current_root() == Some(&view) {
+        if self
+            .current_root()
+            .is_some_and(|root| is_same_root(root, &view))
+        {
             let focus = match self.stack.get(1) {
                 Some(above) => above.saved_focus.clone(),
                 None if self.is_now_playing_open => self.now_playing_saved_focus.clone(),
@@ -193,58 +193,6 @@ impl TvShell {
             self.ring.focus_side_entry();
         }
         cx.notify();
-    }
-
-    fn build_screen(&self, view: AppView, cx: &mut Context<Self>) -> (AnyView, Subscription) {
-        let (player, ring) = (self.player.clone(), self.ring.clone());
-        if let Some(target) = resolve_track_target(&view) {
-            let screen = cx.new(|cx| TvTrackList::new(target, view.title(), player, ring, cx));
-            return Self::subscribe_screen(screen, cx);
-        }
-        let page = match &view {
-            AppView::Explore => Some((EXPLORE_PATH.to_string(), view.title())),
-            AppView::ExplorePage { api_path, title } => {
-                Some((api_path.clone(), title.clone().into()))
-            }
-            AppView::ViewAll {
-                api_path,
-                title,
-                artist_id: None,
-            } => Some((api_path.clone(), title.clone().into())),
-            _ => None,
-        };
-        match &view {
-            AppView::Feed => return Self::subscribe_screen(cx.new(|cx| TvFeed::new(ring, cx)), cx),
-            AppView::Profile => {
-                let screen = cx.new(|cx| TvProfile::new(player, ring, cx));
-                return Self::subscribe_screen(screen, cx);
-            }
-            AppView::Library => {
-                let screen = cx.new(|cx| TvCollection::new(player, ring, cx));
-                return Self::subscribe_screen(screen, cx);
-            }
-            _ => {}
-        }
-        if let Some((api_path, title)) = page {
-            let screen = cx.new(|cx| TvPage::new(api_path, title, player, ring, cx));
-            return Self::subscribe_screen(screen, cx);
-        }
-        if let AppView::Artist { artist_id, name } = &view {
-            let screen =
-                cx.new(|cx| TvArtist::new(*artist_id, name.clone().into(), player, ring, cx));
-            return Self::subscribe_screen(screen, cx);
-        }
-        Self::subscribe_screen(cx.new(|_| TvItemScreen::new(view)), cx)
-    }
-
-    fn subscribe_screen<V: Render + EventEmitter<TvRequest>>(
-        screen: Entity<V>,
-        cx: &mut Context<Self>,
-    ) -> (AnyView, Subscription) {
-        let subscription = cx.subscribe(&screen, |this, _, request, cx| {
-            this.handle_request(request, cx)
-        });
-        (screen.into(), subscription)
     }
 
     fn render_screen(&self) -> AnyView {

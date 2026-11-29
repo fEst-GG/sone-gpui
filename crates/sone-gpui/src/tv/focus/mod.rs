@@ -17,6 +17,14 @@ pub use target::FocusTarget;
 
 pub type PressHandler = Rc<dyn Fn(&mut Window, &mut App)>;
 pub type ArrowHandler = Rc<dyn Fn(Direction, &mut Window, &mut App) -> bool>;
+pub type TextHandler = Rc<dyn Fn(TextEdit, &mut App) -> bool>;
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum TextEdit {
+    Insert(String),
+    DeleteBack,
+    Clear,
+}
 
 struct Target {
     id: SharedString,
@@ -30,6 +38,7 @@ struct Target {
     on_press: Option<PressHandler>,
     on_arrow: Option<ArrowHandler>,
     menu: Option<MenuTarget>,
+    on_text: Option<TextHandler>,
 }
 
 #[derive(Default)]
@@ -110,7 +119,6 @@ impl RingState {
 pub struct FocusRing(Rc<RefCell<RingState>>);
 
 impl FocusRing {
-    #[cfg(test)]
     pub fn current(&self) -> Option<SharedString> {
         self.0.borrow().current.clone()
     }
@@ -198,6 +206,13 @@ impl FocusRing {
         let state = self.0.borrow();
         let target = state.current_target()?;
         Some((target.menu.clone()?, target.bounds))
+    }
+
+    pub fn text_handler(&self) -> Option<TextHandler> {
+        self.0
+            .borrow()
+            .current_target()
+            .and_then(|target| target.on_text.clone())
     }
 
     pub fn arrow_handler(&self) -> Option<ArrowHandler> {

@@ -5,6 +5,7 @@ mod now_playing;
 mod overlays;
 mod pages;
 mod playing;
+mod search;
 mod window;
 
 use gpui_kit::base::Root;

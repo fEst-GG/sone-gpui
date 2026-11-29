@@ -124,6 +124,7 @@ fn register(ring: &FocusRing, specs: Vec<Spec>) {
             on_press: None,
             on_arrow: None,
             menu: None,
+            on_text: None,
         });
     }
 }

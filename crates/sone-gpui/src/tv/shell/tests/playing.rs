@@ -19,7 +19,7 @@ pub(super) fn open_now_playing(
     let streams = hold_streams(cx);
     let (shell, player, cx) = open_tv(cx, vec![]);
     start_queue(&player, cx);
-    press(cx, "left down down down down enter");
+    press(cx, "left down down down down down enter");
     wait_for(cx, "tv-now-playing-title");
     (streams, shell, player, cx)
 }

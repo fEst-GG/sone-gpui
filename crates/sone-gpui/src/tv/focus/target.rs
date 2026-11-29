@@ -3,7 +3,7 @@ use std::rc::Rc;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
-use super::{ArrowHandler, Direction, FocusRing, PressHandler, Target};
+use super::{ArrowHandler, Direction, FocusRing, PressHandler, Target, TextEdit, TextHandler};
 use crate::appearance::DerivedTheme;
 use crate::menu::MenuTarget;
 
@@ -24,6 +24,7 @@ pub struct FocusTarget {
     on_press: Option<PressHandler>,
     on_arrow: Option<ArrowHandler>,
     menu: Option<MenuTarget>,
+    on_text: Option<TextHandler>,
     child: AnyElement,
 }
 
@@ -42,6 +43,7 @@ impl FocusTarget {
             on_press: None,
             on_arrow: None,
             menu: None,
+            on_text: None,
             child: child.into_any_element(),
         }
     }
@@ -53,6 +55,11 @@ impl FocusTarget {
 
     pub fn with_group_memory(mut self) -> Self {
         self.is_group_remembered = true;
+        self
+    }
+
+    pub fn on_text(mut self, handler: impl Fn(TextEdit, &mut App) -> bool + 'static) -> Self {
+        self.on_text = Some(Rc::new(handler));
         self
     }
 
@@ -121,6 +128,7 @@ impl RenderOnce for FocusTarget {
             on_press,
             on_arrow,
             menu,
+            on_text,
             child,
         } = self;
         let probe = canvas(
@@ -137,6 +145,7 @@ impl RenderOnce for FocusTarget {
                     on_press,
                     on_arrow,
                     menu,
+                    on_text,
                 });
             },
             |_, _, _, _| {},
