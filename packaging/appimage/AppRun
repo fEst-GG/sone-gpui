@@ -1,0 +1,19 @@
+#!/bin/sh
+here=$(dirname "$(readlink -f "$0")")
+export APPDIR=${APPDIR:-$here}
+
+export GST_PLUGIN_SYSTEM_PATH_1_0="$APPDIR/usr/lib/gstreamer-1.0"
+export GST_PLUGIN_PATH_1_0=
+export GST_PLUGIN_SCANNER="$APPDIR/usr/libexec/gstreamer-1.0/gst-plugin-scanner"
+export GST_REGISTRY_1_0="${XDG_CACHE_HOME:-$HOME/.cache}/sone/gstreamer-appimage-registry.bin"
+
+if [ -z "${SSL_CERT_FILE:-}" ]; then
+    for bundle in /etc/ssl/certs/ca-certificates.crt /etc/pki/tls/certs/ca-bundle.crt /etc/ssl/ca-bundle.pem /etc/ssl/cert.pem; do
+        if [ -r "$bundle" ]; then
+            export SSL_CERT_FILE=$bundle
+            break
+        fi
+    done
+fi
+
+exec "$APPDIR/usr/bin/sone-gpui" "$@"
