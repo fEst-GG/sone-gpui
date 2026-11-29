@@ -14,6 +14,7 @@ pub struct FocusTarget {
     ring: FocusRing,
     id: SharedString,
     group: Option<SharedString>,
+    is_group_remembered: bool,
     scrollers: Vec<ScrollHandle>,
     is_side: bool,
     is_entry: bool,
@@ -30,6 +31,7 @@ impl FocusTarget {
             ring: ring.clone(),
             id: id.into(),
             group: None,
+            is_group_remembered: false,
             scrollers: Vec::new(),
             is_side: false,
             is_entry: false,
@@ -43,6 +45,11 @@ impl FocusTarget {
 
     pub fn group(mut self, group: impl Into<SharedString>) -> Self {
         self.group = Some(group.into());
+        self
+    }
+
+    pub fn with_group_memory(mut self) -> Self {
+        self.is_group_remembered = true;
         self
     }
 
@@ -97,6 +104,7 @@ impl RenderOnce for FocusTarget {
             ring,
             id,
             group,
+            is_group_remembered,
             scrollers,
             is_side,
             is_entry,
@@ -112,6 +120,7 @@ impl RenderOnce for FocusTarget {
                     id,
                     bounds,
                     group,
+                    is_group_remembered,
                     scrollers,
                     is_side,
                     is_entry,

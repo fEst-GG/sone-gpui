@@ -10,7 +10,7 @@ use std::rc::Rc;
 use gpui_kit::*;
 
 pub use geometry::Direction;
-use geometry::{calculate_reveal_offset, pick_next};
+use geometry::{calculate_reveal_offset, is_beside, pick_next};
 pub use target::FocusTarget;
 
 pub type PressHandler = Rc<dyn Fn(&mut Window, &mut App)>;
@@ -20,6 +20,7 @@ struct Target {
     id: SharedString,
     bounds: Bounds<Pixels>,
     group: Option<SharedString>,
+    is_group_remembered: bool,
     scrollers: Vec<ScrollHandle>,
     is_side: bool,
     is_entry: bool,
@@ -69,7 +70,12 @@ impl RingState {
         }
     }
 
-    fn resolve_entry<'a>(&'a self, origin: &Target, nearest: &'a Target) -> &'a Target {
+    fn resolve_entry<'a>(
+        &'a self,
+        origin: &Target,
+        nearest: &'a Target,
+        direction: Direction,
+    ) -> &'a Target {
         let Some(group) = nearest
             .group
             .as_ref()
@@ -89,6 +95,10 @@ impl RingState {
         self.remembered
             .get(group)
             .and_then(|id| self.find(id))
+            .filter(|remembered| {
+                nearest.is_group_remembered
+                    || is_beside(origin.bounds, remembered.bounds, direction)
+            })
             .unwrap_or(nearest)
     }
 }
@@ -158,7 +168,7 @@ impl FocusRing {
         let boxes: Vec<Bounds<Pixels>> = candidates.iter().map(|target| target.bounds).collect();
         let next_target = match (content_target, pick_next(origin.bounds, &boxes, direction)) {
             (Some(target), _) => target,
-            (None, Some(index)) => state.resolve_entry(origin, candidates[index]),
+            (None, Some(index)) => state.resolve_entry(origin, candidates[index], direction),
             (None, None) => return false,
         };
         for handle in &next_target.scrollers {

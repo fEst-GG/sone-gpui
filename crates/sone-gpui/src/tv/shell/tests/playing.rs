@@ -164,3 +164,24 @@ fn bit_perfect_output_hides_the_volume_bar(cx: &mut TestAppContext) {
 
     assert!(cx.debug_bounds("tv-volume").is_none());
 }
+
+#[gpui_kit::test]
+fn up_from_a_toggle_goes_to_the_button_straight_above(cx: &mut TestAppContext) {
+    let (_streams, shell, _, cx) = open_now_playing(cx);
+    let cases = [
+        ("tv-like", "tv-shuffle"),
+        ("tv-lyrics-toggle", "tv-previous"),
+    ];
+    for (start, expected) in cases {
+        focus(&shell, "tv-next", cx);
+        focus(&shell, start, cx);
+
+        press(cx, "up");
+
+        assert_eq!(
+            read_focus(&shell, cx).as_deref(),
+            Some(expected),
+            "from {start}"
+        );
+    }
+}

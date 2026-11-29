@@ -116,6 +116,7 @@ impl CardRow {
                 render_card(card, theme),
             )
             .group(id_prefix.to_string())
+            .with_group_memory()
             .scroller(&self.scroll)
             .scroller(page_scroll)
             .with_default(is_default && index == 0)

@@ -116,6 +116,7 @@ fn register(ring: &FocusRing, specs: Vec<Spec>) {
             id: spec.id.into(),
             bounds: spec.bounds,
             group: spec.group.map(Into::into),
+            is_group_remembered: !spec.is_side,
             scrollers: Vec::new(),
             is_side: spec.is_side,
             is_entry: spec.is_entry,

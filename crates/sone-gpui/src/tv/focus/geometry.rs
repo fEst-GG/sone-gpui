@@ -102,6 +102,14 @@ fn measure_gap(first: Bounds<Pixels>, second: Bounds<Pixels>, axis: Axis) -> f32
     f32::from(first_center - second_center).abs()
 }
 
+pub fn is_beside(origin: Bounds<Pixels>, candidate: Bounds<Pixels>, direction: Direction) -> bool {
+    let axis = match direction {
+        Direction::Up | Direction::Down => Axis::Horizontal,
+        Direction::Left | Direction::Right => Axis::Vertical,
+    };
+    measure_gap(origin, candidate, axis) == 0.
+}
+
 pub fn calculate_reveal_offset(
     target: Bounds<Pixels>,
     viewport: Bounds<Pixels>,
