@@ -4,10 +4,10 @@ use discord_rich_presence::{activity, DiscordIpc};
 use std::sync::mpsc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-const APPLICATION_ID: &str = "1482171472167436308";
+const APPLICATION_ID: &str = "1576443922207473674";
 
 /// SONE logo drawn as the small badge over the album art's corner.
-const SONE_LOGO_URL: &str = "https://raw.githubusercontent.com/lullabyX/sone/master/sone.png";
+const SONE_LOGO_URL: &str = "https://raw.githubusercontent.com/fEst-GG/sone-gpui/master/sone.png";
 
 /// How often an idle Discord thread retries, or re-publishes to notice that
 /// the connection has gone away.
