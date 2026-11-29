@@ -1,4 +1,5 @@
 mod header;
+mod height_change;
 mod loading;
 mod playback;
 mod sticky;

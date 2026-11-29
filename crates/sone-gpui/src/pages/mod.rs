@@ -30,6 +30,7 @@ pub mod play;
 pub(crate) mod profile;
 pub mod profile_art;
 mod profile_playlists;
+mod scroll_anchor;
 mod search;
 mod sections;
 pub mod skeleton;
@@ -45,6 +46,7 @@ use crate::playback::Player;
 pub(crate) use card_row::{collect_row_tracks, play_row_track, resolve_section_hint};
 pub(crate) use home::{parse_tabs, HomeFeedCache, HomeTab};
 pub use loading::CurrentUser;
+pub(crate) use scroll_anchor::ScrollAnchor;
 
 pub fn reset_caches(cx: &mut App) {
     cx.set_global(home::HomeFeedCache::default());

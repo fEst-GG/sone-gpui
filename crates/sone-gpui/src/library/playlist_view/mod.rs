@@ -25,6 +25,7 @@ use crate::offline::Downloads;
 use crate::pages::loading::PageError;
 use crate::pages::measure::MeasuredSize;
 use crate::pages::track_focus::TrackFocus;
+use crate::pages::ScrollAnchor;
 use crate::playback::{is_video, PlaybackSource, Player};
 use crate::smooth_scroll::SmoothScroll;
 
@@ -51,6 +52,7 @@ pub struct PlaylistView {
     scroll_handle: VirtualListScrollHandle,
     smooth_scroll: SmoothScroll,
     header_size: MeasuredSize,
+    scroll_anchor: ScrollAnchor,
     focus: TrackFocus,
     _load_task: Option<Task<()>>,
     _summary_task: Option<Task<()>>,
@@ -115,6 +117,7 @@ impl PlaylistView {
             smooth_scroll: SmoothScroll::new(scroll_handle.base_handle()),
             scroll_handle,
             header_size: MeasuredSize::default(),
+            scroll_anchor: ScrollAnchor::default(),
             focus: TrackFocus::default(),
             _load_task: None,
             _summary_task: None,

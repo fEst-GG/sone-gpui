@@ -82,6 +82,8 @@ impl PlaylistView {
 
 impl Render for PlaylistView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        #[cfg(test)]
+        crate::redraw::record_render(cx);
         let theme = *DerivedTheme::global(cx);
         if self.tracks.is_empty() {
             if self.is_loading {
@@ -93,6 +95,8 @@ impl Render for PlaylistView {
         }
         let view = cx.entity();
         let sizes = self.item_sizes(cx);
+        self.scroll_anchor
+            .follow(&sizes, LEADING_ITEM_COUNT, self.scroll_handle.base_handle());
         let content_height = sizes.iter().map(|size| size.height).sum();
         let scroll_handle = self.scroll_handle.base_handle().clone();
         let scroll_offset = scroll_handle.offset().y;

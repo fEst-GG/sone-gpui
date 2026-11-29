@@ -263,3 +263,16 @@ fn the_cover_art_glides_while_the_bar_padding_narrows(cx: &mut TestAppContext) {
     );
     assert_eq!(last_x, steady_x - 8.);
 }
+
+#[gpui_kit::test]
+fn a_cramped_height_veils_the_sidebar_panel_for_a_moment(cx: &mut TestAppContext) {
+    let cx = open_at(cx, 1240., make_settings(500));
+
+    jump_to_size(cx, 1240., CRAMPED_HEIGHT);
+
+    assert!(cx.debug_bounds("sidebar-panel-veil").is_some());
+    assert!(cx.debug_bounds("sidebar-nav-veil").is_none());
+    step(cx, 700);
+    assert!(cx.debug_bounds("sidebar-panel-veil").is_none());
+    assert_eq!(measure_width(cx, "sidebar"), Some(280.));
+}

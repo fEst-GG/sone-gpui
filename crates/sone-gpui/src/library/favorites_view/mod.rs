@@ -28,6 +28,7 @@ use crate::navigation::ViewSelected;
 use crate::offline::Downloads;
 use crate::pages::measure::MeasuredSize;
 use crate::pages::track_focus::TrackFocus;
+use crate::pages::ScrollAnchor;
 use crate::playback::Player;
 use crate::smooth_scroll::SmoothScroll;
 use banner::Banner;
@@ -94,6 +95,7 @@ pub struct FavoritesView {
     smooth_scroll: SmoothScroll,
     content_width: Rc<Cell<Pixels>>,
     header_size: MeasuredSize,
+    scroll_anchor: ScrollAnchor,
     focus: TrackFocus,
     _sort_task: Option<Task<()>>,
     last_sort_save: Option<oneshot::Receiver<()>>,
@@ -150,6 +152,7 @@ impl FavoritesView {
             scroll_handle,
             content_width: Rc::default(),
             header_size: MeasuredSize::default(),
+            scroll_anchor: ScrollAnchor::default(),
             focus: TrackFocus::default(),
             _sort_task: None,
             last_sort_save: None,

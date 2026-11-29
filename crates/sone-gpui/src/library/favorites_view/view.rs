@@ -193,6 +193,8 @@ impl Render for FavoritesView {
             .iter()
             .map(|item| size(px(0.), px(self.item_height(item, metrics, cx))))
             .collect();
+        self.scroll_anchor
+            .follow(&sizes, LEADING_ITEM_COUNT, self.scroll_handle.base_handle());
         let content_height = sizes.iter().map(|size| size.height).sum();
         let scroll_offset = self.scroll_handle.base_handle().offset().y;
         let pinned_top =

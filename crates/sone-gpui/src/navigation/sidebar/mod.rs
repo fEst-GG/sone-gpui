@@ -1,6 +1,7 @@
 mod class_change;
 #[cfg(test)]
 mod edge_tests;
+mod height_change;
 mod library;
 mod size;
 #[cfg(test)]
@@ -133,11 +134,17 @@ impl Sidebar {
             _downloads_observation: cx.observe(&Downloads::global(cx), |_, _, cx| cx.notify()),
             _feed_observation: cx.observe(&feed_unseen, |_, _, cx| cx.notify()),
             _layout_observation: cx.observe(&adaptive_layout, |this, layout, cx| {
-                let (class, change, is_cramped) = layout.read_with(cx, |layout, _| {
-                    (layout.class(), layout.class_change(), layout.is_cramped())
-                });
+                let (class, change, is_cramped, cramped_change) =
+                    layout.read_with(cx, |layout, _| {
+                        (
+                            layout.class(),
+                            layout.class_change(),
+                            layout.is_cramped(),
+                            layout.cramped_change(),
+                        )
+                    });
                 this.set_layout(class, change, cx);
-                this.set_cramped(is_cramped, cx)
+                this.set_cramped(is_cramped, cramped_change, cx)
             }),
             _panel_subscriptions: panel_subscriptions,
         };

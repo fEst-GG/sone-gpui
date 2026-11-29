@@ -13,7 +13,15 @@ pub use self::sticky::{
 };
 use super::measure::MeasuredSize;
 use super::page::{page_side_padding, render_page_container};
+use crate::animation::{Curve, Segment};
 use crate::appearance::{render_tracked_text, DerivedTheme, TypeRole};
+use crate::window_layout::AdaptiveLayout;
+
+const HEIGHT_FADE_SEGMENT: Segment = Segment {
+    start: 0.,
+    end: 0.6,
+};
+const HEIGHT_FADE_OPACITY: f32 = 0.5;
 
 #[derive(IntoElement)]
 pub struct DetailHeader {
@@ -135,8 +143,14 @@ fn render_text(
 }
 
 impl RenderOnce for DetailHeader {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let metrics = self.metrics.resolve(cx);
+        let fade_progress = AdaptiveLayout::try_global(cx)
+            .and_then(|layout| layout.read(cx).short_change())
+            .and_then(|change| change.compute_progress(HEIGHT_FADE_SEGMENT, Curve::Decelerate, cx));
+        if fade_progress.is_some() {
+            window.request_animation_frame();
+        }
         let side_padding = page_side_padding(cx);
         let text = render_text(metrics, self.label, self.title, &self.theme).children(self.details);
         let summary = div()
@@ -155,7 +169,10 @@ impl RenderOnce for DetailHeader {
                     .flex_shrink_0()
                     .child(self.cover),
             )
-            .child(text);
+            .child(text)
+            .when_some(fade_progress, |this, progress| {
+                this.opacity(HEIGHT_FADE_OPACITY + (1. - HEIGHT_FADE_OPACITY) * progress)
+            });
         let controls = div()
             .px(side_padding)
             .pt(px(metrics.controls_top))

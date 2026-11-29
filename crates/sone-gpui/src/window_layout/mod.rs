@@ -98,6 +98,11 @@ pub struct ClassChange {
     veil_start: f32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HeightChange {
+    pub at: Instant,
+}
+
 impl ClassChange {
     pub fn compute_veil_fraction(&self, motion: Motion, now: Instant) -> f32 {
         let timing = motion.scene_timing(VEIL_SEGMENT, Curve::Decelerate);
@@ -106,11 +111,24 @@ impl ClassChange {
     }
 }
 
+impl HeightChange {
+    pub fn compute_progress(&self, segment: Segment, curve: Curve, cx: &App) -> Option<f32> {
+        let motion = Motion::read(cx);
+        let elapsed = cx
+            .background_executor()
+            .now()
+            .saturating_duration_since(self.at);
+        (elapsed < motion.duration()).then(|| motion.scene_timing(segment, curve).progress(elapsed))
+    }
+}
+
 #[derive(Default)]
 pub struct AdaptiveLayout {
     size_class: Option<SizeClass>,
     viewport: Option<Size<Pixels>>,
     class_change: Option<ClassChange>,
+    short_change: Option<HeightChange>,
+    cramped_change: Option<HeightChange>,
 }
 
 impl AdaptiveLayout {
@@ -151,6 +169,14 @@ impl AdaptiveLayout {
         self.class_change
     }
 
+    pub fn short_change(&self) -> Option<HeightChange> {
+        self.short_change
+    }
+
+    pub fn cramped_change(&self) -> Option<HeightChange> {
+        self.cramped_change
+    }
+
     pub fn apply_viewport_size(&mut self, viewport: Size<Pixels>, cx: &mut Context<Self>) {
         let now = cx.background_executor().now();
         self.viewport = Some(viewport);
@@ -158,19 +184,25 @@ impl AdaptiveLayout {
         if self.size_class == Some(size_class) {
             return;
         }
-        if let Some(previous_class) = self
-            .size_class
-            .filter(|previous_class| previous_class.layout != size_class.layout)
-        {
-            let motion = Motion::read(cx);
-            let remaining = self
-                .class_change
-                .map_or(0., |change| change.compute_veil_fraction(motion, now));
-            self.class_change = Some(ClassChange {
-                from: previous_class.layout,
-                at: now,
-                veil_start: if remaining > 0. { remaining } else { 1. },
-            });
+        if let Some(previous_class) = self.size_class {
+            let change = HeightChange { at: now };
+            if previous_class.is_short != size_class.is_short {
+                self.short_change = Some(change);
+            }
+            if previous_class.is_cramped != size_class.is_cramped {
+                self.cramped_change = Some(change);
+            }
+            if previous_class.layout != size_class.layout {
+                let motion = Motion::read(cx);
+                let remaining = self
+                    .class_change
+                    .map_or(0., |change| change.compute_veil_fraction(motion, now));
+                self.class_change = Some(ClassChange {
+                    from: previous_class.layout,
+                    at: now,
+                    veil_start: if remaining > 0. { remaining } else { 1. },
+                });
+            }
         }
         self.size_class = Some(size_class);
         cx.notify();

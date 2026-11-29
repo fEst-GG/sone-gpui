@@ -7,7 +7,7 @@ use super::Sidebar;
 use crate::animation::{Curve, Motion, Transition};
 use crate::collection::Library;
 use crate::navigation::AppView;
-use crate::window_layout::LayoutClass;
+use crate::window_layout::{HeightChange, LayoutClass};
 
 pub(super) const COLLAPSED_PREFERENCE: &str = "sidebar-collapsed";
 pub(super) const WIDTH_PREFERENCE: &str = "sidebar-width";
@@ -109,12 +109,21 @@ impl Sidebar {
         self.is_cramped && !self.layout.uses_mobile_shell() && !self.is_fullscreen()
     }
 
-    pub(super) fn set_cramped(&mut self, is_cramped: bool, cx: &mut Context<Self>) {
+    pub(super) fn set_cramped(
+        &mut self,
+        is_cramped: bool,
+        change: Option<HeightChange>,
+        cx: &mut Context<Self>,
+    ) {
         if self.is_cramped == is_cramped {
             return;
         }
+        let was_compact = self.is_compact();
         self.is_cramped = is_cramped;
         self.sync_panel(cx);
+        if was_compact != self.is_compact() {
+            self.veil_cramped_panel(change, cx);
+        }
         cx.notify();
     }
 
