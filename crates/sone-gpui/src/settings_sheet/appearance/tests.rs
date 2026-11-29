@@ -9,6 +9,7 @@ use sone_core::theme_file::{read_theme_file, write_theme_file, ThemeCustom, Them
 use crate::appearance::{
     apply_theme, ActiveColors, DerivedTheme, ThemeStore, ThemeWatcher, DEFAULT_THEME, PRESET_THEMES,
 };
+use crate::backend::AppState;
 use crate::collection::test_support::{open_library, wait_until};
 use crate::playback::Player;
 use crate::settings::AppSettings;
@@ -29,7 +30,15 @@ fn read_file(cx: &mut VisualTestContext) -> ThemeFile {
 }
 
 fn open_tab(cx: &mut TestAppContext) -> (Entity<SettingsSheet>, &mut VisualTestContext) {
+    open_tab_with(cx, |_| {})
+}
+
+pub(super) fn open_tab_with(
+    cx: &mut TestAppContext,
+    edit: impl FnOnce(&mut tidal_client::settings::Settings),
+) -> (Entity<SettingsSheet>, &mut VisualTestContext) {
     open_library(cx, |_| {});
+    cx.update(|cx| AppState::global(cx).settings_file.update(edit).unwrap());
     cx.update(|cx| {
         apply_theme(DEFAULT_THEME, cx);
         let dir = tempfile::tempdir().unwrap();

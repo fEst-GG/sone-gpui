@@ -5,7 +5,10 @@ use std::time::{Duration, Instant};
 use fake_tidal::FakeTidal;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext};
 
+use tidal_client::settings::MotionSettings;
+
 use super::{AppSettings, SettingsChanged};
+use crate::animation::Motion;
 use crate::backend::AppState;
 use crate::collection::test_support::{connect_library, open_library, wait_until};
 use crate::playback::Player;
@@ -237,4 +240,24 @@ fn quick_changes_land_in_the_order_they_were_made(cx: &mut TestAppContext) {
         cx.update(|_, cx| AppState::global(cx).offline.quality_ceiling()),
         "HIGH"
     );
+}
+
+#[gpui_kit::test]
+fn two_quick_motion_edits_both_reach_the_file_and_the_global(cx: &mut TestAppContext) {
+    let (fixture, cx) = open(cx);
+
+    fixture.settings.update(cx, |settings, cx| {
+        settings.edit_motion(|motion| motion.stagger_percent = 40, |_| {}, cx);
+        settings.edit_motion(|motion| motion.duration_ms = 0, |_| {}, cx);
+    });
+
+    let expected = MotionSettings {
+        duration_ms: 0,
+        stagger_percent: 40,
+        ..MotionSettings::default()
+    };
+    wait_until(cx, |cx| read_stored(cx).motion == expected);
+    wait_until(cx, |cx| {
+        cx.update(|_, cx| Motion::read(cx).duration().is_zero())
+    });
 }

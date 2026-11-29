@@ -12,6 +12,7 @@ pub use curve::Curve;
 pub use transition::{Timing, Transition};
 
 pub const MAX_DURATION_MS: u32 = 500;
+pub const MAX_STAGGER_PERCENT: u32 = 40;
 const AUTHORED_DURATION_MS: f32 = 200.;
 const INSTANT_DURATION: Duration = Duration::from_nanos(1);
 

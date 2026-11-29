@@ -1,4 +1,5 @@
 use gpui_kit::{App, Context};
+use tidal_client::settings::MotionSettings;
 
 use super::AppSettings;
 use crate::backend::AppState;
@@ -24,6 +25,20 @@ impl AppSettings {
             cx,
         );
         Ok(())
+    }
+
+    pub fn edit_motion(
+        &mut self,
+        edit: impl FnOnce(&mut MotionSettings) + Send + 'static,
+        on_failure: impl FnOnce(&mut App) + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        self.persist_or_else(
+            move |settings| edit(&mut settings.motion),
+            |_, _| {},
+            move |_, cx| on_failure(cx),
+            cx,
+        );
     }
 
     pub fn set_minimize_to_tray(&mut self, is_enabled: bool, cx: &mut Context<Self>) {

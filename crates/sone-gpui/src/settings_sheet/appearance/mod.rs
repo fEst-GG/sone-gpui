@@ -1,5 +1,8 @@
 mod color_row;
 mod hsv;
+mod motion;
+#[cfg(test)]
+mod motion_tests;
 mod picker;
 mod presets;
 mod preview;
@@ -18,6 +21,7 @@ use crate::appearance::{
     ThemeWatcher, TypeRole, DEFAULT_THEME,
 };
 use crate::pages::measure::MeasuredBounds;
+use motion::MotionSection;
 use picker::{ColorPicked, ColorPicker};
 use preview::render_preview;
 
@@ -50,6 +54,7 @@ pub struct AppearanceTab {
     accent_swatch: MeasuredBounds,
     background_swatch: MeasuredBounds,
     save_task: Option<Task<()>>,
+    motion: Entity<MotionSection>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -72,6 +77,7 @@ impl AppearanceTab {
             accent_swatch: MeasuredBounds::default(),
             background_swatch: MeasuredBounds::default(),
             save_task: None,
+            motion: cx.new(MotionSection::new),
             _subscriptions: vec![release],
         }
     }
@@ -306,5 +312,6 @@ impl Render for AppearanceTab {
                         }),
                     ))),
             )
+            .child(self.motion.clone())
     }
 }
