@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>io.github.lullabyX.sone</id>
+  <id>io.github.fEst-GG.sone</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-only</project_license>
   <name>SONE</name>
   <summary>Native TIDAL client for Linux — modern UI, bit-perfect lossless FLAC and Hi-Res audio</summary>
 
-  <developer id="io.github.lullabyx">
-    <name>Hassan Rabbi</name>
+  <developer id="io.github.fest-gg">
+    <name>fEst</name>
   </developer>
 
   <description>
@@ -106,14 +106,13 @@
     <keyword>proxy</keyword>
   </keywords>
 
-  <launchable type="desktop-id">io.github.lullabyX.sone.desktop</launchable>
+  <launchable type="desktop-id">io.github.fEst-GG.sone.desktop</launchable>
 
-  <url type="homepage">https://github.com/lullabyX/sone</url>
-  <url type="bugtracker">https://github.com/lullabyX/sone/issues</url>
-  <url type="vcs-browser">https://github.com/lullabyX/sone</url>
-  <url type="contribute">https://github.com/lullabyX/sone</url>
-  <url type="donation">https://patreon.com/lullabyX</url>
-
+  <url type="homepage">https://github.com/fEst-GG/sone-gpui</url>
+  <url type="bugtracker">https://github.com/fEst-GG/sone-gpui/issues</url>
+  <url type="vcs-browser">https://github.com/fEst-GG/sone-gpui</url>
+  <url type="contribute">https://github.com/fEst-GG/sone-gpui</url>
+  
   <branding>
     <color type="primary" scheme_preference="light">#FDF2F8</color>
     <color type="primary" scheme_preference="dark">#31274F</color>
@@ -121,27 +120,27 @@
 
   <screenshots>
     <screenshot type="default">
-      <image>https://raw.githubusercontent.com/lullabyX/sone/master/data/sone_drawer_metainfo.png</image>
+      <image>https://raw.githubusercontent.com/fEst-GG/sone-gpui/master/data/sone_drawer_metainfo.png</image>
       <caption>Now playing drawer with play queue</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/lullabyX/sone/master/data/sone_fullscreen_metainfo.png</image>
+      <image>https://raw.githubusercontent.com/fEst-GG/sone-gpui/master/data/sone_fullscreen_metainfo.png</image>
       <caption>Full-screen maximized player with auto-hiding controls and karaoke-style lyrics</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/lullabyX/sone/master/data/sone_homepage_metainfo.png</image>
+      <image>https://raw.githubusercontent.com/fEst-GG/sone-gpui/master/data/sone_homepage_metainfo.png</image>
       <caption>Home page with TIDAL streaming library</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/lullabyX/sone/master/data/sone_search_metainfo.png</image>
+      <image>https://raw.githubusercontent.com/fEst-GG/sone-gpui/master/data/sone_search_metainfo.png</image>
       <caption>Search and explore</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/lullabyX/sone/master/data/sone_theme_metainfo.png</image>
+      <image>https://raw.githubusercontent.com/fEst-GG/sone-gpui/master/data/sone_theme_metainfo.png</image>
       <caption>Custom theme with full color customization</caption>
     </screenshot>
     <screenshot>
-      <video container="webm" codec="av1" width="1920" height="1080">https://raw.githubusercontent.com/lullabyX/sone/master/data/sone_demo_metainfo.webm</video>
+      <video container="webm" codec="av1" width="1920" height="1080">https://raw.githubusercontent.com/fEst-GG/sone-gpui/master/data/sone_demo_metainfo.webm</video>
       <caption>SONE in action</caption>
     </screenshot>
   </screenshots>
@@ -149,6 +148,15 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="0.24.0" date="2026-11-29">
+      <description>
+        <p>Native gpui rewrite</p>
+        <ul>
+          <li>SONE is now a native Rust application with a GPU-drawn interface</li>
+          <li>The app id is io.github.fEst-GG.sone; settings and data stay in ~/.config/sone and ~/.local/share/sone</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.23.0" date="2026-11-01">
       <description>
         <p>AI Content</p>

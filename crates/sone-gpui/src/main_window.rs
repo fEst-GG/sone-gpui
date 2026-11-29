@@ -130,7 +130,7 @@ impl MainWindow {
                 ..Default::default()
             }),
             window_min_size: Some(size(px(MIN_SIZE.0), px(MIN_SIZE.1))),
-            app_id: Some("sone-gpui".into()),
+            app_id: Some("io.github.fEst-GG.sone".into()),
             ..Default::default()
         };
         let options = MiniPlayer::adapt_window_options(options, cx);

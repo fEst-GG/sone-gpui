@@ -63,16 +63,7 @@ fn parse_track_id(path: &str) -> Option<u64> {
     path.strip_prefix(TRACK_PATH_PREFIX)?.parse().ok()
 }
 
-// snapd's mpris interface rejects dotted names, and the snap's desktop file is
-// exported as <snap>_<app>. Everything else keeps the reverse-DNS app id
-// (Flathub requires it).
-fn resolve_bus_names() -> (&'static str, &'static str) {
-    if std::env::var("SNAP").is_ok() {
-        ("sone", "sone_sone")
-    } else {
-        ("io.github.lullabyX.sone", "io.github.lullabyX.sone")
-    }
-}
+const BUS_NAME: &str = "io.github.fEst-GG.sone";
 
 const FORWARD_TIMEOUT: Duration = Duration::from_secs(2);
 
@@ -88,8 +79,7 @@ fn call_running_instance<B>(interface: &str, method: &str, body: &B) -> bool
 where
     B: serde::Serialize + zbus::zvariant::DynamicType,
 {
-    let (bus_name, _) = resolve_bus_names();
-    let destination = format!("org.mpris.MediaPlayer2.{bus_name}");
+    let destination = format!("org.mpris.MediaPlayer2.{BUS_NAME}");
     zbus::block_on(async {
         let builder = zbus::connection::Builder::session().method_timeout(FORWARD_TIMEOUT);
         let Ok(connection) = builder.build().await else {
@@ -125,8 +115,7 @@ impl MprisHandle {
             let local = tokio::task::LocalSet::new();
 
             local.block_on(&rt, async move {
-                let (bus_name, desktop_entry) = resolve_bus_names();
-                let player = match Player::builder(bus_name)
+                let player = match Player::builder(BUS_NAME)
                     .can_play(true)
                     .can_pause(true)
                     .can_go_next(true)
@@ -162,7 +151,7 @@ impl MprisHandle {
 
                 // Identity + desktop entry so KDE/GNOME can associate with the window
                 player.set_identity("SONE").await.ok();
-                player.set_desktop_entry(desktop_entry).await.ok();
+                player.set_desktop_entry(BUS_NAME).await.ok();
 
                 // Wire control callbacks
                 let on_request = {
