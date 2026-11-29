@@ -121,6 +121,7 @@ fn register(ring: &FocusRing, specs: Vec<Spec>) {
             is_entry: spec.is_entry,
             is_default: false,
             on_press: None,
+            on_arrow: None,
         });
     }
 }

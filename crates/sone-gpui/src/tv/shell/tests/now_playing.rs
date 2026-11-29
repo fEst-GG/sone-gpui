@@ -8,12 +8,12 @@ use crate::playback::{PlaybackSource, Player, Repeat};
 use crate::video::tests::{find_video_player, open_video, serve_clear_video};
 use crate::video::VideoStatus;
 
-struct HeldStreams {
+pub(super) struct HeldStreams {
     _server: FakeTidal,
     _replies: [HeldReply; 3],
 }
 
-fn build_track(id: u64) -> Value {
+pub(super) fn build_track(id: u64) -> Value {
     json!({
         "id": id,
         "title": format!("Track {id}"),
@@ -23,7 +23,7 @@ fn build_track(id: u64) -> Value {
     })
 }
 
-fn hold_streams(cx: &mut TestAppContext) -> HeldStreams {
+pub(super) fn hold_streams(cx: &mut TestAppContext) -> HeldStreams {
     let server = connect_library(cx, |_| {});
     let replies = [(); 3].map(|_| server.hold_next("GET", PLAYBACK_MANIFEST_QUERY));
     HeldStreams {
@@ -32,11 +32,14 @@ fn hold_streams(cx: &mut TestAppContext) -> HeldStreams {
     }
 }
 
-fn read_current_track(player: &Entity<Player>, cx: &mut VisualTestContext) -> Option<u64> {
+pub(super) fn read_current_track(
+    player: &Entity<Player>,
+    cx: &mut VisualTestContext,
+) -> Option<u64> {
     player.read_with(cx, |player, _| player.current_track().map(|track| track.id))
 }
 
-fn start_queue(player: &Entity<Player>, cx: &mut VisualTestContext) {
+pub(super) fn start_queue(player: &Entity<Player>, cx: &mut VisualTestContext) {
     let tracks = (1..4)
         .map(|id| serde_json::from_value(build_track(id)).unwrap())
         .collect();

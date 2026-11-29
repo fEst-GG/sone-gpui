@@ -14,6 +14,7 @@ use geometry::{calculate_reveal_offset, pick_next};
 pub use target::FocusTarget;
 
 pub type PressHandler = Rc<dyn Fn(&mut Window, &mut App)>;
+pub type ArrowHandler = Rc<dyn Fn(Direction, &mut Window, &mut App) -> bool>;
 
 struct Target {
     id: SharedString,
@@ -24,6 +25,7 @@ struct Target {
     is_entry: bool,
     is_default: bool,
     on_press: Option<PressHandler>,
+    on_arrow: Option<ArrowHandler>,
 }
 
 #[derive(Default)]
@@ -173,6 +175,13 @@ impl FocusRing {
         let id = next_target.id.clone();
         state.set_current(id);
         true
+    }
+
+    pub fn arrow_handler(&self) -> Option<ArrowHandler> {
+        self.0
+            .borrow()
+            .current_target()
+            .and_then(|target| target.on_arrow.clone())
     }
 
     pub fn press(&self, window: &mut Window, cx: &mut App) -> bool {

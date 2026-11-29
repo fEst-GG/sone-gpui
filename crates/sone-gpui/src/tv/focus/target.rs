@@ -3,7 +3,7 @@ use std::rc::Rc;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
-use super::{FocusRing, PressHandler, Target};
+use super::{ArrowHandler, Direction, FocusRing, PressHandler, Target};
 use crate::appearance::DerivedTheme;
 
 const RING_WIDTH_PX: f32 = 3.;
@@ -20,6 +20,7 @@ pub struct FocusTarget {
     is_default: bool,
     radius: Pixels,
     on_press: Option<PressHandler>,
+    on_arrow: Option<ArrowHandler>,
     child: AnyElement,
 }
 
@@ -35,6 +36,7 @@ impl FocusTarget {
             is_default: false,
             radius: px(8.),
             on_press: None,
+            on_arrow: None,
             child: child.into_any_element(),
         }
     }
@@ -73,6 +75,14 @@ impl FocusTarget {
         self.on_press = Some(Rc::new(handler));
         self
     }
+
+    pub fn on_arrow(
+        mut self,
+        handler: impl Fn(Direction, &mut Window, &mut App) -> bool + 'static,
+    ) -> Self {
+        self.on_arrow = Some(Rc::new(handler));
+        self
+    }
 }
 
 impl RenderOnce for FocusTarget {
@@ -93,6 +103,7 @@ impl RenderOnce for FocusTarget {
             is_default,
             radius,
             on_press,
+            on_arrow,
             child,
         } = self;
         let probe = canvas(
@@ -106,6 +117,7 @@ impl RenderOnce for FocusTarget {
                     is_entry,
                     is_default,
                     on_press,
+                    on_arrow,
                 });
             },
             |_, _, _, _| {},

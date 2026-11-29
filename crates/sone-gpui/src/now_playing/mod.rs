@@ -1,6 +1,6 @@
 mod cover_column;
 mod credits;
-mod lyrics;
+pub(crate) mod lyrics;
 mod player_tab;
 mod queue;
 mod requests;

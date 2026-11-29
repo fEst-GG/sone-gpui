@@ -3,6 +3,7 @@ mod library;
 mod navigation;
 mod now_playing;
 mod pages;
+mod playing;
 mod window;
 
 use gpui_kit::base::Root;
