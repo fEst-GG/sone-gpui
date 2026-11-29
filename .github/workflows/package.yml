@@ -1,0 +1,199 @@
+name: Package
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  arch:
+    name: Arch tarball
+    runs-on: ubuntu-24.04
+    container: archlinux:base-devel
+    timeout-minutes: 90
+    steps:
+      - name: Install system dependencies
+        run: |
+          pacman -Syu --noconfirm --needed \
+            git rust pkgconf \
+            alsa-lib dbus openssl fontconfig freetype2 \
+            libxkbcommon libxkbcommon-x11 libxcb wayland vulkan-icd-loader \
+            gstreamer gst-plugins-base gst-plugins-good gst-plugins-bad gst-libav \
+            appstream desktop-file-utils
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Validate desktop entry and metainfo
+        run: packaging/validate.sh
+
+      - name: Build
+        run: cargo build --release --locked -p sone-gpui
+
+      - name: Create tarball
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' crates/sone-gpui/Cargo.toml | head -n 1)
+          mkdir -p stage dist
+          DESTDIR=$PWD/stage packaging/install.sh
+          cp LICENSE stage/LICENSE
+          tar -czf "dist/sone-gpui-$version-x86_64-arch.tar.gz" -C stage usr LICENSE
+
+      - name: Upload
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: package-arch
+          path: dist/*
+          if-no-files-found: error
+
+  deb:
+    name: Debian package
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y \
+            build-essential pkg-config \
+            libasound2-dev libdbus-1-dev libssl-dev \
+            libfontconfig-dev libfreetype-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libwayland-dev libvulkan-dev \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+            appstream desktop-file-utils
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable branch @ 2026-09-03
+        with:
+          toolchain: stable
+
+      - name: Cache cargo build
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: .
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+
+      - name: Validate desktop entry and metainfo
+        run: packaging/validate.sh
+
+      - name: Install cargo-deb
+        run: cargo install cargo-deb --locked --version 3.8.0
+
+      - name: Build package
+        run: |
+          cargo build --release --locked -p sone-gpui
+          cargo deb -p sone-gpui --no-build --no-strip --output dist/
+
+      - name: Upload
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: package-deb
+          path: dist/*.deb
+          if-no-files-found: error
+
+  rpm:
+    name: RPM package
+    runs-on: ubuntu-24.04
+    container: fedora:latest
+    timeout-minutes: 90
+    steps:
+      - name: Install system dependencies
+        run: |
+          dnf install -y \
+            git gcc gcc-c++ make pkgconf-pkg-config rust cargo rpm-build \
+            alsa-lib-devel dbus-devel openssl-devel \
+            fontconfig-devel freetype-devel \
+            libxkbcommon-devel libxkbcommon-x11-devel libxcb-devel wayland-devel vulkan-loader \
+            gstreamer1-devel gstreamer1-plugins-base-devel \
+            appstream desktop-file-utils
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Validate desktop entry and metainfo
+        run: packaging/validate.sh
+
+      - name: Install cargo-generate-rpm
+        run: cargo install cargo-generate-rpm --locked --version 0.21.1
+
+      - name: Build package
+        run: |
+          cargo build --release --locked -p sone-gpui
+          mkdir -p dist
+          cargo generate-rpm -p crates/sone-gpui -o dist/
+
+      - name: Upload
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: package-rpm
+          path: dist/*.rpm
+          if-no-files-found: error
+
+  appimage:
+    name: AppImage
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    env:
+      APPIMAGETOOL_URL: https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y \
+            build-essential pkg-config patchelf \
+            libasound2-dev libdbus-1-dev libssl-dev \
+            libfontconfig-dev libfreetype-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libwayland-dev libvulkan-dev \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad \
+            gstreamer1.0-libav gstreamer1.0-alsa gstreamer1.0-pipewire
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable branch @ 2026-09-03
+        with:
+          toolchain: stable
+
+      - name: Cache cargo build
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: .
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+
+      - name: Build
+        run: cargo build --release --locked -p sone-gpui
+
+      - name: Download appimagetool
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/appimagetool" "$APPIMAGETOOL_URL"
+          chmod +x "$RUNNER_TEMP/appimagetool"
+          sha256sum "$RUNNER_TEMP/appimagetool"
+
+      - name: Build AppImage
+        run: |
+          APPIMAGETOOL="$RUNNER_TEMP/appimagetool" packaging/appimage/build.sh
+          mkdir -p dist
+          mv target/appimage/*.AppImage dist/
+
+      - name: Upload
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: package-appimage
+          path: dist/*.AppImage
+          if-no-files-found: error

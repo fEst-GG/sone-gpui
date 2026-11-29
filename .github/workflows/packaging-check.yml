@@ -1,0 +1,25 @@
+name: Packaging check
+
+on:
+  pull_request:
+    paths:
+      - packaging/**
+      - data/*.desktop
+      - data/*.metainfo.xml
+      - data/icons/**
+      - Cargo.toml
+      - Cargo.lock
+      - crates/sone-gpui/Cargo.toml
+      - .github/workflows/package.yml
+      - .github/workflows/packaging-check.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: packaging-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    uses: ./.github/workflows/package.yml
