@@ -1,3 +1,4 @@
+mod appearance;
 pub(crate) mod controls;
 mod discord;
 mod general;
@@ -11,7 +12,6 @@ mod playback;
 mod scrobble;
 #[cfg(test)]
 mod tests;
-mod themes;
 mod utilities;
 
 use gpui_kit::*;
@@ -20,6 +20,7 @@ use crate::appearance::{has_overflow, render_scrollbar, DerivedTheme, SCROLLBAR_
 use crate::modal::Modal;
 use crate::playback::Player;
 use crate::smooth_scroll::SmoothScroll;
+use appearance::AppearanceTab;
 use discord::DiscordTab;
 use general::GeneralTab;
 use header::render_header;
@@ -29,7 +30,6 @@ use network::NetworkTab;
 use overlay::OverlayTab;
 use playback::PlaybackTab;
 use scrobble::ScrobbleTab;
-use themes::ThemesTab;
 use utilities::UtilitiesTab;
 
 pub use host::{RefreshRequested, SettingsHost};
@@ -49,7 +49,7 @@ pub(super) enum TabView {
     Scrobble(Entity<ScrobbleTab>),
     Discord(Entity<DiscordTab>),
     Network(Entity<NetworkTab>),
-    Themes(Entity<ThemesTab>),
+    Appearance(Entity<AppearanceTab>),
     Utilities(Entity<UtilitiesTab>),
     Overlay(Entity<OverlayTab>),
     Mcp(Entity<McpTab>),
@@ -95,7 +95,7 @@ impl SettingsSheet {
                 TabView::Discord(cx.new(|cx| DiscordTab::new(player, is_snap, cx)))
             }
             TabId::Network => TabView::Network(cx.new(NetworkTab::new)),
-            TabId::Themes => TabView::Themes(cx.new(ThemesTab::new)),
+            TabId::Appearance => TabView::Appearance(cx.new(AppearanceTab::new)),
             TabId::Utilities => TabView::Utilities(cx.new(UtilitiesTab::new)),
             TabId::Overlay => TabView::Overlay(cx.new(OverlayTab::new)),
             TabId::Mcp => TabView::Mcp(cx.new(McpTab::new)),
@@ -187,7 +187,7 @@ impl SettingsSheet {
                             TabView::Scrobble(tab) => tab.clone().into_any_element(),
                             TabView::Discord(tab) => tab.clone().into_any_element(),
                             TabView::Network(tab) => tab.clone().into_any_element(),
-                            TabView::Themes(tab) => tab.clone().into_any_element(),
+                            TabView::Appearance(tab) => tab.clone().into_any_element(),
                             TabView::Utilities(tab) => tab.clone().into_any_element(),
                             TabView::Overlay(tab) => tab.clone().into_any_element(),
                             TabView::Mcp(tab) => tab.clone().into_any_element(),
@@ -212,7 +212,7 @@ impl Render for SettingsSheet {
             | TabView::Scrobble(_)
             | TabView::Discord(_)
             | TabView::Network(_)
-            | TabView::Themes(_)
+            | TabView::Appearance(_)
             | TabView::Utilities(_)
             | TabView::Overlay(_) => None,
         };

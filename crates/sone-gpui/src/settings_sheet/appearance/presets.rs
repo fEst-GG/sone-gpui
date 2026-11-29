@@ -1,13 +1,13 @@
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
-use super::ThemesTab;
+use super::AppearanceTab;
 use crate::appearance::{derive_theme, DerivedTheme, TypeRole, PRESET_THEMES};
 
 const COLUMNS: u16 = 5;
 const TILE_HEIGHT: f32 = 52.;
 
-impl ThemesTab {
+impl AppearanceTab {
     pub(super) fn render_presets(&self, _: &DerivedTheme, cx: &mut Context<Self>) -> Div {
         div()
             .grid()

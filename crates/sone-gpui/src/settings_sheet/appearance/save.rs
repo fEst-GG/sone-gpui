@@ -2,10 +2,10 @@ use std::time::Duration;
 
 use gpui_kit::*;
 
-use super::ThemesTab;
+use super::AppearanceTab;
 use crate::appearance::ThemeStore;
 
-impl ThemesTab {
+impl AppearanceTab {
     pub(super) fn schedule_save(&mut self, delay: Duration, cx: &mut Context<Self>) {
         let Some(store) = ThemeStore::get(cx) else {
             return;

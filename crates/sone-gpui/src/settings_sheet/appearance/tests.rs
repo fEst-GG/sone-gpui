@@ -41,7 +41,7 @@ fn open_tab(cx: &mut TestAppContext) -> (Entity<SettingsSheet>, &mut VisualTestC
     let (_, events) = tokio::sync::mpsc::unbounded_channel();
     let player = cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx));
     cx.update(|cx| AppSettings::init(player.clone(), cx));
-    let sheet = cx.new(|cx| SettingsSheet::new(TabId::Themes, player, cx));
+    let sheet = cx.new(|cx| SettingsSheet::new(TabId::Appearance, player, cx));
     let view = sheet.clone();
     let (_, cx) = cx.add_window_view(|window, cx| Root::new(view, window, cx));
     cx.simulate_resize(size(px(1200.), px(1400.)));
@@ -308,7 +308,7 @@ fn an_edit_of_the_theme_file_restyles_the_app_and_the_open_tab(cx: &mut TestAppC
     });
     assert!(!is_dark(cx));
     let shown = sheet.read_with(cx, |sheet, cx| match &sheet.tab_view {
-        TabView::Themes(tab) => tab.read(cx).accent.clone(),
+        TabView::Appearance(tab) => tab.read(cx).accent.clone(),
         _ => unreachable!(),
     });
     assert_eq!(shown, "#112233");

@@ -7,7 +7,7 @@ use crate::appearance::{render_tracked_line, DerivedTheme, TypeRole};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TabId {
     Playback,
-    Themes,
+    Appearance,
     Scrobble,
     Discord,
     General,
@@ -21,7 +21,7 @@ impl TabId {
     pub fn label(self) -> &'static str {
         match self {
             Self::Playback => "Playback",
-            Self::Themes => "Themes",
+            Self::Appearance => "Appearance",
             Self::Scrobble => "Scrobbling",
             Self::Discord => "Discord",
             Self::General => "General",
@@ -35,7 +35,7 @@ impl TabId {
     pub fn key(self) -> &'static str {
         match self {
             Self::Playback => "settings-tab-playback",
-            Self::Themes => "settings-tab-themes",
+            Self::Appearance => "settings-tab-appearance",
             Self::Scrobble => "settings-tab-scrobble",
             Self::Discord => "settings-tab-discord",
             Self::General => "settings-tab-general",
@@ -49,7 +49,7 @@ impl TabId {
     fn icon(self) -> &'static str {
         match self {
             Self::Playback => "icons/volume-2.svg",
-            Self::Themes => "icons/palette.svg",
+            Self::Appearance => "icons/palette.svg",
             Self::Scrobble => "icons/radio.svg",
             Self::Discord => "icons/discord.svg",
             Self::General => "icons/app-window.svg",
@@ -62,7 +62,7 @@ impl TabId {
 }
 
 pub const GROUPS: [(&str, &[TabId]); 3] = [
-    ("Experience", &[TabId::Playback, TabId::Themes]),
+    ("Experience", &[TabId::Playback, TabId::Appearance]),
     (
         "Integrations",
         &[TabId::Scrobble, TabId::Discord, TabId::Mcp, TabId::Overlay],

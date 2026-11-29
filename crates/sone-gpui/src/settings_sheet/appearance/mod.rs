@@ -42,7 +42,7 @@ struct ColorInputs {
     background: Entity<InputState>,
 }
 
-pub struct ThemesTab {
+pub struct AppearanceTab {
     accent: String,
     background: String,
     inputs: Option<ColorInputs>,
@@ -60,7 +60,7 @@ fn is_partial_color(text: &str) -> bool {
     text.len() <= COLOR_LENGTH && digits.chars().all(|digit| digit.is_ascii_hexdigit())
 }
 
-impl ThemesTab {
+impl AppearanceTab {
     pub fn new(cx: &mut Context<Self>) -> Self {
         let colors = ActiveColors::read(cx);
         let release = cx.on_release(|this, cx| this.flush_pending_save(cx));
@@ -270,7 +270,7 @@ fn render_label(text: &str, theme: &DerivedTheme) -> Div {
         .child(render_tracked_line(&text.to_uppercase(), 10.5, 0.1333))
 }
 
-impl Render for ThemesTab {
+impl Render for AppearanceTab {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *DerivedTheme::global(cx);
         let (accent_input, background_input) = self.open_inputs(window, cx);

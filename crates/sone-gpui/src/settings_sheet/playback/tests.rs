@@ -297,7 +297,7 @@ fn the_prompt_names_the_kind_it_would_turn_off(cx: &mut TestAppContext) {
             | TabView::Scrobble(_)
             | TabView::Discord(_)
             | TabView::Network(_)
-            | TabView::Themes(_)
+            | TabView::Appearance(_)
             | TabView::Utilities(_)
             | TabView::Overlay(_)
             | TabView::Mcp(_) => None,

@@ -1,12 +1,12 @@
 use gpui_kit::component::input::InputState;
 use gpui_kit::*;
 
-use super::{Target, ThemesTab};
+use super::{AppearanceTab, Target};
 use crate::appearance::{derive_theme, DerivedTheme};
 use crate::settings_sheet::controls::TextField;
 use crate::signal_path::MONO;
 
-impl ThemesTab {
+impl AppearanceTab {
     pub(super) fn render_color_row(
         &mut self,
         target: Target,

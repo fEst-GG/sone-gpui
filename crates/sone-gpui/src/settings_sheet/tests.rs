@@ -82,7 +82,7 @@ fn the_groups_list_the_tabs_in_order_with_the_playback_tab_active(cx: &mut TestA
         tabs.iter().map(|tab| tab.label()).collect::<Vec<_>>(),
         [
             "Playback",
-            "Themes",
+            "Appearance",
             "Scrobbling",
             "Discord",
             "MCP",
@@ -102,7 +102,7 @@ fn the_groups_list_the_tabs_in_order_with_the_playback_tab_active(cx: &mut TestA
         TabId::Playback
     );
     assert!(cx.debug_bounds("settings-tab-playback-strip").is_some());
-    assert!(cx.debug_bounds("settings-tab-themes-strip").is_none());
+    assert!(cx.debug_bounds("settings-tab-appearance-strip").is_none());
 }
 
 #[gpui_kit::test]
@@ -143,7 +143,7 @@ fn a_press_on_the_backdrop_closes_but_a_press_in_the_panel_does_not(cx: &mut Tes
     let (opened, cx) = open_sheet(cx, (1200., 800.));
 
     click(cx, "settings-content");
-    click(cx, "settings-tab-themes");
+    click(cx, "settings-tab-appearance");
     assert_eq!(opened.close_count.get(), 0);
 
     cx.simulate_click(point(px(20.), px(20.)), Modifiers::default());
@@ -180,7 +180,9 @@ fn tab_reaches_the_close_button_first(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn space_on_the_second_tab_stop_after_the_close_button_activates_themes(cx: &mut TestAppContext) {
+fn space_on_the_second_tab_stop_after_the_close_button_activates_appearance(
+    cx: &mut TestAppContext,
+) {
     let (opened, cx) = open_sheet(cx, (1200., 800.));
     let panel = opened
         .sheet
@@ -194,6 +196,6 @@ fn space_on_the_second_tab_stop_after_the_close_button_activates_themes(cx: &mut
 
     assert_eq!(
         opened.sheet.read_with(cx, |sheet, _| sheet.active_tab),
-        TabId::Themes
+        TabId::Appearance
     );
 }
