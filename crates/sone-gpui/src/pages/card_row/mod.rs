@@ -1,6 +1,7 @@
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use serde_json::Value;
+use tidal_client::tidal_api::TidalTrack;
 
 use super::cards::{
     card_content, measure_card_width, resolve_card_shape, resolve_media_target, CardOptions,
@@ -61,18 +62,28 @@ pub fn play_row_track(
     item: &Value,
     cx: &mut App,
 ) {
-    let track_items: Vec<Value> = items
-        .iter()
-        .filter(|candidate| item::kind(candidate, hint) == ItemKind::Track)
-        .cloned()
-        .collect();
     let start_id = item.get("id").and_then(Value::as_u64);
     let source = PlaybackSource {
         kind: "home-section".into(),
         id: title.to_string(),
         name: title.to_string(),
     };
-    play::play_tracks(player, parse_tracks(&track_items), start_id, source, cx);
+    play::play_tracks(
+        player,
+        collect_row_tracks(items, hint),
+        start_id,
+        source,
+        cx,
+    );
+}
+
+pub fn collect_row_tracks(items: &[Value], hint: Option<&str>) -> Vec<TidalTrack> {
+    let track_items: Vec<Value> = items
+        .iter()
+        .filter(|candidate| item::kind(candidate, hint) == ItemKind::Track)
+        .cloned()
+        .collect();
+    parse_tracks(&track_items)
 }
 
 impl CardRow {

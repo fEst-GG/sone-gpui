@@ -44,16 +44,20 @@ pub fn play_tracks(
     source: PlaybackSource,
     cx: &mut App,
 ) {
-    let start = match start_id {
-        Some(id) => tracks.iter().position(|track| track.id == id),
-        None => tracks.iter().position(|track| !is_video(track)),
-    };
-    let Some(start) = start.filter(|index| !is_video(&tracks[*index])) else {
+    let Some(start) = find_start_index(&tracks, start_id) else {
         return;
     };
     player.update(cx, |player, cx| {
         player.play_queue(tracks, start, source, cx)
     });
+}
+
+pub fn find_start_index(tracks: &[TidalTrack], start_id: Option<u64>) -> Option<usize> {
+    let start = match start_id {
+        Some(id) => tracks.iter().position(|track| track.id == id),
+        None => tracks.iter().position(|track| !is_video(track)),
+    };
+    start.filter(|index| !is_video(&tracks[*index]))
 }
 
 pub fn play_shuffled(

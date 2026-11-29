@@ -42,7 +42,7 @@ use gpui_kit::*;
 use crate::navigation::{AppView, ViewReplaced, ViewSelected};
 use crate::playback::Player;
 
-pub(crate) use card_row::{play_row_track, resolve_section_hint};
+pub(crate) use card_row::{collect_row_tracks, play_row_track, resolve_section_hint};
 pub(crate) use home::HomeFeedCache;
 pub use loading::CurrentUser;
 

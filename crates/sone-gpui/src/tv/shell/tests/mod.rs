@@ -1,3 +1,4 @@
+mod browsing;
 mod navigation;
 mod now_playing;
 mod window;
@@ -10,6 +11,7 @@ use gpui_kit::{
 use serde_json::{json, Value};
 
 use super::TvShell;
+use crate::collection::test_support::{connect_library, wait_until};
 use crate::pages::test_support::open_player;
 use crate::pages::HomeFeedCache;
 use crate::playback::Player;
@@ -53,6 +55,23 @@ pub(super) fn open_tv(
     cx.simulate_resize(size(px(1200.), px(800.)));
     draw(cx);
     (shell, player, cx)
+}
+
+pub(super) fn serve_album_tracks(cx: &mut TestAppContext) -> fake_tidal::FakeTidal {
+    let server = connect_library(cx, |_| {});
+    for album_id in 1..13 {
+        let track_ids = (1..4).map(|number| album_id * 10 + number).collect();
+        server.state().album_tracks.insert(album_id, track_ids);
+    }
+    server
+}
+
+pub(super) fn wait_for(cx: &mut VisualTestContext, selector: &'static str) {
+    wait_until(cx, |cx| {
+        draw(cx);
+        cx.debug_bounds(selector).is_some()
+    });
+    draw(cx);
 }
 
 pub(super) fn draw(cx: &mut VisualTestContext) {

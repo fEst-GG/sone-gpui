@@ -1,6 +1,8 @@
 use gpui_kit::{px, KeyDownEvent, Keystroke, TestAppContext};
 
-use super::{build_albums, build_row, draw, open_tv, press, read_focus};
+use super::{
+    build_albums, build_row, draw, open_tv, press, read_focus, serve_album_tracks, wait_for,
+};
 use crate::tv::TvMode;
 
 #[gpui_kit::test]
@@ -80,12 +82,13 @@ fn a_card_past_the_window_edge_scrolls_into_view_when_focused(cx: &mut TestAppCo
 
 #[gpui_kit::test]
 fn enter_opens_the_item_and_back_returns_to_its_card(cx: &mut TestAppContext) {
+    let _server = serve_album_tracks(cx);
     let (shell, _, cx) = open_tv(cx, vec![build_row("First", build_albums(1..4))]);
 
     press(cx, "right enter");
-    assert!(cx.debug_bounds("tv-item-play").is_some());
+    wait_for(cx, "tv-list-play");
     assert!(cx.debug_bounds("tv-home-0-0").is_none());
-    assert_eq!(read_focus(&shell, cx).as_deref(), Some("tv-item-play"));
+    assert_eq!(read_focus(&shell, cx).as_deref(), Some("tv-list-play"));
 
     for back in ["escape", "backspace", "back"] {
         press(cx, back);
@@ -95,6 +98,7 @@ fn enter_opens_the_item_and_back_returns_to_its_card(cx: &mut TestAppContext) {
             "{back}"
         );
         press(cx, "enter");
+        wait_for(cx, "tv-list-play");
     }
 }
 
@@ -117,8 +121,10 @@ fn back_at_home_focuses_the_rail_and_only_its_exit_entry_leaves(cx: &mut TestApp
 
 #[gpui_kit::test]
 fn a_repeated_back_key_is_ignored(cx: &mut TestAppContext) {
+    let _server = serve_album_tracks(cx);
     let (_, _, cx) = open_tv(cx, vec![build_row("First", build_albums(1..4))]);
     press(cx, "enter");
+    wait_for(cx, "tv-list-play");
 
     cx.simulate_event(KeyDownEvent {
         keystroke: Keystroke::parse("escape").unwrap(),
@@ -127,19 +133,22 @@ fn a_repeated_back_key_is_ignored(cx: &mut TestAppContext) {
     });
     draw(cx);
 
-    assert!(cx.debug_bounds("tv-item-play").is_some());
+    assert!(cx.debug_bounds("tv-list-play").is_some());
     assert!(cx.update(|_, cx| TvMode::global(cx).read(cx).is_on()));
 }
 
 #[gpui_kit::test]
 fn right_from_the_rail_reaches_the_item_screen(cx: &mut TestAppContext) {
+    let _server = serve_album_tracks(cx);
     let (shell, _, cx) = open_tv(cx, vec![build_row("First", build_albums(1..4))]);
 
-    press(cx, "enter left");
+    press(cx, "enter");
+    wait_for(cx, "tv-list-play");
+    press(cx, "left");
     assert_eq!(read_focus(&shell, cx).as_deref(), Some("tv-rail-home"));
     press(cx, "right");
 
-    assert_eq!(read_focus(&shell, cx).as_deref(), Some("tv-item-play"));
+    assert_eq!(read_focus(&shell, cx).as_deref(), Some("tv-list-play"));
 }
 
 #[gpui_kit::test]

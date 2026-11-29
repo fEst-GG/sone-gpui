@@ -1,4 +1,6 @@
+mod artist;
 mod button;
+mod card_row;
 mod focus;
 mod home;
 mod item_screen;
@@ -6,6 +8,8 @@ mod keys;
 mod mode;
 mod now_playing;
 mod shell;
+mod track_list;
+mod track_row;
 
 use crate::navigation::AppView;
 

@@ -1,6 +1,6 @@
 pub(crate) mod bio;
 mod bio_modal;
-mod data;
+pub(crate) mod data;
 pub use self::data::format_fans;
 mod hero;
 mod view;

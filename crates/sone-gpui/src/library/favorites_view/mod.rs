@@ -31,10 +31,10 @@ use crate::pages::track_focus::TrackFocus;
 use crate::playback::Player;
 use crate::smooth_scroll::SmoothScroll;
 use banner::Banner;
-use loved_tracks::{build_loved_source, find_first_playable_id, play_queue_at};
+use loved_tracks::{find_first_playable_id, play_queue_at};
 use view::LEADING_ITEM_COUNT;
 
-pub use loved_tracks::play_loved_tracks;
+pub use loved_tracks::{build_loved_source, play_loved_tracks, read_loved_tracks};
 
 pub(super) const TRACKS_SOURCE_ID: &str = "favorites";
 pub(super) const VIDEOS_SOURCE_ID: &str = "favorites-videos";

@@ -9,7 +9,7 @@ use crate::library::track_sort::TrackSort;
 use crate::offline::Downloads;
 use crate::playback::{is_video, PlaybackSource, Player};
 
-pub(super) fn build_loved_source() -> PlaybackSource {
+pub fn build_loved_source() -> PlaybackSource {
     PlaybackSource {
         kind: "favorites".into(),
         id: TRACKS_SOURCE_ID.into(),
@@ -43,7 +43,7 @@ pub(super) fn play_queue_at(
     });
 }
 
-pub fn play_loved_tracks(player: Entity<Player>, cx: &mut App) {
+pub fn read_loved_tracks(cx: &mut App) -> Task<Result<Vec<TidalTrack>, StoreError>> {
     let collection = Library::global(cx).read(cx).collection().clone();
     let read_task = cx.background_executor().spawn(async move {
         let store = collection.store();
@@ -56,18 +56,33 @@ pub fn play_loved_tracks(player: Entity<Player>, cx: &mut App) {
         sort.apply(&mut tracks);
         Ok::<_, StoreError>(tracks)
     });
-    cx.spawn(async move |cx| match read_task.await {
-        Ok(tracks) => cx.update(|cx| {
+    cx.spawn(async move |cx| {
+        let tracks = read_task.await?;
+        Ok(cx.update(|cx| {
             let library = Library::global(cx).read(cx);
-            let queue: Vec<TidalTrack> = tracks
+            tracks
                 .into_iter()
                 .filter(|track| library.is_favorite(FavoriteKind::Track, &track.id.to_string()))
-                .collect();
+                .collect()
+        }))
+    })
+}
+
+pub fn play_loved_tracks(player: Entity<Player>, cx: &mut App) {
+    let read_task = read_loved_tracks(cx);
+    cx.spawn(async move |cx| {
+        let queue = match read_task.await {
+            Ok(queue) => queue,
+            Err(e) => {
+                log::warn!("[favorites] {e}");
+                return;
+            }
+        };
+        cx.update(|cx| {
             if let Some(track_id) = find_first_playable_id(&queue, cx) {
                 play_queue_at(&player, queue, track_id, cx);
             }
-        }),
-        Err(e) => log::warn!("[favorites] {e}"),
+        })
     })
     .detach();
 }

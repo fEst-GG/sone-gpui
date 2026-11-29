@@ -5,10 +5,12 @@ mod tests;
 
 use gpui_kit::*;
 
+use super::artist::TvArtist;
 use super::focus::FocusRing;
 use super::home::TvHome;
 use super::item_screen::TvItemScreen;
 use super::now_playing::TvNowPlaying;
+use super::track_list::{resolve_track_target, TvTrackList};
 use super::TvRequest;
 use crate::appearance::DerivedTheme;
 use crate::navigation::AppView;
@@ -17,7 +19,7 @@ use crate::playback::Player;
 const RAIL_WIDTH_PX: f32 = 240.;
 
 struct StackEntry {
-    screen: Entity<TvItemScreen>,
+    screen: AnyView,
     saved_focus: Option<SharedString>,
     _subscription: Subscription,
 }
@@ -76,10 +78,7 @@ impl TvShell {
             false => self.ring.content_focus(),
         };
         self.is_now_playing_open = false;
-        let screen = cx.new(|_| TvItemScreen::new(view, self.player.clone(), self.ring.clone()));
-        let subscription = cx.subscribe(&screen, |this, _, request, cx| {
-            this.handle_request(request, cx)
-        });
+        let (screen, subscription) = self.build_screen(view, cx);
         self.stack.push(StackEntry {
             screen,
             saved_focus,
@@ -126,12 +125,36 @@ impl TvShell {
         cx.notify();
     }
 
+    fn build_screen(&self, view: AppView, cx: &mut Context<Self>) -> (AnyView, Subscription) {
+        let (player, ring) = (self.player.clone(), self.ring.clone());
+        if let Some(target) = resolve_track_target(&view) {
+            let screen = cx.new(|cx| TvTrackList::new(target, view.title(), player, ring, cx));
+            return Self::subscribe_screen(screen, cx);
+        }
+        if let AppView::Artist { artist_id, name } = &view {
+            let screen =
+                cx.new(|cx| TvArtist::new(*artist_id, name.clone().into(), player, ring, cx));
+            return Self::subscribe_screen(screen, cx);
+        }
+        Self::subscribe_screen(cx.new(|_| TvItemScreen::new(view)), cx)
+    }
+
+    fn subscribe_screen<V: Render + EventEmitter<TvRequest>>(
+        screen: Entity<V>,
+        cx: &mut Context<Self>,
+    ) -> (AnyView, Subscription) {
+        let subscription = cx.subscribe(&screen, |this, _, request, cx| {
+            this.handle_request(request, cx)
+        });
+        (screen.into(), subscription)
+    }
+
     fn render_screen(&self) -> AnyView {
         if self.is_now_playing_open {
             return self.now_playing.clone().into();
         }
         match self.stack.last() {
-            Some(entry) => entry.screen.clone().into(),
+            Some(entry) => entry.screen.clone(),
             None => self.home.clone().into(),
         }
     }

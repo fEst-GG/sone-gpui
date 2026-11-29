@@ -52,3 +52,30 @@ pub fn render_button(
         .when_some(label, |this, label| this.child(label));
     FocusTarget::new(ring, id, content).rounded(px(HEIGHT_PX / 2.))
 }
+
+pub fn render_load_failure(
+    ring: &FocusRing,
+    message: &str,
+    theme: &DerivedTheme,
+    on_retry: impl Fn(&mut App) + 'static,
+) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .items_center()
+        .gap_6()
+        .pt(px(120.))
+        .child(div().text_size(px(20.)).child(message.to_string()))
+        .child(
+            render_button(
+                ring,
+                "tv-retry",
+                None,
+                Some("Retry".into()),
+                ButtonStyle::Primary,
+                theme,
+            )
+            .with_default(true)
+            .on_press(move |_, cx| on_retry(cx)),
+        )
+}
