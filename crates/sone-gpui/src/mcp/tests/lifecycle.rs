@@ -129,8 +129,11 @@ fn a_token_that_cannot_be_saved_keeps_the_old_one_revoked(cx: &mut TestAppContex
         "{error}"
     );
     assert!(error.contains("old token works again"), "{error}");
+    wait_until(
+        cx,
+        |cx| matches!(read_status(&fixture, cx), McpStatus::Running { url } if url != old_url),
+    );
     let new_url = wait_for_url(&fixture, cx);
-    assert_ne!(new_url, old_url);
     let ping_request = json!({ "jsonrpc": "2.0", "id": 1, "method": "ping" });
     assert_eq!(post(&new_url, &ping_request, cx).0, 200);
     assert_eq!(post(&old_url, &ping_request, cx).0, 404);
