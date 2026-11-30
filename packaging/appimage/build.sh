@@ -11,6 +11,8 @@ version=${VERSION:-$(sed -n 's/^version = "\(.*\)"/\1/p' "$root/crates/sone-gpui
 
 plugins_dir=$(pkg-config --variable=pluginsdir gstreamer-1.0)
 scanner=$(pkg-config --variable=pluginscannerdir gstreamer-1.0)/gst-plugin-scanner
+# Debian and Ubuntu report /usr/libexec here but ship the scanner under the library directory.
+[ -x "$scanner" ] || scanner=$(pkg-config --variable=libdir gstreamer-1.0)/gstreamer1.0/gstreamer-1.0/gst-plugin-scanner
 
 rm -rf "$appdir"
 DESTDIR=$appdir SONE_BINARY=$binary "$root/packaging/install.sh"
