@@ -1,5 +1,5 @@
 use std::sync::{Arc, OnceLock};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use gpui_kit::component::VirtualListScrollHandle;
 use gpui_kit::*;
@@ -23,10 +23,10 @@ impl Banner {
         cx: &mut Context<Self>,
     ) -> Self {
         let frame_task = cx.spawn_in(window, async move |this, cx| {
-            let mut last_frame = Instant::now();
+            let mut last_frame = cx.background_executor().now();
             loop {
                 cx.background_executor().timer(FRAME_INTERVAL).await;
-                let now = Instant::now();
+                let now = cx.background_executor().now();
                 let step = now - last_frame;
                 last_frame = now;
                 let is_alive = this

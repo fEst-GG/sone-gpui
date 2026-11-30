@@ -75,7 +75,7 @@ impl ScrollGutter {
                 let next_state = state.follow_layout(
                     has_overflow(&handle),
                     handle.bounds().size,
-                    Instant::now(),
+                    cx.background_executor().now(),
                 );
                 gutter.0.set(next_state);
                 if next_state.is_shown != state.is_shown {

@@ -87,7 +87,7 @@ impl PageArea {
     pub fn restore_scroll_to(&mut self, offset: f32, cx: &mut Context<Self>) {
         self.pending_restore = (offset > 0.).then(|| PendingRestore {
             target: offset,
-            started_at: Instant::now(),
+            started_at: cx.background_executor().now(),
             is_applied: false,
             is_clamped: false,
             settled_frames: 0,
@@ -95,11 +95,11 @@ impl PageArea {
         cx.notify();
     }
 
-    fn advance_restore(&mut self, window: &Window) {
+    fn advance_restore(&mut self, now: Instant, window: &Window) {
         let Some(mut restore) = self.pending_restore.take() else {
             return;
         };
-        if restore.started_at.elapsed() > SCROLL_RESTORE_TIMEOUT {
+        if now.saturating_duration_since(restore.started_at) > SCROLL_RESTORE_TIMEOUT {
             return;
         }
         let handle = self.scroll_handle().clone();
@@ -158,7 +158,7 @@ impl Render for PageArea {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         #[cfg(test)]
         crate::redraw::record_render(cx);
-        self.advance_restore(window);
+        self.advance_restore(cx.background_executor().now(), window);
         let theme = *DerivedTheme::global(cx);
         let content = match &self.content {
             Some(PageContent::Scrolled(page)) => self

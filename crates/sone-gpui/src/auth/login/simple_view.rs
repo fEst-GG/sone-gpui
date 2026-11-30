@@ -1,4 +1,4 @@
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -49,9 +49,11 @@ impl SimpleTabs {
 impl Login {
     fn show_simple_tab(&mut self, tab: SimpleTab, cx: &mut Context<Self>) {
         self.simple_tabs.selected = tab;
-        self.simple_tabs
-            .position
-            .retarget(tab.position(), Motion::read(cx), Instant::now());
+        self.simple_tabs.position.retarget(
+            tab.position(),
+            Motion::read(cx),
+            cx.background_executor().now(),
+        );
         self.error = None;
         self.has_credential_error = false;
         cx.notify();
@@ -123,7 +125,7 @@ impl Login {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Div {
-        let now = Instant::now();
+        let now = cx.background_executor().now();
         if self.simple_tabs.position.is_running(now) {
             window.request_animation_frame();
         }

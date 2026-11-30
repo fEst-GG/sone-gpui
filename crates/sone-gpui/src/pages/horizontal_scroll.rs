@@ -1,6 +1,6 @@
 use std::cell::Cell;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use gpui_kit::*;
 
@@ -70,11 +70,14 @@ impl HorizontalScroll {
         let start = f32::from(self.handle.offset().x);
         let max = f32::from(self.handle.max_offset().x);
         let target = (start - direction * page).clamp(-max, 0.);
-        let started_at = Instant::now();
+        let started_at = cx.background_executor().now();
         let timing = Motion::read(cx).timing(SCROLL_DURATION, Curve::Scroll);
         let handle = self.handle.clone();
         self.task = Some(cx.spawn(async move |this, cx| loop {
-            let elapsed = started_at.elapsed();
+            let elapsed = cx
+                .background_executor()
+                .now()
+                .saturating_duration_since(started_at);
             let progress = timing.progress(elapsed);
             handle.set_offset(point(px(start + (target - start) * progress), px(0.)));
             if this.update(cx, |_, cx| cx.notify()).is_err() || elapsed >= timing.length() {
@@ -94,7 +97,7 @@ mod tests {
         Window,
     };
 
-    use super::HorizontalScroll;
+    use super::{HorizontalScroll, FRAME_INTERVAL, SCROLL_DURATION};
 
     struct Row {
         scroll: HorizontalScroll,
@@ -143,6 +146,31 @@ mod tests {
             cx.run_until_parked();
             assert_eq!(row.read_with(cx, |row, _| row.can_scroll), can_scroll);
         }
+    }
+
+    #[gpui_kit::test]
+    fn a_page_scroll_eases_on_the_executor_clock(cx: &mut TestAppContext) {
+        let row = cx.new(|_| Row {
+            scroll: HorizontalScroll::new(),
+            can_scroll: false,
+        });
+        let harness = cx.new(|_| Harness(row.clone()));
+        let (_, cx) = cx.add_window_view(|window, cx| Root::new(harness, window, cx));
+        cx.simulate_resize(size(px(200.), px(100.)));
+        cx.run_until_parked();
+        let offset_x = |cx: &mut gpui_kit::VisualTestContext| {
+            row.read_with(cx, |row, _| f32::from(row.scroll.handle().offset().x))
+        };
+
+        row.update(cx, |row, cx| row.scroll.scroll_by(1., 0.5, 0., cx));
+        cx.run_until_parked();
+        assert_eq!(offset_x(cx), 0.);
+
+        for _ in 0..(SCROLL_DURATION.as_millis() / FRAME_INTERVAL.as_millis() + 2) {
+            cx.executor().advance_clock(FRAME_INTERVAL);
+            cx.run_until_parked();
+        }
+        assert_eq!(offset_x(cx), -100.);
     }
 
     #[test]
