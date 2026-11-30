@@ -1,3 +1,5 @@
+pub(crate) mod hls;
+
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::Duration;
 
@@ -14,7 +16,7 @@ const HEIGHT: usize = 36;
 const FRAME_COUNT: usize = 6;
 
 #[derive(Default)]
-struct FakeVideoSink {
+pub(crate) struct FakeVideoSink {
     frames: Mutex<Vec<VideoFrame>>,
     end_sender: Mutex<Option<mpsc::Sender<()>>>,
 }

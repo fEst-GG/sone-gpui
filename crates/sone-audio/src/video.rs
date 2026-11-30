@@ -4,6 +4,8 @@ use gst::prelude::*;
 use gstreamer as gst;
 use gstreamer_app as gst_app;
 
+use crate::audio::{STREAM_BUFFER_DURATION_NS, STREAM_BUFFER_SIZE_BYTES};
+
 const BYTES_PER_PIXEL: usize = 4;
 
 pub struct VideoFrame {
@@ -17,13 +19,54 @@ pub trait VideoSink: Send + Sync {
     fn on_end_of_stream(&self);
 }
 
+// The legacy hlsdemux under uridecodebin switches variants through a new pad group whose decoder
+// negotiates before the video branch links, so a hardware decoder settles on GPU memory that
+// videoconvert refuses. hlsdemux2, which needs uridecodebin3, switches on the same pads.
+pub(crate) fn make_video_decodebin(uri: &str) -> Result<gst::Element, String> {
+    let decodebin = gst::ElementFactory::make("uridecodebin3")
+        .property("uri", uri)
+        .property("buffer-duration", STREAM_BUFFER_DURATION_NS)
+        .property("buffer-size", STREAM_BUFFER_SIZE_BYTES)
+        .property("use-buffering", true)
+        .build()
+        .map_err(|e| format!("Failed to create uridecodebin3: {e}"))?;
+    let bin = decodebin
+        .downcast_ref::<gst::Bin>()
+        .ok_or("uridecodebin3 is not a bin")?;
+    bin.connect_deep_element_added(|_, _, element| {
+        let Some(factory) = element.factory() else {
+            return;
+        };
+        let class = factory.metadata(gst::ELEMENT_METADATA_KLASS).unwrap_or("");
+        if ["Demuxer", "Decoder", "Source"]
+            .iter()
+            .any(|kind| class.contains(kind))
+        {
+            log::debug!("[video] using {}", factory.name());
+        }
+    });
+    decodebin.connect_pad_removed(|_, pad| {
+        log::debug!("[video] the decoder removed pad {}", pad.name());
+    });
+    Ok(decodebin)
+}
+
+pub(crate) fn pad_stream_type(pad: &gst::Pad) -> Option<gst::StreamType> {
+    let Some(caps) = pad.current_caps() else {
+        return pad.stream().map(|stream| stream.stream_type());
+    };
+    let name = caps.structure(0)?.name();
+    Some(if name.starts_with("video/") {
+        gst::StreamType::VIDEO
+    } else if name.starts_with("audio/") {
+        gst::StreamType::AUDIO
+    } else {
+        gst::StreamType::UNKNOWN
+    })
+}
+
 pub(crate) fn is_video_pad(pad: &gst::Pad) -> bool {
-    pad.current_caps()
-        .and_then(|caps| {
-            caps.structure(0)
-                .map(|structure| structure.name().as_str().starts_with("video/"))
-        })
-        .unwrap_or(false)
+    pad_stream_type(pad).is_some_and(|kind| kind.contains(gst::StreamType::VIDEO))
 }
 
 pub(crate) fn link_video_pad(
@@ -72,11 +115,23 @@ pub(crate) fn attach_video_branch(
             .eos(move |_| end_sink.on_end_of_stream())
             .build(),
     );
+    if let Some(queue_pad) = queue.static_pad("sink") {
+        queue_pad.add_probe(gst::PadProbeType::EVENT_DOWNSTREAM, |_, info| {
+            if let Some(gst::PadProbeData::Event(event)) = &info.data {
+                if let gst::EventView::Caps(caps) = event.view() {
+                    log::debug!("[video] decoded caps {}", caps.caps());
+                }
+            }
+            gst::PadProbeReturn::Ok
+        });
+    }
     let elements = [&queue, &convert, appsink.upcast_ref()];
     bin.add_many(elements)
         .map_err(|e| format!("Failed to add the video branch: {e}"))?;
     let result = link_branch(elements, pad);
-    if result.is_err() {
+    if result.is_ok() {
+        log::debug!("[video] linked pad {} to a new video branch", pad.name());
+    } else {
         for element in elements {
             let _ = element.set_state(gst::State::Null);
             let _ = bin.remove(element);
@@ -121,4 +176,4 @@ fn copy_pixels(data: &[u8], width: usize, height: usize) -> Option<Vec<u8>> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

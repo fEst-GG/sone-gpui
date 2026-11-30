@@ -24,6 +24,7 @@ pub(super) async fn resolve_video_uri(
         log::info!("[video] {video_id} is protected; refusing it");
         return Err(PROTECTED_MESSAGE.into());
     }
+    log::debug!("[video] {video_id} resolved; starting playback");
     Ok(info.url().to_string())
 }
 

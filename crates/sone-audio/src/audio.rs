@@ -2,7 +2,9 @@ use crate::close_flag::{CurrentCloseFlag, PipelineCloseFlag};
 use crate::local_media::{is_local_uri, LocalMedia, MediaOpener};
 use crate::replay::{sync_video_replay, PendingReplay, ReplayBuffer, VideoReplay};
 use crate::signal_path::SignalPathTracker;
-use crate::video::{is_video_pad, link_video_pad, VideoSink};
+use crate::video::{
+    is_video_pad, link_video_pad, make_video_decodebin, pad_stream_type, VideoSink,
+};
 use crate::EventSink;
 use gst::prelude::*;
 use gstreamer as gst;
@@ -656,10 +658,10 @@ fn apply_normalization_gain(
 /// Compressed lookahead per stream. DASH buffers after `qtdemux` on timestamped
 /// data, so the duration binds there. Progressive bytes carry no timestamps, so
 /// the byte budget binds instead. Unset, `buffer-size` falls back to 2 MB.
-const STREAM_BUFFER_DURATION_NS: i64 = 30_000_000_000;
+pub(crate) const STREAM_BUFFER_DURATION_NS: i64 = 30_000_000_000;
 /// Covers 30 s of uncompressed 24/192 stereo (34.56 MB), so on DASH the
 /// duration, not this, is what binds.
-const STREAM_BUFFER_SIZE_BYTES: i32 = 40 * 1024 * 1024;
+pub(crate) const STREAM_BUFFER_SIZE_BYTES: i32 = 40 * 1024 * 1024;
 const BRANCH_QUEUE_DURATION_NS: u64 = 3_000_000_000;
 
 fn make_branch_queue() -> Result<gst::Element, String> {
@@ -2811,12 +2813,15 @@ impl AudioPlayer {
 
                                 let pipe = gst::Pipeline::new();
                                 watch_pipeline_sources(&pipe, route);
-                                // 2b: legacy `uridecodebin` per branch. `concat` does the
-                                // gapless switching, so we no longer need uridecodebin3 /
+                                // 2b: music takes a legacy `uridecodebin` per branch. `concat`
+                                // does the gapless switching, so music needs no uridecodebin3 /
                                 // about-to-finish. Legacy uridecodebin handles Tidal
                                 // `data:application/dash+xml` URIs and works on GStreamer
                                 // < 1.24.
-                                let uridecodebin = make_stream_decodebin(&uri, &local_media)?;
+                                let uridecodebin = match video_sink {
+                                    Some(_) => make_video_decodebin(&uri)?,
+                                    None => make_stream_decodebin(&uri, &local_media)?,
+                                };
                                 // Per-branch upstream queue (C1): decouples the decoder from
                                 // concat's gate so the next branch can pre-buffer ahead while
                                 // the current track plays. With one branch it's a passthrough.
@@ -3045,12 +3050,10 @@ impl AudioPlayer {
                                     if sink_pad.is_linked() {
                                         return;
                                     }
-                                    if let Some(caps) = src_pad.current_caps() {
-                                        if let Some(s) = caps.structure(0) {
-                                            if !s.name().as_str().starts_with("audio/") {
-                                                return;
-                                            }
-                                        }
+                                    if pad_stream_type(src_pad)
+                                        .is_some_and(|kind| !kind.contains(gst::StreamType::AUDIO))
+                                    {
+                                        return;
                                     }
                                     if let Err(e) = src_pad.link(&sink_pad) {
                                         log::error!("Failed to link uridecodebin pad: {e:?}");
@@ -4343,7 +4346,10 @@ fn build_appsink_pipeline(
 
     let pipe = gst::Pipeline::new();
     watch_pipeline_sources(&pipe, route);
-    let uridecodebin = make_stream_decodebin(uri, local_media)?;
+    let uridecodebin = match video_sink {
+        Some(_) => make_video_decodebin(uri)?,
+        None => make_stream_decodebin(uri, local_media)?,
+    };
     let device_channels = negotiated_fmt.channels;
     let audioconvert = gst::ElementFactory::make("audioconvert")
         .build()
@@ -4526,33 +4532,7 @@ fn build_appsink_pipeline(
     // since `writer_gen` itself is moved into the appsink callback later.
     let pad_gen = Arc::clone(&writer_gen);
     let pipeline_weak = pipe.downgrade();
-    uridecodebin.connect_pad_added(move |_src, src_pad| {
-        if is_video_pad(src_pad) {
-            link_video_pad(video_sink.as_ref(), &pipeline_weak, src_pad);
-            return;
-        }
-        let Some(convert) = convert_weak.upgrade() else {
-            return;
-        };
-        let Some(sink_pad) = convert.static_pad("sink") else {
-            return;
-        };
-        if sink_pad.is_linked() {
-            return;
-        }
-
-        if let Some(caps) = src_pad.current_caps() {
-            if let Some(s) = caps.structure(0) {
-                if !s.name().as_str().starts_with("audio/") {
-                    return;
-                }
-            }
-        }
-
-        if let Err(e) = src_pad.link(&sink_pad) {
-            log::error!("Failed to link uridecodebin pad: {e:?}");
-        }
-
+    let relock_audio_format = Arc::new(move |src_pad: &gst::Pad| {
         // Detect if resampling will occur (non-bit-perfect exclusive only)
         if !is_bit_perfect {
             if let Some(caps) = src_pad.current_caps() {
@@ -4580,15 +4560,7 @@ fn build_appsink_pipeline(
         // bit-perfect also emits PendingPromotion so the writer can fire a
         // truthful from→to toast; non-bit-perfect just relies on FormatHint.
         if !is_dash {
-            let caps = src_pad.current_caps().or_else(|| {
-                let query = src_pad.query_caps(None);
-                if query.is_fixed() {
-                    Some(query)
-                } else {
-                    None
-                }
-            });
-            if let Some(caps) = caps {
+            if let Some(caps) = src_pad.current_caps() {
                 if let Some(s) = caps.structure(0) {
                     if let (Ok(rate), Ok(channels), Ok(format)) = (
                         s.get::<i32>("rate"),
@@ -4668,6 +4640,63 @@ fn build_appsink_pipeline(
                     }
                 }
             }
+        }
+    });
+    uridecodebin.connect_pad_added(move |_src, src_pad| {
+        if is_video_pad(src_pad) {
+            link_video_pad(video_sink.as_ref(), &pipeline_weak, src_pad);
+            return;
+        }
+        let Some(convert) = convert_weak.upgrade() else {
+            return;
+        };
+        let Some(sink_pad) = convert.static_pad("sink") else {
+            return;
+        };
+        if sink_pad.is_linked() {
+            return;
+        }
+
+        if pad_stream_type(src_pad).is_some_and(|kind| !kind.contains(gst::StreamType::AUDIO)) {
+            return;
+        }
+
+        let is_relocked = Arc::new(Mutex::new(false));
+        let probe_relock = Arc::clone(&relock_audio_format);
+        let probe_is_relocked = Arc::clone(&is_relocked);
+        let probe_id =
+            src_pad.add_probe(
+                gst::PadProbeType::EVENT_DOWNSTREAM,
+                move |pad, info| match &info.data {
+                    Some(gst::PadProbeData::Event(event))
+                        if event.type_() == gst::EventType::Caps =>
+                    {
+                        let mut is_relocked = probe_is_relocked
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner);
+                        if !*is_relocked {
+                            *is_relocked = true;
+                            probe_relock(pad);
+                        }
+                        gst::PadProbeReturn::Remove
+                    }
+                    _ => gst::PadProbeReturn::Ok,
+                },
+            );
+        if let Err(e) = src_pad.link(&sink_pad) {
+            log::error!("Failed to link uridecodebin pad: {e:?}");
+            if let Some(probe_id) = probe_id {
+                src_pad.remove_probe(probe_id);
+            }
+            return;
+        }
+        // The lock holds a resent CAPS event in the probe until this relock has set the capsfilter.
+        let mut is_relocked = is_relocked
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if src_pad.has_current_caps() && !*is_relocked {
+            *is_relocked = true;
+            relock_audio_format(src_pad);
         }
     });
 
@@ -4806,6 +4835,8 @@ pub fn gapless_supported() -> bool {
 mod proxy_source_tests {
     mod dash_segments;
     mod local_tracks;
+    #[cfg(target_os = "linux")]
+    mod video_streams;
 
     use super::*;
     use sone_net::proxy::{BlockReason, Capability, HostCaps, Route};

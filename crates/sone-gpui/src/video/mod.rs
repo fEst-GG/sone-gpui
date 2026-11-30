@@ -240,6 +240,7 @@ impl VideoPlayer {
     }
 
     fn end(&mut self, cx: &mut Context<Self>) {
+        log::debug!("[video] the stream ended");
         if let Some(session) = self.session.as_mut() {
             session.end();
             self.sync_idle_inhibition(cx);
