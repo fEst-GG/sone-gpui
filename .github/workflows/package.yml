@@ -11,66 +11,55 @@ env:
 
 jobs:
   arch:
-    name: Arch packages
-    runs-on: ubuntu-24.04
-    container: archlinux:base-devel
+    name: Arch packages (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+            image: archlinux:base-devel
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+            image: sone-archlinuxarm
     steps:
-      - name: Install system dependencies
-        run: |
-          pacman -Syu --noconfirm --needed \
-            git rust pkgconf \
-            alsa-lib dbus openssl fontconfig freetype2 \
-            libxkbcommon libxkbcommon-x11 libxcb wayland vulkan-icd-loader \
-            gstreamer gst-plugins-base gst-plugins-good gst-plugins-bad gst-libav \
-            appstream desktop-file-utils
-
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Validate desktop entry and metainfo
-        run: packaging/validate.sh
-
-      - name: Build
-        run: cargo build --release --locked -p sone-gpui
-
-      - name: Create tarball
+      - name: Import the Arch Linux ARM root filesystem
+        if: matrix.arch == 'aarch64'
         run: |
-          version=$(sed -n 's/^version = "\(.*\)"/\1/p' crates/sone-gpui/Cargo.toml | head -n 1)
-          mkdir -p stage dist
-          DESTDIR=$PWD/stage packaging/install.sh
-          cp LICENSE stage/LICENSE
-          tar -czf "dist/sone-gpui-$version-x86_64-arch.tar.gz" -C stage usr LICENSE
+          packaging/arch/fetch-rootfs.sh "$RUNNER_TEMP/rootfs"
+          docker import "$RUNNER_TEMP/rootfs/ArchLinuxARM-aarch64-latest.tar.gz" sone-archlinuxarm-rootfs
+          docker run --name keyring sone-archlinuxarm-rootfs sh -c 'pacman-key --init && pacman-key --populate archlinuxarm'
+          docker commit keyring ${{ matrix.image }}
 
-      - name: Create pacman package
-        run: |
-          version=$(sed -n 's/^version = "\(.*\)"/\1/p' crates/sone-gpui/Cargo.toml | head -n 1)
-          pkgver=$(sed -n 's/^pkgver=//p' packaging/aur/sone-native-bin/PKGBUILD)
-          if [ "$pkgver" != "$version" ]; then
-            echo "PKGBUILD pkgver $pkgver does not match version $version" >&2
-            exit 1
-          fi
-          useradd -m builder
-          install -d -o builder -g builder /home/builder/pkg
-          cp packaging/aur/sone-native-bin/PKGBUILD "dist/sone-gpui-$version-x86_64-arch.tar.gz" /home/builder/pkg/
-          chown -R builder: /home/builder/pkg
-          # makepkg refuses to run as root; --nodeps because runtime dependencies are not installed here
-          su builder -c 'cd ~/pkg && makepkg --nodeps --noconfirm'
-          cp /home/builder/pkg/*.pkg.tar.zst dist/
+      - name: Build packages
+        run: docker run --rm -v "$PWD:/work" -w /work ${{ matrix.image }} /work/packaging/arch/package.sh
 
       - name: Upload
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
-          name: package-arch
+          name: package-arch-${{ matrix.arch }}
           path: dist/*
           if-no-files-found: error
 
   deb:
-    name: Debian package
-    runs-on: ubuntu-22.04
+    name: Debian package (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-22.04
+          - arch: aarch64
+            runner: ubuntu-22.04-arm
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -116,15 +105,23 @@ jobs:
       - name: Upload
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
-          name: package-deb
+          name: package-deb-${{ matrix.arch }}
           path: dist/*.deb
           if-no-files-found: error
 
   rpm:
-    name: RPM package
-    runs-on: ubuntu-24.04
+    name: RPM package (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
     container: fedora:latest
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
     steps:
       - name: Install system dependencies
         run: |
@@ -156,16 +153,24 @@ jobs:
       - name: Upload
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
-          name: package-rpm
+          name: package-rpm-${{ matrix.arch }}
           path: dist/*.rpm
           if-no-files-found: error
 
   appimage:
-    name: AppImage
-    runs-on: ubuntu-22.04
+    name: AppImage (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-22.04
+          - arch: aarch64
+            runner: ubuntu-22.04-arm
     env:
-      APPIMAGETOOL_URL: https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+      APPIMAGETOOL_URL: https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-${{ matrix.arch }}.AppImage
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -216,6 +221,6 @@ jobs:
       - name: Upload
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
-          name: package-appimage
+          name: package-appimage-${{ matrix.arch }}
           path: dist/*.AppImage
           if-no-files-found: error

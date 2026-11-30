@@ -7,6 +7,7 @@ app_id=io.github.fEst-GG.sone
 binary=${SONE_BINARY:-$root/target/release/sone-gpui}
 out=${OUT_DIR:-$root/target/appimage}
 appdir=$out/AppDir
+arch=$(uname -m)
 version=${VERSION:-$(sed -n 's/^version = "\(.*\)"/\1/p' "$root/crates/sone-gpui/Cargo.toml" | head -n 1)}
 
 plugins_dir=$(pkg-config --variable=pluginsdir gstreamer-1.0)
@@ -65,4 +66,4 @@ done
 [ -n "${SKIP_PACKING:-}" ] && exit 0
 
 appimagetool=${APPIMAGETOOL:-appimagetool}
-APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 "$appimagetool" "$appdir" "$out/sone-gpui-$version-x86_64.AppImage"
+APPIMAGE_EXTRACT_AND_RUN=1 ARCH=$arch "$appimagetool" "$appdir" "$out/sone-gpui-$version-$arch.AppImage"
