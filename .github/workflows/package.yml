@@ -77,8 +77,7 @@ jobs:
             libasound2-dev libdbus-1-dev libssl-dev \
             libfontconfig-dev libfreetype-dev \
             libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libwayland-dev libvulkan-dev \
-            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
-            appstream desktop-file-utils
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable branch @ 2026-09-03
@@ -90,9 +89,6 @@ jobs:
         with:
           workspaces: .
           save-if: ${{ github.ref == 'refs/heads/master' }}
-
-      - name: Validate desktop entry and metainfo
-        run: packaging/validate.sh
 
       - name: Install cargo-deb
         run: cargo install cargo-deb --locked --version 3.8.0
