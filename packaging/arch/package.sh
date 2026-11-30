@@ -37,5 +37,6 @@ install -d -o builder -g builder /home/builder/pkg
 cp packaging/aur/sone-native-bin/PKGBUILD "dist/$tarball" /home/builder/pkg/
 chown -R builder: /home/builder/pkg
 # makepkg refuses to run as root; --nodeps because runtime dependencies are not installed here
-su builder -c 'cd ~/pkg && makepkg --nodeps --noconfirm'
+# Arch Linux ARM's makepkg.conf picks a different package extension
+su builder -c 'cd ~/pkg && PKGEXT=.pkg.tar.zst makepkg --nodeps --noconfirm'
 cp /home/builder/pkg/*.pkg.tar.zst dist/
