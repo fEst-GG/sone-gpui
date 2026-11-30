@@ -1,4 +1,4 @@
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -115,19 +115,15 @@ impl Render for DrawerView {
         #[cfg(test)]
         crate::redraw::record_render(cx);
         let theme = *DerivedTheme::global(cx);
-        let now = Instant::now();
+        let now = cx.background_executor().now();
         let drawer = self.drawer.read(cx);
         let track = self.player.read(cx).current_track().cloned();
         let Some(track) = track.filter(|_| drawer.is_shown(now)) else {
             self.tab_content = None;
             return div().into_any_element();
         };
-        let tab_column_width = self.tab_column_width.value(cx.background_executor().now());
-        if drawer.is_animating(now)
-            || self
-                .tab_column_width
-                .is_running(cx.background_executor().now())
-        {
+        let tab_column_width = self.tab_column_width.value(now);
+        if drawer.is_animating(now) || self.tab_column_width.is_running(now) {
             window.request_animation_frame();
         }
         let tab = drawer.tab(cx);

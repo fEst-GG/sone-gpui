@@ -1,4 +1,4 @@
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -128,7 +128,7 @@ impl MaximizedView {
         }
         if !was_visible {
             self.controls_fade
-                .retarget(1., Motion::read(cx), Instant::now());
+                .retarget(1., Motion::read(cx), cx.background_executor().now());
             cx.notify();
         }
         self.schedule_hide(window, cx);
@@ -151,7 +151,7 @@ impl MaximizedView {
         self.controls.expire(is_dragging);
         if !self.controls.is_visible() {
             self.controls_fade
-                .retarget(0., Motion::read(cx), Instant::now());
+                .retarget(0., Motion::read(cx), cx.background_executor().now());
             window.defer(cx, hide_cursor);
         }
         cx.notify();
@@ -189,7 +189,7 @@ impl Render for MaximizedView {
             return div().absolute().into_any_element();
         };
         let theme = *DerivedTheme::global(cx);
-        let now = Instant::now();
+        let now = cx.background_executor().now();
         let viewport = window.viewport_size();
         let (width, height) = (f32::from(viewport.width), f32::from(viewport.height));
         let tier = Tier::for_width(width).config();

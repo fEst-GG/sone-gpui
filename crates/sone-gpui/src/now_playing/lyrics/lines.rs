@@ -1,5 +1,3 @@
-use std::time::Instant;
-
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
@@ -57,7 +55,7 @@ impl LyricsView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let now = Instant::now();
+        let now = cx.background_executor().now();
         let Content::Ready(lyrics) = &self.content else {
             return div().into_any_element();
         };

@@ -12,7 +12,7 @@ use crate::appearance::{apply_theme, DEFAULT_THEME};
 use crate::artwork::ArtworkCache;
 use crate::collection::test_support::{connect_library, wait_until};
 use crate::media_session::{MediaSession, MprisSink};
-use crate::now_playing::test_support::{draw, make_tracks};
+use crate::now_playing::test_support::{advance_and_draw, draw, make_tracks};
 use crate::playback::notification_tests::count_notifications;
 use crate::playback::{PlaybackSource, Player};
 use crate::shell::RootView;

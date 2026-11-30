@@ -2,7 +2,7 @@ use fake_tidal::Fault;
 use gpui_kit::{px, Modifiers, TestAppContext, VisualTestContext};
 use serde_json::json;
 
-use super::test_support::{draw, make_tracks, open_layout_with, Fixture};
+use super::test_support::{advance_and_draw, draw, make_tracks, open_layout_with, Fixture};
 use super::{Drawer, DrawerTab};
 use crate::collection::test_support::wait_until;
 use crate::playback::ContentPrefs;
@@ -51,7 +51,7 @@ pub(super) fn open_tab(
         })
     });
     wait_until(cx, |cx| {
-        draw(cx);
+        advance_and_draw(cx);
         cx.debug_bounds("drawer-panel")
             .is_some_and(|panel| panel.origin.y < px(0.5))
     });
@@ -77,7 +77,7 @@ fn click(cx: &mut VisualTestContext, selector: &'static str) {
 
 pub(super) fn wait_for(cx: &mut VisualTestContext, selector: &'static str) {
     wait_until(cx, |cx| {
-        draw(cx);
+        advance_and_draw(cx);
         cx.debug_bounds(selector).is_some()
     });
 }

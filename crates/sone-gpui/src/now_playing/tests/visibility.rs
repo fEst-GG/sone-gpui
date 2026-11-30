@@ -6,7 +6,7 @@ use super::{
 use crate::collection::test_support::wait_until;
 use crate::menu::{MediaTarget, MenuAnchor, MenuHost, MenuTarget};
 use crate::navigation::AppView;
-use crate::now_playing::test_support::{draw, is_open, open_layout, open_root};
+use crate::now_playing::test_support::{advance_and_draw, draw, is_open, open_layout, open_root};
 use crate::now_playing::{Drawer, DrawerTab};
 use crate::window_chrome::TitleBarMode;
 
@@ -91,7 +91,7 @@ fn the_close_button_and_a_backdrop_click_close_the_drawer(cx: &mut TestAppContex
     click(cx, "drawer-close");
     assert!(!is_open(cx));
     wait_until(cx, |cx| {
-        draw(cx);
+        advance_and_draw(cx);
         cx.debug_bounds("drawer-panel").is_none()
     });
 

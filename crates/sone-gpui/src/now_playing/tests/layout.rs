@@ -2,7 +2,7 @@ use gpui_kit::{px, size, Pixels, TestAppContext};
 
 use super::{apply_window_size, open_drawer, settle};
 use crate::collection::test_support::wait_until;
-use crate::now_playing::test_support::{draw, open_layout, open_root};
+use crate::now_playing::test_support::{advance_and_draw, draw, open_layout, open_root};
 use crate::now_playing::Drawer;
 use crate::window_chrome::TitleBarMode;
 
@@ -20,7 +20,7 @@ fn the_panel_slides_in_and_is_removed_after_it_slid_out(cx: &mut TestAppContext)
 
     cx.update(|_, cx| Drawer::global(cx).update(cx, |drawer, cx| drawer.close(cx)));
     wait_until(cx, |cx| {
-        draw(cx);
+        advance_and_draw(cx);
         cx.debug_bounds("drawer-panel").is_none()
     });
 }

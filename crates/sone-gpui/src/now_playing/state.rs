@@ -112,7 +112,7 @@ impl Drawer {
         if self.is_open == is_open {
             return;
         }
-        let now = Instant::now();
+        let now = cx.background_executor().now();
         self.is_open = is_open;
         let target = f32::from(u8::from(is_open));
         let motion = Motion::read(cx);

@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use fake_tidal::FakeTidal;
 use gpui_kit::base::Root;
 use gpui_kit::{px, size, AppContext, Entity, TestAppContext, VisualTestContext};
@@ -11,6 +13,8 @@ use crate::collection::test_support::connect_library;
 use crate::playback::{PlaybackSource, Player};
 use crate::shell::{Layout, RootView};
 use crate::window_chrome::TitleBarMode;
+
+const FRAME_DURATION: Duration = Duration::from_millis(16);
 
 pub(crate) struct Fixture {
     pub(crate) layout: Entity<Layout>,
@@ -40,6 +44,11 @@ pub(crate) fn draw(cx: &mut VisualTestContext) {
             window.draw(cx).clear(cx);
         });
     }
+}
+
+pub(crate) fn advance_and_draw(cx: &mut VisualTestContext) {
+    cx.executor().advance_clock(FRAME_DURATION);
+    draw(cx);
 }
 
 pub(crate) fn open_layout<'a>(

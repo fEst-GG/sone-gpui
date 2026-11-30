@@ -105,7 +105,10 @@ impl MiniView {
     }
 
     fn follow_hover(&mut self, is_hovered: bool, cx: &mut Context<Self>) {
-        let (now, target) = (Instant::now(), f32::from(u8::from(is_hovered)));
+        let (now, target) = (
+            cx.background_executor().now(),
+            f32::from(u8::from(is_hovered)),
+        );
         self.chrome.retarget(target, Motion::read(cx), now);
         self.inset.retarget(target, Motion::read(cx), now);
         cx.notify();
@@ -150,7 +153,7 @@ impl MiniView {
             cx.background_executor().timer(TIER_FADE_DELAY).await;
             this.update(cx, |this, cx| {
                 this.tier_fade
-                    .retarget(1., Motion::read(cx), Instant::now());
+                    .retarget(1., Motion::read(cx), cx.background_executor().now());
                 cx.notify();
             })
             .ok();
@@ -186,7 +189,7 @@ impl MiniView {
 impl Render for MiniView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         ArtworkCache::schedule_eviction(cx);
-        let now = Instant::now();
+        let now = cx.background_executor().now();
         let is_embedded = self.area.is_some();
         let viewport = self
             .area

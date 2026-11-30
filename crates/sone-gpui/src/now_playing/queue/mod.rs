@@ -9,7 +9,7 @@ mod sections;
 mod tests;
 
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use gpui_kit::component::{v_virtual_list, VirtualListScrollHandle};
 use gpui_kit::*;
@@ -75,9 +75,10 @@ impl QueueView {
     }
 
     fn begin_drag(&mut self, qid: u64, cx: &mut Context<Self>) {
+        let now = cx.background_executor().now();
         self.drag = self
             .find_entry_index(qid, cx)
-            .map(|from| DragState::new(qid, from));
+            .map(|from| DragState::new(qid, from, now));
         cx.notify();
     }
 
@@ -154,7 +155,7 @@ impl QueueView {
             return;
         };
         drag.source_index = source_index;
-        let now = Instant::now();
+        let now = cx.background_executor().now();
         let elapsed = now.saturating_duration_since(drag.last_tick).min(MAX_TICK);
         drag.last_tick = now;
         let Some(pointer) = drag.pointer else {

@@ -2,7 +2,7 @@ use gpui_kit::{point, px, TestAppContext};
 
 use super::tests::{center, open_queue, press_and_move, queue_ids, release};
 use crate::collection::test_support::wait_until;
-use crate::now_playing::test_support::draw;
+use crate::now_playing::test_support::{advance_and_draw, draw};
 use crate::now_playing::Drawer;
 
 #[gpui_kit::test]
@@ -95,7 +95,7 @@ fn a_drag_near_the_bottom_edge_scrolls_the_list(cx: &mut TestAppContext) {
 
     press_and_move(cx, "queue-item-0", edge);
     wait_until(cx, |cx| {
-        draw(cx);
+        advance_and_draw(cx);
         cx.debug_bounds("queue-item-0")
             .is_none_or(|bounds| bounds.origin.y < start - px(100.))
     });

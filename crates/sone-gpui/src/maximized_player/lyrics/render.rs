@@ -43,7 +43,7 @@ impl Render for MaximizedLyrics {
                 .child(render_failed(cx.listener(|this, _, _, cx| this.retry(cx))))
                 .into_any_element(),
             Content::Ready(_) => {
-                let now = Instant::now();
+                let now = cx.background_executor().now();
                 self.prepare_lines(width, tier.line_size, tier.line_height, now, cx);
                 if self.is_animating(now) {
                     window.request_animation_frame();

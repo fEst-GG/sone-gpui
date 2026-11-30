@@ -1,4 +1,4 @@
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use gpui_kit::*;
 
@@ -40,8 +40,11 @@ impl SignalPathView {
                             true => EXPANDED_WIDTH,
                             false => COMPACT_WIDTH,
                         };
-                        this.width
-                            .retarget(target, Motion::read(cx), Instant::now());
+                        this.width.retarget(
+                            target,
+                            Motion::read(cx),
+                            cx.background_executor().now(),
+                        );
                     }
                     cx.notify();
                 }),
@@ -70,7 +73,7 @@ impl Render for SignalPathView {
             return div().absolute().into_any_element();
         }
         let theme = *DerivedTheme::global(cx);
-        let now = Instant::now();
+        let now = cx.background_executor().now();
         if self.width.is_running(now) {
             window.request_animation_frame();
         }

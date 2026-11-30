@@ -114,7 +114,7 @@ pub(super) fn play_at(harness: &Harness, position_secs: f32, cx: &mut VisualTest
     harness.player.update(cx, |player, cx| {
         player.force_position(position_secs, true, cx)
     });
-    tick_at(harness, Instant::now(), cx);
+    tick_at(harness, cx.executor().now(), cx);
 }
 
 pub(super) fn tick_at(harness: &Harness, now: Instant, cx: &mut VisualTestContext) {

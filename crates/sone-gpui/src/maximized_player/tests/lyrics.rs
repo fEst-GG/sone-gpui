@@ -1,5 +1,3 @@
-use std::time::Instant;
-
 use fake_tidal::{FakeTidal, Fault};
 use gpui_kit::base::Root;
 use gpui_kit::{
@@ -13,7 +11,7 @@ use crate::artwork::ArtworkCache;
 use crate::collection::test_support::{connect_library, wait_until};
 use crate::maximized_player::lyrics::MaximizedLyrics;
 use crate::maximized_player::tiers::Tier;
-use crate::now_playing::test_support::{draw, make_tracks};
+use crate::now_playing::test_support::{advance_and_draw, draw, make_tracks};
 use crate::pages::test_support::click;
 use crate::playback::{PlaybackSource, Player};
 
@@ -117,9 +115,9 @@ fn play_at(harness: &Harness, position_secs: f32, cx: &mut VisualTestContext) {
     harness.player.update(cx, |player, cx| {
         player.force_position(position_secs, true, cx)
     });
-    harness
-        .lyrics
-        .update(cx, |lyrics, cx| lyrics.tick(Instant::now(), cx));
+    harness.lyrics.update(cx, |lyrics, cx| {
+        lyrics.tick(cx.background_executor().now(), cx)
+    });
 }
 
 const LINES: [(f32, &str); 3] = [(1., "First line"), (5., "Second line"), (9., "Third line")];
@@ -189,7 +187,7 @@ fn the_active_line_scrolls_to_the_middle_of_the_panel(cx: &mut TestAppContext) {
     wait_for_lines(cx);
     play_at(&harness, 5., cx);
     wait_until(cx, |cx| {
-        draw(cx);
+        advance_and_draw(cx);
         let row = cx.debug_bounds("max-lyrics-row-1-0").unwrap();
         (row.center().y - px(harness.height / 2.)).abs() < px(1.)
     });

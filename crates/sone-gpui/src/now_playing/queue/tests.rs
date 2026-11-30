@@ -9,7 +9,7 @@ use crate::collection::test_support::wait_until;
 use crate::collection::Library;
 use crate::menu::MenuHost;
 use crate::navigation::AppView;
-use crate::now_playing::test_support::{draw, make_tracks, open_layout, Fixture};
+use crate::now_playing::test_support::{advance_and_draw, draw, make_tracks, open_layout, Fixture};
 use crate::now_playing::Drawer;
 use crate::toast::{ToastKind, Toaster};
 
@@ -26,7 +26,7 @@ pub(super) fn open_queue<'a>(
     }
     cx.update(|_, cx| Drawer::global(cx).update(cx, |drawer, cx| drawer.set_open(true, cx)));
     wait_until(cx, |cx| {
-        draw(cx);
+        advance_and_draw(cx);
         cx.debug_bounds("drawer-panel")
             .is_some_and(|panel| panel.origin.y < px(0.5))
     });
@@ -138,7 +138,7 @@ fn an_unavailable_row_says_so_and_does_not_play(cx: &mut TestAppContext) {
         .update(cx, |player, cx| player.add_to_queue(tracks, cx));
     cx.update(|_, cx| Drawer::global(cx).update(cx, |drawer, cx| drawer.set_open(true, cx)));
     wait_until(cx, |cx| {
-        draw(cx);
+        advance_and_draw(cx);
         cx.debug_bounds("queue-row-0").is_some()
             && cx
                 .debug_bounds("drawer-panel")
@@ -209,7 +209,7 @@ fn the_artist_and_album_links_open_their_pages(cx: &mut TestAppContext) {
 
     cx.update(|_, cx| Drawer::global(cx).update(cx, |drawer, cx| drawer.set_open(true, cx)));
     wait_until(cx, |cx| {
-        draw(cx);
+        advance_and_draw(cx);
         cx.debug_bounds("queue-row-album-0").is_some()
             && cx
                 .debug_bounds("drawer-panel")
@@ -230,7 +230,7 @@ fn the_history_lists_the_played_tracks_and_plays_one_again(cx: &mut TestAppConte
         .player
         .update(cx, |player, cx| player.play_queue_entry(0, cx));
     wait_until(cx, |cx| {
-        draw(cx);
+        advance_and_draw(cx);
         current_id(&fixture, cx) == Some(2) && cx.debug_bounds("history-row-0").is_some()
     });
 
@@ -247,7 +247,7 @@ fn the_heart_loves_the_track_and_says_so(cx: &mut TestAppContext) {
 
     wait_until(cx, |_| fixture.server.state().is_liked("tracks", "2"));
     wait_until(cx, |cx| {
-        draw(cx);
+        advance_and_draw(cx);
         cx.update(|_, cx| Toaster::global(cx).read(cx).messages())
             == [(ToastKind::Success, "Added to Loved tracks".to_string())]
     });
@@ -280,7 +280,7 @@ fn a_row_that_cannot_play_offline_stays_put_when_clicked(cx: &mut TestAppContext
         AppState::global(cx).block_on(sync).ok();
     });
     wait_until(cx, |cx| {
-        draw(cx);
+        advance_and_draw(cx);
         cx.update(|_, cx| Library::global(cx).read(cx).is_unreachable())
     });
 

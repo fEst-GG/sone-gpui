@@ -1,11 +1,11 @@
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use gpui_kit::{px, TestAppContext, VisualTestContext};
 
 use super::behavior::read_roles;
 use super::{make_lyrics_body, open_lyrics, play_at, tick_at, wait_for_content, Harness};
 use crate::collection::test_support::wait_until;
-use crate::now_playing::test_support::draw;
+use crate::now_playing::test_support::{advance_and_draw, draw};
 use crate::playback::notification_tests::count_notifications;
 
 fn long_body() -> String {
@@ -44,7 +44,7 @@ fn read_target_top(harness: &Harness, index: usize, cx: &mut VisualTestContext) 
 
 fn wait_for_top(harness: &Harness, target: f32, cx: &mut VisualTestContext) {
     wait_until(cx, |cx| {
-        draw(cx);
+        advance_and_draw(cx);
         (read_top(harness, cx) - target).abs() < 1.
     });
 }
@@ -52,7 +52,7 @@ fn wait_for_top(harness: &Harness, target: f32, cx: &mut VisualTestContext) {
 #[gpui_kit::test]
 fn the_highlight_follows_the_audio_between_two_position_polls(cx: &mut TestAppContext) {
     let (harness, cx) = open_long(cx);
-    let polled_at = Instant::now();
+    let polled_at = cx.executor().now();
     harness
         .player
         .update(cx, |player, cx| player.force_position(4.9, true, cx));
@@ -76,7 +76,7 @@ fn a_polled_position_moves_the_clock_before_the_next_tick(cx: &mut TestAppContex
     });
 
     assert_eq!(count, 0);
-    let now = Instant::now();
+    let now = cx.executor().now();
     let position_secs = harness
         .view
         .read_with(cx, |view, _| view.clock.position_secs(now));
@@ -91,7 +91,7 @@ fn a_paused_player_keeps_the_highlight_where_it_was(cx: &mut TestAppContext) {
         .player
         .update(cx, |player, cx| player.force_position(9.5, false, cx));
 
-    tick_at(&harness, Instant::now() + Duration::from_secs(30), cx);
+    tick_at(&harness, cx.executor().now() + Duration::from_secs(30), cx);
 
     assert_eq!(harness.view.read_with(cx, |view, _| view.active), Some(2));
 }
@@ -197,9 +197,10 @@ fn the_sync_button_and_a_click_on_a_line_resume_the_following(cx: &mut TestAppCo
 fn a_seek_to_the_last_polled_position_still_restarts_the_clock(cx: &mut TestAppContext) {
     let (harness, cx) = open_long(cx);
     play_at(&harness, 5.5, cx);
+    let now = cx.executor().now();
     harness
         .view
-        .update(cx, |view, _| view.clock.reanchor(100., Instant::now()));
+        .update(cx, |view, _| view.clock.reanchor(100., now));
 
     harness.player.update(cx, |player, cx| player.seek(5.5, cx));
     cx.run_until_parked();

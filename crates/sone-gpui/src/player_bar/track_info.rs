@@ -1,5 +1,3 @@
-use std::time::Instant;
-
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
@@ -29,7 +27,7 @@ impl PlayerBar {
             return div().into_any_element();
         };
         let drawer = Drawer::global(cx);
-        let now = Instant::now();
+        let now = cx.background_executor().now();
         if self.cover_zoom.is_running(now) {
             window.request_animation_frame();
         }
@@ -64,7 +62,7 @@ impl PlayerBar {
                         this.cover_zoom.retarget(
                             f32::from(u8::from(*is_hovered)),
                             Motion::read(cx),
-                            Instant::now(),
+                            cx.background_executor().now(),
                         );
                         cx.notify();
                     }))

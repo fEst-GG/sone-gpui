@@ -4,7 +4,7 @@ use super::layout_class::{open_playing_layout_with_tracks, resize};
 use super::{click, Layout};
 use crate::collection::test_support::wait_until;
 use crate::maximized_player::MaximizedPlayer;
-use crate::now_playing::test_support::{draw, make_tracks};
+use crate::now_playing::test_support::{advance_and_draw, draw, make_tracks};
 use crate::now_playing::{Drawer, DrawerTab};
 use crate::playback::Repeat;
 
@@ -34,7 +34,7 @@ fn open_mobile_player(
 fn open_from_mini_bar(cx: &mut VisualTestContext) {
     click(cx, "mini-bar-title");
     wait_until(cx, |cx| {
-        draw(cx);
+        advance_and_draw(cx);
         cx.debug_bounds("drawer-panel")
             .zip(cx.debug_bounds("now-playing-drawer"))
             .is_some_and(|(panel, root)| panel.origin.y - root.origin.y <= px(0.5))

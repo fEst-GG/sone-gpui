@@ -1,5 +1,3 @@
-use std::time::Instant;
-
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use tidal_client::tidal_api::TidalTrack;
@@ -99,7 +97,7 @@ impl MiniView {
         colors: &VibrantColors,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let now = Instant::now();
+        let now = cx.background_executor().now();
         let player = self.player.read(cx);
         let (is_playing, is_shuffled, repeat) =
             (player.is_playing(), player.is_shuffled(), player.repeat());
@@ -133,7 +131,7 @@ impl MiniView {
                 this.overlay.retarget(
                     f32::from(u8::from(*is_hovered)),
                     Motion::read(cx),
-                    Instant::now(),
+                    cx.background_executor().now(),
                 );
                 cx.notify();
             }))

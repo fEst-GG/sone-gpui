@@ -290,7 +290,8 @@ fn wait_for_width(cx: &mut VisualTestContext, width: f32) {
             std::time::Instant::now() < deadline,
             "the width never reached {width}"
         );
-        std::thread::yield_now();
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(16));
     }
 }
 

@@ -249,8 +249,8 @@ fn lyrics_that_open_with_an_active_line_do_not_animate_from_the_upcoming_look(
         read_roles(&harness, cx),
         ["past", "past", "active", "upcoming"]
     );
+    let now = cx.executor().now();
     let is_animating = harness.view.read_with(cx, |view, _| {
-        let now = std::time::Instant::now();
         view.animations
             .iter()
             .any(|animation| animation.is_running(now))

@@ -2,7 +2,9 @@ use std::time::Duration;
 
 use gpui_kit::{point, px, size, Modifiers, MouseButton, TestAppContext, VisualTestContext};
 
-use super::{click, draw, is_fullscreen, is_open, open, open_root, open_root_in, Fixture};
+use super::{
+    advance_and_draw, click, draw, is_fullscreen, is_open, open, open_root, open_root_in, Fixture,
+};
 use crate::collection::test_support::wait_until;
 use crate::maximized_player::controls::HIDE_DELAY;
 use crate::maximized_player::cursor::HideCursorCount;
@@ -220,7 +222,7 @@ fn the_player_bar_and_the_drawer_buttons_open_the_player(cx: &mut TestAppContext
 
     cx.update(|_, cx| Drawer::global(cx).update(cx, |drawer, cx| drawer.set_open(true, cx)));
     wait_until(cx, |cx| {
-        draw(cx);
+        advance_and_draw(cx);
         let Some(root) = cx.debug_bounds("now-playing-drawer") else {
             return false;
         };

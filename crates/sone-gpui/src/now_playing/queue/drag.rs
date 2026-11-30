@@ -53,14 +53,14 @@ pub struct DragState {
 }
 
 impl DragState {
-    pub fn new(qid: u64, source_index: usize) -> Self {
+    pub fn new(qid: u64, source_index: usize, now: Instant) -> Self {
         Self {
             qid,
             source_index,
             target: None,
             pointer: None,
             viewport: Bounds::default(),
-            last_tick: Instant::now(),
+            last_tick: now,
         }
     }
 

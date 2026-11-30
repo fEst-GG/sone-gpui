@@ -4,7 +4,7 @@ mod visibility;
 
 use gpui_kit::{px, size, Modifiers, VisualTestContext};
 
-use super::test_support::draw;
+use super::test_support::{advance_and_draw, draw};
 use super::Drawer;
 use crate::collection::test_support::wait_until;
 use crate::window_layout::AdaptiveLayout;
@@ -38,7 +38,7 @@ pub(super) fn is_button_active(cx: &mut VisualTestContext, button: [&'static str
 
 pub(super) fn settle(cx: &mut VisualTestContext) {
     wait_until(cx, |cx| {
-        draw(cx);
+        advance_and_draw(cx);
         let Some(root) = cx.debug_bounds("now-playing-drawer") else {
             return true;
         };

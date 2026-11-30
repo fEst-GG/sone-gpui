@@ -57,7 +57,7 @@ impl MaximizedLyrics {
             track_id: None,
             duration_secs: 0.,
             content: Content::Loading,
-            clock: PositionClock::new(position_secs, is_running, Instant::now()),
+            clock: PositionClock::new(position_secs, is_running, cx.background_executor().now()),
             active: None,
             active_word: None,
             animations: Vec::new(),
@@ -67,7 +67,7 @@ impl MaximizedLyrics {
             _tick: cx.spawn(async move |this, cx| loop {
                 cx.background_executor().timer(TICK_INTERVAL).await;
                 if this
-                    .update(cx, |this, cx| this.tick(Instant::now(), cx))
+                    .update(cx, |this, cx| this.tick(cx.background_executor().now(), cx))
                     .is_err()
                 {
                     break;
@@ -75,13 +75,13 @@ impl MaximizedLyrics {
             }),
             _player_observation: cx.observe(&player, |this, _, cx| {
                 this.follow_track(cx);
-                this.sync_clock(Instant::now(), cx);
+                this.sync_clock(cx.background_executor().now(), cx);
             }),
             _position_subscription: cx.subscribe(&player, |this, _, _: &PositionChanged, cx| {
-                this.sync_clock(Instant::now(), cx);
+                this.sync_clock(cx.background_executor().now(), cx);
             }),
             _seek_subscription: cx.subscribe(&player, |this, _, event: &Seeked, cx| {
-                let now = Instant::now();
+                let now = cx.background_executor().now();
                 this.clock.reanchor(event.position_secs, now);
                 this.sync_clock(now, cx);
                 this.update_active(now, cx);
@@ -113,7 +113,7 @@ impl MaximizedLyrics {
             let player = self.player.read(cx);
             (player.position_secs(), player.is_position_running())
         };
-        let now = Instant::now();
+        let now = cx.background_executor().now();
         self.clock = PositionClock::new(position_secs, is_running, now);
         self.active = None;
         self.active_word = None;
@@ -188,7 +188,7 @@ impl MaximizedLyrics {
         self.layout = None;
         self.active = None;
         self.active_word = None;
-        self.refresh_active(Instant::now(), cx);
+        self.refresh_active(cx.background_executor().now(), cx);
         cx.notify();
     }
 
