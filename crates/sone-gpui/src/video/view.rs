@@ -19,7 +19,7 @@ const VOLUME_WIDTH: f32 = 96.;
 const ASPECT_RATIO: f32 = 16. / 9.;
 
 pub struct VideoView {
-    video_player: Entity<VideoPlayer>,
+    pub(super) video_player: Entity<VideoPlayer>,
     seek_slider: Entity<SliderState>,
     pub(super) volume: Entity<VolumeSlider>,
     pub(super) drag_ratio: Option<f32>,
@@ -49,6 +49,7 @@ impl VideoView {
                 if is_maximized != this.was_maximized {
                     this.was_maximized = is_maximized;
                     this.follow_maximized(is_maximized, window);
+                    this.reset_controls(window, cx);
                 }
                 if has_session != this.has_session {
                     this.has_session = has_session;

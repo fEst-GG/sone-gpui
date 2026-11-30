@@ -42,6 +42,9 @@ impl VideoView {
     }
 
     fn expire_controls(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.video_player.read(cx).is_maximized() {
+            return;
+        }
         self.controls.expire(self.is_dragging(cx));
         if !self.controls.is_visible() {
             self.controls_fade
