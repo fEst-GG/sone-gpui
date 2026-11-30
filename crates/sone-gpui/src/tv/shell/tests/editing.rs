@@ -82,9 +82,9 @@ fn a_deleted_playlist_leaves_its_list(cx: &mut TestAppContext) {
     wait_until(cx, |_| !server.state().playlists.contains_key("p"));
     wait_until(cx, |cx| {
         press(cx, "");
-        cx.debug_bounds("tv-list-title").is_none()
+        shell.read_with(cx, |shell, _| shell.stack.is_empty())
     });
-    assert!(shell.read_with(cx, |shell, _| shell.stack.is_empty()));
+    assert!(cx.debug_bounds("tv-list-title").is_none());
 }
 
 #[gpui_kit::test]
