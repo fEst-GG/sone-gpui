@@ -71,6 +71,9 @@ jobs:
       - name: Install system dependencies
         run: |
           sudo apt-get update
+          # The runner's LLVM ships libunwind-14-dev, which conflicts with the libunwind-dev that
+          # libgstreamer1.0-dev needs: https://github.com/actions/runner-images/issues/9546
+          sudo apt-get remove -y libunwind-14-dev
           sudo apt-get install --no-install-recommends -y \
             build-essential pkg-config \
             libasound2-dev libdbus-1-dev libssl-dev \
@@ -164,6 +167,9 @@ jobs:
       - name: Install system dependencies
         run: |
           sudo apt-get update
+          # The runner's LLVM ships libunwind-14-dev, which conflicts with the libunwind-dev that
+          # libgstreamer1.0-dev needs: https://github.com/actions/runner-images/issues/9546
+          sudo apt-get remove -y libunwind-14-dev
           sudo apt-get install --no-install-recommends -y \
             build-essential pkg-config patchelf \
             libasound2-dev libdbus-1-dev libssl-dev \
