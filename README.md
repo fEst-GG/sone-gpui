@@ -121,20 +121,19 @@ SONE follows the layout, colors and interactions of the Tauri (React) version of
 
 ## Resource usage
 
-Measured in a QEMU/KVM VM with a virtio GPU, window 2550×1390, the same account and library; memory is the PSS of the whole process tree (the Tauri version includes its WebKit processes); CPU is the share of one core over 10 s, as top shows it. The VM's GPU is virtualized, so the Tauri version's WebKit does part of its drawing on the CPU.
+Measured with `scripts/measure-usage.sh` ([procedure](benchmark/README.md)) on one machine (Ryzen 7 9800X3D, GeForce RTX 4090 with driver 620.73, Hyprland, 2560×1440 at 144 Hz, window 2546×1386), the same account, library and track, one app at a time, in the order of the table. Tauri version 0.23.0 with WebKitGTK 2.54.3, native version 0.24.0. Memory is the PSS of the whole process tree (the Tauri version includes its WebKit processes); CPU is the share of one core over 10 s, as top shows it.
 
-| | Tauri | Native |
-| --- | --- | --- |
-| RAM, home page | 380 MB | 134 MB |
-| RAM, after browsing several pages | 433 MB | 165 MB |
-| RAM, playing a playlist | 433 MB | 123 MB |
-| RAM, playing with the now-playing panel open | 445 MB | 127 MB |
-| CPU (% of one core), playing, home page | 4.2 % | 0.8 % |
-| CPU (% of one core), playing, playlist with the playing indicator | 15.2 % | 2.2 % |
-| CPU (% of one core), playing, now-playing panel open | 85.2 % | 2.2 % |
-| CPU (% of one core), paused | 0 % | 0 % |
+| Scenario | RAM, Tauri | RAM, native | CPU, Tauri | CPU, native |
+| --- | --- | --- | --- | --- |
+| Home page, nothing playing | 470 MB | 183 MB | 0.2 % | 0.1 % |
+| Playlist with the playing indicator in view | 519 MB | 201 MB | 63.0 % | 5.6 % |
+| Home page, playing | 525 MB | 205 MB | 3.0 % | 0.8 % |
+| Now-playing panel, queue | 528 MB | 211 MB | 13.0 % | 2.2 % |
+| Now-playing panel, lyrics | 530 MB | 210 MB | 18.6 % | 6.3 % |
+| Full-screen player | 535 MB | 217 MB | 21.7 % | 4.6 % |
+| Paused | 533 MB | 216 MB | 0 % | 0.1 % |
 
-The native version renders on the GPU through Vulkan and holds about 60 MB of GPU memory at the sign-in screen and 100–170 MB in daily use on an NVIDIA card; the Tauri version's WebKit renderer could not be measured under the same conditions.
+GPU memory, as `nvidia-smi` reports it: Tauri 21–23 MB, native 104 MB, and 136–142 MB once the full-screen player has been open. The native version played the track from its offline FLAC copy and highlights lyrics word by word; the Tauri version streamed it as AAC and highlights lines.
 
 ## Installing a package
 
