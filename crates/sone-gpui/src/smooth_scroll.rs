@@ -45,12 +45,15 @@ impl SmoothScroll {
         self.animation.borrow().target
     }
 
-    fn base_offset(&self, animation: &Animation) -> f32 {
+    fn is_following(&self, animation: &Animation) -> bool {
         let current = f32::from(self.handle.offset().y);
-        let is_following = animation.is_running && (current - animation.last_offset).abs() < 1.;
-        match is_following {
+        animation.is_running && (current - animation.last_offset).abs() < 1.
+    }
+
+    fn base_offset(&self, animation: &Animation) -> f32 {
+        match self.is_following(animation) {
             true => animation.target,
-            false => current,
+            false => f32::from(self.handle.offset().y),
         }
     }
 
@@ -123,6 +126,9 @@ impl SmoothScroll {
                         ScrollDelta::Lines(lines) if lines.y != 0. => {
                             let delta = lines.y / LINES_PER_NOTCH * NOTCH_DISTANCE_PX;
                             if !smooth.can_scroll_by(delta) {
+                                if smooth.is_following(&smooth.animation.borrow()) {
+                                    cx.stop_propagation();
+                                }
                                 return;
                             }
                             let now = cx.background_executor().now();
@@ -290,6 +296,24 @@ mod tests {
         cx.executor().advance_clock(SCROLL_DURATION);
         draw_next_frame(cx);
         assert_eq!(handle.offset().y, px(-NOTCH_DISTANCE_PX));
+    }
+
+    #[gpui_kit::test]
+    fn a_notch_toward_the_edge_it_is_easing_to_keeps_the_easing(cx: &mut TestAppContext) {
+        let (handle, _, cx) = open_scroller(cx);
+        let max = f32::from(handle.max_offset().y);
+        handle.set_offset(point(px(0.), px(100. - max)));
+        draw_next_frame(cx);
+
+        send_wheel_notch(cx);
+        draw_next_frame(cx);
+        send_wheel_notch(cx);
+        draw_next_frame(cx);
+
+        assert_eq!(handle.offset().y, px(100. - max));
+        cx.executor().advance_clock(SCROLL_DURATION);
+        draw_next_frame(cx);
+        assert_eq!(handle.offset().y, px(-max));
     }
 
     #[test]
