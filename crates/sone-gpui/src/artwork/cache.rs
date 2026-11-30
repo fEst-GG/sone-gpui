@@ -193,6 +193,11 @@ impl ArtworkCache {
     }
 
     #[cfg(test)]
+    pub(crate) fn has_pending_loads(&self) -> bool {
+        self.entries.values().any(|entry| entry.is_loading)
+    }
+
+    #[cfg(test)]
     pub(super) fn total_bytes(&self) -> usize {
         self.total_bytes
     }

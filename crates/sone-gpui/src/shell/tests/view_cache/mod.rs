@@ -14,6 +14,7 @@ use gpui_kit::{
 use sone_sync::{SyncMode, SyncScope};
 
 use super::{build_layout, Layout};
+use crate::artwork::ArtworkCache;
 use crate::backend::AppState;
 use crate::collection::test_support::{connect_library, wait_until, PLAYBACK_MANIFEST_QUERY};
 use crate::navigation::AppView;
@@ -104,8 +105,11 @@ impl Fixture {
         cx: &mut VisualTestContext,
         change: impl FnOnce(&mut VisualTestContext),
     ) -> Vec<&'static str> {
-        cx.update(|window, cx| window.draw(cx).clear(cx));
-        cx.run_until_parked();
+        wait_until(cx, |cx| {
+            cx.update(|window, cx| window.draw(cx).clear(cx));
+            cx.run_until_parked();
+            !cx.update(|_, cx| cx.global::<ArtworkCache>().has_pending_loads())
+        });
         let previous_counts = self.count_renders(cx);
         change(cx);
         cx.run_until_parked();
