@@ -1,5 +1,6 @@
 mod controls;
 mod frames;
+mod fullscreen;
 
 use std::sync::Arc;
 
@@ -54,7 +55,7 @@ fn open_view(cx: &mut TestAppContext) -> (FakeTidal, Entity<Player>, &mut Visual
     let player = cx.update(|cx| VideoPlayer::global(cx).read(cx).player.clone());
     let view_player = player.clone();
     let (_, cx) = cx.add_window_view(|window, cx| {
-        let view = cx.new(|cx| VideoView::new(view_player, cx));
+        let view = cx.new(|cx| VideoView::new(view_player, window, cx));
         Root::new(view, window, cx)
     });
     (server, player, cx)

@@ -89,7 +89,7 @@ impl RootView {
             },
         );
         let maximized = cx.new(|cx| MaximizedView::new(player.clone(), window, cx));
-        let video = cx.new(|cx| VideoView::new(player.clone(), cx));
+        let video = cx.new(|cx| VideoView::new(player.clone(), window, cx));
         let signal_path = cx.new(|cx| SignalPathView::new(player.clone(), cx));
         let proxy_notice = cx.new(|cx| ProxyNotice::new(is_signed_in, cx));
         let proxy_notice_subscription =

@@ -137,7 +137,7 @@ fn a_drag_cut_short_by_the_end_of_the_video_lets_go(cx: &mut TestAppContext) {
     let (server, player, cx) = open_view(cx);
     serve_clear_video(&server);
     open_video(cx, VideoStatus::Playing);
-    let view = cx.update(|_, cx| cx.new(|cx| VideoView::new(player.clone(), cx)));
+    let view = cx.update(|window, cx| cx.new(|cx| VideoView::new(player.clone(), window, cx)));
     let slider = view.read_with(cx, |view, _| view.seek_slider().clone());
     slider.update(cx, |_, cx| cx.emit(SliderEvent::Change(0.5.into())));
     assert_eq!(view.read_with(cx, |view, _| view.drag_ratio()), Some(0.5));

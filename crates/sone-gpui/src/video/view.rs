@@ -21,15 +21,24 @@ pub struct VideoView {
     seek_slider: Entity<SliderState>,
     volume: Entity<VolumeSlider>,
     drag_ratio: Option<f32>,
-    _subscriptions: [Subscription; 2],
+    was_maximized: bool,
+    has_entered_fullscreen: bool,
+    _subscriptions: [Subscription; 3],
 }
 
 impl VideoView {
-    pub fn new(player: Entity<Player>, cx: &mut Context<Self>) -> Self {
+    pub fn new(player: Entity<Player>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let video_player = VideoPlayer::global(cx);
         let seek_slider = cx.new(|_| SliderState::new().min(0.).max(1.).step(0.001));
         let subscriptions = [
             cx.observe(&video_player, |_, _, cx| cx.notify()),
+            cx.observe_in(&video_player, window, |this, video_player, window, cx| {
+                let is_maximized = video_player.read(cx).is_maximized();
+                if is_maximized != this.was_maximized {
+                    this.was_maximized = is_maximized;
+                    this.follow_maximized(is_maximized, window);
+                }
+            }),
             cx.subscribe(&seek_slider, |this, _, event: &SliderEvent, cx| {
                 let is_seekable = this.video_player.read(cx).session().is_some_and(|session| {
                     matches!(session.status(), VideoStatus::Playing | VideoStatus::Paused)
@@ -61,7 +70,25 @@ impl VideoView {
             seek_slider,
             volume: cx.new(|cx| VolumeSlider::new(player, VOLUME_WIDTH, cx)),
             drag_ratio: None,
+            was_maximized: false,
+            has_entered_fullscreen: false,
             _subscriptions: subscriptions,
+        }
+    }
+
+    fn follow_maximized(&mut self, is_maximized: bool, window: &mut Window) {
+        match is_maximized {
+            true if !window.is_fullscreen() => {
+                window.toggle_fullscreen();
+                self.has_entered_fullscreen = true;
+            }
+            false if self.has_entered_fullscreen => {
+                self.has_entered_fullscreen = false;
+                if window.is_fullscreen() {
+                    window.toggle_fullscreen();
+                }
+            }
+            _ => {}
         }
     }
 
