@@ -2,6 +2,11 @@ name: Package
 
 on:
   workflow_call:
+    inputs:
+      appimage-only:
+        description: Build only the AppImage
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -12,6 +17,7 @@ env:
 jobs:
   arch:
     name: Arch tarball
+    if: ${{ !inputs.appimage-only }}
     runs-on: ubuntu-24.04
     container: archlinux:base-devel
     timeout-minutes: 90
@@ -53,6 +59,7 @@ jobs:
 
   deb:
     name: Debian package
+    if: ${{ !inputs.appimage-only }}
     runs-on: ubuntu-22.04
     timeout-minutes: 90
     steps:
@@ -103,6 +110,7 @@ jobs:
 
   rpm:
     name: RPM package
+    if: ${{ !inputs.appimage-only }}
     runs-on: ubuntu-24.04
     container: fedora:latest
     timeout-minutes: 90

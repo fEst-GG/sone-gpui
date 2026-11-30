@@ -34,6 +34,7 @@ Direct-to-DAC bit-perfect ALSA output, a resizable-adaptive miniplayer, offline 
 - [Why SONE?](#why-sone)
 - [Differences from the Tauri version](#differences-from-the-tauri-version)
 - [Resource usage](#resource-usage)
+- [Installing](#installing)
 - [Building from source](#building-from-source)
 - [Usage](#usage)
 - [Custom theme file](#custom-theme-file)
@@ -135,18 +136,20 @@ Measured with `scripts/measure-usage.sh` ([procedure](benchmark/README.md)) on o
 
 GPU memory, as `nvidia-smi` reports it: Tauri 21–23 MB, native 104 MB, and 136–142 MB once the full-screen player has been open. The native version played the track from its offline FLAC copy and highlights lyrics word by word; the Tauri version streamed it as AAC and highlights lines.
 
-## Installing a package
+## Installing
 
-Release builds are attached to each [GitHub release](https://github.com/fEst-GG/sone-gpui/releases) with a `SHA256SUMS` file. The binary is `sone-gpui`; the application id is `io.github.fEst-GG.sone`; settings and data live in `~/.config/sone` and `~/.local/share/sone`.
+Each [GitHub release](https://github.com/fEst-GG/sone-gpui/releases) carries an x86_64 AppImage and a `SHA256SUMS` file.
 
-| Format | How |
-| --- | --- |
-| Arch (AUR) | `sone-native-bin` (release build) or `sone-native-git` (builds the latest source) |
-| Debian / Ubuntu | `sudo apt install ./sone-native_<version>-1_amd64.deb` |
-| Fedora / openSUSE | `sudo dnf install ./sone-native-<version>-1.x86_64.rpm` |
-| Any distribution | `chmod +x sone-gpui-<version>-x86_64.AppImage && ./sone-gpui-<version>-x86_64.AppImage` |
+The AppImage runs on distributions with glibc 2.35 or newer. It uses the host's Vulkan loader, Wayland client library and audio stack. Running it needs FUSE 2, or `--appimage-extract-and-run` without it.
 
-Dependencies per format and the AppImage contents are described in [packaging/README.md](packaging/README.md).
+```bash
+chmod +x sone-gpui-<version>-x86_64.AppImage
+./sone-gpui-<version>-x86_64.AppImage
+```
+
+The binary is `sone-gpui`; the application id is `io.github.fEst-GG.sone`; settings and data live in `~/.config/sone` and `~/.local/share/sone`.
+
+The contents of the AppImage are described in [packaging/README.md](packaging/README.md#appimage).
 
 ## Building from source
 

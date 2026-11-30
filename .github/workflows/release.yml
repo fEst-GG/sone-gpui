@@ -11,6 +11,8 @@ permissions:
 jobs:
   package:
     uses: ./.github/workflows/package.yml
+    with:
+      appimage-only: true
 
   release:
     name: Publish release

@@ -10,7 +10,7 @@ Application id `io.github.fEst-GG.sone`, binary `sone-gpui`, package name `sone-
 | `appimage/` | `build.sh` assembles the AppDir and runs `appimagetool`; `AppRun`, the GStreamer plugin list, and the library exclude list |
 | `crates/sone-gpui/Cargo.toml` | `[package.metadata.deb]` for `cargo-deb` and `[package.metadata.generate-rpm]` for `cargo-generate-rpm` |
 
-CI: `.github/workflows/package.yml` builds every format; `release.yml` runs it for a `v*` tag, writes `SHA256SUMS`, and creates the release; `packaging-check.yml` runs it for pull requests that touch packaging files.
+CI: `.github/workflows/package.yml` builds every format; `release.yml` builds only the AppImage (through the `appimage-only` input) for a `v*` tag, writes `SHA256SUMS`, and creates the release; `packaging-check.yml` runs it for pull requests that touch packaging files.
 
 ## Installed files
 
