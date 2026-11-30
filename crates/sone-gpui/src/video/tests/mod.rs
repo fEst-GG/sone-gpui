@@ -194,7 +194,7 @@ fn engine_events_end_or_fail_only_a_running_video(cx: &mut TestAppContext) {
     let (server, player, cx) = open_view(cx);
     let _held_stream = server.hold_next("GET", "playbackinfopostpaywall");
     cx.update(|_, cx| VideoPlayer::open_global(make_track(VIDEO_ID, "video"), cx));
-    cx.run_until_parked();
+    wait_until(cx, |_| server.held_count() == 0);
     let report_failure = |cx: &mut VisualTestContext| {
         player.update(cx, |_, cx| {
             cx.emit(PipelineFailed {
