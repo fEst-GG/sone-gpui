@@ -74,14 +74,7 @@ fn open_window(cx: &mut TestAppContext) -> (FakeTidal, Entity<Player>, &mut Visu
         state.album_tracks.insert(7, vec![31, 32, 33]);
     }
     let player = open_player(cx);
-    cx.update(|cx| {
-        let collection = AppState::global(cx).collection.clone();
-        AppState::global(cx)
-            .block_on(async move { collection.sync(SyncMode::Delta, SyncScope::All).await })
-            .unwrap();
-        Library::global(cx).update(cx, |library, cx| library.restore(cx));
-    });
-    cx.run_until_parked();
+    sync_from_server(cx);
     let sidebar = cx.new(|cx| Sidebar::new(AppView::Home, player.clone(), cx));
     let playlist = cx.new(|cx| {
         let summary = PlaylistSummary {
@@ -106,6 +99,17 @@ fn open_window(cx: &mut TestAppContext) -> (FakeTidal, Entity<Player>, &mut Visu
             && cx.debug_bounds("sidebar-playlist-dst").is_some()
     });
     (server, player, cx)
+}
+
+fn sync_from_server(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        let collection = AppState::global(cx).collection.clone();
+        AppState::global(cx)
+            .block_on(async move { collection.sync(SyncMode::Delta, SyncScope::All).await })
+            .unwrap();
+        Library::global(cx).update(cx, |library, cx| library.restore(cx));
+    });
+    cx.run_until_parked();
 }
 
 fn redraw(cx: &mut VisualTestContext) {
@@ -246,6 +250,7 @@ fn a_card_of_the_library_page_accepts_drops_on_own_playlists(cx: &mut TestAppCon
     server.state().add_playlist("dst", "Dest", &[]);
     server.state().album_tracks.insert(7, vec![31, 32]);
     let player = open_player(cx);
+    sync_from_server(cx);
     let page = cx.new(|cx| {
         LibraryAllView::new(
             LibraryFilter::Playlists,
