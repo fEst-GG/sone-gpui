@@ -1,6 +1,6 @@
 [package]
 name = "sone-gpui"
-version = "0.24.0"
+version = "0.24.1"
 description = "Native TIDAL client with bit-perfect lossless and Hi-Res audio"
 license = "GPL-3.0-only"
 repository = "https://github.com/fEst-GG/sone-gpui"

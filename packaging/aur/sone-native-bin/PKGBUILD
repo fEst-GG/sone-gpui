@@ -1,7 +1,7 @@
 # Maintainer: fEst <https://github.com/fEst-GG>
 pkgname=sone-native-bin
 _binary=sone-gpui
-pkgver=0.24.0
+pkgver=0.24.1
 pkgrel=1
 pkgdesc='Native TIDAL client with bit-perfect lossless and Hi-Res audio (prebuilt)'
 arch=('x86_64')
