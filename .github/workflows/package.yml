@@ -2,11 +2,6 @@ name: Package
 
 on:
   workflow_call:
-    inputs:
-      appimage-only:
-        description: Build only the AppImage
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -16,8 +11,7 @@ env:
 
 jobs:
   arch:
-    name: Arch tarball
-    if: ${{ !inputs.appimage-only }}
+    name: Arch packages
     runs-on: ubuntu-24.04
     container: archlinux:base-devel
     timeout-minutes: 90
@@ -50,6 +44,22 @@ jobs:
           cp LICENSE stage/LICENSE
           tar -czf "dist/sone-gpui-$version-x86_64-arch.tar.gz" -C stage usr LICENSE
 
+      - name: Create pacman package
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' crates/sone-gpui/Cargo.toml | head -n 1)
+          pkgver=$(sed -n 's/^pkgver=//p' packaging/aur/sone-native-bin/PKGBUILD)
+          if [ "$pkgver" != "$version" ]; then
+            echo "PKGBUILD pkgver $pkgver does not match version $version" >&2
+            exit 1
+          fi
+          useradd -m builder
+          install -d -o builder -g builder /home/builder/pkg
+          cp packaging/aur/sone-native-bin/PKGBUILD "dist/sone-gpui-$version-x86_64-arch.tar.gz" /home/builder/pkg/
+          chown -R builder: /home/builder/pkg
+          # makepkg refuses to run as root; --nodeps because runtime dependencies are not installed here
+          su builder -c 'cd ~/pkg && makepkg --nodeps --noconfirm'
+          cp /home/builder/pkg/*.pkg.tar.zst dist/
+
       - name: Upload
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
@@ -59,7 +69,6 @@ jobs:
 
   deb:
     name: Debian package
-    if: ${{ !inputs.appimage-only }}
     runs-on: ubuntu-22.04
     timeout-minutes: 90
     steps:
@@ -113,7 +122,6 @@ jobs:
 
   rpm:
     name: RPM package
-    if: ${{ !inputs.appimage-only }}
     runs-on: ubuntu-24.04
     container: fedora:latest
     timeout-minutes: 90
