@@ -19,8 +19,12 @@ fn make_device(id: &str) -> AudioDevice {
 }
 
 fn list_two() -> Result<Vec<AudioDevice>, String> {
-    LISTINGS.fetch_add(1, Ordering::SeqCst);
     Ok(vec![make_device("hw:0"), make_device("hw:1")])
+}
+
+fn count_and_list_two() -> Result<Vec<AudioDevice>, String> {
+    LISTINGS.fetch_add(1, Ordering::SeqCst);
+    list_two()
 }
 
 fn list_none() -> Result<Vec<AudioDevice>, String> {
@@ -67,8 +71,7 @@ fn exclusive_calls(cx: &mut VisualTestContext) -> Vec<AudioCall> {
 #[gpui_kit::test]
 fn the_devices_are_listed_once_and_then_served_from_the_cache(cx: &mut TestAppContext) {
     let (fixture, cx) = open(cx);
-    use_devices(&fixture, list_two, cx);
-    let before = LISTINGS.load(Ordering::SeqCst);
+    use_devices(&fixture, count_and_list_two, cx);
 
     let first = run_listing(&fixture, cx).unwrap();
     let second = run_listing(&fixture, cx).unwrap();
@@ -76,7 +79,7 @@ fn the_devices_are_listed_once_and_then_served_from_the_cache(cx: &mut TestAppCo
     let ids: Vec<&str> = first.iter().map(|device| device.id.as_str()).collect();
     assert_eq!(ids, ["hw:0", "hw:1"]);
     assert_eq!(second.len(), 2);
-    assert_eq!(LISTINGS.load(Ordering::SeqCst) - before, 1);
+    assert_eq!(LISTINGS.load(Ordering::SeqCst), 1);
 }
 
 #[gpui_kit::test]
