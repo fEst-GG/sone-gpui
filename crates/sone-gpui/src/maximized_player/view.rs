@@ -16,7 +16,7 @@ use crate::library::track_cover_id;
 use crate::playback::Player;
 use crate::player_bar::{TransportControls, TransportStyle, VolumeSlider};
 
-const FADE_DURATION: Duration = Duration::from_millis(300);
+pub(crate) const FADE_DURATION: Duration = Duration::from_millis(300);
 const VOLUME_WIDTH: f32 = 130.;
 const COLUMN_GAP: f32 = 28.;
 const SOLO_GAP: f32 = 20.;

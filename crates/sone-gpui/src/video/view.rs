@@ -4,9 +4,11 @@ use gpui_kit::*;
 
 use super::controls::{render_play_button, render_seek_bar, render_status};
 use super::{VideoPlayer, VideoSession, VideoStatus};
+use crate::animation::{Curve, Transition};
 use crate::appearance::{DerivedTheme, TypeRole};
 use crate::icon_button::{IconButton, IconTone};
 use crate::library::format_artist_names;
+use crate::maximized_player::{ControlsVisibility, FADE_DURATION};
 use crate::playback::Player;
 use crate::player_bar::VolumeSlider;
 
@@ -19,57 +21,86 @@ const ASPECT_RATIO: f32 = 16. / 9.;
 pub struct VideoView {
     video_player: Entity<VideoPlayer>,
     seek_slider: Entity<SliderState>,
-    volume: Entity<VolumeSlider>,
-    drag_ratio: Option<f32>,
+    pub(super) volume: Entity<VolumeSlider>,
+    pub(super) drag_ratio: Option<f32>,
+    pub(super) controls: ControlsVisibility,
+    pub(super) controls_fade: Transition,
+    pub(super) hide_task: Option<Task<()>>,
+    pub(super) was_dragging: bool,
+    has_session: bool,
     was_maximized: bool,
     has_entered_fullscreen: bool,
-    _subscriptions: [Subscription; 3],
+    _subscriptions: [Subscription; 4],
 }
 
 impl VideoView {
     pub fn new(player: Entity<Player>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let video_player = VideoPlayer::global(cx);
         let seek_slider = cx.new(|_| SliderState::new().min(0.).max(1.).step(0.001));
+        let volume = cx.new(|cx| VolumeSlider::new(player, VOLUME_WIDTH, cx));
         let subscriptions = [
             cx.observe(&video_player, |_, _, cx| cx.notify()),
             cx.observe_in(&video_player, window, |this, video_player, window, cx| {
-                let is_maximized = video_player.read(cx).is_maximized();
+                let video_player = video_player.read(cx);
+                let (is_maximized, has_session) = (
+                    video_player.is_maximized(),
+                    video_player.session().is_some(),
+                );
                 if is_maximized != this.was_maximized {
                     this.was_maximized = is_maximized;
                     this.follow_maximized(is_maximized, window);
                 }
-            }),
-            cx.subscribe(&seek_slider, |this, _, event: &SliderEvent, cx| {
-                let is_seekable = this.video_player.read(cx).session().is_some_and(|session| {
-                    matches!(session.status(), VideoStatus::Playing | VideoStatus::Paused)
-                });
-                match event {
-                    SliderEvent::Change(value) => {
-                        if is_seekable {
-                            this.drag_ratio = Some(value.end());
-                        }
-                    }
-                    SliderEvent::Release(value) => {
-                        this.drag_ratio = None;
-                        if is_seekable {
-                            let ratio = value.end();
-                            this.video_player.update(cx, |video_player, cx| {
-                                let duration = video_player
-                                    .session()
-                                    .map_or(0., VideoSession::duration_secs);
-                                video_player.seek(ratio * duration, cx);
-                            });
-                        }
+                if has_session != this.has_session {
+                    this.has_session = has_session;
+                    if has_session {
+                        this.reset_controls(window, cx);
                     }
                 }
-                cx.notify();
             }),
+            cx.observe_in(&volume, window, |this, _, window, cx| {
+                this.follow_drag(window, cx)
+            }),
+            cx.subscribe_in(
+                &seek_slider,
+                window,
+                |this, _, event: &SliderEvent, window, cx| {
+                    let is_seekable = this.video_player.read(cx).session().is_some_and(|session| {
+                        matches!(session.status(), VideoStatus::Playing | VideoStatus::Paused)
+                    });
+                    match event {
+                        SliderEvent::Change(value) => {
+                            if is_seekable {
+                                this.drag_ratio = Some(value.end());
+                            }
+                        }
+                        SliderEvent::Release(value) => {
+                            this.drag_ratio = None;
+                            this.wake(None, window, cx);
+                            if is_seekable {
+                                let ratio = value.end();
+                                this.video_player.update(cx, |video_player, cx| {
+                                    let duration = video_player
+                                        .session()
+                                        .map_or(0., VideoSession::duration_secs);
+                                    video_player.seek(ratio * duration, cx);
+                                });
+                            }
+                        }
+                    }
+                    cx.notify();
+                },
+            ),
         ];
         Self {
             video_player,
             seek_slider,
-            volume: cx.new(|cx| VolumeSlider::new(player, VOLUME_WIDTH, cx)),
+            volume,
             drag_ratio: None,
+            controls: ControlsVisibility::new(),
+            controls_fade: Transition::new(1., FADE_DURATION, Curve::Standard),
+            hide_task: None,
+            was_dragging: false,
+            has_session: false,
             was_maximized: false,
             has_entered_fullscreen: false,
             _subscriptions: subscriptions,
@@ -119,10 +150,12 @@ impl VideoView {
             false => "icons/maximize.svg",
         };
         div()
+            .relative()
             .w_full()
             .flex()
             .flex_col()
             .gap_2()
+            .opacity(self.controls_fade.value(cx.background_executor().now()))
             .px_4()
             .pt_2()
             .pb_3()
@@ -188,6 +221,18 @@ impl VideoView {
                             })),
                     ),
             )
+            .when(!self.controls.is_visible(), |this| {
+                this.child(
+                    div()
+                        .debug_selector(|| "video-controls-hidden".to_string())
+                        .absolute()
+                        .inset_0()
+                        .occlude()
+                        .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, window, cx| {
+                            this.wake(Some(event.position), window, cx);
+                        })),
+                )
+            })
     }
 }
 
@@ -206,6 +251,12 @@ impl Render for VideoView {
         let is_maximized = video_player.is_maximized();
         let surface = video_player.surface().clone();
         let theme = *DerivedTheme::global(cx);
+        if self
+            .controls_fade
+            .is_running(cx.background_executor().now())
+        {
+            window.request_animation_frame();
+        }
         let stage = div()
             .relative()
             .overflow_hidden()
@@ -242,6 +293,9 @@ impl Render for VideoView {
             .flex()
             .items_center()
             .justify_center()
+            .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, window, cx| {
+                this.wake(Some(event.position), window, cx);
+            }))
             .map(|this| match is_maximized {
                 true => this.bg(black()),
                 false => this.bg(black().opacity(0.7)),

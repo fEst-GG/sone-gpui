@@ -1,6 +1,7 @@
 mod controls;
 mod frames;
 mod fullscreen;
+mod idle;
 
 use std::sync::Arc;
 
@@ -51,14 +52,28 @@ pub(crate) fn serve_clear_video(server: &FakeTidal) {
 }
 
 fn open_view(cx: &mut TestAppContext) -> (FakeTidal, Entity<Player>, &mut VisualTestContext) {
+    let (server, player, _, cx) = open_view_entity(cx);
+    (server, player, cx)
+}
+
+fn open_view_entity(
+    cx: &mut TestAppContext,
+) -> (
+    FakeTidal,
+    Entity<Player>,
+    Entity<VideoView>,
+    &mut VisualTestContext,
+) {
     let server = connect_library(cx, |_| {});
     let player = cx.update(|cx| VideoPlayer::global(cx).read(cx).player.clone());
     let view_player = player.clone();
+    let view = std::cell::OnceCell::new();
     let (_, cx) = cx.add_window_view(|window, cx| {
-        let view = cx.new(|cx| VideoView::new(view_player, window, cx));
-        Root::new(view, window, cx)
+        let video_view = cx.new(|cx| VideoView::new(view_player, window, cx));
+        view.set(video_view.clone()).ok();
+        Root::new(video_view, window, cx)
     });
-    (server, player, cx)
+    (server, player, view.into_inner().unwrap(), cx)
 }
 
 pub(crate) fn find_video_player(cx: &mut VisualTestContext) -> Entity<VideoPlayer> {

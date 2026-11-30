@@ -1,5 +1,6 @@
 mod controls;
 mod frames;
+mod idle;
 mod session;
 mod stream;
 mod surface;
