@@ -41,14 +41,13 @@ pub(super) fn break_settings_file(cx: &mut TestAppContext) {
 
 fn open_host(
     cx: &mut TestAppContext,
-    port: u16,
     is_settings_writable: bool,
 ) -> (Fixture, &mut VisualTestContext) {
     cx.update(|cx| {
         AppState::global(cx)
             .settings_file
             .update(|settings| {
-                settings.mcp_port = port;
+                settings.mcp_port = 0;
                 settings.mcp_enabled = true;
             })
             .unwrap()
@@ -71,26 +70,19 @@ fn open_host(
 }
 
 pub(super) fn connect(cx: &mut TestAppContext) -> (Fixture, FakeTidal, &mut VisualTestContext) {
-    connect_on(cx, 0)
-}
-
-pub(super) fn connect_on(
-    cx: &mut TestAppContext,
-    port: u16,
-) -> (Fixture, FakeTidal, &mut VisualTestContext) {
     let server = connect_library(cx, |_| {});
-    let (fixture, cx) = open_host(cx, port, true);
+    let (fixture, cx) = open_host(cx, true);
     (fixture, server, cx)
 }
 
 pub(super) fn open_unwritable(cx: &mut TestAppContext) -> (Fixture, &mut VisualTestContext) {
     open_library(cx, |_| {});
-    open_host(cx, 0, false)
+    open_host(cx, false)
 }
 
 pub(super) fn open_signed_out(cx: &mut TestAppContext) -> (Fixture, &mut VisualTestContext) {
     open_library(cx, |_| {});
-    open_host(cx, 0, true)
+    open_host(cx, true)
 }
 
 pub(super) fn read_status(fixture: &Fixture, cx: &mut VisualTestContext) -> McpStatus {

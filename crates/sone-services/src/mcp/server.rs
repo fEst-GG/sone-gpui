@@ -30,14 +30,14 @@ const MAX_BODY_BYTES: usize = 1 << 20;
 
 #[derive(Clone)]
 struct Context {
-    token: Arc<str>,
+    token_receiver: watch::Receiver<String>,
     port: u16,
     dispatcher: Arc<Dispatcher>,
 }
 
 pub struct McpServer {
     address: SocketAddr,
-    token: String,
+    token_sender: watch::Sender<String>,
     dispatcher: Arc<Dispatcher>,
     shutdown_sender: watch::Sender<bool>,
     task: JoinHandle<()>,
@@ -56,8 +56,9 @@ impl McpServer {
             .local_addr()
             .map_err(|e| describe_bind_error(&e, bind_address))?;
         let dispatcher = Arc::new(Dispatcher::new(calls));
+        let (token_sender, token_receiver) = watch::channel(config.token.clone());
         let context = Context {
-            token: config.token.as_str().into(),
+            token_receiver,
             port: address.port(),
             dispatcher: dispatcher.clone(),
         };
@@ -78,7 +79,7 @@ impl McpServer {
         });
         Ok(Self {
             address,
-            token: config.token.clone(),
+            token_sender,
             dispatcher,
             shutdown_sender,
             task,
@@ -86,7 +87,15 @@ impl McpServer {
     }
 
     pub fn url(&self) -> String {
-        format!("http://{}/{}/mcp", self.address, self.token)
+        format!(
+            "http://{}/{}/mcp",
+            self.address,
+            *self.token_sender.borrow()
+        )
+    }
+
+    pub fn set_token(&self, token: &str) {
+        self.token_sender.send_replace(token.to_string());
     }
 
     pub fn port(&self) -> u16 {
@@ -140,7 +149,7 @@ async fn serve(
     if !is_origin_allowed(read_header(&headers, header::ORIGIN)) {
         return (StatusCode::FORBIDDEN, "Origin not allowed").into_response();
     }
-    if !is_token_match(&context.token, &token) {
+    if !is_token_match(&context.token_receiver.borrow(), &token) {
         return StatusCode::NOT_FOUND.into_response();
     }
     if method != Method::POST {
@@ -163,6 +172,10 @@ async fn serve(
         Ok(Err(_)) => return StatusCode::BAD_REQUEST.into_response(),
         Err(_) => return StatusCode::REQUEST_TIMEOUT.into_response(),
     };
+    // The token can be replaced while the body is still arriving.
+    if !is_token_match(&context.token_receiver.borrow(), &token) {
+        return StatusCode::NOT_FOUND.into_response();
+    }
     let reply = match serde_json::from_slice::<Value>(&body) {
         Ok(message) => answer(message, &context.dispatcher).await,
         Err(_) => {

@@ -117,6 +117,26 @@ async fn run(
             }
             command = next_command;
         }
+        let command = match (command, &server) {
+            (Command::Replace { config, reply, .. }, Some(running_server))
+                if config.port == 0 || config.port == running_server.port() =>
+            {
+                running_server.set_token(&config.token);
+                log::info!(
+                    "[mcp] token replaced on 127.0.0.1:{}",
+                    running_server.port()
+                );
+                let _ = reply.send(Ok(()));
+                let status = McpStatus::Running {
+                    url: running_server.url(),
+                };
+                if statuses.send(status).is_err() {
+                    break;
+                }
+                continue;
+            }
+            (command, _) => command,
+        };
         if let Some(running_server) = server.take() {
             running_server.shutdown().await;
         }

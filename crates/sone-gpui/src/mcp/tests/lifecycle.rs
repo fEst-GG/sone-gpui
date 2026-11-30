@@ -2,17 +2,12 @@ use gpui_kit::{TestAppContext, VisualTestContext};
 use serde_json::json;
 use sone_services::mcp::McpStatus;
 
-use super::{connect, connect_on, is_reachable, open_unwritable, post, read_status, wait_for_url};
+use super::{connect, is_reachable, open_unwritable, post, read_status, wait_for_url};
 use crate::backend::AppState;
 use crate::collection::test_support::wait_until;
 
 fn find_token(url: &str) -> String {
     url.split('/').nth(3).unwrap().to_string()
-}
-
-fn find_free_port() -> u16 {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    listener.local_addr().unwrap().port()
 }
 
 #[gpui_kit::test]
@@ -72,7 +67,7 @@ fn disabling_closes_the_port(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn regenerating_retires_the_old_token_and_stores_the_new_one(cx: &mut TestAppContext) {
-    let (fixture, _server, cx) = connect_on(cx, find_free_port());
+    let (fixture, _server, cx) = connect(cx);
     let old_url = wait_for_url(&fixture, cx);
     let ping_request = json!({ "jsonrpc": "2.0", "id": 1, "method": "ping" });
 
@@ -102,8 +97,8 @@ fn regenerating_retires_the_old_token_and_stores_the_new_one(cx: &mut TestAppCon
 }
 
 #[gpui_kit::test]
-fn a_token_that_cannot_be_saved_keeps_the_old_one_revoked(cx: &mut TestAppContext) {
-    let (fixture, _server, cx) = connect_on(cx, find_free_port());
+fn an_unsaved_token_revokes_the_old_one_until_restart(cx: &mut TestAppContext) {
+    let (fixture, _server, cx) = connect(cx);
     let old_url = wait_for_url(&fixture, cx);
     wait_until(cx, |cx| {
         fixture

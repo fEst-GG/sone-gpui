@@ -1,6 +1,9 @@
 use serde_json::Value;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpStream;
+use tokio::time::timeout;
 
-use super::{make_request, start_answering, Exchange};
+use super::{make_request, start_answering, Exchange, DEADLINE, TOKEN};
 
 fn ping() -> Value {
     make_request(1, "ping", Value::Null)
@@ -100,4 +103,34 @@ async fn only_json_posts_are_served() {
         .send(port)
         .await;
     assert_eq!(charset.status, 200);
+}
+
+#[tokio::test]
+async fn a_request_whose_token_is_replaced_mid_body_is_not_found() {
+    let server = start_answering().await;
+    let port = server.port();
+    let body = ping().to_string();
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+    let head = format!(
+        "POST /{TOKEN}/mcp HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Type: application/json\r\n\
+         Content-Length: {}\r\nExpect: 100-continue\r\nConnection: close\r\n\r\n",
+        body.len()
+    );
+    stream.write_all(head.as_bytes()).await.unwrap();
+    let mut interim_response = [0; 25];
+    timeout(DEADLINE, stream.read_exact(&mut interim_response))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(&interim_response, b"HTTP/1.1 100 Continue\r\n\r\n");
+
+    server.set_token("fedcba9876543210fedcba9876543210");
+    stream.write_all(body.as_bytes()).await.unwrap();
+    let mut response = String::new();
+    timeout(DEADLINE, stream.read_to_string(&mut response))
+        .await
+        .unwrap()
+        .unwrap();
+
+    assert!(response.starts_with("HTTP/1.1 404"), "{response}");
 }

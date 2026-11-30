@@ -62,23 +62,31 @@ async fn a_busy_port_is_reported_as_a_failure() {
 }
 
 #[tokio::test]
-async fn replacing_the_token_retires_the_old_url() {
+async fn replacing_the_token_keeps_the_port_and_retires_the_old_url() {
     let (service, mut statuses) = spawn_service();
-    let port = find_free_port().await;
-    service.configure(Some(make_config(port, TOKEN)));
-    read_next_status(&mut statuses).await;
-    let result_receiver = service.replace(make_config(port, OTHER_TOKEN), make_config(port, TOKEN));
-    assert_eq!(
-        timeout(DEADLINE, result_receiver).await.unwrap().unwrap(),
-        Ok(())
-    );
-    let url = format!("http://127.0.0.1:{port}/{OTHER_TOKEN}/mcp");
-    assert_eq!(
-        read_next_status(&mut statuses).await,
-        McpStatus::Running { url }
-    );
-    assert_eq!(ping(port, OTHER_TOKEN).await, 200);
-    assert_eq!(ping(port, TOKEN).await, 404);
+    service.configure(Some(make_config(0, TOKEN)));
+    let McpStatus::Running { url } = read_next_status(&mut statuses).await else {
+        panic!("the server did not start");
+    };
+    let port: u16 = url.split([':', '/']).nth(4).unwrap().parse().unwrap();
+    let replacements = [(0, OTHER_TOKEN, TOKEN), (port, TOKEN, OTHER_TOKEN)];
+    for (requested_port, token, old_token) in replacements {
+        let result_receiver = service.replace(
+            make_config(requested_port, token),
+            make_config(requested_port, old_token),
+        );
+        assert_eq!(
+            timeout(DEADLINE, result_receiver).await.unwrap().unwrap(),
+            Ok(())
+        );
+        let url = format!("http://127.0.0.1:{port}/{token}/mcp");
+        assert_eq!(
+            read_next_status(&mut statuses).await,
+            McpStatus::Running { url }
+        );
+        assert_eq!(ping(port, token).await, 200);
+        assert_eq!(ping(port, old_token).await, 404);
+    }
 }
 
 #[tokio::test]
