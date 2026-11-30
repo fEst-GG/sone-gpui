@@ -1,6 +1,6 @@
-use serde_json::{json, Value};
+use serde_json::Value;
 
-use crate::pages::json::JsonExt;
+use crate::pages::json::{unwrap_item, JsonExt};
 
 #[derive(Debug, Clone, Default)]
 pub struct ArtistSection {
@@ -72,16 +72,7 @@ fn parse_v2(page: &Value) -> ArtistData {
             continue;
         }
         let section_type = resolve_section_type(first_type);
-        let items: Vec<Value> = raw_items
-            .iter()
-            .map(|item| {
-                let mut inner = item.get("data").unwrap_or(item).clone();
-                if let (true, Some(object)) = (first_type == "VIDEO", inner.as_object_mut()) {
-                    object.insert("_itemType".into(), json!("VIDEO"));
-                }
-                inner
-            })
-            .collect();
+        let items: Vec<Value> = raw_items.iter().map(unwrap_item).collect();
         if section_type == "TRACK_LIST" && artist.top_tracks.is_empty() {
             artist.top_tracks = items.clone();
         }

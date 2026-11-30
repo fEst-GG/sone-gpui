@@ -1,4 +1,4 @@
-use serde_json::Value;
+use serde_json::{json, Value};
 
 pub trait JsonExt {
     fn text(&self, key: &str) -> Option<&str>;
@@ -35,4 +35,12 @@ impl JsonExt for Value {
 
 pub fn filter_non_empty(text: Option<&str>) -> Option<&str> {
     text.filter(|text| !text.is_empty())
+}
+
+pub fn unwrap_item(item: &Value) -> Value {
+    let mut inner = item.get("data").unwrap_or(item).clone();
+    if let (Some("VIDEO"), Some(object)) = (item.text("type"), inner.as_object_mut()) {
+        object.insert("_itemType".into(), json!("VIDEO"));
+    }
+    inner
 }

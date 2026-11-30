@@ -3,7 +3,7 @@ use gpui_kit::*;
 use serde_json::Value;
 
 use super::item_grid::{render_grid_skeleton, ItemGrid, SKELETON_COUNT};
-use super::json::JsonExt;
+use super::json::{unwrap_item, JsonExt};
 use super::load_error::render_load_error;
 use super::loading::{request, LoadState, PageError};
 use super::measure::MeasuredWidth;
@@ -34,12 +34,8 @@ pub struct ViewAllView {
 
 impl EventEmitter<ViewSelected> for ViewAllView {}
 
-fn unwrap_data(item: &Value) -> Value {
-    item.get("data").cloned().unwrap_or_else(|| item.clone())
-}
-
 pub fn parse_artist_page_items(raw: &Value) -> Vec<Value> {
-    raw.list("items").iter().map(unwrap_data).collect()
+    raw.list("items").iter().map(unwrap_item).collect()
 }
 
 pub fn collect_section_items(page: &Value) -> Vec<Value> {
@@ -217,6 +213,7 @@ mod tests {
     use serde_json::json;
 
     use super::{collect_section_items, parse_artist_page_items};
+    use crate::pages::item::{self, ItemAction, ItemKind};
 
     #[test]
     fn artist_pages_unwrap_the_data_of_each_row() {
@@ -225,6 +222,25 @@ mod tests {
             parse_artist_page_items(&raw),
             vec![json!({ "id": 1 }), json!({ "id": 2 })]
         );
+    }
+
+    #[test]
+    fn video_rows_stay_videos_whatever_their_own_type_says() {
+        let raw = json!({ "items": [
+            { "type": "VIDEO", "data": { "id": 537154263, "title": "The Dark Forest (Visualiser Video)",
+              "type": "Other", "duration": 316, "image": "ddb5ed6d-d21e-464d-9cf3-677a102d6082",
+              "artists": [{ "id": 16335, "name": "Muse" }], "album": { "id": 1, "cover": "c" } } },
+            { "type": "VIDEO", "data": { "id": 245090954, "title": "Euphoria (Performance Video)",
+              "type": "Live", "duration": 230, "image": "91704a96-c546-4d91-9560-05665d8bdc8e",
+              "artists": [{ "id": 16335, "name": "Muse" }], "album": { "id": 1, "cover": "c" } } },
+        ]});
+        for video in parse_artist_page_items(&raw) {
+            assert_eq!(item::kind(&video, None), ItemKind::Video);
+            assert!(matches!(
+                item::resolve_action(&video, None),
+                ItemAction::PlayVideo
+            ));
+        }
     }
 
     #[test]

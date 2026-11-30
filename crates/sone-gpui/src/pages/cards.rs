@@ -111,6 +111,7 @@ pub fn card_content(
     let is_artist = item::kind(item, section_type) == ItemKind::Artist;
     let image = if shape == CardShape::Video {
         item.text("imageId")
+            .or_else(|| item.text("image"))
             .and_then(|id| crate::artwork::to_tidal_image_url(id, 640))
     } else {
         item::image(item, 320)
@@ -178,6 +179,23 @@ mod tests {
         assert_eq!(
             measure_card_width(CardShape::Square, 1100., Shell::Desktop),
             (1100. - 3. * 16.) / 4.
+        );
+    }
+
+    #[test]
+    fn a_video_card_shows_the_image_field_of_a_page_video() {
+        let options = CardOptions {
+            user_id: None,
+            subtitle: None,
+            is_explicit_shown: false,
+        };
+        let video = json!({ "_itemType": "VIDEO", "id": 537154263, "type": "Other",
+            "title": "The Dark Forest (Visualiser Video)",
+            "image": "ddb5ed6d-d21e-464d-9cf3-677a102d6082" });
+        let content = card_content(&video, Some("VIDEO_LIST"), &options);
+        assert_eq!(
+            content.image.as_deref(),
+            Some("https://resources.tidal.com/images/ddb5ed6d/d21e/464d/9cf3/677a102d6082/640x640.jpg")
         );
     }
 
