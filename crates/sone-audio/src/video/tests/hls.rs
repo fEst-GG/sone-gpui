@@ -114,12 +114,9 @@ pub(crate) fn serve_hls_fixture(root: &Path) -> Option<String> {
     Some(format!("http://127.0.0.1:{port}/master.m3u8"))
 }
 
-#[test]
-fn an_hls_video_keeps_one_picture_branch_across_variant_switches() {
+fn play_hls_fixture(start_bitrate: Option<u32>) -> Option<(usize, Vec<u32>)> {
     let dir = tempfile::tempdir().unwrap();
-    let Some(uri) = serve_hls_fixture(dir.path()) else {
-        return;
-    };
+    let uri = serve_hls_fixture(dir.path())?;
 
     let (end_sender, end_receiver) = mpsc::channel();
     let sink = Arc::new(FakeVideoSink {
@@ -128,6 +125,19 @@ fn an_hls_video_keeps_one_picture_branch_across_variant_switches() {
     });
     let pipeline = gst::Pipeline::new();
     let decodebin = make_video_decodebin(&uri).unwrap();
+    if let Some(start_bitrate) = start_bitrate {
+        decodebin
+            .downcast_ref::<gst::Bin>()
+            .unwrap()
+            .connect_deep_element_added(move |_, _, element| {
+                if element
+                    .factory()
+                    .is_some_and(|factory| factory.name() == "hlsdemux2")
+                {
+                    element.set_property("start-bitrate", start_bitrate);
+                }
+            });
+    }
     let audio_sink = gst::ElementFactory::make("fakesink")
         .property("sync", true)
         .build()
@@ -162,11 +172,35 @@ fn an_hls_video_keeps_one_picture_branch_across_variant_switches() {
     pipeline.set_state(gst::State::Null).unwrap();
 
     assert!(has_ended, "playback stopped early: {error:?}");
-    assert_eq!(video_pad_count.load(Ordering::SeqCst), 1);
-    let frames = sink.frames.lock().unwrap();
-    let widths: Vec<u32> = frames.iter().map(|frame| frame.width).collect();
+    let widths: Vec<u32> = sink
+        .frames
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|frame| frame.width)
+        .collect();
+    Some((video_pad_count.load(Ordering::SeqCst), widths))
+}
+
+#[test]
+fn an_hls_video_keeps_one_picture_branch_across_variant_switches() {
+    let Some((pad_count, widths)) = play_hls_fixture(Some(1)) else {
+        return;
+    };
+
     let (top_width, _) = VARIANT_SIZES[VARIANT_SIZES.len() - 1];
+    assert_eq!(pad_count, 1);
     assert!(widths.contains(&VARIANT_SIZES[0].0), "{widths:?}");
     assert_eq!(widths.last(), Some(&top_width));
-    assert!(frames.len() as u32 >= FRAME_RATE * DURATION_SECS / 2);
+    assert!(widths.len() as u32 >= FRAME_RATE * DURATION_SECS / 2);
+}
+
+#[test]
+fn an_hls_video_starts_on_its_top_variant() {
+    let Some((_, widths)) = play_hls_fixture(None) else {
+        return;
+    };
+
+    let (top_width, _) = VARIANT_SIZES[VARIANT_SIZES.len() - 1];
+    assert_eq!(widths.first(), Some(&top_width), "{widths:?}");
 }

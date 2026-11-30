@@ -37,6 +37,9 @@ pub(crate) fn make_video_decodebin(uri: &str) -> Result<gst::Element, String> {
         let Some(factory) = element.factory() else {
             return;
         };
+        if factory.name() == "hlsdemux2" {
+            element.set_property("start-bitrate", u32::MAX);
+        }
         let class = factory.metadata(gst::ELEMENT_METADATA_KLASS).unwrap_or("");
         if ["Demuxer", "Decoder", "Source"]
             .iter()
