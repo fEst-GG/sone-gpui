@@ -6,11 +6,12 @@ Application id `io.github.fEst-GG.sone`, binary `sone-gpui`, package name `sone-
 | --- | --- |
 | `install.sh` | Installs the binary, desktop entry, metainfo, and icons under `DESTDIR` and `PREFIX` (default `/usr`) |
 | `validate.sh` | `desktop-file-validate` and `appstreamcli validate` for the files in `data/` |
-| `aur/` | `sone-native-bin` (also built by CI into the pacman package) and `sone-native-git` PKGBUILDs with `.SRCINFO`; `update-bin.sh VERSION` fills in the checksum from a published release |
+| `aur/` | `sone-native-bin` (also built by CI into the pacman package) and `sone-native-git` PKGBUILDs with `.SRCINFO`; `update-bin.sh VERSION` fills in the checksums from a published release |
+| `arch/` | `package.sh` builds the tarball and the pacman package inside an Arch Linux container; `fetch-rootfs.sh` downloads the Arch Linux ARM root filesystem and verifies its signature |
 | `appimage/` | `build.sh` assembles the AppDir and runs `appimagetool`; `AppRun`, the GStreamer plugin list, and the library exclude list |
 | `crates/sone-gpui/Cargo.toml` | `[package.metadata.deb]` for `cargo-deb` and `[package.metadata.generate-rpm]` for `cargo-generate-rpm` |
 
-CI: `.github/workflows/package.yml` builds every format, and its `arch` job also builds the pacman package from `aur/sone-native-bin/PKGBUILD` with the tarball it just made; `release.yml` runs it for a `v*` tag, writes `SHA256SUMS`, and creates the release with every file; `packaging-check.yml` runs it for pull requests that touch packaging files.
+CI: `.github/workflows/package.yml` builds every format for x86_64 and aarch64, each on a runner of its own architecture; its `arch` job also builds the pacman package from `aur/sone-native-bin/PKGBUILD` with the tarball it just made, in the `archlinux` image on x86_64 and in an image imported from the Arch Linux ARM root filesystem on aarch64; `release.yml` runs it for a `v*` tag, writes `SHA256SUMS`, and creates the release with every file; `packaging-check.yml` runs it for pull requests that touch packaging files.
 
 ## Installed files
 
@@ -45,5 +46,5 @@ The AppImage bundles the binary, GStreamer core, the plugins listed in `appimage
 - GStreamer plugins are bundled because a plugin only loads against the exact GStreamer core it was built with; mixing the bundled core with host plugins (or the reverse) fails on any host whose version differs from the build host's. `AppRun` points `GST_PLUGIN_SYSTEM_PATH_1_0` at the bundled directory so host plugins are never scanned, and keeps the registry in `~/.cache/sone`.
 - Not bundled: glibc and `libstdc++`/`libgcc_s` (the build host's are older than the host's, and a driver loads against the host copies), the GPU stack (`libvulkan`, `libEGL`, `libGL*`, `libdrm`, `libgbm`, `libnvidia*`), Wayland, ALSA/PulseAudio/PipeWire/JACK client libraries (they must match the host's sound server and plugin configuration), `libsystemd`, `libudev`, and fontconfig/freetype/harfbuzz (they must match the host's font configuration). The AppImage needs the host's Vulkan loader, Wayland client library, and an audio stack.
 - Libraries are found through `RUNPATH` (`$ORIGIN`), not `LD_LIBRARY_PATH`, so programs the app starts (browser for links) do not load bundled libraries.
-- Built on Ubuntu 22.04 (glibc 2.35, GStreamer 1.20); it runs on distributions with an equal or newer glibc. `AppRun` points `SSL_CERT_FILE` at the host's CA bundle.
+- Built on Ubuntu 22.04 (glibc 2.35, GStreamer 1.20) for each architecture; it runs on distributions with an equal or newer glibc. `AppRun` points `SSL_CERT_FILE` at the host's CA bundle.
 - No FUSE needed to build; running an AppImage needs FUSE 2 or `--appimage-extract-and-run`.

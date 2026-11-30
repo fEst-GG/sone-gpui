@@ -153,6 +153,7 @@
         <p>Packages for more distributions</p>
         <ul>
           <li>Packages for Debian and Ubuntu, Fedora, and Arch Linux join the AppImage</li>
+          <li>Every package is also built for aarch64</li>
         </ul>
       </description>
     </release>

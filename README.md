@@ -138,7 +138,7 @@ GPU memory, as `nvidia-smi` reports it: Tauri 21–23 MB, native 104 MB, and 136
 
 ## Installing
 
-Each [GitHub release](https://github.com/fEst-GG/sone-gpui/releases) carries an x86_64 package for each of the formats below and a `SHA256SUMS` file.
+Each [GitHub release](https://github.com/fEst-GG/sone-gpui/releases) carries packages for x86_64 and aarch64 (arm64) in each of the formats below and a `SHA256SUMS` file.
 
 ### Debian and Ubuntu
 
@@ -148,6 +148,8 @@ The package is built on Ubuntu 22.04 and installs on Ubuntu 22.04 or newer and D
 sudo apt install ./sone-native_<version>-1_amd64.deb
 ```
 
+On aarch64 the file is `sone-native_<version>-1_arm64.deb`.
+
 ### Fedora
 
 The package uses Fedora package names for its dependencies and is built on the current Fedora release.
@@ -156,11 +158,15 @@ The package uses Fedora package names for its dependencies and is built on the c
 sudo dnf install ./sone-native-<version>-1.x86_64.rpm
 ```
 
+On aarch64 the file is `sone-native-<version>-1.aarch64.rpm`.
+
 ### Arch Linux
 
 ```bash
 sudo pacman -U ./sone-native-bin-<version>-1-x86_64.pkg.tar.zst
 ```
+
+On aarch64 the file is `sone-native-bin-<version>-1-aarch64.pkg.tar.zst`; it targets Arch Linux ARM.
 
 ### AppImage
 
@@ -170,6 +176,8 @@ The AppImage runs on distributions with glibc 2.35 or newer. It uses the host's 
 chmod +x sone-gpui-<version>-x86_64.AppImage
 ./sone-gpui-<version>-x86_64.AppImage
 ```
+
+On aarch64 the file is `sone-gpui-<version>-aarch64.AppImage`.
 
 The binary is `sone-gpui`; the application id is `io.github.fEst-GG.sone`; settings and data live in `~/.config/sone` and `~/.local/share/sone`.
 
