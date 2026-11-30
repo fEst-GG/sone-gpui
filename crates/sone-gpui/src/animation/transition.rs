@@ -36,7 +36,7 @@ impl Timing {
 pub struct Transition {
     from: f32,
     to: f32,
-    started_at: Instant,
+    started_at: Option<Instant>,
     timing: Timing,
     base_duration: Duration,
     curve: Curve,
@@ -47,7 +47,7 @@ impl Transition {
         Self {
             from: value,
             to: value,
-            started_at: Instant::now(),
+            started_at: None,
             timing: Timing {
                 delay: Duration::ZERO,
                 duration: base_duration,
@@ -58,10 +58,14 @@ impl Transition {
         }
     }
 
+    fn elapsed(&self, now: Instant) -> Duration {
+        self.started_at.map_or(self.timing.length(), |started_at| {
+            now.saturating_duration_since(started_at)
+        })
+    }
+
     pub fn value(&self, now: Instant) -> f32 {
-        let progress = self
-            .timing
-            .progress(now.saturating_duration_since(self.started_at));
+        let progress = self.timing.progress(self.elapsed(now));
         self.from + (self.to - self.from) * progress
     }
 
@@ -70,8 +74,7 @@ impl Transition {
     }
 
     pub fn is_running(&self, now: Instant) -> bool {
-        now.saturating_duration_since(self.started_at) < self.timing.length()
-            && self.from != self.to
+        self.elapsed(now) < self.timing.length() && self.from != self.to
     }
 
     pub fn retarget(&mut self, to: f32, motion: Motion, now: Instant) {
@@ -98,13 +101,13 @@ impl Transition {
     pub fn jump_to(&mut self, value: f32, now: Instant) {
         self.from = value;
         self.to = value;
-        self.started_at = now;
+        self.started_at = Some(now);
     }
 
     fn start(&mut self, to: f32, timing: Timing, now: Instant) {
         self.from = self.value(now);
         self.to = to;
-        self.started_at = now;
+        self.started_at = Some(now);
         self.timing = timing;
     }
 }
