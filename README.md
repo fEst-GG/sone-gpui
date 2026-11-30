@@ -138,7 +138,31 @@ GPU memory, as `nvidia-smi` reports it: Tauri 21–23 MB, native 104 MB, and 136
 
 ## Installing
 
-Each [GitHub release](https://github.com/fEst-GG/sone-gpui/releases) carries an x86_64 AppImage and a `SHA256SUMS` file.
+Each [GitHub release](https://github.com/fEst-GG/sone-gpui/releases) carries an x86_64 package for each of the formats below and a `SHA256SUMS` file.
+
+### Debian and Ubuntu
+
+The package is built on Ubuntu 22.04 and installs on Ubuntu 22.04 or newer and Debian 12 or newer.
+
+```bash
+sudo apt install ./sone-native_<version>-1_amd64.deb
+```
+
+### Fedora
+
+The package uses Fedora package names for its dependencies and is built on the current Fedora release.
+
+```bash
+sudo dnf install ./sone-native-<version>-1.x86_64.rpm
+```
+
+### Arch Linux
+
+```bash
+sudo pacman -U ./sone-native-bin-<version>-1-x86_64.pkg.tar.zst
+```
+
+### AppImage
 
 The AppImage runs on distributions with glibc 2.35 or newer. It uses the host's Vulkan loader, Wayland client library and audio stack. Running it needs FUSE 2, or `--appimage-extract-and-run` without it.
 

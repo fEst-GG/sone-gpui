@@ -6,11 +6,11 @@ Application id `io.github.fEst-GG.sone`, binary `sone-gpui`, package name `sone-
 | --- | --- |
 | `install.sh` | Installs the binary, desktop entry, metainfo, and icons under `DESTDIR` and `PREFIX` (default `/usr`) |
 | `validate.sh` | `desktop-file-validate` and `appstreamcli validate` for the files in `data/` |
-| `aur/` | `sone-native-bin` and `sone-native-git` PKGBUILDs with `.SRCINFO`; `update-bin.sh VERSION` fills in the checksum from a published release |
+| `aur/` | `sone-native-bin` (also built by CI into the pacman package) and `sone-native-git` PKGBUILDs with `.SRCINFO`; `update-bin.sh VERSION` fills in the checksum from a published release |
 | `appimage/` | `build.sh` assembles the AppDir and runs `appimagetool`; `AppRun`, the GStreamer plugin list, and the library exclude list |
 | `crates/sone-gpui/Cargo.toml` | `[package.metadata.deb]` for `cargo-deb` and `[package.metadata.generate-rpm]` for `cargo-generate-rpm` |
 
-CI: `.github/workflows/package.yml` builds every format; `release.yml` builds only the AppImage (through the `appimage-only` input) for a `v*` tag, writes `SHA256SUMS`, and creates the release; `packaging-check.yml` runs it for pull requests that touch packaging files.
+CI: `.github/workflows/package.yml` builds every format, and its `arch` job also builds the pacman package from `aur/sone-native-bin/PKGBUILD` with the tarball it just made; `release.yml` runs it for a `v*` tag, writes `SHA256SUMS`, and creates the release with every file; `packaging-check.yml` runs it for pull requests that touch packaging files.
 
 ## Installed files
 
