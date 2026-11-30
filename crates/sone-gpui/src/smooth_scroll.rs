@@ -84,6 +84,18 @@ impl SmoothScroll {
         self.animation.borrow_mut().is_running = false;
     }
 
+    fn clamp_offset(&self) {
+        let max = f32::from(self.handle.max_offset().y);
+        let offset = self.handle.offset();
+        let y = f32::from(offset.y).clamp(-max, 0.);
+        self.handle.set_offset(point(offset.x, px(y)));
+    }
+
+    fn defer_clamp(&self, cx: &mut App) {
+        let smooth = self.clone();
+        cx.defer(move |_| smooth.clamp_offset());
+    }
+
     fn advance(&self, now: Instant) -> bool {
         let mut animation = self.animation.borrow_mut();
         if !animation.is_running {
@@ -128,6 +140,8 @@ impl SmoothScroll {
                             if !smooth.can_scroll_by(delta) {
                                 if smooth.is_following(&smooth.animation.borrow()) {
                                     cx.stop_propagation();
+                                } else {
+                                    smooth.defer_clamp(cx);
                                 }
                                 return;
                             }
@@ -136,6 +150,7 @@ impl SmoothScroll {
                         }
                         ScrollDelta::Pixels(pixels) if pixels.y != px(0.) => {
                             if !smooth.can_scroll_by(f32::from(pixels.y)) {
+                                smooth.defer_clamp(cx);
                                 return;
                             }
                             smooth.jump_by(f32::from(pixels.y));

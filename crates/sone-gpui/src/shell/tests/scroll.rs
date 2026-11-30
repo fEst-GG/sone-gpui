@@ -1,5 +1,10 @@
+use std::cell::Cell;
+use std::rc::Rc;
+
 use fake_tidal::{FakeTidal, HeldReply};
-use gpui_kit::{point, px, Entity, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext};
+use gpui_kit::{
+    point, px, Entity, InputEvent, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext,
+};
 use serde_json::json;
 use sone_store::Favorite;
 use tidal_client::tidal_api::FavoriteKind;
@@ -268,4 +273,30 @@ fn a_scroll_after_the_restore_keeps_the_new_position(cx: &mut TestAppContext) {
     }
 
     assert_eq!(read_offset(&layout, cx), RESTORED_DISTANCE - 300.);
+}
+
+#[gpui_kit::test]
+fn a_wheel_notch_at_the_end_of_a_mix_leaves_the_offset_in_range(cx: &mut TestAppContext) {
+    let (_server, view) = serve_mix(cx);
+    let (layout, cx) = build_layout(cx);
+    visit(&layout, cx, &[view]);
+    wait_for_rows(&layout, cx);
+    let end = read_max_offset(&layout, cx);
+    scroll(cx, end);
+    draw_frames(cx);
+    let handle = layout.read_with(cx, |layout, cx| layout.current_scroll_handle(cx));
+
+    let notch = ScrollEvent {
+        position: point(px(700.), px(400.)),
+        delta: ScrollDelta::Lines(point(0., -3.)),
+        ..Default::default()
+    };
+    let offset = Rc::new(Cell::new(0.));
+    cx.update(|window, cx| {
+        window.dispatch_event(notch.to_platform_input(), cx);
+        let (handle, offset) = (handle.clone(), offset.clone());
+        cx.defer(move |_| offset.set(-f32::from(handle.offset().y)));
+    });
+
+    assert_eq!(offset.get(), end);
 }
