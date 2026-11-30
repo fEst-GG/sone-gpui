@@ -60,7 +60,7 @@ impl SmoothScroll {
         (base + delta).clamp(-max, 0.) != base.clamp(-max, 0.)
     }
 
-    fn scroll_by(&self, delta: f32, motion: Motion) {
+    fn scroll_by(&self, delta: f32, motion: Motion, now: Instant) {
         let max = f32::from(self.handle.max_offset().y);
         let mut animation = self.animation.borrow_mut();
         let current = f32::from(self.handle.offset().y);
@@ -68,7 +68,7 @@ impl SmoothScroll {
         animation.from = current;
         animation.target = (base + delta).clamp(-max, 0.);
         animation.last_offset = current;
-        animation.started_at = Instant::now();
+        animation.started_at = now;
         animation.timing = motion.timing(SCROLL_DURATION, Curve::Scroll);
         animation.is_running = true;
     }
@@ -81,7 +81,7 @@ impl SmoothScroll {
         self.animation.borrow_mut().is_running = false;
     }
 
-    fn advance(&self) -> bool {
+    fn advance(&self, now: Instant) -> bool {
         let mut animation = self.animation.borrow_mut();
         if !animation.is_running {
             return false;
@@ -93,7 +93,7 @@ impl SmoothScroll {
         }
         let max = f32::from(self.handle.max_offset().y);
         let target = animation.target.clamp(-max, 0.);
-        let elapsed = animation.started_at.elapsed();
+        let elapsed = now.saturating_duration_since(animation.started_at);
         let offset =
             animation.from + (target - animation.from) * animation.timing.progress(elapsed);
         self.handle
@@ -107,8 +107,8 @@ impl SmoothScroll {
         let smooth = self.clone();
         canvas(
             |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
-            move |_, hitbox, window, _| {
-                if smooth.advance() {
+            move |_, hitbox, window, cx| {
+                if smooth.advance(cx.background_executor().now()) {
                     window.request_animation_frame();
                 }
                 let view_id = window.current_view();
@@ -125,7 +125,8 @@ impl SmoothScroll {
                             if !smooth.can_scroll_by(delta) {
                                 return;
                             }
-                            smooth.scroll_by(delta, Motion::read(cx));
+                            let now = cx.background_executor().now();
+                            smooth.scroll_by(delta, Motion::read(cx), now);
                         }
                         ScrollDelta::Pixels(pixels) if pixels.y != px(0.) => {
                             if !smooth.can_scroll_by(f32::from(pixels.y)) {
@@ -155,7 +156,7 @@ mod tests {
     use gpui_kit::{
         div, point, px, size, AppContext, Context, Entity, InteractiveElement, IntoElement,
         ParentElement, Render, ScrollDelta, ScrollEvent, ScrollHandle, StatefulInteractiveElement,
-        StyleRefinement, Styled, TestAppContext, Window,
+        StyleRefinement, Styled, TestAppContext, VisualTestContext, Window,
     };
 
     use super::{SmoothScroll, NOTCH_DISTANCE_PX, SCROLL_DURATION};
@@ -232,8 +233,9 @@ mod tests {
         assert_eq!(counts[1], previous_counts[1]);
     }
 
-    #[gpui_kit::test]
-    fn a_wheel_notch_sets_the_scaled_target(cx: &mut TestAppContext) {
+    fn open_scroller(
+        cx: &mut TestAppContext,
+    ) -> (ScrollHandle, SmoothScroll, &mut VisualTestContext) {
         let handle = ScrollHandle::new();
         let smooth = SmoothScroll::new(&handle);
         let view_smooth = smooth.clone();
@@ -248,16 +250,46 @@ mod tests {
         });
         cx.simulate_resize(size(px(800.), px(600.)));
         cx.update(|window, cx| window.draw(cx).clear(cx));
+        (handle, smooth, cx)
+    }
 
+    fn send_wheel_notch(cx: &mut VisualTestContext) {
         cx.simulate_event(ScrollEvent {
             position: point(px(400.), px(300.)),
             delta: ScrollDelta::Lines(point(0., -3.)),
             ..Default::default()
         });
+    }
+
+    fn draw_next_frame(cx: &mut VisualTestContext) {
+        cx.update(|window, cx| {
+            window.simulate_next_frame(cx);
+            window.draw(cx).clear(cx);
+        });
+    }
+
+    #[gpui_kit::test]
+    fn a_wheel_notch_sets_the_scaled_target(cx: &mut TestAppContext) {
+        let (_, smooth, cx) = open_scroller(cx);
+
+        send_wheel_notch(cx);
 
         let animation = smooth.animation.borrow();
         assert!(animation.is_running);
         assert_eq!(animation.target, -NOTCH_DISTANCE_PX);
+    }
+
+    #[gpui_kit::test]
+    fn a_wheel_notch_eases_on_the_executor_clock(cx: &mut TestAppContext) {
+        let (handle, _, cx) = open_scroller(cx);
+
+        send_wheel_notch(cx);
+        draw_next_frame(cx);
+        assert_eq!(handle.offset().y, px(0.));
+
+        cx.executor().advance_clock(SCROLL_DURATION);
+        draw_next_frame(cx);
+        assert_eq!(handle.offset().y, px(-NOTCH_DISTANCE_PX));
     }
 
     #[test]
