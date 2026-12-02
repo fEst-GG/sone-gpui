@@ -1673,13 +1673,18 @@ fn spawn_alsa_writer(
 
             // A restart at the same rate keeps the DAC locked, so the silence queued while waiting
             // for the lock can be dropped. The pre-roll's silence is meant to be played.
-            fn settle_dac(gate: &mut RateChangeGate, pcm: &alsa::PCM, fmt: &PcmFormat, silence_buf: &[u8], stop: &AtomicBool, check: impl Fn() -> Result<(), WaitInterruption>, mut history: Option<&mut ReplayBuffer>) -> Result<(), WaitInterruption> {
+            fn settle_dac(gate: &mut RateChangeGate, pcm: &alsa::PCM, fmt: &PcmFormat, silence_buf: &[u8], stop: &AtomicBool, check: impl Fn() -> Result<(), WaitInterruption>, is_video: bool) -> Result<(), WaitInterruption> {
+                // Waiting would put a video's sound behind its picture.
+                if is_video {
+                    gate.cancel();
+                    return Ok(());
+                }
                 if let Some(clock_gate) = gate.clock_gate() {
                     let mut has_written_silence = false;
                     clock_gate.wait(|| pcm.state() == alsa::pcm::State::Running, || {
                         check()?;
                         has_written_silence = true;
-                        match write_silence(pcm, silence_buf, stop, history.as_deref_mut()) {
+                        match write_silence(pcm, silence_buf, stop, None) {
                             Ok(()) => {
                                 // Otherwise the stream starts only once the whole ring is full.
                                 if pcm.state() == alsa::pcm::State::Prepared { pcm.start().ok(); }
@@ -1694,17 +1699,12 @@ fn spawn_alsa_writer(
                         pcm.prepare().ok();
                     }
                 }
-                // A pre-roll would put a video's sound behind its picture.
-                if history.is_some() {
-                    gate.cancel_pre_roll();
-                    return Ok(());
-                }
                 let frame_size = (fmt.channels * fmt.bytes_per_sample) as usize;
                 let chunk_frames = (silence_buf.len() / frame_size.max(1)) as u64;
                 gate.write_pre_roll(chunk_frames, |frames| {
                     check()?;
                     let zeros = &silence_buf[..frames as usize * frame_size];
-                    match write_bytes(pcm, zeros, fmt, &AtomicU64::new(0), silence_buf, stop, history.as_deref_mut()) {
+                    match write_bytes(pcm, zeros, fmt, &AtomicU64::new(0), silence_buf, stop, None) {
                         Ok(()) => Ok(()),
                         Err(WRITE_STOPPED) => Err(WaitInterruption::Stopped),
                         Err(_) => Err(WaitInterruption::Fault),
@@ -1883,7 +1883,7 @@ fn spawn_alsa_writer(
                         {
                             let generation = chunk.generation;
                             let check = || check_interruption(&stop, &paused, &is_seek_pending, &writer_gen, generation);
-                            match settle_dac(&mut rate_gate, &pcm, &current_fmt, &silence_buf, &stop, check, video_replay.as_mut().map(|replay| &mut replay.history)) {
+                            match settle_dac(&mut rate_gate, &pcm, &current_fmt, &silence_buf, &stop, check, video_replay.is_some()) {
                                 Ok(()) => {}
                                 Err(WaitInterruption::Stopped) => break 'main,
                                 Err(WaitInterruption::StaleChunk) => continue,
@@ -2091,7 +2091,7 @@ fn spawn_alsa_writer(
                                     {
                                         let generation = chunk.generation;
                                         let check = || check_interruption(&stop, &paused, &is_seek_pending, &writer_gen, generation);
-                                        match settle_dac(&mut rate_gate, &pcm, &current_fmt, &silence_buf, &stop, check, video_replay.as_mut().map(|replay| &mut replay.history)) {
+                                        match settle_dac(&mut rate_gate, &pcm, &current_fmt, &silence_buf, &stop, check, video_replay.is_some()) {
                                             Ok(()) => {}
                                             Err(WaitInterruption::Stopped) => break 'main,
                                             Err(WaitInterruption::StaleChunk) => continue,

@@ -191,10 +191,7 @@ fn render_pre_roll_row(
                         .text_size(px(11.))
                         .line_height(px(15.))
                         .text_color(theme.text_muted)
-                        .child(
-                            "Silence before playback after a sample-rate change, \
-                             for DACs that cut off the start",
-                        ),
+                        .child("For DACs that cut off a track's start"),
                 ),
         )
         .child(

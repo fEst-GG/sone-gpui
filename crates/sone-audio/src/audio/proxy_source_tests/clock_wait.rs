@@ -316,3 +316,20 @@ fn a_pause_during_the_clock_wait_keeps_the_held_audio() {
         "the held audio was written twice"
     );
 }
+
+#[test]
+fn a_video_is_written_without_waiting_on_the_clock() {
+    let probe = FakeClockProbe::default();
+    let state = WriterState::default();
+    state.is_video_active.store(true, Ordering::Release);
+    let (tx, handle, ..) = spawn_gated_writer(Some(&probe), &state);
+
+    tx.send(make_data_command(48_000)).unwrap();
+
+    assert!(
+        wait_for(TEST_LIMIT, || count_written_frames(&state) == 1),
+        "a video's sound waited on the clock"
+    );
+    assert_eq!(probe.read_count.load(Ordering::Acquire), 0);
+    stop_writer(tx, handle, &state);
+}

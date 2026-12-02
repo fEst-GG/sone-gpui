@@ -123,6 +123,10 @@ impl ClockLockGate {
         self.resync = Some(ClockResync::default());
     }
 
+    pub(crate) fn cancel(&mut self) {
+        self.resync = None;
+    }
+
     pub(crate) fn wait<E>(
         &mut self,
         is_streaming: impl Fn() -> bool,

@@ -38,7 +38,10 @@ impl RateChangeGate {
         self.clock_gate.as_mut()
     }
 
-    pub(crate) fn cancel_pre_roll(&mut self) {
+    pub(crate) fn cancel(&mut self) {
+        if let Some(clock_gate) = self.clock_gate.as_mut() {
+            clock_gate.cancel();
+        }
         self.pre_roll_frames = 0;
     }
 
