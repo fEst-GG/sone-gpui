@@ -1,9 +1,11 @@
 #[cfg(target_os = "linux")]
-use crate::clock_lock::{ClockLockGate, ClockLockProbe, SyncStatusControl};
+use crate::clock_lock::{ClockLockProbe, SyncStatusControl};
 use crate::close_flag::{CurrentCloseFlag, PipelineCloseFlag};
 #[cfg(target_os = "linux")]
 use crate::device_reservation::{retry_while_busy, DeviceReservation};
 use crate::local_media::{is_local_uri, LocalMedia, MediaOpener};
+#[cfg(target_os = "linux")]
+use crate::rate_change::RateChangeGate;
 use crate::replay::{sync_video_replay, PendingReplay, ReplayBuffer, VideoReplay};
 use crate::signal_path::SignalPathTracker;
 use crate::track_end::TrackEndClaim;
@@ -1277,6 +1279,7 @@ fn spawn_alsa_writer(
     device: &str,
     reservation: Option<DeviceReservation>,
     clock_probe: Option<Box<dyn ClockLockProbe>>,
+    pre_roll_millis: Arc<AtomicU32>,
     initial_format: &PcmFormat,
     event_sink: Arc<dyn EventSink>,
     tearing_down: CurrentCloseFlag,
@@ -1378,7 +1381,7 @@ fn spawn_alsa_writer(
             let sp = signal_path_thread;
             let mut pcm = pcm; // rebind as mutable for format-change reopen
             let mut current_fmt = initial_format;
-            let mut clock_gate = clock_probe.map(ClockLockGate::new);
+            let mut rate_gate = RateChangeGate::new(clock_probe, pre_roll_millis, current_fmt.sample_rate);
             let mut held_chunk: Option<AudioChunk> = None;
             let period_duration = std::time::Duration::from_millis(50);
 
@@ -1594,15 +1597,15 @@ fn spawn_alsa_writer(
                 sr: &AtomicU32,
                 sbuf: &mut Vec<u8>,
                 bit_perfect: bool,
-                clock_gate: Option<&mut ClockLockGate>,
+                rate_gate: &mut RateChangeGate,
             ) -> Result<(alsa::PCM, PcmFormat), String> {
                 let pcm = alsa::PCM::new(device, alsa::Direction::Playback, false)
                     .map_err(|e| format!("Failed to reopen ALSA device: {e}"))?;
                 let negotiated = configure_alsa_hwparams(&pcm, fmt, bit_perfect)?;
                 pcm.prepare().map_err(|e| format!("pcm.prepare: {e}"))?;
                 let previous_rate = sr.swap(negotiated.sample_rate, Ordering::Relaxed);
-                if let Some(gate) = clock_gate.filter(|_| previous_rate != negotiated.sample_rate) {
-                    gate.arm();
+                if previous_rate != negotiated.sample_rate {
+                    rate_gate.arm(negotiated.sample_rate);
                 }
                 let silence_frames = (negotiated.sample_rate as usize * 50) / 1000;
                 *sbuf = vec![0u8; silence_frames * negotiated.channels as usize * negotiated.bytes_per_sample as usize];
@@ -1661,30 +1664,52 @@ fn spawn_alsa_writer(
 
             enum WaitInterruption { Stopped, StaleChunk, Paused, Fault }
 
+            fn check_interruption(stop: &AtomicBool, paused: &AtomicBool, is_seek_pending: &AtomicBool, writer_gen: &AtomicU64, generation: u64) -> Result<(), WaitInterruption> {
+                if stop.load(Ordering::Acquire) { return Err(WaitInterruption::Stopped); }
+                if generation < writer_gen.load(Ordering::Acquire) || is_seek_pending.load(Ordering::Acquire) { return Err(WaitInterruption::StaleChunk); }
+                if paused.load(Ordering::Acquire) { return Err(WaitInterruption::Paused); }
+                Ok(())
+            }
+
             // A restart at the same rate keeps the DAC locked, so the silence queued while waiting
-            // can be dropped.
-            fn wait_for_clock(gate: &mut ClockLockGate, pcm: &alsa::PCM, silence_buf: &[u8], stop: &AtomicBool, paused: &AtomicBool, is_stale: impl Fn() -> bool, mut history: Option<&mut ReplayBuffer>) -> Result<(), WaitInterruption> {
-                let mut has_written_silence = false;
-                gate.wait(|| pcm.state() == alsa::pcm::State::Running, || {
-                    if stop.load(Ordering::Acquire) { return Err(WaitInterruption::Stopped); }
-                    if is_stale() { return Err(WaitInterruption::StaleChunk); }
-                    if paused.load(Ordering::Acquire) { return Err(WaitInterruption::Paused); }
-                    has_written_silence = true;
-                    match write_silence(pcm, silence_buf, stop, history.as_deref_mut()) {
-                        Ok(()) => {
-                            // Otherwise the stream starts only once the whole ring is full.
-                            if pcm.state() == alsa::pcm::State::Prepared { pcm.start().ok(); }
-                            Ok(())
+            // for the lock can be dropped. The pre-roll's silence is meant to be played.
+            fn settle_dac(gate: &mut RateChangeGate, pcm: &alsa::PCM, fmt: &PcmFormat, silence_buf: &[u8], stop: &AtomicBool, check: impl Fn() -> Result<(), WaitInterruption>, mut history: Option<&mut ReplayBuffer>) -> Result<(), WaitInterruption> {
+                if let Some(clock_gate) = gate.clock_gate() {
+                    let mut has_written_silence = false;
+                    clock_gate.wait(|| pcm.state() == alsa::pcm::State::Running, || {
+                        check()?;
+                        has_written_silence = true;
+                        match write_silence(pcm, silence_buf, stop, history.as_deref_mut()) {
+                            Ok(()) => {
+                                // Otherwise the stream starts only once the whole ring is full.
+                                if pcm.state() == alsa::pcm::State::Prepared { pcm.start().ok(); }
+                                Ok(())
+                            }
+                            Err(WRITE_STOPPED) => Err(WaitInterruption::Stopped),
+                            Err(_) => Err(WaitInterruption::Fault),
                         }
+                    })?;
+                    if has_written_silence {
+                        pcm.drop().ok();
+                        pcm.prepare().ok();
+                    }
+                }
+                // A pre-roll would put a video's sound behind its picture.
+                if history.is_some() {
+                    gate.cancel_pre_roll();
+                    return Ok(());
+                }
+                let frame_size = (fmt.channels * fmt.bytes_per_sample) as usize;
+                let chunk_frames = (silence_buf.len() / frame_size.max(1)) as u64;
+                gate.write_pre_roll(chunk_frames, |frames| {
+                    check()?;
+                    let zeros = &silence_buf[..frames as usize * frame_size];
+                    match write_bytes(pcm, zeros, fmt, &AtomicU64::new(0), silence_buf, stop, history.as_deref_mut()) {
+                        Ok(()) => Ok(()),
                         Err(WRITE_STOPPED) => Err(WaitInterruption::Stopped),
                         Err(_) => Err(WaitInterruption::Fault),
                     }
-                })?;
-                if has_written_silence {
-                    pcm.drop().ok();
-                    pcm.prepare().ok();
-                }
-                Ok(())
+                })
             }
 
             // A video's picture freezes the moment it pauses. Without a hardware pause the
@@ -1827,7 +1852,7 @@ fn spawn_alsa_writer(
                             if let Some(replay) = video_replay.as_mut() {
                                 *replay = VideoReplay::default();
                             }
-                            match reopen_alsa(&device, &chunk.format, &current_sample_rate, &mut silence_buf, bit_perfect, clock_gate.as_mut()) {
+                            match reopen_alsa(&device, &chunk.format, &current_sample_rate, &mut silence_buf, bit_perfect, &mut rate_gate) {
                                 Ok((new_pcm, negotiated)) => {
                                     pcm = new_pcm;
                                     if negotiated.gst_format != chunk.format.gst_format
@@ -1855,10 +1880,10 @@ fn spawn_alsa_writer(
                                 }
                             }
                         }
-                        if let Some(gate) = clock_gate.as_mut() {
+                        {
                             let generation = chunk.generation;
-                            let is_stale = || generation < writer_gen.load(Ordering::Acquire) || is_seek_pending.load(Ordering::Acquire);
-                            match wait_for_clock(gate, &pcm, &silence_buf, &stop, &paused, is_stale, video_replay.as_mut().map(|replay| &mut replay.history)) {
+                            let check = || check_interruption(&stop, &paused, &is_seek_pending, &writer_gen, generation);
+                            match settle_dac(&mut rate_gate, &pcm, &current_fmt, &silence_buf, &stop, check, video_replay.as_mut().map(|replay| &mut replay.history)) {
                                 Ok(()) => {}
                                 Err(WaitInterruption::Stopped) => break 'main,
                                 Err(WaitInterruption::StaleChunk) => continue,
@@ -1896,7 +1921,7 @@ fn spawn_alsa_writer(
                             if let Some(replay) = video_replay.as_mut() {
                                 *replay = VideoReplay::default();
                             }
-                            match reopen_alsa(&device, &new_fmt, &current_sample_rate, &mut silence_buf, bit_perfect, clock_gate.as_mut()) {
+                            match reopen_alsa(&device, &new_fmt, &current_sample_rate, &mut silence_buf, bit_perfect, &mut rate_gate) {
                                 Ok((new_pcm, negotiated)) => {
                                     pcm = new_pcm;
                                     // Format fallback is allowed here (handled below); a
@@ -2031,7 +2056,7 @@ fn spawn_alsa_writer(
                                         if let Some(replay) = video_replay.as_mut() {
                                             *replay = VideoReplay::default();
                                         }
-                                        match reopen_alsa(&device, &chunk.format, &current_sample_rate, &mut silence_buf, bit_perfect, clock_gate.as_mut()) {
+                                        match reopen_alsa(&device, &chunk.format, &current_sample_rate, &mut silence_buf, bit_perfect, &mut rate_gate) {
                                             Ok((new_pcm, negotiated)) => {
                                                 pcm = new_pcm;
                                                 if negotiated.gst_format != chunk.format.gst_format
@@ -2063,10 +2088,10 @@ fn spawn_alsa_writer(
                                         pcm.drop().ok();
                                         pcm.prepare().ok();
                                     }
-                                    if let Some(gate) = clock_gate.as_mut() {
+                                    {
                                         let generation = chunk.generation;
-                                        let is_stale = || generation < writer_gen.load(Ordering::Acquire) || is_seek_pending.load(Ordering::Acquire);
-                                        match wait_for_clock(gate, &pcm, &silence_buf, &stop, &paused, is_stale, video_replay.as_mut().map(|replay| &mut replay.history)) {
+                                        let check = || check_interruption(&stop, &paused, &is_seek_pending, &writer_gen, generation);
+                                        match settle_dac(&mut rate_gate, &pcm, &current_fmt, &silence_buf, &stop, check, video_replay.as_mut().map(|replay| &mut replay.history)) {
                                             Ok(()) => {}
                                             Err(WaitInterruption::Stopped) => break 'main,
                                             Err(WaitInterruption::StaleChunk) => continue,
@@ -2117,7 +2142,7 @@ fn spawn_alsa_writer(
                                         if let Some(replay) = video_replay.as_mut() {
                                             *replay = VideoReplay::default();
                                         }
-                                        match reopen_alsa(&device, &new_fmt, &current_sample_rate, &mut silence_buf, bit_perfect, clock_gate.as_mut()) {
+                                        match reopen_alsa(&device, &new_fmt, &current_sample_rate, &mut silence_buf, bit_perfect, &mut rate_gate) {
                                             Ok((new_pcm, negotiated)) => {
                                                 pcm = new_pcm;
                                                 if negotiated.channels != requested.channels {
@@ -2398,6 +2423,7 @@ pub struct AudioPlayer {
     /// Latest exclusive ALSA device set via `SetExclusiveMode`. Mirrored from
     /// the audio thread so the pipeline probe can read it without messaging.
     exclusive_device: Arc<Mutex<Option<String>>>,
+    dac_pre_roll_millis: Arc<AtomicU32>,
     decoded_caps_cell: Arc<Mutex<Option<crate::pipeline_probe::PadCaps>>>,
     output_caps_cell: Arc<Mutex<Option<crate::pipeline_probe::PadCaps>>>,
     local_media: LocalMedia,
@@ -2416,6 +2442,9 @@ impl AudioPlayer {
         let cmd_tx_worker = cmd_tx.clone();
         let exclusive_device: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
         let exclusive_device_thread = exclusive_device.clone();
+        let dac_pre_roll_millis = Arc::new(AtomicU32::new(0));
+        #[cfg(target_os = "linux")]
+        let dac_pre_roll_millis_thread = Arc::clone(&dac_pre_roll_millis);
         let decoded_caps_cell: Arc<Mutex<Option<crate::pipeline_probe::PadCaps>>> =
             Arc::new(Mutex::new(None));
         let output_caps_cell: Arc<Mutex<Option<crate::pipeline_probe::PadCaps>>> =
@@ -2774,6 +2803,7 @@ impl AudioPlayer {
                                             SyncStatusControl::open(dev).map(|control| {
                                                 Box::new(control) as Box<dyn ClockLockProbe>
                                             }),
+                                            Arc::clone(&dac_pre_roll_millis_thread),
                                             &default_fmt,
                                             event_sink.clone(),
                                             tearing_down.clone(),
@@ -4217,6 +4247,7 @@ impl AudioPlayer {
         Self {
             cmd_tx,
             exclusive_device,
+            dac_pre_roll_millis,
             decoded_caps_cell,
             output_caps_cell,
             local_media: shared_local_media,
@@ -4321,6 +4352,11 @@ impl AudioPlayer {
     }
     pub fn set_bit_perfect(&self, enabled: bool) -> Result<(), String> {
         self.post_cmd(|reply| AudioCommand::SetBitPerfect { enabled, reply })
+    }
+    pub fn set_dac_pre_roll(&self, pre_roll: std::time::Duration) {
+        let pre_roll_millis = u32::try_from(pre_roll.as_millis()).unwrap_or(u32::MAX);
+        self.dac_pre_roll_millis
+            .store(pre_roll_millis, Ordering::Relaxed);
     }
     pub fn set_proxy_settings(&self, settings: sone_net::ProxySettings) {
         self.send_cmd(|reply| AudioCommand::SetProxySettings { settings, reply });
@@ -4931,6 +4967,8 @@ mod proxy_source_tests {
     #[cfg(target_os = "linux")]
     mod exclusive_writer;
     mod local_tracks;
+    #[cfg(target_os = "linux")]
+    mod pre_roll;
     #[cfg(target_os = "linux")]
     mod video_streams;
 
@@ -5634,7 +5672,8 @@ mod proxy_source_tests {
         tearing_down: CurrentCloseFlag,
         track_end: TrackEndClaim,
     ) -> AlsaWriterParts {
-        spawn_null_writer_with(
+        spawn_test_writer(
+            "null",
             reservation,
             None,
             &WriterState::default(),
@@ -5652,10 +5691,13 @@ mod proxy_source_tests {
         paused: Arc<AtomicBool>,
         is_seek_pending: Arc<AtomicBool>,
         stop: Arc<AtomicBool>,
+        pre_roll_millis: Arc<AtomicU32>,
+        is_video_active: Arc<AtomicBool>,
     }
 
     #[cfg(target_os = "linux")]
-    fn spawn_null_writer_with(
+    fn spawn_test_writer(
+        device: &str,
         reservation: Option<DeviceReservation>,
         clock_probe: Option<Box<dyn ClockLockProbe>>,
         state: &WriterState,
@@ -5670,9 +5712,10 @@ mod proxy_source_tests {
             bytes_per_sample: 4,
         };
         spawn_alsa_writer(
-            "null",
+            device,
             reservation,
             clock_probe,
+            Arc::clone(&state.pre_roll_millis),
             &initial_format,
             Arc::clone(&event_sink),
             tearing_down,
@@ -5681,7 +5724,7 @@ mod proxy_source_tests {
             Arc::default(),
             Arc::clone(&state.writer_gen),
             Arc::clone(&state.paused),
-            Arc::default(),
+            Arc::clone(&state.is_video_active),
             Arc::clone(&state.is_seek_pending),
             Arc::clone(&state.stop),
             false,

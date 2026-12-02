@@ -34,7 +34,8 @@ impl FakeClockProbe {
 }
 
 fn spawn_gated_writer(probe: Option<&FakeClockProbe>, state: &WriterState) -> AlsaWriterParts {
-    spawn_null_writer_with(
+    spawn_test_writer(
+        "null",
         None,
         probe.map(|probe| Box::new(probe.clone()) as Box<dyn ClockLockProbe>),
         state,
@@ -44,7 +45,7 @@ fn spawn_gated_writer(probe: Option<&FakeClockProbe>, state: &WriterState) -> Al
     )
 }
 
-fn make_format(sample_rate: u32) -> PcmFormat {
+pub(super) fn make_format(sample_rate: u32) -> PcmFormat {
     PcmFormat {
         sample_rate,
         channels: 2,
@@ -61,7 +62,7 @@ fn make_data_command(sample_rate: u32) -> WriterCommand {
     })
 }
 
-fn wait_for(limit: std::time::Duration, is_done: impl Fn() -> bool) -> bool {
+pub(super) fn wait_for(limit: std::time::Duration, is_done: impl Fn() -> bool) -> bool {
     let deadline = std::time::Instant::now() + limit;
     while !is_done() {
         if std::time::Instant::now() >= deadline {
@@ -72,11 +73,11 @@ fn wait_for(limit: std::time::Duration, is_done: impl Fn() -> bool) -> bool {
     true
 }
 
-fn count_written_frames(state: &WriterState) -> u64 {
+pub(super) fn count_written_frames(state: &WriterState) -> u64 {
     state.frames_written.load(Ordering::Relaxed)
 }
 
-fn stop_writer(
+pub(super) fn stop_writer(
     tx: crossbeam_channel::Sender<WriterCommand>,
     handle: JoinHandle<()>,
     state: &WriterState,
@@ -241,7 +242,8 @@ fn a_rate_change_after_a_track_end_holds_the_audio_until_the_clock_locks() {
     probe.is_locked.store(true, Ordering::Release);
     let state = WriterState::default();
     let sink = Arc::new(RecordingSink::default());
-    let (tx, handle, ..) = spawn_null_writer_with(
+    let (tx, handle, ..) = spawn_test_writer(
+        "null",
         None,
         Some(Box::new(probe.clone())),
         &state,

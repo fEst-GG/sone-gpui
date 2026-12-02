@@ -2,6 +2,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::UserMenu;
+use crate::appearance::{DerivedTheme, TypeRole};
 use crate::popup_menu::MenuRow;
 use crate::settings::AppSettings;
 use crate::settings_sheet::controls::{Select, SelectOption, Switch};
@@ -9,6 +10,16 @@ use crate::toast::{ToastKind, Toaster};
 
 const DEVICE_INDENT: f32 = 28.;
 const SWITCHING_OPACITY: f32 = 0.45;
+const PRE_ROLL_SELECT_WIDTH: f32 = 84.;
+const PRE_ROLL_CHOICES: [(u32, &str); 7] = [
+    (0, "Off"),
+    (500, "0.5 s"),
+    (1_000, "1 s"),
+    (1_500, "1.5 s"),
+    (2_000, "2 s"),
+    (3_000, "3 s"),
+    (5_000, "5 s"),
+];
 
 impl UserMenu {
     pub(super) fn sync_output(&mut self, cx: &mut Context<Self>) {
@@ -104,6 +115,7 @@ impl UserMenu {
                     .into_any_element(),
             );
         }
+        let pre_roll_settings = settings.clone();
         rows.push(
             render_toggle_row(
                 "user-menu-bit-perfect",
@@ -127,8 +139,94 @@ impl UserMenu {
             })
             .into_any_element(),
         );
+        rows.push(render_pre_roll_row(
+            current.dac_pre_roll_millis,
+            pre_roll_settings,
+            DerivedTheme::global(cx),
+        ));
         rows
     }
+}
+
+fn render_pre_roll_row(
+    pre_roll_millis: u32,
+    settings: Entity<AppSettings>,
+    theme: &DerivedTheme,
+) -> AnyElement {
+    let options = PRE_ROLL_CHOICES
+        .iter()
+        .map(|(millis, label)| SelectOption {
+            id: millis.to_string().into(),
+            label: (*label).into(),
+        })
+        .collect();
+    div()
+        .id("user-menu-pre-roll")
+        .debug_selector(|| "user-menu-pre-roll".to_string())
+        .w_full()
+        .flex()
+        .items_center()
+        .gap_3()
+        .px_4()
+        .py(px(10.))
+        .text_size(px(14.))
+        .line_height(px(21.))
+        .font_weight(TypeRole::BodyMedium.weight())
+        .child(
+            svg()
+                .path("icons/clock.svg")
+                .size(px(18.))
+                .flex_shrink_0()
+                .text_color(theme.text_muted),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .child(div().text_color(theme.text_secondary).child("DAC pre-roll"))
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .line_height(px(15.))
+                        .text_color(theme.text_muted)
+                        .child(
+                            "Silence before playback after a sample-rate change, \
+                             for DACs that cut off the start",
+                        ),
+                ),
+        )
+        .child(
+            div()
+                .w(px(PRE_ROLL_SELECT_WIDTH))
+                .flex_shrink_0()
+                .child(Select::new(
+                    "pre-roll-select",
+                    options,
+                    Some(pre_roll_millis.to_string().into()),
+                    "Off",
+                    move |id, _, cx| {
+                        let Some((pre_roll_millis, label)) = PRE_ROLL_CHOICES
+                            .iter()
+                            .find(|(millis, _)| millis.to_string() == id.as_ref())
+                        else {
+                            return;
+                        };
+                        settings.update(cx, |settings, cx| {
+                            settings.set_dac_pre_roll(*pre_roll_millis, cx)
+                        });
+                        Toaster::show(
+                            format!(
+                                "DAC pre-roll {label} — takes effect at the next sample-rate change"
+                            ),
+                            ToastKind::Info,
+                            cx,
+                        );
+                    },
+                )),
+        )
+        .into_any_element()
 }
 
 fn render_toggle_row(

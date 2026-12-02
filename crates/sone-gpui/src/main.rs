@@ -66,6 +66,7 @@ mod window_layout;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use gpui_kit::*;
 use sone_core::crypto::Crypto;
@@ -147,6 +148,7 @@ fn main() {
         audio_player.set_bit_perfect(true).ok();
     }
     audio_player.set_gapless(settings.gapless).ok();
+    audio_player.set_dac_pre_roll(Duration::from_millis(settings.dac_pre_roll_millis.into()));
     if !settings.bit_perfect {
         audio_player.set_volume(settings.volume).ok();
     }

@@ -95,6 +95,18 @@ impl AppSettings {
         );
     }
 
+    pub fn set_dac_pre_roll(&mut self, pre_roll_millis: u32, cx: &mut Context<Self>) {
+        self.persist_then(
+            move |settings| settings.dac_pre_roll_millis = pre_roll_millis,
+            move |_, cx| {
+                AppState::global(cx)
+                    .audio_commands
+                    .set_dac_pre_roll(pre_roll_millis)
+            },
+            cx,
+        );
+    }
+
     pub fn set_bit_perfect(&mut self, is_enabled: bool, cx: &mut Context<Self>) {
         if self.is_output_switching {
             return;

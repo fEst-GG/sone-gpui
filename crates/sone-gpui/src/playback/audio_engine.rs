@@ -1,5 +1,6 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
+use std::time::Duration;
 
 use sone_audio::audio::AudioPlayer;
 use sone_audio::pipeline_probe::PipelineProbe;
@@ -76,6 +77,9 @@ pub enum AudioCall {
     },
     SetBitPerfect {
         is_enabled: bool,
+    },
+    SetDacPreRoll {
+        pre_roll_millis: u32,
     },
     SetVolume {
         volume: f32,
@@ -235,6 +239,15 @@ impl AudioCommandQueue {
     pub fn set_bit_perfect(&self, is_enabled: bool) {
         if !self.record(AudioCall::SetBitPerfect { is_enabled }) {
             self.send_reported(move |audio_player| audio_player.set_bit_perfect(is_enabled));
+        }
+    }
+
+    pub fn set_dac_pre_roll(&self, pre_roll_millis: u32) {
+        if !self.record(AudioCall::SetDacPreRoll { pre_roll_millis }) {
+            self.send(move |audio_player| {
+                audio_player.set_dac_pre_roll(Duration::from_millis(pre_roll_millis.into()));
+                Ok(())
+            });
         }
     }
 

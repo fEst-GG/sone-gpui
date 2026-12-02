@@ -103,6 +103,8 @@ pub struct Settings {
     pub exclusive_device: Option<String>,
     #[serde(default)]
     pub bit_perfect: bool,
+    #[serde(default)]
+    pub dac_pre_roll_millis: u32,
     #[serde(default = "defaults::yes")]
     pub gapless: bool,
     #[serde(default = "defaults::max_quality")]
@@ -165,6 +167,7 @@ impl Default for Settings {
             exclusive_mode: false,
             exclusive_device: None,
             bit_perfect: false,
+            dac_pre_roll_millis: 0,
             gapless: true,
             max_quality: "HI_RES_LOSSLESS".to_string(),
             scrobble: Default::default(),

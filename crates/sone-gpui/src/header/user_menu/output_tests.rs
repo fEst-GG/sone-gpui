@@ -33,12 +33,12 @@ impl Render for Harness {
     }
 }
 
-struct Fixture {
+pub(super) struct Fixture {
     menu: Entity<UserMenu>,
     settings: Entity<AppSettings>,
 }
 
-fn open(
+pub(super) fn open(
     cx: &mut TestAppContext,
     source: DeviceSource,
     edit: impl FnOnce(&mut Settings) + Send + 'static,
@@ -64,26 +64,26 @@ fn open(
     (Fixture { menu, settings }, cx)
 }
 
-fn settle(cx: &mut VisualTestContext) {
+pub(super) fn settle(cx: &mut VisualTestContext) {
     cx.run_until_parked();
     cx.update(|window, cx| window.draw(cx).clear(cx));
 }
 
-fn click(cx: &mut VisualTestContext, selector: &'static str) {
+pub(super) fn click(cx: &mut VisualTestContext, selector: &'static str) {
     let bounds = cx.debug_bounds(selector).unwrap();
     cx.simulate_click(bounds.center(), Modifiers::default());
     settle(cx);
 }
 
-fn is_shown(cx: &mut VisualTestContext, selector: &'static str) -> bool {
+pub(super) fn is_shown(cx: &mut VisualTestContext, selector: &'static str) -> bool {
     cx.debug_bounds(selector).is_some()
 }
 
-fn read_stored(cx: &mut VisualTestContext) -> Settings {
+pub(super) fn read_stored(cx: &mut VisualTestContext) -> Settings {
     cx.update(|_, cx| AppState::global(cx).settings_file.load().unwrap())
 }
 
-fn read_toasts(cx: &mut VisualTestContext) -> Vec<String> {
+pub(super) fn read_toasts(cx: &mut VisualTestContext) -> Vec<String> {
     cx.update(|_, cx| Toaster::global(cx).read(cx).messages())
         .into_iter()
         .map(|(_, message)| message)
@@ -97,7 +97,7 @@ fn make_device(id: &str) -> AudioDevice {
     }
 }
 
-fn list_two_devices() -> Result<Vec<AudioDevice>, String> {
+pub(super) fn list_two_devices() -> Result<Vec<AudioDevice>, String> {
     Ok(vec![make_device("hw:0"), make_device("hw:1")])
 }
 

@@ -6,6 +6,8 @@ mod close_flag;
 mod device_reservation;
 pub mod local_media;
 pub mod pipeline_probe;
+#[cfg(target_os = "linux")]
+mod rate_change;
 mod replay;
 pub mod signal_path;
 mod track_end;

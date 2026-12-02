@@ -259,4 +259,6 @@ mod output;
 #[cfg(test)]
 mod output_tests;
 #[cfg(test)]
+mod pre_roll_tests;
+#[cfg(test)]
 mod tests;

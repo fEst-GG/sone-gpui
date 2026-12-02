@@ -657,7 +657,7 @@ fn a_stopped_write_is_never_reported_as_a_device_fault() {
     );
     assert_eq!(
         body.matches("Err(WRITE_STOPPED) =>").count(),
-        12,
+        13,
         "every write call site must handle WRITE_STOPPED before reporting an error"
     );
 }
