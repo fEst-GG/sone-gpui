@@ -1,6 +1,6 @@
 pkgbase = sone-native-bin
 	pkgdesc = Native TIDAL client with bit-perfect lossless and Hi-Res audio (prebuilt)
-	pkgver = 0.24.1
+	pkgver = 0.25.0
 	pkgrel = 1
 	url = https://github.com/fEst-GG/sone-gpui
 	arch = x86_64
@@ -27,9 +27,9 @@ pkgbase = sone-native-bin
 	provides = sone-native
 	conflicts = sone-native-git
 	options = !strip
-	source_x86_64 = sone-gpui-0.24.1-x86_64-arch.tar.gz::https://github.com/fEst-GG/sone-gpui/releases/download/v0.24.1/sone-gpui-0.24.1-x86_64-arch.tar.gz
+	source_x86_64 = sone-gpui-0.25.0-x86_64-arch.tar.gz::https://github.com/fEst-GG/sone-gpui/releases/download/v0.25.0/sone-gpui-0.25.0-x86_64-arch.tar.gz
 	sha256sums_x86_64 = SKIP
-	source_aarch64 = sone-gpui-0.24.1-aarch64-arch.tar.gz::https://github.com/fEst-GG/sone-gpui/releases/download/v0.24.1/sone-gpui-0.24.1-aarch64-arch.tar.gz
+	source_aarch64 = sone-gpui-0.25.0-aarch64-arch.tar.gz::https://github.com/fEst-GG/sone-gpui/releases/download/v0.25.0/sone-gpui-0.25.0-aarch64-arch.tar.gz
 	sha256sums_aarch64 = SKIP
 
 pkgname = sone-native-bin

@@ -1943,7 +1943,7 @@ dependencies = [
 
 [[package]]
 name = "fake-tidal"
-version = "0.24.1"
+version = "0.25.0"
 dependencies = [
  "axum",
  "futures-util",
@@ -7515,7 +7515,7 @@ dependencies = [
 
 [[package]]
 name = "sone-audio"
-version = "0.24.1"
+version = "0.25.0"
 dependencies = [
  "alsa",
  "crossbeam-channel",
@@ -7531,7 +7531,7 @@ dependencies = [
 
 [[package]]
 name = "sone-core"
-version = "0.24.1"
+version = "0.25.0"
 dependencies = [
  "aes-gcm",
  "keyring",
@@ -7548,7 +7548,7 @@ dependencies = [
 
 [[package]]
 name = "sone-gpui"
-version = "0.24.1"
+version = "0.25.0"
 dependencies = [
  "base64 0.23.1",
  "dirs 7.0.0",
@@ -7575,7 +7575,7 @@ dependencies = [
 
 [[package]]
 name = "sone-net"
-version = "0.24.1"
+version = "0.25.0"
 dependencies = [
  "base64 0.23.1",
  "http",
@@ -7593,7 +7593,7 @@ dependencies = [
 
 [[package]]
 name = "sone-offline"
-version = "0.24.1"
+version = "0.25.0"
 dependencies = [
  "fake-tidal",
  "libc",
@@ -7611,7 +7611,7 @@ dependencies = [
 
 [[package]]
 name = "sone-services"
-version = "0.24.1"
+version = "0.25.0"
 dependencies = [
  "async-trait",
  "axum",
@@ -7643,7 +7643,7 @@ dependencies = [
 
 [[package]]
 name = "sone-store"
-version = "0.24.1"
+version = "0.25.0"
 dependencies = [
  "rusqlite",
  "serde_json",
@@ -7654,7 +7654,7 @@ dependencies = [
 
 [[package]]
 name = "sone-sync"
-version = "0.24.1"
+version = "0.25.0"
 dependencies = [
  "fake-tidal",
  "log",
@@ -8059,7 +8059,7 @@ dependencies = [
 
 [[package]]
 name = "tidal-client"
-version = "0.24.1"
+version = "0.25.0"
 dependencies = [
  "base64 0.23.1",
  "fake-tidal",

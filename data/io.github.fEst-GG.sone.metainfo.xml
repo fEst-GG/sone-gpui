@@ -148,6 +148,22 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="0.25.0" date="2026-12-02">
+      <description>
+        <p>Music videos</p>
+        <ul>
+          <li>Videos play to the end and start in their best quality</li>
+          <li>Visualizer and live videos on artist pages play, and every video shows its preview</li>
+          <li>The fullscreen button puts the window into fullscreen</li>
+          <li>In fullscreen the controls and the pointer hide after 3 seconds without movement</li>
+        </ul>
+        <p>Fixes</p>
+        <ul>
+          <li>Scrolling stops at the end of a list without a jump, and sticky headers stay in place</li>
+          <li>A regenerated MCP token takes effect without restarting the server</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.24.1" date="2026-11-30">
       <description>
         <p>Packages for more distributions</p>

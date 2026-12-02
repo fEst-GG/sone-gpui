@@ -1,6 +1,6 @@
 pkgbase = sone-native-git
 	pkgdesc = Native TIDAL client with bit-perfect lossless and Hi-Res audio (git version)
-	pkgver = 0.24.1.r0.g0000000
+	pkgver = 0.25.0.r0.g0000000
 	pkgrel = 1
 	url = https://github.com/fEst-GG/sone-gpui
 	arch = x86_64

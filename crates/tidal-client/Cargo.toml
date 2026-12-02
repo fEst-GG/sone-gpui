@@ -1,6 +1,6 @@
 [package]
 name = "tidal-client"
-version = "0.24.1"
+version = "0.25.0"
 license = "GPL-3.0-only"
 edition = "2021"
 publish = false
