@@ -28,8 +28,8 @@ pkgbase = sone-native-bin
 	conflicts = sone-native-git
 	options = !strip
 	source_x86_64 = sone-gpui-0.25.0-x86_64-arch.tar.gz::https://github.com/fEst-GG/sone-gpui/releases/download/v0.25.0/sone-gpui-0.25.0-x86_64-arch.tar.gz
-	sha256sums_x86_64 = SKIP
+	sha256sums_x86_64 = 78eb061b6a4bcb7cca9257f4e995820c461b62e64aed6eadd4df9cdc10e83cac
 	source_aarch64 = sone-gpui-0.25.0-aarch64-arch.tar.gz::https://github.com/fEst-GG/sone-gpui/releases/download/v0.25.0/sone-gpui-0.25.0-aarch64-arch.tar.gz
-	sha256sums_aarch64 = SKIP
+	sha256sums_aarch64 = 8c82ab3525828e7215ad4514cf867f4bfba421c7c79e3153e757b4745d359cba
 
 pkgname = sone-native-bin
