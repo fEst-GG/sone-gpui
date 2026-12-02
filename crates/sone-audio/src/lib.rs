@@ -1,4 +1,6 @@
 pub mod audio;
+#[cfg(target_os = "linux")]
+mod clock_lock;
 mod close_flag;
 #[cfg(target_os = "linux")]
 mod device_reservation;

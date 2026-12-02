@@ -200,7 +200,7 @@ impl ReservedDevice {
 
 // ALSA names the card by index or by id: `hw:1,0`, `front:2`, `hw:sofhdadsp,3`,
 // `hw:CARD=Audio,DEV=0`.
-fn resolve_card_index(device: &str, asound_dir: &Path) -> Option<u32> {
+pub(crate) fn resolve_card_index(device: &str, asound_dir: &Path) -> Option<u32> {
     let (_, args) = device.split_once(':')?;
     let card = args
         .split(',')
