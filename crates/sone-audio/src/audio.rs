@@ -2,6 +2,7 @@ use crate::close_flag::{CurrentCloseFlag, PipelineCloseFlag};
 use crate::local_media::{is_local_uri, LocalMedia, MediaOpener};
 use crate::replay::{sync_video_replay, PendingReplay, ReplayBuffer, VideoReplay};
 use crate::signal_path::SignalPathTracker;
+use crate::track_end::TrackEndClaim;
 use crate::video::{
     is_video_pad, link_video_pad, make_video_decodebin, pad_stream_type, VideoSink,
 };
@@ -10,9 +11,12 @@ use gst::prelude::*;
 use gstreamer as gst;
 use gstreamer_app as gst_app;
 use serde::Serialize;
+use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread::JoinHandle;
+
+mod track_restart;
 
 /// Read the real GStreamer registry.
 ///
@@ -1270,6 +1274,7 @@ fn spawn_alsa_writer(
     initial_format: &PcmFormat,
     event_sink: Arc<dyn EventSink>,
     tearing_down: CurrentCloseFlag,
+    track_end: TrackEndClaim,
     frames_written: Arc<AtomicU64>,
     current_sample_rate: Arc<AtomicU32>,
     writer_gen: Arc<AtomicU64>,
@@ -1393,11 +1398,16 @@ fn spawn_alsa_writer(
             fn report_fault(
                 event_sink: &Arc<dyn EventSink>,
                 tearing_down: &CurrentCloseFlag,
+                track_end: &TrackEndClaim,
+                generation: &AtomicU64,
                 stop: &AtomicBool,
                 payload: serde_json::Value,
                 tear_down: bool,
             ) {
                 if stop.load(Ordering::Acquire) { return; }
+                // Claimed so a restart elsewhere stands down, but reported even
+                // when the track already ended: the device itself failed.
+                track_end.try_claim(generation.load(Ordering::Acquire));
                 event_sink.emit("audio-error", payload).ok();
                 if tear_down { tearing_down.close(); }
             }
@@ -1690,7 +1700,7 @@ fn spawn_alsa_writer(
                                 Err(_) => {
                                     *decoded_cell.lock().unwrap() = None;
                                     *output_cell.lock().unwrap() = None;
-                                    report_fault(&event_sink, &tearing_down, &stop, serde_json::json!({ "kind": "device_disconnected" }), true);
+                                    report_fault(&event_sink, &tearing_down, &track_end, &writer_gen, &stop, serde_json::json!({ "kind": "device_disconnected" }), true);
                                     break 'main;
                                 }
                             }
@@ -1717,7 +1727,7 @@ fn spawn_alsa_writer(
                                         Err(_) => {
                                             *decoded_cell.lock().unwrap() = None;
                                             *output_cell.lock().unwrap() = None;
-                                            report_fault(&event_sink, &tearing_down, &stop, serde_json::json!({ "kind": "device_disconnected" }), true);
+                                            report_fault(&event_sink, &tearing_down, &track_end, &writer_gen, &stop, serde_json::json!({ "kind": "device_disconnected" }), true);
                                             break 'main;
                                         }
                                     }
@@ -1752,7 +1762,7 @@ fn spawn_alsa_writer(
                                     Ok(()) => {}
                                     Err(WRITE_STOPPED) => break 'main,
                                     Err(kind) => {
-                                        report_fault(&event_sink, &tearing_down, &stop, serde_json::json!({ "kind": kind }), true);
+                                        report_fault(&event_sink, &tearing_down, &track_end, &writer_gen, &stop, serde_json::json!({ "kind": kind }), true);
                                         break;
                                     }
                                 }
@@ -1776,7 +1786,7 @@ fn spawn_alsa_writer(
                                             chunk.format.gst_format, chunk.format.channels,
                                             negotiated.gst_format, negotiated.channels
                                         );
-                                        report_fault(&event_sink, &tearing_down, &stop, serde_json::json!({ "kind": "device_changed" }), true);
+                                        report_fault(&event_sink, &tearing_down, &track_end, &writer_gen, &stop, serde_json::json!({ "kind": "device_changed" }), true);
                                         return;
                                     }
                                     sp.set_output(&negotiated.gst_format, negotiated.sample_rate, negotiated.channels);
@@ -1789,7 +1799,7 @@ fn spawn_alsa_writer(
                                 }
                                 Err(e) => {
                                     log::error!("[alsa-writer] reopen failed: {e}");
-                                    report_fault(&event_sink, &tearing_down, &stop, serde_json::json!({ "kind": "format_change_failed", "message": e }), true);
+                                    report_fault(&event_sink, &tearing_down, &track_end, &writer_gen, &stop, serde_json::json!({ "kind": "format_change_failed", "message": e }), true);
                                     return; // pcm already dropped, just exit thread
                                 }
                             }
@@ -1801,7 +1811,7 @@ fn spawn_alsa_writer(
                             Ok(()) => {}
                             Err(WRITE_STOPPED) => break 'main,
                             Err(kind) => {
-                                report_fault(&event_sink, &tearing_down, &stop, serde_json::json!({ "kind": kind }), true);
+                                report_fault(&event_sink, &tearing_down, &track_end, &writer_gen, &stop, serde_json::json!({ "kind": kind }), true);
                                 break;
                             }
                         }
@@ -1826,7 +1836,7 @@ fn spawn_alsa_writer(
                                             "[alsa-writer] channel mismatch after format-hint reopen: requested={}ch, ALSA={}ch",
                                             requested.channels, negotiated.channels
                                         );
-                                        report_fault(&event_sink, &tearing_down, &stop, serde_json::json!({ "kind": "device_changed" }), true);
+                                        report_fault(&event_sink, &tearing_down, &track_end, &writer_gen, &stop, serde_json::json!({ "kind": "device_changed" }), true);
                                         return;
                                     }
                                     sp.set_output(&negotiated.gst_format, negotiated.sample_rate, negotiated.channels);
@@ -1839,7 +1849,7 @@ fn spawn_alsa_writer(
                                 }
                                 Err(e) => {
                                     log::error!("[alsa-writer] reopen for format hint failed: {e}");
-                                    report_fault(&event_sink, &tearing_down, &stop, serde_json::json!({ "kind": "format_change_failed", "message": e }), true);
+                                    report_fault(&event_sink, &tearing_down, &track_end, &writer_gen, &stop, serde_json::json!({ "kind": "format_change_failed", "message": e }), true);
                                     return;
                                 }
                             }
@@ -1875,7 +1885,7 @@ fn spawn_alsa_writer(
                                 Err(_) => {
                                     *decoded_cell.lock().unwrap() = None;
                                     *output_cell.lock().unwrap() = None;
-                                    report_fault(&event_sink, &tearing_down, &stop, serde_json::json!({ "kind": "device_disconnected" }), true);
+                                    report_fault(&event_sink, &tearing_down, &track_end, &writer_gen, &stop, serde_json::json!({ "kind": "device_disconnected" }), true);
                                     break 'main;
                                 }
                             }
@@ -1899,7 +1909,7 @@ fn spawn_alsa_writer(
                                     Ok(()) => {}
                                     Err(WRITE_STOPPED) => break 'main,
                                     Err(kind) => {
-                                        report_fault(&event_sink, &tearing_down, &stop, serde_json::json!({ "kind": kind }), true);
+                                        report_fault(&event_sink, &tearing_down, &track_end, &writer_gen, &stop, serde_json::json!({ "kind": kind }), true);
                                         break;
                                     }
                                 }
@@ -1911,12 +1921,12 @@ fn spawn_alsa_writer(
                             Err(_) => {
                                 *decoded_cell.lock().unwrap() = None;
                                 *output_cell.lock().unwrap() = None;
-                                report_fault(&event_sink, &tearing_down, &stop, serde_json::json!({ "kind": "device_disconnected" }), true);
+                                report_fault(&event_sink, &tearing_down, &track_end, &writer_gen, &stop, serde_json::json!({ "kind": "device_disconnected" }), true);
                                 break 'main;
                             }
                         }
 
-                        if emit_finished && !close_flag.is_closed() {
+                        if emit_finished && !close_flag.is_closed() && track_end.try_claim(generation) {
                             log::debug!("[alsa-writer] emitting track-finished");
                             event_sink.emit("track-finished", ()).ok();
                         }
@@ -1933,7 +1943,7 @@ fn spawn_alsa_writer(
                                 Err(_) => {
                                     *decoded_cell.lock().unwrap() = None;
                                     *output_cell.lock().unwrap() = None;
-                                    report_fault(&event_sink, &tearing_down, &stop, serde_json::json!({ "kind": "device_disconnected" }), true);
+                                    report_fault(&event_sink, &tearing_down, &track_end, &writer_gen, &stop, serde_json::json!({ "kind": "device_disconnected" }), true);
                                     break 'main;
                                 }
                             }
@@ -1961,7 +1971,7 @@ fn spawn_alsa_writer(
                                                         chunk.format.gst_format, chunk.format.channels,
                                                         negotiated.gst_format, negotiated.channels
                                                     );
-                                                    report_fault(&event_sink, &tearing_down, &stop, serde_json::json!({ "kind": "device_changed" }), true);
+                                                    report_fault(&event_sink, &tearing_down, &track_end, &writer_gen, &stop, serde_json::json!({ "kind": "device_changed" }), true);
                                                     return;
                                                 }
                                                 sp.set_output(&negotiated.gst_format, negotiated.sample_rate, negotiated.channels);
@@ -1974,7 +1984,7 @@ fn spawn_alsa_writer(
                                             }
                                             Err(e) => {
                                                 log::error!("[alsa-writer] reopen failed in idle: {e}");
-                                                report_fault(&event_sink, &tearing_down, &stop, serde_json::json!({ "kind": "format_change_failed", "message": e }), false);
+                                                report_fault(&event_sink, &tearing_down, &track_end, &writer_gen, &stop, serde_json::json!({ "kind": "format_change_failed", "message": e }), false);
                                                 return;
                                             }
                                         }
@@ -1990,7 +2000,7 @@ fn spawn_alsa_writer(
                                         Ok(()) => {}
                                         Err(WRITE_STOPPED) => break 'main,
                                         Err(kind) => {
-                                            report_fault(&event_sink, &tearing_down, &stop, serde_json::json!({ "kind": kind }), false);
+                                            report_fault(&event_sink, &tearing_down, &track_end, &writer_gen, &stop, serde_json::json!({ "kind": kind }), false);
                                             break 'main;
                                         }
                                     }
@@ -2026,7 +2036,7 @@ fn spawn_alsa_writer(
                                                         "[alsa-writer] channel mismatch after format-hint reopen (idle): requested={}ch, ALSA={}ch",
                                                         requested.channels, negotiated.channels
                                                     );
-                                                    report_fault(&event_sink, &tearing_down, &stop, serde_json::json!({ "kind": "device_changed" }), true);
+                                                    report_fault(&event_sink, &tearing_down, &track_end, &writer_gen, &stop, serde_json::json!({ "kind": "device_changed" }), true);
                                                     return;
                                                 }
                                                 sp.set_output(&negotiated.gst_format, negotiated.sample_rate, negotiated.channels);
@@ -2039,7 +2049,7 @@ fn spawn_alsa_writer(
                                             }
                                             Err(e) => {
                                                 log::error!("[alsa-writer] reopen for format hint failed (idle): {e}");
-                                                report_fault(&event_sink, &tearing_down, &stop, serde_json::json!({ "kind": "format_change_failed", "message": e }), false);
+                                                report_fault(&event_sink, &tearing_down, &track_end, &writer_gen, &stop, serde_json::json!({ "kind": "format_change_failed", "message": e }), false);
                                                 return;
                                             }
                                         }
@@ -2089,7 +2099,7 @@ fn spawn_alsa_writer(
                                     Err(_) => {
                                         *decoded_cell.lock().unwrap() = None;
                                         *output_cell.lock().unwrap() = None;
-                                        report_fault(&event_sink, &tearing_down, &stop, serde_json::json!({ "kind": "device_disconnected" }), true);
+                                        report_fault(&event_sink, &tearing_down, &track_end, &writer_gen, &stop, serde_json::json!({ "kind": "device_disconnected" }), true);
                                         break 'main;
                                     }
                                 }
@@ -2104,7 +2114,7 @@ fn spawn_alsa_writer(
                             Err(_) => {
                                 *decoded_cell.lock().unwrap() = None;
                                 *output_cell.lock().unwrap() = None;
-                                report_fault(&event_sink, &tearing_down, &stop, serde_json::json!({ "kind": "device_disconnected" }), true);
+                                report_fault(&event_sink, &tearing_down, &track_end, &writer_gen, &stop, serde_json::json!({ "kind": "device_disconnected" }), true);
                                 break 'main;
                             }
                         }
@@ -2385,6 +2395,7 @@ impl AudioPlayer {
 
             let eos = Arc::new(AtomicBool::new(false));
             let tearing_down = CurrentCloseFlag::default();
+            let track_end = TrackEndClaim::default();
             let has_uri = AtomicBool::new(false);
 
             let mut exclusive = false;
@@ -2463,7 +2474,14 @@ impl AudioPlayer {
                 });
             }
 
-            for cmd in cmd_rx {
+            // Follow-ups an arm issues to the worker itself. They run before
+            // the next frontend command, which was sent after the one that
+            // caused them.
+            let mut follow_up_commands: VecDeque<AudioCommand> = VecDeque::new();
+            while let Some(cmd) = follow_up_commands
+                .pop_front()
+                .or_else(|| cmd_rx.recv().ok())
+            {
                 match cmd {
                     AudioCommand::PlayUrl {
                         uri,
@@ -2666,6 +2684,7 @@ impl AudioPlayer {
                                             &default_fmt,
                                             event_sink.clone(),
                                             tearing_down.clone(),
+                                            track_end.clone(),
                                             Arc::clone(&frames_written),
                                             Arc::clone(&current_sample_rate),
                                             Arc::clone(&writer_gen),
@@ -2729,6 +2748,7 @@ impl AudioPlayer {
                                     let writer_tx_bus = wtx;
                                     let bus_gen = Arc::clone(&writer_gen);
                                     let tearing_down_bus = tearing_down.flag();
+                                    let track_end_bus = track_end.clone();
                                     if let Some(bus) = pipe.bus() {
                                         std::thread::spawn(move || {
                                             for msg in bus.iter_timed(gst::ClockTime::NONE) {
@@ -2757,7 +2777,11 @@ impl AudioPlayer {
                                                             debug_str
                                                         );
                                                         eos_flag.store(true, Ordering::SeqCst);
-                                                        if !tearing_down_bus.is_closed() {
+                                                        if !tearing_down_bus.is_closed()
+                                                            && track_end_bus.try_claim(
+                                                                bus_gen.load(Ordering::Acquire),
+                                                            )
+                                                        {
                                                             event_sink
                                                                 .emit(
                                                                     "audio-error",
@@ -3520,29 +3544,12 @@ impl AudioPlayer {
                     }
 
                     AudioCommand::GetPosition { reply } => {
-                        if let Some(start) = &pending_start {
-                            reply.send(Ok(start.position_secs)).ok();
-                            continue;
-                        }
-                        let pos = match backend.as_ref() {
-                            Some(PlaybackBackend::Normal { pipeline, .. }) => pipeline
-                                .query_position::<gst::ClockTime>()
-                                // 2b (C2): under concat (adjust-base=true) query_position
-                                // re-bases per track, so it is already B-relative — no
-                                // offset subtraction needed.
-                                .map(|pos| pos.nseconds() as f32 / 1_000_000_000.0)
-                                .unwrap_or(0.0),
-                            Some(PlaybackBackend::DirectAlsa { .. }) => {
-                                let frames = frames_written.load(Ordering::Relaxed);
-                                let rate = current_sample_rate.load(Ordering::Relaxed);
-                                if rate > 0 {
-                                    frames as f32 / rate as f32
-                                } else {
-                                    0.0
-                                }
-                            }
-                            None => 0.0,
-                        };
+                        let pos = track_restart::read_position_secs(
+                            pending_start.as_ref(),
+                            backend.as_ref(),
+                            &frames_written,
+                            &current_sample_rate,
+                        );
                         reply.send(Ok(pos)).ok();
                     }
 
@@ -3563,6 +3570,58 @@ impl AudioPlayer {
                         }
                         if !enabled {
                             bit_perfect = false;
+                        }
+                        if !enabled && writer_tx.is_some() {
+                            let is_writer_alive =
+                                writer_thread.as_ref().is_some_and(|h| !h.is_finished());
+                            let restart = current_uri
+                                .clone()
+                                .zip(backend.as_ref())
+                                .filter(|_| {
+                                    is_writer_alive
+                                        && !tearing_down.flag().is_closed()
+                                        && track_end.try_claim(track_generation)
+                                })
+                                .map(|(uri, backend)| {
+                                    let duration_secs =
+                                        backend.pipeline().query_duration::<gst::ClockTime>().map(
+                                            |duration| duration.nseconds() as f32 / 1_000_000_000.0,
+                                        );
+                                    let position_secs = track_restart::read_position_secs(
+                                        pending_start.as_ref(),
+                                        Some(backend),
+                                        &frames_written,
+                                        &current_sample_rate,
+                                    );
+                                    let is_paused = track_restart::is_playback_paused(
+                                        pending_start.as_ref(),
+                                        Some(backend),
+                                        &paused,
+                                    );
+                                    (
+                                        uri,
+                                        track_restart::clamp_before_end(
+                                            position_secs,
+                                            duration_secs,
+                                        ),
+                                        is_paused,
+                                    )
+                                });
+                            // Stopped first, so the writer is gone even when the
+                            // rebuild is refused before reaching the normal output.
+                            let (stop_tx, _stop_rx) = mpsc::channel();
+                            follow_up_commands.push_back(AudioCommand::Stop { reply: stop_tx });
+                            if let Some((uri, position_secs, is_paused)) = restart {
+                                track_restart::queue_restart(
+                                    |cmd| follow_up_commands.push_back(cmd),
+                                    uri,
+                                    current_video_sink.clone(),
+                                    position_secs,
+                                    is_paused,
+                                    event_sink.clone(),
+                                    "exclusive output off",
+                                );
+                            }
                         }
                         // Mirror the device into the shared cell so the
                         // pipeline probe can read it without messaging.
@@ -3766,86 +3825,26 @@ impl AudioPlayer {
                                 let (stop_tx, _stop_rx) = mpsc::channel();
                                 let _ = cmd_tx_worker.send(AudioCommand::Stop { reply: stop_tx });
                             } else if let Some(uri) = current_uri.clone() {
-                                // `get_position` cannot be called here — it is an
-                                // `AudioPlayer` method, and this thread is the one
-                                // its reply would have to come back through. This is
-                                // the body of the `GetPosition` arm.
-                                let position_secs = match (&pending_start, backend.as_ref()) {
-                                    (Some(start), _) => start.position_secs,
-                                    (None, Some(PlaybackBackend::Normal { pipeline, .. })) => {
-                                        pipeline
-                                            .query_position::<gst::ClockTime>()
-                                            .map(|pos| pos.nseconds() as f32 / 1_000_000_000.0)
-                                            .unwrap_or(0.0)
-                                    }
-                                    (None, Some(PlaybackBackend::DirectAlsa { .. })) => {
-                                        let frames = frames_written.load(Ordering::Relaxed);
-                                        let rate = current_sample_rate.load(Ordering::Relaxed);
-                                        if rate > 0 {
-                                            frames as f32 / rate as f32
-                                        } else {
-                                            0.0
-                                        }
-                                    }
-                                    (None, None) => 0.0,
-                                };
-                                log::info!(
-                                    "[proxy] route changed mid-track: rebuilding at {position_secs:.1}s"
-                                );
-                                // There is no `PlayUrl` function to call — the arm
-                                // is an inline closure — so re-issue it as a command
-                                // on the self-sender. The reply is watched off-thread
-                                // purely so a refusal under the new settings reaches
-                                // the user rather than stopping playback in silence.
-                                let (rebuilt_tx, rebuilt_rx) =
-                                    mpsc::channel::<Result<(), String>>();
-                                let event_sink = event_sink.clone();
-                                std::thread::spawn(move || {
-                                    if let Ok(Err(e)) = rebuilt_rx.recv() {
-                                        log::warn!("[proxy] rebuild after route change: {e}");
-                                        event_sink
-                                            .emit(
-                                                "audio-error",
-                                                serde_json::json!({
-                                                    "kind": "playback_error",
-                                                    "message": e,
-                                                }),
-                                            )
-                                            .ok();
-                                    }
-                                });
-                                // A paused track is torn down like any other (it
-                                // holds an open source), but it must not come back
-                                // playing: the frontend still says paused, and the
-                                // two would disagree out loud. Queued behind the
-                                // rebuild, so it pauses the pipeline that replaces
-                                // this one.
-                                let resume_paused = match (&pending_start, backend.as_ref()) {
-                                    (Some(start), _) => !start.is_playing,
-                                    (None, Some(PlaybackBackend::Normal { pipeline, .. })) => {
-                                        // `current_state` alone would read a pipeline
-                                        // still prerolling toward PLAYING as paused.
-                                        let (_, cur, pending) =
-                                            pipeline.state(gst::ClockTime::ZERO);
-                                        cur == gst::State::Paused
-                                            && pending == gst::State::VoidPending
-                                    }
-                                    (None, Some(PlaybackBackend::DirectAlsa { .. })) => {
-                                        paused.load(Ordering::Acquire)
-                                    }
-                                    (None, None) => false,
-                                };
-                                let _ = cmd_tx_worker.send(AudioCommand::PlayUrl {
+                                track_restart::queue_restart(
+                                    |cmd| {
+                                        let _ = cmd_tx_worker.send(cmd);
+                                    },
                                     uri,
-                                    start_secs: Some(position_secs),
-                                    video_sink: current_video_sink.clone(),
-                                    reply: rebuilt_tx,
-                                });
-                                if resume_paused {
-                                    let (paused_tx, _paused_rx) = mpsc::channel();
-                                    let _ = cmd_tx_worker
-                                        .send(AudioCommand::Pause { reply: paused_tx });
-                                }
+                                    current_video_sink.clone(),
+                                    track_restart::read_position_secs(
+                                        pending_start.as_ref(),
+                                        backend.as_ref(),
+                                        &frames_written,
+                                        &current_sample_rate,
+                                    ),
+                                    track_restart::is_playback_paused(
+                                        pending_start.as_ref(),
+                                        backend.as_ref(),
+                                        &paused,
+                                    ),
+                                    event_sink.clone(),
+                                    "proxy route changed mid-track",
+                                );
                             }
                         }
 
@@ -4834,6 +4833,8 @@ pub fn gapless_supported() -> bool {
 #[cfg(test)]
 mod proxy_source_tests {
     mod dash_segments;
+    #[cfg(target_os = "linux")]
+    mod exclusive_writer;
     mod local_tracks;
     #[cfg(target_os = "linux")]
     mod video_streams;
@@ -5532,22 +5533,23 @@ mod proxy_source_tests {
     }
 
     #[cfg(target_os = "linux")]
-    #[test]
-    fn a_writer_that_outlives_its_pipeline_reports_only_the_current_track() {
-        let sink = Arc::new(RecordingSink::default());
-        let event_sink: Arc<dyn EventSink> = sink.clone();
-        let current_flag = CurrentCloseFlag::default();
+    fn spawn_null_writer(
+        event_sink: Arc<dyn EventSink>,
+        tearing_down: CurrentCloseFlag,
+        track_end: TrackEndClaim,
+    ) -> AlsaWriterParts {
         let initial_format = PcmFormat {
             sample_rate: 48_000,
             channels: 2,
             gst_format: "S32LE".into(),
             bytes_per_sample: 4,
         };
-        let (tx, handle, format, ..) = spawn_alsa_writer(
+        spawn_alsa_writer(
             "null",
             &initial_format,
             Arc::clone(&event_sink),
-            current_flag.clone(),
+            tearing_down,
+            track_end,
             Arc::default(),
             Arc::default(),
             Arc::default(),
@@ -5561,7 +5563,17 @@ mod proxy_source_tests {
             Arc::default(),
             Arc::default(),
         )
-        .unwrap();
+        .unwrap()
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_writer_that_outlives_its_pipeline_reports_only_the_current_track() {
+        let sink = Arc::new(RecordingSink::default());
+        let event_sink: Arc<dyn EventSink> = sink.clone();
+        let current_flag = CurrentCloseFlag::default();
+        let (tx, handle, format, ..) =
+            spawn_null_writer(event_sink, current_flag.clone(), TrackEndClaim::default());
         let finished_count = || {
             let events = sink.0.lock().unwrap();
             events
@@ -5579,31 +5591,31 @@ mod proxy_source_tests {
                 std::thread::yield_now();
             }
         };
-        let finish_track = |close_flag: PipelineCloseFlag| {
+        let finish_track = |close_flag: PipelineCloseFlag, generation: u64| {
             tx.send(WriterCommand::Data(AudioChunk {
                 data: vec![0; 8],
                 format: format.clone(),
-                generation: 0,
+                generation,
             }))
             .unwrap();
             tx.send(WriterCommand::EndOfTrack {
                 emit_finished: true,
-                generation: 0,
+                generation,
                 close_flag,
             })
             .unwrap();
         };
 
         let old_flag = current_flag.flag();
-        finish_track(old_flag.clone());
+        finish_track(old_flag.clone(), 0);
         wait_for_finished(1);
 
         current_flag.close();
         current_flag.begin_next_pipeline();
-        finish_track(current_flag.flag());
+        finish_track(current_flag.flag(), 1);
         wait_for_finished(2);
 
-        finish_track(old_flag);
+        finish_track(old_flag, 2);
         tx.send(WriterCommand::Shutdown).unwrap();
         handle.join().unwrap();
         assert_eq!(finished_count(), 2);

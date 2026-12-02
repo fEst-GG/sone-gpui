@@ -14,7 +14,7 @@ use super::{
 const SEEK_SECS: f32 = 4.;
 
 #[derive(Default)]
-struct EventLog(Mutex<Vec<(String, String)>>);
+pub(super) struct EventLog(Mutex<Vec<(String, String)>>);
 
 impl EventSink for EventLog {
     fn emit_json(&self, name: &str, payload: String) {
@@ -23,7 +23,7 @@ impl EventSink for EventLog {
 }
 
 impl EventLog {
-    fn count(&self, name: &str) -> usize {
+    pub(super) fn count(&self, name: &str) -> usize {
         self.0
             .lock()
             .unwrap()
@@ -32,7 +32,7 @@ impl EventLog {
             .count()
     }
 
-    fn wait_for(&self, name: &str, count: usize) -> bool {
+    pub(super) fn wait_for(&self, name: &str, count: usize) -> bool {
         let deadline = Instant::now() + POLL_TIMEOUT;
         while self.count(name) < count && Instant::now() < deadline {
             std::thread::yield_now();

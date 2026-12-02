@@ -4,6 +4,7 @@ pub mod local_media;
 pub mod pipeline_probe;
 mod replay;
 pub mod signal_path;
+mod track_end;
 pub mod video;
 
 use serde::Serialize;
