@@ -39,6 +39,10 @@ impl AppSettings {
         })
     }
 
+    pub fn forget_output_devices(&mut self) {
+        self.devices.cache = None;
+    }
+
     pub(super) fn select_default_device(&mut self, cx: &mut Context<Self>) {
         if self.device.is_some() {
             return;

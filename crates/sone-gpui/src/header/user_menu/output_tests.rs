@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use gpui_kit::base::Root;
 use gpui_kit::{
@@ -259,4 +259,41 @@ fn a_toggle_row_does_nothing_while_the_output_is_switching(cx: &mut TestAppConte
 
     assert!(!read_stored(cx).exclusive_mode);
     assert!(read_toasts(cx).is_empty());
+}
+
+static PLUGGED_COUNT: AtomicUsize = AtomicUsize::new(1);
+
+fn list_plugged_devices() -> Result<Vec<AudioDevice>, String> {
+    Ok((0..PLUGGED_COUNT.load(Ordering::SeqCst))
+        .map(|index| make_device(&format!("hw:{index}")))
+        .collect())
+}
+
+#[gpui_kit::test]
+fn a_device_plugged_in_while_the_menu_is_closed_shows_after_reopening(cx: &mut TestAppContext) {
+    let (_fixture, cx) = open(cx, list_plugged_devices, |settings| {
+        settings.exclusive_mode = true;
+        settings.exclusive_device = Some("hw:0".into());
+    });
+    wait_until(cx, |cx| {
+        settle(cx);
+        is_shown(cx, "device-select")
+    });
+    click(cx, "device-select");
+    assert!(!is_shown(cx, "device-select-option-1"));
+    click(cx, "device-select");
+
+    click(cx, "user-menu-button");
+    PLUGGED_COUNT.store(2, Ordering::SeqCst);
+    click(cx, "user-menu-button");
+
+    wait_until(cx, |cx| {
+        settle(cx);
+        is_shown(cx, "device-select")
+    });
+    click(cx, "device-select");
+    wait_until(cx, |cx| {
+        settle(cx);
+        is_shown(cx, "device-select-option-1")
+    });
 }

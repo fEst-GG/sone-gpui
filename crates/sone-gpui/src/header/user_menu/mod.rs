@@ -240,6 +240,9 @@ impl Render for UserMenu {
                     .child(self.render_avatar(32., &theme))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.is_open = !this.is_open;
+                        if this.is_open {
+                            this.refresh_output_devices(cx);
+                        }
                         cx.notify();
                     })),
             )

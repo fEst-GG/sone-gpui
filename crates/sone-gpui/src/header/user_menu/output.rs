@@ -39,6 +39,11 @@ impl UserMenu {
         }));
     }
 
+    pub(super) fn refresh_output_devices(&mut self, cx: &mut Context<Self>) {
+        AppSettings::global(cx).update(cx, |settings, _| settings.forget_output_devices());
+        self.is_listing_requested = false;
+    }
+
     pub(super) fn render_output_rows(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let settings = AppSettings::global(cx);
         let current = settings.read(cx).get().clone();

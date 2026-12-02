@@ -69,7 +69,7 @@ fn exclusive_calls(cx: &mut VisualTestContext) -> Vec<AudioCall> {
 }
 
 #[gpui_kit::test]
-fn the_devices_are_listed_once_and_then_served_from_the_cache(cx: &mut TestAppContext) {
+fn the_devices_are_served_from_the_cache_until_forgotten(cx: &mut TestAppContext) {
     let (fixture, cx) = open(cx);
     use_devices(&fixture, count_and_list_two, cx);
 
@@ -147,4 +147,27 @@ fn no_device_or_a_failed_listing_selects_nothing(cx: &mut TestAppContext) {
 
     use_devices(&fixture, fail_listing, cx);
     assert_eq!(run_listing(&fixture, cx).err(), Some("no ALSA".to_string()));
+}
+
+static DEVICE_COUNT: AtomicUsize = AtomicUsize::new(1);
+
+fn list_counted_devices() -> Result<Vec<AudioDevice>, String> {
+    Ok((0..DEVICE_COUNT.load(Ordering::SeqCst))
+        .map(|index| make_device(&format!("hw:{index}")))
+        .collect())
+}
+
+#[gpui_kit::test]
+fn a_device_added_after_forgetting_the_list_is_listed(cx: &mut TestAppContext) {
+    let (fixture, cx) = open(cx);
+    use_devices(&fixture, list_counted_devices, cx);
+    assert_eq!(run_listing(&fixture, cx).unwrap().len(), 1);
+
+    DEVICE_COUNT.store(2, Ordering::SeqCst);
+    assert_eq!(run_listing(&fixture, cx).unwrap().len(), 1);
+    fixture
+        .settings
+        .update(cx, |settings, _| settings.forget_output_devices());
+
+    assert_eq!(run_listing(&fixture, cx).unwrap().len(), 2);
 }
