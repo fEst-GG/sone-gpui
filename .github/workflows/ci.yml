@@ -35,6 +35,7 @@ jobs:
             pkg-config \
             libasound2-dev \
             libdbus-1-dev \
+            dbus-daemon \
             libssl-dev \
             libfontconfig-dev \
             libfreetype-dev \

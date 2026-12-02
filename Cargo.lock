@@ -7527,6 +7527,7 @@ dependencies = [
  "serde_json",
  "sone-net",
  "tempfile",
+ "zbus 6.5.0",
 ]
 
 [[package]]

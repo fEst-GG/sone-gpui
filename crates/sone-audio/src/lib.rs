@@ -1,5 +1,7 @@
 pub mod audio;
 mod close_flag;
+#[cfg(target_os = "linux")]
+mod device_reservation;
 pub mod local_media;
 pub mod pipeline_probe;
 mod replay;

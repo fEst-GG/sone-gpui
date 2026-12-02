@@ -1,4 +1,6 @@
 use crate::close_flag::{CurrentCloseFlag, PipelineCloseFlag};
+#[cfg(target_os = "linux")]
+use crate::device_reservation::{retry_while_busy, DeviceReservation};
 use crate::local_media::{is_local_uri, LocalMedia, MediaOpener};
 use crate::replay::{sync_video_replay, PendingReplay, ReplayBuffer, VideoReplay};
 use crate::signal_path::SignalPathTracker;
@@ -1271,6 +1273,7 @@ type AlsaWriterParts = (
 #[allow(clippy::too_many_arguments)]
 fn spawn_alsa_writer(
     device: &str,
+    reservation: Option<DeviceReservation>,
     initial_format: &PcmFormat,
     event_sink: Arc<dyn EventSink>,
     tearing_down: CurrentCloseFlag,
@@ -1293,7 +1296,12 @@ fn spawn_alsa_writer(
     let (tx, rx) = crossbeam_channel::bounded::<WriterCommand>(256);
 
     // Open device eagerly to detect EBUSY immediately
-    let pcm = alsa::PCM::new(&device, alsa::Direction::Playback, false).map_err(|e| {
+    let opener = || alsa::PCM::new(&device, alsa::Direction::Playback, false);
+    let open_result = match &reservation {
+        Some(_) => retry_while_busy(opener),
+        None => opener(),
+    };
+    let pcm = open_result.map_err(|e| {
         let msg = e.to_string();
         if msg.contains("busy") || msg.contains("EBUSY") {
             "device_busy".to_string()
@@ -1361,6 +1369,9 @@ fn spawn_alsa_writer(
     let handle = std::thread::Builder::new()
         .name("alsa-writer".into())
         .spawn(move || {
+            // Declared before `pcm`, so the card is handed back only once the
+            // PCM is closed.
+            let _reservation = reservation;
             let sp = signal_path_thread;
             let mut pcm = pcm; // rebind as mutable for format-change reopen
             let mut current_fmt = initial_format;
@@ -2681,6 +2692,7 @@ impl AudioPlayer {
                                             supported_rates,
                                         ) = spawn_alsa_writer(
                                             dev,
+                                            DeviceReservation::acquire(dev),
                                             &default_fmt,
                                             event_sink.clone(),
                                             tearing_down.clone(),
@@ -5534,6 +5546,7 @@ mod proxy_source_tests {
 
     #[cfg(target_os = "linux")]
     fn spawn_null_writer(
+        reservation: Option<DeviceReservation>,
         event_sink: Arc<dyn EventSink>,
         tearing_down: CurrentCloseFlag,
         track_end: TrackEndClaim,
@@ -5546,6 +5559,7 @@ mod proxy_source_tests {
         };
         spawn_alsa_writer(
             "null",
+            reservation,
             &initial_format,
             Arc::clone(&event_sink),
             tearing_down,
@@ -5572,8 +5586,12 @@ mod proxy_source_tests {
         let sink = Arc::new(RecordingSink::default());
         let event_sink: Arc<dyn EventSink> = sink.clone();
         let current_flag = CurrentCloseFlag::default();
-        let (tx, handle, format, ..) =
-            spawn_null_writer(event_sink, current_flag.clone(), TrackEndClaim::default());
+        let (tx, handle, format, ..) = spawn_null_writer(
+            None,
+            event_sink,
+            current_flag.clone(),
+            TrackEndClaim::default(),
+        );
         let finished_count = || {
             let events = sink.0.lock().unwrap();
             events
