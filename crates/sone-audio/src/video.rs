@@ -37,8 +37,10 @@ pub(crate) fn make_video_decodebin(uri: &str) -> Result<gst::Element, String> {
         let Some(factory) = element.factory() else {
             return;
         };
-        if factory.name() == "hlsdemux2" {
-            element.set_property("start-bitrate", u32::MAX);
+        match factory.name().as_str() {
+            "hlsdemux2" => element.set_property("start-bitrate", u32::MAX),
+            "hlsdemux" => start_legacy_hls_on_top_variant(element),
+            _ => {}
         }
         let class = factory.metadata(gst::ELEMENT_METADATA_KLASS).unwrap_or("");
         if ["Demuxer", "Decoder", "Source"]
@@ -52,6 +54,24 @@ pub(crate) fn make_video_decodebin(uri: &str) -> Result<gst::Element, String> {
         log::debug!("[video] the decoder removed pad {}", pad.name());
     });
     Ok(decodebin)
+}
+
+const MAX_CONNECTION_SPEED_KBPS: u32 = 4_294_967;
+
+// hlsdemux has no start-bitrate: it picks its first variant from connection-speed (0 = the
+// playlist's first entry), and while that is non-zero it stops measuring fragments, so it is
+// cleared once data flows.
+fn start_legacy_hls_on_top_variant(demuxer: &gst::Element) {
+    demuxer.set_property("connection-speed", MAX_CONNECTION_SPEED_KBPS);
+    demuxer.connect_pad_added(|demuxer, pad| {
+        let demuxer = demuxer.downgrade();
+        pad.add_probe(gst::PadProbeType::BUFFER, move |_, _| {
+            if let Some(demuxer) = demuxer.upgrade() {
+                demuxer.set_property("connection-speed", 0u32);
+            }
+            gst::PadProbeReturn::Remove
+        });
+    });
 }
 
 pub(crate) fn pad_stream_type(pad: &gst::Pad) -> Option<gst::StreamType> {

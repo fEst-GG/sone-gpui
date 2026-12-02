@@ -15,8 +15,10 @@ const VARIANT_SIZES: [(u32, u32); 3] = [(320, 180), (480, 270), (640, 360)];
 const FRAME_RATE: u32 = 25;
 const DURATION_SECS: u32 = 10;
 const AAC_ENCODERS: [&str; 4] = ["fdkaacenc", "faac", "voaacenc", "avenc_aac"];
+const H264_ENCODERS: [&str; 2] = ["openh264enc", "x264enc"];
 
-fn encode_variant(dir: &Path, aac_encoder: &str, (width, height): (u32, u32)) {
+fn encode_variant(dir: &Path, encoders: Encoders, (width, height): (u32, u32)) {
+    let Encoders { video, audio } = encoders;
     std::fs::create_dir_all(dir).unwrap();
     let frame_count = FRAME_RATE * DURATION_SECS;
     let audio_buffer_count = DURATION_SECS * 44_100 / 1024 + 1;
@@ -25,11 +27,11 @@ fn encode_variant(dir: &Path, aac_encoder: &str, (width, height): (u32, u32)) {
          target-duration=2 playlist-length=0 max-files=0 \
          videotestsrc num-buffers={frame_count} ! \
          video/x-raw,width={width},height={height},framerate={FRAME_RATE}/1 ! \
-         openh264enc gop-size={gop} ! h264parse ! queue ! sink.video \
+         {video_options} ! h264parse ! queue ! sink.video \
          audiotestsrc wave=silence num-buffers={audio_buffer_count} samplesperbuffer=1024 ! \
-         audio/x-raw,rate=44100,channels=2 ! {aac_encoder} ! aacparse ! queue ! sink.audio",
+         audio/x-raw,rate=44100,channels=2 ! {audio} ! aacparse ! queue ! sink.audio",
         dir = dir.display(),
-        gop = FRAME_RATE * 2,
+        video_options = build_video_encoder_options(video),
     ))
     .unwrap();
     pipeline.set_state(gst::State::Playing).unwrap();
@@ -47,10 +49,24 @@ fn encode_variant(dir: &Path, aac_encoder: &str, (width, height): (u32, u32)) {
     );
 }
 
-fn write_hls_fixture(root: &Path, aac_encoder: &str) {
+#[derive(Clone, Copy)]
+struct Encoders {
+    video: &'static str,
+    audio: &'static str,
+}
+
+fn build_video_encoder_options(encoder: &str) -> String {
+    let gop = FRAME_RATE * 2;
+    match encoder {
+        "x264enc" => format!("x264enc key-int-max={gop} tune=zerolatency speed-preset=ultrafast"),
+        _ => format!("{encoder} gop-size={gop}"),
+    }
+}
+
+fn write_hls_fixture(root: &Path, encoders: Encoders) {
     let mut master = String::from("#EXTM3U\n");
     for (index, size) in VARIANT_SIZES.into_iter().enumerate() {
-        encode_variant(&root.join(format!("v{index}")), aac_encoder, size);
+        encode_variant(&root.join(format!("v{index}")), encoders, size);
         let (width, height) = size;
         master += &format!(
             "#EXT-X-STREAM-INF:BANDWIDTH={},RESOLUTION={width}x{height},\
@@ -102,19 +118,25 @@ fn serve_files(root: PathBuf) -> u16 {
 
 pub(crate) fn serve_hls_fixture(root: &Path) -> Option<String> {
     gst::init().unwrap();
-    let aac_encoder = AAC_ENCODERS
-        .into_iter()
-        .find(|name| gst::ElementFactory::find(name).is_some());
-    let has_elements = ["openh264enc", "hlssink2", "uridecodebin3", "hlsdemux2"]
+    let find = |names: &[&'static str]| {
+        names
+            .iter()
+            .copied()
+            .find(|name| gst::ElementFactory::find(name).is_some())
+    };
+    let has_elements = ["hlssink2", "uridecodebin3"]
         .iter()
         .all(|name| gst::ElementFactory::find(name).is_some());
-    let aac_encoder = aac_encoder.filter(|_| has_elements)?;
-    write_hls_fixture(root, aac_encoder);
+    let encoders = Encoders {
+        video: find(&H264_ENCODERS).filter(|_| has_elements)?,
+        audio: find(&AAC_ENCODERS)?,
+    };
+    write_hls_fixture(root, encoders);
     let port = serve_files(root.to_path_buf());
     Some(format!("http://127.0.0.1:{port}/master.m3u8"))
 }
 
-fn play_hls_fixture(start_bitrate: Option<u32>) -> Option<(usize, Vec<u32>)> {
+fn play_hls_fixture(should_force_low_start: bool) -> Option<(usize, Vec<u32>)> {
     let dir = tempfile::tempdir().unwrap();
     let uri = serve_hls_fixture(dir.path())?;
 
@@ -125,16 +147,15 @@ fn play_hls_fixture(start_bitrate: Option<u32>) -> Option<(usize, Vec<u32>)> {
     });
     let pipeline = gst::Pipeline::new();
     let decodebin = make_video_decodebin(&uri).unwrap();
-    if let Some(start_bitrate) = start_bitrate {
+    if should_force_low_start {
         decodebin
             .downcast_ref::<gst::Bin>()
             .unwrap()
-            .connect_deep_element_added(move |_, _, element| {
-                if element
-                    .factory()
-                    .is_some_and(|factory| factory.name() == "hlsdemux2")
-                {
-                    element.set_property("start-bitrate", start_bitrate);
+            .connect_deep_element_added(|_, _, element| {
+                match element.factory().map(|factory| factory.name()).as_deref() {
+                    Some("hlsdemux2") => element.set_property("start-bitrate", 1u32),
+                    Some("hlsdemux") => element.set_property("connection-speed", 1u32),
+                    _ => {}
                 }
             });
     }
@@ -184,7 +205,7 @@ fn play_hls_fixture(start_bitrate: Option<u32>) -> Option<(usize, Vec<u32>)> {
 
 #[test]
 fn an_hls_video_keeps_one_picture_branch_across_variant_switches() {
-    let Some((pad_count, widths)) = play_hls_fixture(Some(1)) else {
+    let Some((pad_count, widths)) = play_hls_fixture(true) else {
         return;
     };
 
@@ -197,7 +218,7 @@ fn an_hls_video_keeps_one_picture_branch_across_variant_switches() {
 
 #[test]
 fn an_hls_video_starts_on_its_top_variant() {
-    let Some((_, widths)) = play_hls_fixture(None) else {
+    let Some((_, widths)) = play_hls_fixture(false) else {
         return;
     };
 
