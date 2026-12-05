@@ -6,9 +6,12 @@ use super::TvNowPlaying;
 use crate::appearance::DerivedTheme;
 use crate::collection::HeartTarget;
 use crate::menu::{MenuTarget, TrackTarget};
+use crate::now_playing::resolve_source_view;
 use crate::signal_path::SignalPathPanel;
+use crate::tv::focus::FocusTarget;
 use crate::tv::keys::{MediaCommand, VOLUME_STEP};
 use crate::tv::menu::open_focused_menu;
+use crate::tv::TvRequest;
 
 impl TvNowPlaying {
     pub(super) fn render_actions(
@@ -75,6 +78,29 @@ impl TvNowPlaying {
             .child(lyrics_button)
             .child(signal_path_button)
             .child(more_button)
+    }
+
+    pub(super) fn render_source(
+        &self,
+        theme: &DerivedTheme,
+        cx: &mut Context<Self>,
+    ) -> Option<Div> {
+        let source = self.player.read(cx).source()?.clone();
+        let label: SharedString = format!("Playing from {}", source.name).into();
+        let text = div().text_size(px(16.)).truncate();
+        let Some(view) = resolve_source_view(&source, None, cx) else {
+            return Some(div().child(text.text_color(theme.text_muted).child(label)));
+        };
+        let entity = cx.entity().downgrade();
+        let button = FocusTarget::new(&self.ring, "tv-playing-from", text.child(label))
+            .scroller(&self.scroll)
+            .on_press(move |_, cx| {
+                let view = view.clone();
+                entity
+                    .update(cx, |_, cx| cx.emit(TvRequest::Open(view)))
+                    .ok();
+            });
+        Some(div().child(button))
     }
 
     pub(super) fn render_volume(

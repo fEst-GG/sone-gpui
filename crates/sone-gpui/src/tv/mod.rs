@@ -16,6 +16,7 @@ mod page;
 mod profile;
 mod prompt;
 mod quick_access;
+mod save_for_later;
 mod search;
 mod shell;
 mod track_list;

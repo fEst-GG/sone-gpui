@@ -136,7 +136,7 @@ fn a_long_queue_shows_its_next_thirty_and_scrolls_back_up(cx: &mut TestAppContex
         );
     }
 
-    assert_eq!(read_focus(&shell, cx).as_deref(), Some("tv-seek"));
+    assert_eq!(read_focus(&shell, cx).as_deref(), Some("tv-playing-from"));
 }
 
 #[gpui_kit::test]

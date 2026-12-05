@@ -122,6 +122,12 @@ impl TvShell {
     }
 
     fn open(&mut self, view: AppView, cx: &mut Context<Self>) {
+        if view == AppView::SaveForLater {
+            if let Some(index) = self.stack.iter().position(|entry| entry.view == view) {
+                self.return_to(index, cx);
+                return;
+            }
+        }
         let saved_focus = match self.is_now_playing_open {
             true => self.now_playing_saved_focus.take(),
             false => self.ring.content_focus(),
@@ -160,21 +166,25 @@ impl TvShell {
         cx.notify();
     }
 
+    fn return_to(&mut self, index: usize, cx: &mut Context<Self>) {
+        let focus = match self.stack.get(index + 1) {
+            Some(above) => above.saved_focus.clone(),
+            None if self.is_now_playing_open => self.now_playing_saved_focus.clone(),
+            None => self.ring.content_focus(),
+        };
+        self.stack.truncate(index + 1);
+        self.is_now_playing_open = false;
+        self.now_playing_saved_focus = None;
+        self.ring.focus(focus);
+        cx.notify();
+    }
+
     fn show_root(&mut self, view: AppView, cx: &mut Context<Self>) {
         if self
             .current_root()
             .is_some_and(|root| is_same_root(root, &view))
         {
-            let focus = match self.stack.get(1) {
-                Some(above) => above.saved_focus.clone(),
-                None if self.is_now_playing_open => self.now_playing_saved_focus.clone(),
-                None => self.ring.content_focus(),
-            };
-            self.stack.truncate(1);
-            self.is_now_playing_open = false;
-            self.now_playing_saved_focus = None;
-            self.ring.focus(focus);
-            cx.notify();
+            self.return_to(0, cx);
             return;
         }
         self.show_home(cx);

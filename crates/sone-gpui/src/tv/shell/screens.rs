@@ -9,6 +9,7 @@ use crate::tv::feed::TvFeed;
 use crate::tv::item_screen::TvItemScreen;
 use crate::tv::page::TvPage;
 use crate::tv::profile::TvProfile;
+use crate::tv::save_for_later::TvSaveForLater;
 use crate::tv::search::TvSearch;
 use crate::tv::track_list::{resolve_track_target, TvTrackList};
 use crate::tv::TvRequest;
@@ -45,6 +46,10 @@ impl TvShell {
             AppView::Search { query, .. } => {
                 let query = query.clone();
                 let screen = cx.new(|cx| TvSearch::new(query, player, ring, cx));
+                return Self::subscribe_screen(screen, cx);
+            }
+            AppView::SaveForLater => {
+                let screen = cx.new(|cx| TvSaveForLater::new(player, ring, cx));
                 return Self::subscribe_screen(screen, cx);
             }
             AppView::Library => {

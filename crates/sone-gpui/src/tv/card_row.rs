@@ -1,6 +1,5 @@
 use std::rc::Rc;
 
-use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use serde_json::Value;
 
@@ -12,10 +11,10 @@ use crate::pages::cards::{card_content, CardOptions};
 use crate::pages::item::{self, ItemAction};
 use crate::pages::media_card::{CardContent, CardShape};
 use crate::pages::menu_target::build_menu_target;
-use crate::pages::play::find_start_index;
+use crate::pages::play::{find_start_index, play_tracks};
 use crate::pages::PageScroll;
 use crate::pages::{collect_row_tracks, play_row_track, resolve_section_hint, CurrentUser};
-use crate::playback::Player;
+use crate::playback::{PlaybackSource, Player};
 use crate::video::VideoPlayer;
 
 const CARD_HEIGHT_PX: f32 = 200.;
@@ -32,6 +31,8 @@ pub struct CardRow {
     hint: Option<String>,
     items: Vec<Value>,
     cards: Vec<CardContent>,
+    source: Option<PlaybackSource>,
+    has_view_all: bool,
     scroll: ScrollHandle,
 }
 
@@ -62,8 +63,27 @@ impl CardRow {
             hint,
             items,
             cards,
+            source: None,
+            has_view_all: false,
             scroll: ScrollHandle::new(),
         })
+    }
+
+    pub fn with_eyebrows(mut self, eyebrows: impl IntoIterator<Item = &'static str>) -> Self {
+        for (card, eyebrow) in self.cards.iter_mut().zip(eyebrows) {
+            card.eyebrow = Some(eyebrow.into());
+        }
+        self
+    }
+
+    pub fn with_source(mut self, source: PlaybackSource) -> Self {
+        self.source = Some(source);
+        self
+    }
+
+    pub fn with_view_all(mut self) -> Self {
+        self.has_view_all = true;
+        self
     }
 
     pub fn items(&self) -> &[Value] {
@@ -90,14 +110,77 @@ impl CardRow {
             ItemAction::PlayTrack => {
                 let start_id = item.get("id").and_then(Value::as_u64);
                 let tracks = collect_row_tracks(&self.items, hint);
-                if find_start_index(&tracks, start_id).is_some() {
-                    play_row_track(player, &self.title, &self.items, hint, item, cx);
-                    cx.emit(TvRequest::ShowNowPlaying);
+                if find_start_index(&tracks, start_id).is_none() {
+                    return;
                 }
+                match &self.source {
+                    Some(source) => play_tracks(player, tracks, start_id, source.clone(), cx),
+                    None => play_row_track(player, &self.title, &self.items, hint, item, cx),
+                }
+                cx.emit(TvRequest::ShowNowPlaying);
             }
             ItemAction::PlayVideo => VideoPlayer::open_item(item, cx),
             ItemAction::None => {}
         }
+    }
+
+    fn render_targets(
+        &self,
+        ring: &FocusRing,
+        id_prefix: &str,
+        page_scroll: &ScrollHandle,
+        is_default: bool,
+        on_press: CardPressHandler,
+        cx: &App,
+    ) -> Vec<FocusTarget> {
+        let theme = DerivedTheme::global(cx);
+        let mut targets: Vec<FocusTarget> = self
+            .cards
+            .iter()
+            .enumerate()
+            .map(|(index, card)| {
+                let on_press = on_press.clone();
+                FocusTarget::new(
+                    ring,
+                    format!("{id_prefix}-{index}"),
+                    render_card(card, theme),
+                )
+                .menu(build_menu_target(
+                    &self.items[index],
+                    self.hint.as_deref(),
+                    cx,
+                ))
+                .with_default(is_default && index == 0)
+                .on_press(move |_, cx| on_press(index, cx))
+            })
+            .collect();
+        if self.has_view_all {
+            let index = self.cards.len();
+            targets.push(
+                FocusTarget::new(ring, format!("{id_prefix}-{index}"), render_view_all(theme))
+                    .on_press(move |_, cx| on_press(index, cx)),
+            );
+        }
+        targets
+            .into_iter()
+            .map(|target| {
+                target
+                    .group(id_prefix.to_string())
+                    .with_group_memory()
+                    .scroller(&self.scroll)
+                    .scroller(page_scroll)
+            })
+            .collect()
+    }
+
+    fn render_title(&self) -> Option<Div> {
+        (self.is_title_shown && !self.title.is_empty()).then(|| {
+            div()
+                .px(px(EDGE_PADDING_PX))
+                .text_size(px(26.))
+                .font_weight(TypeRole::TitleLarge.emphasized_weight())
+                .child(self.title.clone())
+        })
     }
 
     pub fn render(
@@ -109,39 +192,12 @@ impl CardRow {
         on_press: CardPressHandler,
         cx: &App,
     ) -> Div {
-        let theme = DerivedTheme::global(cx);
-        let cards = self.cards.iter().enumerate().map(|(index, card)| {
-            let on_press = on_press.clone();
-            FocusTarget::new(
-                ring,
-                format!("{id_prefix}-{index}"),
-                render_card(card, theme),
-            )
-            .group(id_prefix.to_string())
-            .with_group_memory()
-            .menu(build_menu_target(
-                &self.items[index],
-                self.hint.as_deref(),
-                cx,
-            ))
-            .scroller(&self.scroll)
-            .scroller(page_scroll)
-            .with_default(is_default && index == 0)
-            .on_press(move |_, cx| on_press(index, cx))
-        });
+        let targets = self.render_targets(ring, id_prefix, page_scroll, is_default, on_press, cx);
         div()
             .flex()
             .flex_col()
             .gap_3()
-            .when(self.is_title_shown && !self.title.is_empty(), |this| {
-                this.child(
-                    div()
-                        .px(px(EDGE_PADDING_PX))
-                        .text_size(px(26.))
-                        .font_weight(TypeRole::TitleLarge.emphasized_weight())
-                        .child(self.title.clone()),
-                )
-            })
+            .children(self.render_title())
             .child(
                 div()
                     .id(SharedString::from(format!("{id_prefix}-row")))
@@ -151,8 +207,26 @@ impl CardRow {
                     .py_2()
                     .flex()
                     .gap(px(CARD_GAP_PX))
-                    .children(cards),
+                    .children(targets),
             )
+    }
+
+    pub fn render_grid(
+        &self,
+        ring: &FocusRing,
+        id_prefix: &str,
+        page_scroll: &ScrollHandle,
+        on_press: CardPressHandler,
+        cx: &App,
+    ) -> Div {
+        let targets = self.render_targets(ring, id_prefix, page_scroll, true, on_press, cx);
+        div()
+            .px(px(EDGE_PADDING_PX))
+            .py_2()
+            .flex()
+            .flex_wrap()
+            .gap(px(CARD_GAP_PX))
+            .children(targets)
     }
 }
 
@@ -207,6 +281,14 @@ fn render_card(card: &CardContent, theme: &DerivedTheme) -> impl IntoElement {
                     false => image.rounded(px(8.)),
                 }),
         )
+        .children(card.eyebrow.clone().map(|eyebrow| {
+            div()
+                .text_size(px(12.))
+                .font_weight(TypeRole::LabelSmall.emphasized_weight())
+                .text_color(theme.accent)
+                .truncate()
+                .child(eyebrow.to_uppercase())
+        }))
         .child(
             div()
                 .text_size(px(18.))
@@ -221,4 +303,19 @@ fn render_card(card: &CardContent, theme: &DerivedTheme) -> impl IntoElement {
                 .truncate()
                 .child(card.subtitle.clone()),
         )
+}
+
+fn render_view_all(theme: &DerivedTheme) -> impl IntoElement {
+    div()
+        .w(px(CARD_HEIGHT_PX))
+        .h(px(CARD_HEIGHT_PX))
+        .flex_shrink_0()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(8.))
+        .bg(theme.bg_surface_hover)
+        .text_size(px(20.))
+        .font_weight(TypeRole::BodyLarge.emphasized_weight())
+        .child("View all")
 }

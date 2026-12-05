@@ -162,6 +162,7 @@ impl TvNowPlaying {
                             .truncate()
                             .child(album),
                     )
+                    .children(self.render_source(theme, cx))
                     .child(div().mt_6().child(seek_bar))
                     .child(
                         div()

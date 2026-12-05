@@ -10,6 +10,7 @@ use super::button::{render_button, ButtonStyle};
 use super::card_row::{CardRow, EDGE_PADDING_PX};
 use super::focus::FocusRing;
 use super::page::{render_empty_line, render_page_title};
+use super::save_for_later::TvSavedRow;
 use super::TvRequest;
 use crate::appearance::DerivedTheme;
 use crate::collection::Library;
@@ -27,8 +28,9 @@ pub struct TvCollection {
     ring: FocusRing,
     scroll: ScrollHandle,
     rows: Vec<LibraryRow>,
+    saved_row: Entity<TvSavedRow>,
     is_loading: bool,
-    _subscription: Subscription,
+    _subscriptions: [Subscription; 3],
 }
 
 impl EventEmitter<TvRequest> for TvCollection {}
@@ -36,14 +38,26 @@ impl EventEmitter<TvRequest> for TvCollection {}
 impl TvCollection {
     pub fn new(player: Entity<Player>, ring: FocusRing, cx: &mut Context<Self>) -> Self {
         let library = Library::global(cx);
-        let subscription = cx.observe(&library, |collection, _, cx| collection.rebuild(cx));
+        let scroll = ScrollHandle::new();
+        let saved_row =
+            cx.new(|cx| TvSavedRow::new(player.clone(), ring.clone(), scroll.clone(), cx));
+        let subscriptions = [
+            cx.observe(&library, |collection, _, cx| collection.rebuild(cx)),
+            cx.observe(&saved_row, |_, _, cx| cx.notify()),
+            cx.subscribe(&saved_row, |_, _, request: &TvRequest, cx| match request {
+                TvRequest::Open(view) => cx.emit(TvRequest::Open(view.clone())),
+                TvRequest::ShowNowPlaying => cx.emit(TvRequest::ShowNowPlaying),
+                TvRequest::ShowHome => cx.emit(TvRequest::ShowHome),
+            }),
+        ];
         let mut collection = Self {
             player,
             ring,
-            scroll: ScrollHandle::new(),
+            scroll,
             rows: Vec::new(),
+            saved_row,
             is_loading: false,
-            _subscription: subscription,
+            _subscriptions: subscriptions,
         };
         collection.rebuild(cx);
         collection
@@ -158,7 +172,10 @@ impl Render for TvCollection {
             row.cards
                 .render(&self.ring, &prefix, &self.scroll, false, on_press, cx)
         });
-        let is_empty = self.rows.is_empty() && !self.is_loading;
+        let is_empty = self.rows.is_empty()
+            && !self.is_loading
+            && !self.saved_row.read(cx).is_shown()
+            && !self.saved_row.read(cx).is_loading();
         div()
             .id("tv-collection")
             .size_full()
@@ -172,5 +189,6 @@ impl Render for TvCollection {
             .child(actions)
             .when(is_empty, |this| this.child(render_empty_line(&theme)))
             .children(rows)
+            .child(self.saved_row.clone())
     }
 }

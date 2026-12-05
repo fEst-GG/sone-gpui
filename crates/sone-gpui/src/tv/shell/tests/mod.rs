@@ -7,6 +7,7 @@ mod overlays;
 mod pages;
 mod playing;
 mod prompts;
+mod save_for_later;
 mod search;
 mod window;
 
