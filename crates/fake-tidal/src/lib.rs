@@ -5,6 +5,7 @@ mod images;
 mod library;
 mod media;
 mod request;
+mod saved;
 mod server;
 mod socket;
 
@@ -14,5 +15,6 @@ pub use fault::Fault;
 pub use images::make_image_bytes;
 pub use media::{FakeAlbum, FakeMedia};
 pub use request::FakeRequest;
+pub use saved::FakeSaved;
 pub use server::{FakeTidal, HeldReply};
 pub use socket::FakeSocket;

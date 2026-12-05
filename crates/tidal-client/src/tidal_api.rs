@@ -12,6 +12,7 @@ mod ids;
 mod manifest;
 mod offline_devices;
 mod playlist_items;
+mod save_for_later;
 mod streaming_privileges;
 #[cfg(test)]
 pub(crate) mod test_support;

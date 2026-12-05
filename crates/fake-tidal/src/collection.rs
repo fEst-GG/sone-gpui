@@ -7,6 +7,7 @@ use serde_json::{json, Value};
 use crate::clients::FakeClient;
 use crate::media::{FakeAlbum, FakeMedia};
 use crate::request::FakeRequest;
+use crate::saved::FakeSaved;
 
 pub(crate) struct Reply {
     pub(crate) status: u16,
@@ -95,6 +96,8 @@ pub struct FakeState {
     pub unlisted_kind: Option<String>,
     pub video_ids: Vec<u64>,
     pub mixes: Vec<(String, u64)>,
+    pub saved: Vec<FakeSaved>,
+    pub saved_page_size: usize,
     pub album_tracks: BTreeMap<u64, Vec<u64>>,
     pub playlists: BTreeMap<String, FakePlaylist>,
     pub folders: BTreeMap<String, FakeFolder>,
@@ -121,6 +124,8 @@ impl Default for FakeState {
             unlisted_kind: None,
             video_ids: Vec::new(),
             mixes: Vec::new(),
+            saved: Vec::new(),
+            saved_page_size: 20,
             album_tracks: BTreeMap::new(),
             playlists: BTreeMap::new(),
             folders: BTreeMap::new(),
@@ -230,6 +235,10 @@ impl FakeState {
             (_, ["v1", "playlists", uuid, rest @ ..]) => self.apply_playlist(uuid, rest, request),
             ("GET", ["v1", "albums", id, rest @ ..]) => self.apply_album(id, rest, request),
             ("GET", ["openapi", "trackManifests", id]) => self.describe_manifest(id, request),
+            ("GET", ["openapi", "tracks"]) => self.list_tracks_with_albums(request),
+            (_, ["openapi", "userCollectionSaveForLaters", "me", "relationships", "items"]) => {
+                self.apply_saved(request)
+            }
             (method, ["openapi", "playlists", rest @ ..]) => {
                 self.apply_openapi_playlist(method, rest, request)
             }
