@@ -30,6 +30,10 @@ fn a_pre_roll_choice_is_stored_and_sent_to_the_engine(cx: &mut TestAppContext) {
     let (_, cx) = open(cx, list_two_devices, |settings| {
         settings.exclusive_mode = true
     });
+    wait_until(cx, |cx| {
+        settle(cx);
+        is_shown(cx, "device-select")
+    });
 
     click(cx, "pre-roll-select");
     click(cx, "pre-roll-select-option-2");
