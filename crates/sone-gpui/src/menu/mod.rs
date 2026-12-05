@@ -46,6 +46,7 @@ struct OpenMenu {
     anchor: MenuAnchor,
     highlighted_index: Option<usize>,
     busy_action: Option<MenuAction>,
+    frozen_save_state: Option<bool>,
     bounds: AnchorBounds,
     _load_task: Option<Task<()>>,
     panel_action: Option<MenuAction>,
@@ -122,6 +123,7 @@ impl MenuHost {
                 anchor,
                 highlighted_index: None,
                 busy_action: None,
+                frozen_save_state: None,
                 bounds: AnchorBounds::default(),
                 _load_task: None,
                 panel_action: None,
@@ -226,7 +228,7 @@ impl MenuHost {
     fn list_entries(&self, cx: &App) -> Vec<MenuEntry> {
         self.menu
             .as_ref()
-            .map(|layer| list_entries(&layer.target, cx))
+            .map(|layer| list_entries(&layer.target, layer.frozen_save_state, cx))
             .unwrap_or_default()
     }
 }

@@ -1,4 +1,5 @@
 use gpui_kit::*;
+use tidal_client::save_for_later::SaveForLaterRef;
 use tidal_client::tidal_api::FavoriteKind;
 
 use super::dialogs::DeletionTarget;
@@ -7,6 +8,7 @@ use super::target::{truncate_label, MediaTarget, MenuTarget, TrackTarget};
 use super::{FolderDraft, MenuAction, MenuHost, PlaylistDraft};
 use crate::collection::{show_failure, HeartTarget, Library, PlaylistItemRemoved};
 use crate::navigation::PlaylistFolder;
+use crate::save_for_later::SavedForLater;
 use crate::share::copy_share_link;
 use crate::toast::{ToastKind, Toaster};
 
@@ -56,6 +58,10 @@ impl MenuHost {
                 self.show_panel(action, purpose, window, cx);
             }
             MenuAction::ToggleFavorite => self.toggle_track(target, window, cx),
+            MenuAction::ToggleSaveForLater => {
+                let (reference, label) = (target.save_reference(), target.label());
+                self.toggle_saved(reference, label, window, cx);
+            }
             MenuAction::GoToRadio => self.open_radio(target.track, window, cx),
             MenuAction::Share => {
                 copy_share_link(target.share_target(), cx);
@@ -75,6 +81,10 @@ impl MenuHost {
     ) {
         match (action, &target) {
             (MenuAction::ToggleFavorite, _) => self.toggle_media(target, window, cx),
+            (MenuAction::ToggleSaveForLater, _) => {
+                let label = truncate_label(target.title());
+                self.toggle_saved(target.save_reference(), label, window, cx);
+            }
             (MenuAction::TogglePin, _) => {
                 if let Some(key) = target.pin_key() {
                     toggle_pin(&key, cx);
@@ -204,6 +214,49 @@ impl MenuHost {
             (_, false) => format!("Removed \"{label}\" from library"),
         };
         self.finish(message, window, cx);
+    }
+
+    fn toggle_saved(
+        &mut self,
+        reference: SaveForLaterRef,
+        label: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let saved = SavedForLater::global(cx);
+        let was_saved = saved.read(cx).is_saved(&reference);
+        if let Some(layer) = self.menu.as_mut() {
+            layer.frozen_save_state = Some(was_saved);
+        }
+        self.set_busy(Some(MenuAction::ToggleSaveForLater), cx);
+        let change = saved.update(cx, |saved, cx| saved.set_saved(reference, !was_saved, cx));
+        cx.spawn_in(window, async move |this, cx| {
+            let result = change.await;
+            this.update_in(cx, |this, window, cx| {
+                match result {
+                    Ok(()) if was_saved => Toaster::show(
+                        format!("Removed \"{label}\" from Save for Later"),
+                        ToastKind::Success,
+                        cx,
+                    ),
+                    Ok(()) => Toaster::show(
+                        format!("Saved \"{label}\" for later"),
+                        ToastKind::Success,
+                        cx,
+                    ),
+                    Err(kind) => show_failure(kind, "Failed to update Save for Later", cx),
+                }
+                let is_waiting = this
+                    .menu
+                    .as_ref()
+                    .is_some_and(|layer| layer.busy_action == Some(MenuAction::ToggleSaveForLater));
+                if is_waiting {
+                    this.close(window, cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
     }
 
     fn set_favorite(

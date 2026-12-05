@@ -2,6 +2,7 @@ mod albums;
 mod editing;
 mod opening;
 mod pins;
+mod save_for_later;
 
 use fake_tidal::FakeTidal;
 use gpui_kit::base::Root;

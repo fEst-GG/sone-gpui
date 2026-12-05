@@ -14,6 +14,7 @@ pub enum MenuAction {
     AddToPlaylist,
     MoveToFolder,
     ToggleFavorite,
+    ToggleSaveForLater,
     TogglePin,
     GoToRadio,
     Share,

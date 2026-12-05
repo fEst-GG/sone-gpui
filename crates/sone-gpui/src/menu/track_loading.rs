@@ -12,7 +12,7 @@ use crate::playback::{is_video, PlaybackSource};
 use crate::toast::{ToastKind, Toaster};
 
 impl MenuHost {
-    fn set_busy(&mut self, action: Option<MenuAction>, cx: &mut Context<Self>) {
+    pub(super) fn set_busy(&mut self, action: Option<MenuAction>, cx: &mut Context<Self>) {
         if let Some(layer) = self.menu.as_mut() {
             layer.busy_action = action;
             cx.notify();

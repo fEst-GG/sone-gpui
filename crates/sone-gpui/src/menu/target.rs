@@ -1,6 +1,7 @@
 use serde_json::{json, Value};
 use sone_core::SoneError;
 use sone_sync::PlaylistItemRef;
+use tidal_client::save_for_later::{SaveForLaterRef, SaveForLaterType};
 use tidal_client::tidal_api::{FavoriteKind, TidalClient, TidalTrack};
 
 use crate::collection::HeartTarget;
@@ -94,6 +95,15 @@ impl TrackTarget {
         }
     }
 
+    pub fn save_reference(&self) -> SaveForLaterRef {
+        let kind = if is_video(&self.track) {
+            SaveForLaterType::Video
+        } else {
+            SaveForLaterType::Track
+        };
+        SaveForLaterRef::new(kind, self.track.id)
+    }
+
     pub fn has_radio(&self) -> bool {
         let is_known_without_radio =
             self.track.mixes.is_some() && read_radio_id(self.track.mixes.as_ref()).is_none();
@@ -139,6 +149,20 @@ impl MediaTarget {
             Self::Artist { artist_id, .. } => Some((FavoriteKind::Artist, artist_id.to_string())),
             Self::Mix { mix_id, .. } => Some((FavoriteKind::Mix, mix_id.clone())),
             Self::Video(_) => None,
+        }
+    }
+
+    pub fn save_reference(&self) -> SaveForLaterRef {
+        match self {
+            Self::Album { album_id, .. } => SaveForLaterRef::new(SaveForLaterType::Album, album_id),
+            Self::Playlist { playlist, .. } => {
+                SaveForLaterRef::new(SaveForLaterType::Playlist, &playlist.uuid)
+            }
+            Self::Artist { artist_id, .. } => {
+                SaveForLaterRef::new(SaveForLaterType::Artist, artist_id)
+            }
+            Self::Mix { mix_id, .. } => SaveForLaterRef::new(SaveForLaterType::Playlist, mix_id),
+            Self::Video(track) => SaveForLaterRef::new(SaveForLaterType::Video, track.id),
         }
     }
 
