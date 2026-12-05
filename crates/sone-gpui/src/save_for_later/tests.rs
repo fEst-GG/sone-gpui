@@ -160,3 +160,18 @@ fn a_failed_unsave_restores_only_its_own_reference(cx: &mut TestAppContext) {
     assert!(is_saved(cx, &make_album_ref(3)));
     assert_eq!(read_count(cx), 2);
 }
+
+#[gpui_kit::test]
+fn a_page_requested_before_a_removal_does_not_bring_the_reference_back(cx: &mut TestAppContext) {
+    let (server, cx) = start(cx);
+    server.state().save_for_later("albums", 1);
+    load_ids(cx);
+    assert_eq!(change(cx, make_album_ref(1), false), Ok(()));
+
+    cx.update(|_, cx| {
+        SavedForLater::global(cx)
+            .update(cx, |saved, cx| saved.note_present([make_album_ref(1)], cx))
+    });
+
+    assert!(!is_saved(cx, &make_album_ref(1)));
+}

@@ -146,6 +146,12 @@ fn change_saved(
 #[gpui_kit::test]
 fn a_failed_first_page_offers_a_retry(cx: &mut TestAppContext) {
     let server = connect_library(cx, |_| {});
+    cx.update(|cx| SavedForLater::global(cx).update(cx, |saved, cx| saved.load(cx)));
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !cx.update(|cx| SavedForLater::global(cx).read(cx).is_loaded()) {
+        assert!(std::time::Instant::now() < deadline, "the ids never loaded");
+        cx.run_until_parked();
+    }
     server.fail_next(
         "GET",
         "userCollectionSaveForLaters",

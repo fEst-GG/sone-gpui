@@ -108,8 +108,10 @@ impl SaveForLaterView {
                         .into_iter()
                         .filter(|item| seen.insert(item.reference.clone())),
                 );
-                self.saved
-                    .update(cx, |saved, cx| saved.note_present(refs, cx));
+                self.saved.update(cx, |saved, cx| {
+                    saved.note_present(refs, cx);
+                    saved.load_if_missing(cx);
+                });
                 self.next_cursor = page.next_cursor;
                 if is_first {
                     self.state = LoadState::Ready(());
@@ -183,14 +185,22 @@ impl SaveForLaterView {
         let change = self.saved.update(cx, |saved, cx| {
             saved.set_saved(item.reference.clone(), false, cx)
         });
-        cx.spawn(async move |_, cx| match change.await {
-            Ok(()) => cx.update(|cx| {
-                Toaster::show(
-                    format!("Removed \"{label}\" from Save for Later"),
-                    ToastKind::Success,
-                    cx,
-                )
-            }),
+        let reference = item.reference.clone();
+        cx.spawn(async move |this, cx| match change.await {
+            Ok(()) => {
+                this.update(cx, |this, cx| {
+                    this.items.retain(|item| item.reference != reference);
+                    cx.notify();
+                })
+                .ok();
+                cx.update(|cx| {
+                    Toaster::show(
+                        format!("Removed \"{label}\" from Save for Later"),
+                        ToastKind::Success,
+                        cx,
+                    )
+                })
+            }
             Err(kind) => cx.update(|cx| show_failure(kind, "Failed to update Save for Later", cx)),
         })
         .detach();

@@ -19,6 +19,7 @@ use gpui_kit::*;
 
 use crate::navigation::ViewSelected;
 use crate::playback::Player;
+use crate::save_for_later::SavedForLater;
 use entries::list_entries;
 use item::{MenuAction, MenuEntry, MenuItem};
 use picker::{Picker, PickerPurpose};
@@ -118,6 +119,9 @@ impl MenuHost {
                 return;
             }
             this.picker = None;
+            if !matches!(target, MenuTarget::Folder(_)) {
+                SavedForLater::global(cx).update(cx, |saved, cx| saved.load_if_missing(cx));
+            }
             this.menu = Some(OpenMenu {
                 target,
                 anchor,

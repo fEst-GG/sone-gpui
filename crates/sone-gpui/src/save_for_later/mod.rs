@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use gpui_kit::*;
 use sone_core::ErrorKind;
@@ -13,13 +13,14 @@ struct GlobalSavedForLater(Entity<SavedForLater>);
 
 impl Global for GlobalSavedForLater {}
 
-/// `refs` is `None` until the first load of saved references succeeds, and changes made
-/// before then reach the server only. `known` collects references seen on a page in the
-/// meantime, for the load to include.
+/// `refs` is `None` until the first load succeeds; `known` and `pending` hold what a page
+/// showed and what the user changed meanwhile. `removed_references` stops a stale page from restoring a removal.
 #[derive(Default)]
 pub struct SavedForLater {
     refs: Option<HashSet<SaveForLaterRef>>,
     known: HashSet<SaveForLaterRef>,
+    pending: HashMap<SaveForLaterRef, bool>,
+    removed_references: HashSet<SaveForLaterRef>,
     is_loading: bool,
     _load_task: Option<Task<()>>,
 }
@@ -66,6 +67,8 @@ impl SavedForLater {
     pub fn reset(&mut self, cx: &mut Context<Self>) {
         self.refs = None;
         self.known.clear();
+        self.pending.clear();
+        self.removed_references.clear();
         self.is_loading = false;
         self._load_task = None;
         cx.notify();
@@ -92,6 +95,12 @@ impl SavedForLater {
                     Ok(refs) => {
                         let mut loaded: HashSet<SaveForLaterRef> = refs.into_iter().collect();
                         loaded.extend(this.known.drain());
+                        for (reference, is_saved) in this.pending.drain() {
+                            match is_saved {
+                                true => loaded.insert(reference),
+                                false => loaded.remove(&reference),
+                            };
+                        }
                         this.refs = Some(loaded);
                         cx.notify();
                     }
@@ -107,6 +116,9 @@ impl SavedForLater {
         refs: impl IntoIterator<Item = SaveForLaterRef>,
         cx: &mut Context<Self>,
     ) {
+        let refs = refs
+            .into_iter()
+            .filter(|reference| !self.removed_references.contains(reference));
         match self.refs.as_mut() {
             Some(current) => {
                 let previous_count = current.len();
@@ -138,6 +150,27 @@ impl SavedForLater {
         has_changed
     }
 
+    fn roll_back(
+        &mut self,
+        reference: &SaveForLaterRef,
+        is_saved: bool,
+        has_changed: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if self.refs.is_none() {
+            self.pending.remove(reference);
+        }
+        if self.refs.is_some() && self.is_saved(reference) != is_saved {
+            return;
+        }
+        if has_changed {
+            self.apply(reference, !is_saved, cx);
+        }
+        if !is_saved {
+            self.removed_references.remove(reference);
+        }
+    }
+
     /// The change shows at once and is undone if the request fails.
     pub fn set_saved(
         &mut self,
@@ -146,6 +179,13 @@ impl SavedForLater {
         cx: &mut Context<Self>,
     ) -> Task<Result<(), ErrorKind>> {
         let has_changed = self.apply(&reference, is_saved, cx);
+        if self.refs.is_none() {
+            self.pending.insert(reference.clone(), is_saved);
+        }
+        match is_saved {
+            true => self.removed_references.remove(&reference),
+            false => self.removed_references.insert(reference.clone()),
+        };
         let state = AppState::global(cx);
         let client = state.tidal_client.clone();
         let request_reference = reference.clone();
@@ -168,9 +208,9 @@ impl SavedForLater {
                     Err(ErrorKind::Internal)
                 }
             };
-            if result.is_err() && has_changed {
+            if result.is_err() {
                 this.update(cx, |this, cx| {
-                    this.apply(&reference, !is_saved, cx);
+                    this.roll_back(&reference, is_saved, has_changed, cx)
                 })
                 .ok();
             }
