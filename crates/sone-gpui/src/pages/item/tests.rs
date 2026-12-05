@@ -134,3 +134,64 @@ fn album_subtitles_on_an_artist_page_show_year_and_release_type() {
     );
     assert!(format_artist_album_subtitle(&json!({}), 1).is_none());
 }
+
+#[test]
+fn a_web_deep_link_and_the_onboarding_tasks_open_in_the_browser() {
+    let resolve_url = |item: Value| match resolve_action(&item, Some("SHORTCUT_LIST")) {
+        ItemAction::OpenUrl(url) => Some(url),
+        _ => None,
+    };
+    let rewind = json!({ "_itemType": "DEEP_LINK", "id": "rewind_url", "url": "https://rewind.tidal.com/2026/a" });
+    assert_eq!(
+        resolve_url(rewind.clone()).as_deref(),
+        Some("https://rewind.tidal.com/2026/a")
+    );
+    let wrapped =
+        json!({ "type": "DEEP_LINK", "data": { "id": "x", "url": "HTTP://example.com" } });
+    assert_eq!(resolve_url(wrapped).as_deref(), Some("HTTP://example.com"));
+    assert_eq!(
+        resolve_url(json!({ "_itemType": "DEEP_LINK", "url": "tidal://elsewhere" })),
+        None
+    );
+
+    let task = |url: &str, kind: &str| json!({ "_itemType": kind, "actions": [{ "type": "APP_NAVIGATION", "url": url }] });
+    assert_eq!(
+        resolve_url(task("tidal://pick-artists", "TASK")).as_deref(),
+        Some("https://tidal.com/pick-artists")
+    );
+    assert_eq!(
+        resolve_url(task(
+            "https://api.tidal.com/v2/onboarding/tmm/migration",
+            "TASK"
+        ))
+        .as_deref(),
+        Some("https://offer.tidal.com/playlist/migration/26180fa2974a442282303354c30853f3")
+    );
+    assert_eq!(resolve_url(task("tidal://something-else", "TASK")), None);
+    assert_eq!(resolve_url(task("tidal://pick-artists", "DEEP_LINK")), None);
+}
+
+#[test]
+fn the_rewind_shortcut_takes_the_yearly_cover_at_the_nearest_size() {
+    let cover = |item: Value, size: u32| image(&item, size).map(|url| url.to_string());
+    let rewind = json!({ "_itemType": "DEEP_LINK", "id": "rewind_url", "title": "Rewind 2026", "url": "https://rewind.tidal.com/2026/abc?x=1" });
+    assert_eq!(
+        cover(rewind.clone(), 160).as_deref(),
+        Some("https://rewind.tidal.com/2026/rewind_cover_2026_267.jpg")
+    );
+    assert_eq!(
+        cover(rewind.clone(), 400).as_deref(),
+        Some("https://rewind.tidal.com/2026/rewind_cover_2026_533.jpg")
+    );
+    assert_eq!(
+        cover(rewind, 640).as_deref(),
+        Some("https://rewind.tidal.com/2026/rewind_cover_2026_1024.jpg")
+    );
+    let from_title = json!({ "_itemType": "DEEP_LINK", "id": "rewind_url", "title": "Your 2025 Rewind", "url": "https://rewind.tidal.com/recap" });
+    assert_eq!(
+        cover(from_title, 160).as_deref(),
+        Some("https://rewind.tidal.com/2025/rewind_cover_2025_267.jpg")
+    );
+    let other = json!({ "_itemType": "DEEP_LINK", "title": "Rewind 2026", "url": "https://example.com/2026/" });
+    assert_eq!(cover(other, 160), None);
+}

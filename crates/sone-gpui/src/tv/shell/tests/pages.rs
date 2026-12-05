@@ -201,6 +201,34 @@ fn loved_tracks_stay_reachable_without_other_shortcuts(cx: &mut TestAppContext) 
 }
 
 #[gpui_kit::test]
+fn link_shortcuts_open_in_the_browser(cx: &mut TestAppContext) {
+    let rewind = json!({
+        "_itemType": "DEEP_LINK",
+        "id": "rewind_url",
+        "title": "Rewind 2026",
+        "url": "https://rewind.tidal.com/2026/abc?src=app",
+    });
+    let task = json!({
+        "_itemType": "TASK",
+        "title": "Choose your favorites",
+        "actions": [{ "type": "APP_NAVIGATION", "url": "tidal://pick-artists" }],
+    });
+    let shortcuts = json!({ "sectionType": "SHORTCUT_LIST", "title": "", "items": [rewind, task] });
+    let (_, _, cx) = open_tv(cx, vec![shortcuts]);
+
+    press(cx, "right enter");
+    assert_eq!(
+        cx.opened_url().as_deref(),
+        Some("https://rewind.tidal.com/2026/abc?src=app")
+    );
+    press(cx, "right enter");
+    assert_eq!(
+        cx.opened_url().as_deref(),
+        Some("https://tidal.com/pick-artists")
+    );
+}
+
+#[gpui_kit::test]
 fn explore_on_the_rail_again_returns_to_the_link_left(cx: &mut TestAppContext) {
     let server = serve_album_tracks(cx);
     let explore = json!({ "sections": [

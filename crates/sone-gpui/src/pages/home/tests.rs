@@ -18,10 +18,19 @@ fn open_home(
     cx: &mut TestAppContext,
     player: Entity<Player>,
 ) -> (Entity<Home>, &mut VisualTestContext) {
-    let section = json!({
-        "sectionType": "SHORTCUT_LIST",
-        "items": [{ "uuid": "p", "type": "PLAYLIST", "title": "Road" }],
-    });
+    open_home_with(
+        cx,
+        player,
+        vec![json!({ "uuid": "p", "type": "PLAYLIST", "title": "Road" })],
+    )
+}
+
+fn open_home_with(
+    cx: &mut TestAppContext,
+    player: Entity<Player>,
+    items: Vec<serde_json::Value>,
+) -> (Entity<Home>, &mut VisualTestContext) {
+    let section = json!({ "sectionType": "SHORTCUT_LIST", "items": items });
     cx.update(|cx| {
         let mut cache = HomeFeedCache::default();
         cache.feeds.insert(
@@ -82,6 +91,46 @@ fn a_click_on_a_shortcut_title_opens_it_without_playing(cx: &mut TestAppContext)
     );
 
     assert_eq!(views.borrow().len(), 1);
+    assert_eq!(read_playback(&player, cx), (None, None));
+}
+
+#[gpui_kit::test]
+fn a_link_shortcut_opens_in_the_browser_and_has_nothing_to_play(cx: &mut TestAppContext) {
+    let rewind = json!({
+        "_itemType": "DEEP_LINK",
+        "id": "rewind_url",
+        "title": "Rewind 2026",
+        "url": "https://rewind.tidal.com/2026/abc",
+    });
+    let task = json!({
+        "_itemType": "TASK",
+        "title": "Transfer your music",
+        "actions": [{ "url": "https://api.tidal.com/v2/onboarding/tmm/migration" }],
+    });
+    let player = open_player(cx);
+    let (home, cx) = open_home_with(cx, player.clone(), vec![rewind, task]);
+    let views = collect_views(&home, cx);
+
+    assert!(cx.debug_bounds("shortcut-cover-0-play").is_none());
+    let cover = read_bounds(cx, "shortcut-cover-0");
+    cx.simulate_click(
+        cover.center() + point(cover.size.width, px(0.)),
+        Modifiers::default(),
+    );
+    assert_eq!(
+        cx.opened_url().as_deref(),
+        Some("https://rewind.tidal.com/2026/abc")
+    );
+    let cover = read_bounds(cx, "shortcut-cover-1");
+    cx.simulate_click(
+        cover.center() + point(cover.size.width, px(0.)),
+        Modifiers::default(),
+    );
+    assert_eq!(
+        cx.opened_url().as_deref(),
+        Some("https://offer.tidal.com/playlist/migration/26180fa2974a442282303354c30853f3")
+    );
+    assert!(views.borrow().is_empty());
     assert_eq!(read_playback(&player, cx), (None, None));
 }
 

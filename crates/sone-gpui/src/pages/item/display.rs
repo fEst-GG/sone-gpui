@@ -1,7 +1,7 @@
 use gpui_kit::SharedString;
 use serde_json::Value;
 
-use super::{is_deep_link, is_magazine, magazine_data};
+use super::{is_deep_link, is_magazine, magazine_data, rewind_cover_url};
 use crate::artwork::{to_tidal_artist_image_url, to_tidal_image_url};
 use crate::navigation::format_playlist_count;
 use crate::pages::json::{filter_non_empty, JsonExt};
@@ -23,7 +23,7 @@ pub fn image(item: &Value, size: u32) -> Option<SharedString> {
             .map(|url| url.to_string().into());
     }
     if is_deep_link(item) {
-        return None;
+        return rewind_cover_url(item, size).map(Into::into);
     }
     if let Some(images) = item.object("images") {
         let url = |key: &str| images.get(key).and_then(|v| v.text("url"));

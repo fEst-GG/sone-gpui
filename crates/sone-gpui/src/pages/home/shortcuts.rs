@@ -18,18 +18,20 @@ use crate::playback::{PlaybackSource, Player};
 const SHORTCUT_LIMIT: usize = 7;
 const GRID_COLUMNS: usize = 3;
 
+type PlayHandler = Box<dyn Fn(&mut Window, &mut App)>;
+
 fn render_tile(
     id: ElementId,
     image: AnyElement,
     title: String,
     is_ai: bool,
     cover_selector: String,
-    on_play: impl Fn(&mut Window, &mut App) + 'static,
+    on_play: Option<PlayHandler>,
     theme: &DerivedTheme,
 ) -> MediaRow {
     MediaRow::new(id, RowStyle::Tile, image, title)
         .cover_selector(cover_selector)
-        .on_play(on_play)
+        .when_some(on_play, |this, on_play| this.on_play(on_play))
         .when(is_ai, |this| this.badge(render_ai_badge(theme)))
 }
 
@@ -65,7 +67,9 @@ pub fn render_shortcuts(
         "Loved Tracks".to_string(),
         false,
         "shortcut-cover-loved".to_string(),
-        move |_, cx| play_loved_tracks(loved_player.clone(), cx),
+        Some(Box::new(move |_, cx| {
+            play_loved_tracks(loved_player.clone(), cx)
+        })),
         theme,
     )
     .on_click(cx.listener(|_, _, _, cx| cx.emit(ViewSelected(AppView::Favorites))));
@@ -76,6 +80,15 @@ pub fn render_shortcuts(
         let cover_target = shortcut.clone();
         let queue_items = shortcut_items.clone();
         let item_player = player.clone();
+        let is_link = matches!(
+            item::resolve_action(shortcut, Some("SHORTCUT_LIST")),
+            ItemAction::OpenUrl(_)
+        );
+        let on_play: Option<PlayHandler> = (!is_link).then(|| {
+            Box::new(move |_: &mut Window, cx: &mut App| {
+                play_shortcut(&cover_target, &queue_items, &item_player, cx)
+            }) as PlayHandler
+        });
         tiles.push(
             render_tile(
                 ElementId::NamedInteger("shortcut".into(), index as u64),
@@ -85,13 +98,14 @@ pub fn render_shortcuts(
                 item::title(shortcut),
                 shortcut.flag("ai") == Some(true),
                 format!("shortcut-cover-{index}"),
-                move |_, cx| play_shortcut(&cover_target, &queue_items, &item_player, cx),
+                on_play,
                 theme,
             )
             .on_click(cx.listener(move |_, _, _, cx| {
-                if let ItemAction::Open(view) = item::resolve_action(&target, Some("SHORTCUT_LIST"))
-                {
-                    cx.emit(ViewSelected(view));
+                match item::resolve_action(&target, Some("SHORTCUT_LIST")) {
+                    ItemAction::Open(view) => cx.emit(ViewSelected(view)),
+                    ItemAction::OpenUrl(url) => cx.open_url(&url),
+                    _ => {}
                 }
             }))
             .into_any_element(),

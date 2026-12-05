@@ -235,6 +235,9 @@ pub fn resolve_action(item: &Value, section_type: Option<&str>) -> ItemAction {
     if is_my_tracks(item) {
         return ItemAction::Open(AppView::Favorites);
     }
+    if let Some(url) = task_url(item).or_else(|| external_deep_link_url(item)) {
+        return ItemAction::OpenUrl(url.to_string());
+    }
     let magazine = is_magazine(item);
     let promo = if magazine { magazine_data(item) } else { item };
     if let (Some(artifact_id), Some(promo_type)) = (
@@ -324,8 +327,10 @@ pub fn format_artist_album_subtitle(item: &Value, artist_id: u64) -> Option<Stri
 }
 
 mod display;
+mod links;
 
 pub use display::{image, resolve_artist_image, subtitle, title};
+pub use links::{external_deep_link_url, rewind_cover_url, task_url};
 
 #[cfg(test)]
 mod tests;
