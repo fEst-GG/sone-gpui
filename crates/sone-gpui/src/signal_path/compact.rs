@@ -5,6 +5,7 @@ use super::flow::SignalSummary;
 use super::format::{dac_display_name, signal_source_summary};
 use super::view::{verdict_colors, SignalPathView, MONO};
 use crate::appearance::{render_tracked_line, DerivedTheme, TypeRole};
+use crate::playback::{is_subscription_preview, PREVIEW_NOTE};
 
 impl SignalPathView {
     pub(super) fn render_compact(
@@ -70,6 +71,17 @@ impl SignalPathView {
                     .text_color(theme.text_primary)
                     .child(summary.headline.clone()),
             )
+            .when(is_subscription_preview(stream_info), |this| {
+                this.child(
+                    div()
+                        .debug_selector(|| "signal-path-preview-note".to_string())
+                        .mb_4()
+                        .text_size(px(11.))
+                        .font_weight(TypeRole::LabelMedium.weight())
+                        .text_color(theme.error)
+                        .child(PREVIEW_NOTE),
+                )
+            })
             .when(!source.is_empty() || dac.is_some(), |this| {
                 this.child(
                     div()

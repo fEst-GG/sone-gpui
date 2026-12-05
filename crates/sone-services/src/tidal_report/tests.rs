@@ -9,7 +9,8 @@ use tempfile::TempDir;
 use tokio::runtime::Handle;
 
 use super::{
-    Clock, OutboxPlay, OutboxProgress, PlayOutbox, StoredPlay, TidalReporter, TokenSource,
+    Clock, OutboxPlay, OutboxProgress, PlayOutbox, StoredPlay, StreamMeta, TidalReporter,
+    TokenSource,
 };
 
 struct FakeClock {
@@ -169,6 +170,23 @@ async fn a_live_play_is_reported_once() {
 
     assert_eq!(sent_count(&f.reporter).await, 1);
     assert!(f.outbox.rows().is_empty());
+}
+
+#[tokio::test]
+async fn a_preview_stream_is_never_reported() {
+    let f = fixture();
+    let preview = StreamMeta {
+        presentation: "PREVIEW".into(),
+        ..StreamMeta::default()
+    };
+    f.reporter.note_stream_resolved(7, preview).await;
+    f.reporter.on_track_started(Some(7), 200, None).await;
+    f.clock.advance(31);
+
+    f.reporter.try_finish().await;
+    f.reporter.on_track_stopped().await;
+
+    assert_eq!(sent_count(&f.reporter).await, 0);
 }
 
 #[tokio::test]

@@ -8,7 +8,7 @@ use super::model::SignalPathPanel;
 use crate::animation::{Curve, Motion, Transition};
 use crate::appearance::DerivedTheme;
 use crate::modal::{CloseButton, Modal};
-use crate::playback::Player;
+use crate::playback::{is_subscription_preview, Player};
 
 pub const GREEN: u32 = 0x4ade80;
 pub const RED: u32 = 0xf87171;
@@ -84,7 +84,14 @@ impl Render for SignalPathView {
         let track = player.current_track().cloned();
         let summary = signal_summary(path.as_ref(), stream_info.as_ref(), track.as_ref());
         let body = match is_expanded {
-            true => render_diagram(path.as_ref(), &summary, &theme, cx).into_any_element(),
+            true => render_diagram(
+                path.as_ref(),
+                &summary,
+                is_subscription_preview(stream_info.as_ref()),
+                &theme,
+                cx,
+            )
+            .into_any_element(),
             false => self
                 .render_compact(path.as_ref(), stream_info.as_ref(), &summary, &theme, cx)
                 .into_any_element(),

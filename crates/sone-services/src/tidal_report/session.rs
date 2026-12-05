@@ -15,6 +15,12 @@ pub struct StreamMeta {
     pub at_ms: i64,
 }
 
+impl StreamMeta {
+    pub(super) fn is_preview(&self) -> bool {
+        self.presentation != "FULL"
+    }
+}
+
 impl Default for StreamMeta {
     fn default() -> Self {
         Self {

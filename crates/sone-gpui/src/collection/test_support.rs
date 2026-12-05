@@ -103,15 +103,29 @@ pub fn connect_library(cx: &mut TestAppContext, fill: impl FnOnce(&LibraryStore)
 pub const PLAYBACK_MANIFEST_QUERY: &str = "usage=PLAYBACK";
 
 pub fn serve_next_legacy_stream(server: &FakeTidal, quality: &str) {
+    serve_next_legacy_answer(server, serde_json::json!({ "audioQuality": quality }));
+}
+
+pub fn serve_next_preview_stream(server: &FakeTidal, reason: &str) {
+    let answer = serde_json::json!({
+        "audioQuality": "HIGH",
+        "assetPresentation": "PREVIEW",
+        "previewReason": reason,
+    });
+    serve_next_legacy_answer(server, answer);
+}
+
+fn serve_next_legacy_answer(server: &FakeTidal, mut answer: serde_json::Value) {
     use base64::Engine;
     let manifest =
         base64::engine::general_purpose::STANDARD.encode(r#"{"urls":["http://localhost/a"]}"#);
-    let body = serde_json::json!({
-        "manifestMimeType": "application/vnd.tidal.bts",
-        "manifest": manifest,
-        "audioQuality": quality,
-    });
-    server.fail_next("GET", "playbackinfo", Fault::Status(200, body.to_string()));
+    answer["manifestMimeType"] = "application/vnd.tidal.bts".into();
+    answer["manifest"] = manifest.into();
+    server.fail_next(
+        "GET",
+        "playbackinfo",
+        Fault::Status(200, answer.to_string()),
+    );
 }
 
 pub fn fail_next_stream(server: &FakeTidal, fault: Fault) {

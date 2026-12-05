@@ -17,6 +17,7 @@ mod notices;
 #[cfg(test)]
 pub(crate) mod notification_tests;
 mod persist;
+mod preview;
 mod queue;
 mod queue_screen;
 mod source;
@@ -41,6 +42,7 @@ pub use audio_engine::{start_audio_engine, AudioCommandQueue, AudioEvent};
 pub use content::BLOCKED_OPACITY;
 pub use lifecycle::{PlayEvent, PlayStart};
 pub use model::{is_unavailable_now, is_video, ContentPrefs, PlaybackSource, Repeat};
+pub use preview::{is_subscription_preview, PREVIEW_NOTE};
 
 use crate::backend::AppState;
 use gapless::GaplessSlot;
@@ -93,6 +95,7 @@ pub struct Player {
     pre_mute_volume: f32,
     stream_info: Option<StreamInfo>,
     pending_stream_info: Option<StreamInfo>,
+    preview_notice: preview::PreviewNotice,
     start_error: Option<String>,
     is_local_start: bool,
     is_play_reported: bool,
@@ -183,6 +186,7 @@ impl Player {
             pre_mute_volume: 0.,
             stream_info: None,
             pending_stream_info: None,
+            preview_notice: preview::PreviewNotice::new(),
             start_error: None,
             is_local_start: false,
             is_play_reported: false,

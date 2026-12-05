@@ -207,6 +207,7 @@ impl Player {
             .as_ref()
             .is_some_and(|armed_track| armed_track.is_local);
         self.stream_info = armed_track.map(|armed_track| armed_track.stream_info);
+        self.notify_preview(cx);
         self.is_local_start = is_local;
         self.is_play_reported = false;
         self.is_start_chosen = false;

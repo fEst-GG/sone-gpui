@@ -189,6 +189,7 @@ impl TrackManifest {
             audio_quality: Some(self.quality.clone()).filter(|quality| !quality.is_empty()),
             audio_mode: None,
             asset_presentation: None,
+            preview_reason: None,
             manifest: Some(manifest),
             manifest_mime_type: None,
             manifest_hash: None,

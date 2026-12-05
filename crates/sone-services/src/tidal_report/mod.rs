@@ -166,6 +166,13 @@ impl TidalReporter {
             .await
             .remove(&tid)
             .unwrap_or_default();
+        if meta.is_preview() {
+            log::debug!(
+                "tidal-report: NOT tracking track={tid}: served as {}",
+                meta.presentation
+            );
+            return;
+        }
         let src = event::resolve_source(
             source.as_ref().map(|(t, id)| (t.as_str(), id.as_str())),
             tid,

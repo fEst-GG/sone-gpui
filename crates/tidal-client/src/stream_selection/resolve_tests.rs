@@ -170,6 +170,39 @@ async fn unusable_manifests_fall_back_to_the_legacy_endpoint() {
 }
 
 #[tokio::test]
+async fn a_preview_legacy_answer_keeps_its_presentation_and_reason() {
+    let server = FakeTidal::start().await;
+    store_media(
+        &server,
+        FakeMedia {
+            is_preview: true,
+            ..FakeMedia::generate(TRACK_ID)
+        },
+    );
+    let manifest =
+        base64::engine::general_purpose::STANDARD.encode(r#"{"urls":["http://localhost/a"]}"#);
+    let body = json!({
+        "manifestMimeType": "application/vnd.tidal.bts",
+        "manifest": manifest,
+        "audioQuality": "HIGH",
+        "assetPresentation": "PREVIEW",
+        "previewReason": "FULL_REQUIRES_SUBSCRIPTION",
+    });
+    server.fail_next("GET", "playbackinfo", Fault::Status(200, body.to_string()));
+    let client = connect(&server, "token-0");
+
+    let info = resolve_stream_info(&client, TRACK_ID, "HI_RES_LOSSLESS", None)
+        .await
+        .unwrap();
+
+    assert_eq!(info.asset_presentation.as_deref(), Some("PREVIEW"));
+    assert_eq!(
+        info.preview_reason.as_deref(),
+        Some("FULL_REQUIRES_SUBSCRIPTION")
+    );
+}
+
+#[tokio::test]
 async fn a_manifest_error_falls_back_to_the_legacy_endpoint() {
     let server = FakeTidal::start().await;
     server.fail_next("GET", MANIFEST_PATH, Fault::Status(500, "{}".into()));

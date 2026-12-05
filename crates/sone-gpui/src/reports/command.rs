@@ -219,7 +219,7 @@ pub(crate) fn format_stream_quality(info: &StreamInfo) -> String {
 mod tests {
     use serde_json::json;
 
-    use super::format_stream_quality;
+    use super::{format_stream_quality, make_stream_meta};
 
     fn make_info(value: serde_json::Value) -> tidal_client::tidal_api::StreamInfo {
         let mut info = json!({ "url": "" });
@@ -236,5 +236,12 @@ mod tests {
         let info = make_info(json!({ "bitDepth": 16, "sampleRate": 44100, "codec": "flac" }));
         assert_eq!(format_stream_quality(&info), "16-BIT 44.1KHZ FLAC");
         assert_eq!(format_stream_quality(&make_info(json!({}))), "");
+    }
+
+    #[test]
+    fn a_stream_meta_carries_the_served_presentation() {
+        let preview = make_info(json!({ "assetPresentation": "PREVIEW" }));
+        assert_eq!(make_stream_meta(Some(&preview), 0).presentation, "PREVIEW");
+        assert_eq!(make_stream_meta(None, 0).presentation, "FULL");
     }
 }

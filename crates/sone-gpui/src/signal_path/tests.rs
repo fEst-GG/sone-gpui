@@ -2,7 +2,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use fake_tidal::FakeTidal;
+use fake_tidal::{FakeMedia, FakeTidal};
 use gpui_kit::base::Root;
 use gpui_kit::{px, size, AppContext, Entity, Modifiers, TestAppContext, VisualTestContext};
 use serde_json::json;
@@ -13,14 +13,16 @@ use super::flow::signal_summary;
 use super::{SignalPathPanel, SignalPathSource};
 use crate::appearance::{apply_theme, DEFAULT_THEME};
 use crate::artwork::ArtworkCache;
-use crate::collection::test_support::connect_library;
+use crate::collection::test_support::{connect_library, serve_next_preview_stream, wait_until};
 use crate::maximized_player::MaximizedPlayer;
 use crate::now_playing::test_support::{draw, make_tracks};
 use crate::playback::{AudioEvent, PlaybackSource, Player};
 use crate::shell::RootView;
+use crate::toast::{ToastKind, Toaster};
 use crate::window_chrome::TitleBarMode;
 
 struct Fixture {
+    player: Entity<Player>,
     panel: Entity<SignalPathPanel>,
     events: UnboundedSender<AudioEvent>,
     _server: FakeTidal,
@@ -51,6 +53,7 @@ fn open_root(cx: &mut TestAppContext) -> (Fixture, &mut VisualTestContext) {
     });
     let (events, receiver) = tokio::sync::mpsc::unbounded_channel();
     let player = cx.new(|cx| Player::new(receiver, 1., "LOSSLESS".into(), false, cx));
+    let fixture_player = player.clone();
     let mut tracks = make_tracks(&[1]);
     tracks[0].audio_quality = Some("LOSSLESS".into());
     let source = PlaybackSource {
@@ -72,6 +75,7 @@ fn open_root(cx: &mut TestAppContext) -> (Fixture, &mut VisualTestContext) {
     draw(cx);
     (
         Fixture {
+            player: fixture_player,
             panel,
             events,
             _server: server,
@@ -271,4 +275,67 @@ fn the_artist_stands_on_the_line_of_the_title(cx: &mut TestAppContext) {
 
     assert_eq!(artist.top(), title.top());
     assert_eq!(artist.left(), title.right());
+}
+
+fn play_preview(fixture: &Fixture, cx: &mut VisualTestContext) {
+    let media = FakeMedia {
+        is_preview: true,
+        ..FakeMedia::generate(2)
+    };
+    fixture._server.state().media.insert(2, media);
+    serve_next_preview_stream(&fixture._server, "FULL_REQUIRES_SUBSCRIPTION");
+    let source = PlaybackSource {
+        kind: "playlist".into(),
+        id: "p".into(),
+        name: "Road".into(),
+    };
+    fixture.player.update(cx, |player, cx| {
+        player.play_queue(make_tracks(&[2]), 0, source, cx)
+    });
+    wait_until(cx, |cx| {
+        fixture
+            .player
+            .read_with(cx, |player, _| player.is_stream_resolved())
+    });
+    let generation = fixture
+        .player
+        .read_with(cx, |player, _| player.play_generation());
+    let result = Ok(());
+    let event = AudioEvent::PlayStarted { generation, result };
+    fixture.events.send(event).unwrap();
+    cx.run_until_parked();
+    draw(cx);
+}
+
+#[gpui_kit::test]
+fn a_subscription_preview_is_noted_in_both_views_and_offers_the_subscription_page(
+    cx: &mut TestAppContext,
+) {
+    let (fixture, cx) = open_root(cx);
+    click(cx, "quality-badge");
+    assert!(cx.debug_bounds("signal-path-preview-note").is_none());
+    click(cx, "signal-path-close");
+
+    play_preview(&fixture, cx);
+
+    click(cx, "quality-badge");
+    assert!(cx.debug_bounds("signal-path-preview-note").is_some());
+    click(cx, "signal-path-expand");
+    cx.run_until_parked();
+    draw(cx);
+    assert!(cx.debug_bounds("signal-path-preview-note").is_some());
+    let messages = cx.update(|_, cx| Toaster::global(cx).read(cx).messages());
+    assert_eq!(
+        messages,
+        [(
+            ToastKind::Error,
+            "Your TIDAL subscription isn't active, so only 30-second previews will play."
+                .to_string()
+        )]
+    );
+    click(cx, "toast-action-0");
+    assert_eq!(
+        cx.opened_url().as_deref(),
+        Some("https://account.tidal.com/subscription")
+    );
 }

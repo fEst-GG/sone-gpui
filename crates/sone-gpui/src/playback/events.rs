@@ -47,6 +47,7 @@ impl Player {
         self.stream_start_time = Some(cx.background_executor().now());
         self.model.clear_checkpoint();
         self.stream_info = self.pending_stream_info.take();
+        self.notify_preview(cx);
         self.report_started(cx);
         if let Some(position_secs) = self.resume_position_secs.take() {
             cx.emit(Seeked { position_secs });
@@ -58,6 +59,12 @@ impl Player {
         }
         self.refresh_gapless(cx);
         cx.notify();
+    }
+
+    pub(super) fn notify_preview(&mut self, cx: &mut Context<Self>) {
+        if self.preview_notice.should_show(self.stream_info.as_ref()) {
+            super::preview::show_preview_notice(cx);
+        }
     }
 
     pub(super) fn replay_from_network(

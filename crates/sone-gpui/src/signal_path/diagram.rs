@@ -6,7 +6,8 @@ use super::diagram_parts::{render_cable, render_chip, render_legend, render_node
 use super::flow::{SignalSummary, Verdict};
 use super::format::dac_display_name;
 use super::view::{verdict_colors, SignalPathView, AMBER, AMBER_TEXT, GREEN, MONO, RED};
-use crate::appearance::{render_tracked_line, DerivedTheme};
+use crate::appearance::{render_tracked_line, DerivedTheme, TypeRole};
+use crate::playback::PREVIEW_NOTE;
 
 pub fn verdict_line(summary: &SignalSummary) -> String {
     let flow = &summary.flow;
@@ -32,6 +33,7 @@ pub fn verdict_line(summary: &SignalSummary) -> String {
 pub fn render_diagram(
     path: Option<&SignalPath>,
     summary: &SignalSummary,
+    is_preview: bool,
     theme: &DerivedTheme,
     cx: &mut Context<SignalPathView>,
 ) -> impl IntoElement {
@@ -74,7 +76,18 @@ pub fn render_diagram(
                                 .text_size(px(11.))
                                 .text_color(theme.text_muted)
                                 .child(summary.headline.clone()),
-                        ),
+                        )
+                        .when(is_preview, |this| {
+                            this.child(
+                                div()
+                                    .debug_selector(|| "signal-path-preview-note".to_string())
+                                    .mt(px(2.))
+                                    .text_size(px(11.))
+                                    .font_weight(TypeRole::LabelMedium.weight())
+                                    .text_color(theme.error)
+                                    .child(PREVIEW_NOTE),
+                            )
+                        }),
                 ),
         )
         .child(render_track_header(summary, path, dac, theme))
