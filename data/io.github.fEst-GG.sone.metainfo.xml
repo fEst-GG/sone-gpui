@@ -148,6 +148,30 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="0.26.0" date="2026-12-05">
+      <description>
+        <p>Save for later</p>
+        <ul>
+          <li>Tracks, albums, artists, playlists and videos can be saved for later from their menus</li>
+          <li>A Save for later page in the sidebar, with filters by type, and a row in TV mode's collection</li>
+          <li>TV mode's now playing screen shows where playback comes from and opens it</li>
+        </ul>
+        <p>Exclusive output</p>
+        <ul>
+          <li>Exclusive output asks the sound server to hand over the DAC instead of failing as busy</li>
+          <li>Turning exclusive output off releases the DAC and keeps the track playing</li>
+          <li>After a sample-rate change, playback waits until the DAC reports its clock locked, so a track's start is not cut off</li>
+          <li>A DAC pre-roll setting adds silence after a rate change for DACs that report no lock</li>
+        </ul>
+        <p>Fixes</p>
+        <ul>
+          <li>30-second previews are no longer reported as plays, and a missing subscription is pointed out</li>
+          <li>The Rewind, Choose your favorites and Transfer your music shortcuts open in the browser</li>
+          <li>Signing out holds even when the settings file cannot be read</li>
+          <li>The output device list refreshes each time the user menu opens</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.25.0" date="2026-12-02">
       <description>
         <p>Music videos</p>
