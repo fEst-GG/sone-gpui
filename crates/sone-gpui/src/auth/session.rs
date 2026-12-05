@@ -98,12 +98,21 @@ async fn clear_session(client: &TidalClient, file: &SettingsFile) -> Result<(), 
     let _ = std::fs::remove_file(crate::header::resolve_history_path(file.path()));
     let file = file.clone();
     tokio::task::spawn_blocking(move || {
-        file.update(|stored_settings| {
+        let result = file.update(|stored_settings| {
             stored_settings.auth_tokens = None;
             stored_settings.last_track_id = None;
             stored_settings.scrobble = Default::default();
-        })
-        .map(|_| ())
+        });
+        let Err(message) = result else {
+            return Ok(());
+        };
+        log::warn!("[auth] the session was not cleared in place: {message}");
+        if file.load().is_ok() {
+            return Err(message);
+        }
+        let backup = file.set_aside()?;
+        log::warn!("[auth] the settings file was kept as {backup:?}");
+        Ok(())
     })
     .await
     .map_err(|e| e.to_string())?
@@ -404,5 +413,86 @@ mod tests {
         assert!(stored_settings.auth_tokens.is_none());
         assert_eq!(stored_settings.last_track_id, None);
         assert_eq!(stored_settings.volume, 0.25);
+    }
+
+    fn make_signed_in_client() -> tidal_client::tidal_api::TidalClient {
+        let client = tidal_client::tidal_api::TidalClient::new(
+            sone_net::proxy_http::ProxiedHttp::blocked("tests send no requests"),
+        );
+        client.set_tokens(Some(make_tokens()));
+        client
+    }
+
+    fn list_names(dir: &std::path::Path) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[tokio::test]
+    async fn signing_out_sets_an_unreadable_settings_file_aside() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let foreign_bytes = Crypto::for_tests().encrypt(b"{}").unwrap();
+        fs::write(&path, &foreign_bytes).unwrap();
+        let file = open_file(path.clone(), Crypto::for_tests());
+        let client = make_signed_in_client();
+
+        clear_session(&client, &file).await.unwrap();
+
+        assert!(client.tokens().is_none());
+        assert!(!path.exists());
+        let backups: Vec<_> = list_names(dir.path())
+            .into_iter()
+            .filter(|name| name.starts_with("settings.json.broken-"))
+            .collect();
+        assert_eq!(backups.len(), 1);
+        assert_eq!(
+            fs::read(dir.path().join(&backups[0])).unwrap(),
+            foreign_bytes
+        );
+        assert!(file.load().unwrap().auth_tokens.is_none());
+    }
+
+    #[tokio::test]
+    async fn signing_out_reports_a_settings_file_that_cannot_be_set_aside() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let foreign_bytes = Crypto::for_tests().encrypt(b"{}").unwrap();
+        fs::write(&path, &foreign_bytes).unwrap();
+        let file = open_file(path.clone(), Crypto::for_tests());
+        fs::write(dir.path().join("settings.json.lock"), b"").unwrap();
+        fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o500)).unwrap();
+        let client = make_signed_in_client();
+
+        let result = clear_session(&client, &file).await;
+
+        fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o700)).unwrap();
+        assert!(result.unwrap_err().contains("could not be set aside"));
+        assert_eq!(fs::read(&path).unwrap(), foreign_bytes);
+    }
+
+    #[tokio::test]
+    async fn signing_out_keeps_a_readable_settings_file_that_could_not_be_written() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let file = open_file(path.clone(), Crypto::for_tests());
+        file.update(|stored| stored.auth_tokens = Some(make_tokens()))
+            .unwrap();
+        fs::create_dir(dir.path().join("settings.json.tmp")).unwrap();
+        let client = make_signed_in_client();
+
+        let result = clear_session(&client, &file).await;
+
+        assert!(result.is_err());
+        assert!(file.load().unwrap().auth_tokens.is_some());
+        assert!(!list_names(dir.path())
+            .iter()
+            .any(|name| name.starts_with("settings.json.broken-")));
     }
 }

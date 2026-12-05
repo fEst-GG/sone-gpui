@@ -71,6 +71,20 @@ impl SettingsFile {
         Ok(change)
     }
 
+    pub fn set_aside(&self) -> Result<Option<PathBuf>, String> {
+        let _process_guard = self.process_mutex.lock().unwrap_or_else(|e| e.into_inner());
+        let _lock = self.acquire_lock()?;
+        let backup = self.sibling_path(&format!("broken-{}", sone_core::now_secs()));
+        match fs::rename(&*self.path, &backup) {
+            Ok(()) => Ok(Some(backup)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(format!(
+                "{} could not be set aside: {e}",
+                self.path.display()
+            )),
+        }
+    }
+
     fn acquire_lock(&self) -> Result<File, String> {
         let lock_path = self.sibling_path("lock");
         let lock = OpenOptions::new()
