@@ -24,6 +24,7 @@ use crate::pages::CurrentUser;
 use crate::playback::Player;
 use crate::proxy_notice::{NetworkSettingsRequested, ProxyNotice};
 use crate::reports::PlayReports;
+use crate::save_for_later::SavedForLater;
 use crate::settings_sheet::{RefreshRequested, SettingsHost, SettingsSheet, SheetClosed, TabId};
 use crate::signal_path::SignalPathView;
 use crate::toast::Toaster;
@@ -259,6 +260,7 @@ impl RootView {
                     if let Screen::Library(layout) = &this.screen {
                         layout.update(cx, |layout, cx| layout.set_user_id(user_id, cx));
                     }
+                    SavedForLater::global(cx).update(cx, |saved, cx| saved.load_if_missing(cx));
                     if is_sync_due {
                         Library::request_sync(SyncTrigger::Startup, cx);
                     }
@@ -342,6 +344,7 @@ impl RootView {
         SettingsHost::global(cx).update(cx, |host, cx| host.close(cx));
         self.dismiss_menus(cx);
         FeedUnseen::global(cx).update(cx, |feed_unseen, cx| feed_unseen.reset(cx));
+        SavedForLater::global(cx).update(cx, |saved, cx| saved.reset(cx));
         let login = cx.new(|_| Login::new());
         self._login_subscription =
             Some(cx.subscribe(&login, |this, _, signed_in: &SignedIn, cx| {

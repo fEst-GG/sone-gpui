@@ -13,6 +13,7 @@ pub struct Chip {
     label: SharedString,
     selector: Option<String>,
     is_active: bool,
+    is_large: bool,
     on_click: Option<ClickHandler>,
 }
 
@@ -23,6 +24,7 @@ impl Chip {
             label: label.into(),
             selector: None,
             is_active: false,
+            is_large: false,
             on_click: None,
         }
     }
@@ -34,6 +36,11 @@ impl Chip {
 
     pub fn active(mut self, is_active: bool) -> Self {
         self.is_active = is_active;
+        self
+    }
+
+    pub fn large(mut self) -> Self {
+        self.is_large = true;
         self
     }
 
@@ -58,8 +65,10 @@ impl RenderOnce for Chip {
             .rounded_full()
             .cursor_pointer()
             .whitespace_nowrap()
-            .text_size(px(12.))
-            .line_height(px(16.))
+            .map(|this| match self.is_large {
+                true => this.text_size(px(14.)).line_height(px(20.)),
+                false => this.text_size(px(12.)).line_height(px(16.)),
+            })
             .font_weight(TypeRole::LabelMedium.weight())
             .map(|this| {
                 if self.is_active {

@@ -15,6 +15,7 @@ use crate::now_playing::Drawer;
 use crate::playback::{PlaybackSource, Player};
 use crate::reports::test_support::RecordingSink;
 use crate::reports::PlayReports;
+use crate::save_for_later::SavedForLater;
 use crate::window_chrome::TitleBarMode;
 
 pub(super) fn open_root(
@@ -175,4 +176,21 @@ fn a_rejected_session_keeps_the_mini_player(cx: &mut TestAppContext) {
     });
 
     assert!(cx.update(|_, cx| MiniPlayer::global(cx).read(cx).is_open()));
+}
+
+#[gpui_kit::test]
+fn signing_out_forgets_the_saved_for_later_items(cx: &mut TestAppContext) {
+    let server = connect_library(cx, |_| {});
+    server.state().save_for_later("albums", 7);
+    let (root, _sink, _reports, cx) = open_root(cx);
+    wait_until(cx, |cx| {
+        cx.update(|_, cx| SavedForLater::global(cx).read(cx).count()) == 1
+    });
+
+    root.update(cx, |root, cx| root.sign_out(cx));
+    wait_until(cx, |cx| {
+        root.read_with(cx, |root, _| matches!(root.screen, Screen::Login(_)))
+    });
+
+    assert!(!cx.update(|_, cx| SavedForLater::global(cx).read(cx).is_loaded()));
 }

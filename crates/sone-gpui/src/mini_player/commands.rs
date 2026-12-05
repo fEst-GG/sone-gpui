@@ -7,7 +7,7 @@ use crate::navigation::{AppView, MixInfo, PlaylistSummary, ViewSelected};
 use crate::playback::PlaybackSource;
 use crate::share::{copy_share_link, ShareTarget};
 
-const NAVIGABLE_SOURCES: [&str; 8] = [
+const NAVIGABLE_SOURCES: [&str; 9] = [
     "album",
     "playlist",
     "playlist-recs",
@@ -16,6 +16,7 @@ const NAVIGABLE_SOURCES: [&str; 8] = [
     "artist-tracks",
     "favorites",
     "radio",
+    "save-for-later",
 ];
 
 pub fn is_navigable(source: &PlaybackSource) -> bool {
@@ -75,6 +76,7 @@ pub fn resolve_source_view(source: &PlaybackSource) -> Option<AppView> {
     };
     match source.kind.as_str() {
         "favorites" => Some(AppView::Favorites),
+        "save-for-later" => Some(AppView::SaveForLater),
         "album" => Some(AppView::Album {
             album_id: source.id.parse().ok()?,
             title: name,
@@ -139,6 +141,7 @@ mod tests {
             "artist-tracks",
             "favorites",
             "radio",
+            "save-for-later",
         ] {
             assert!(is_navigable(&source(kind, "1")), "{kind}");
         }
@@ -158,6 +161,10 @@ mod tests {
         assert_eq!(
             resolve_source_view(&source("favorites", "x")),
             Some(AppView::Favorites)
+        );
+        assert_eq!(
+            resolve_source_view(&source("save-for-later", "save-for-later")),
+            Some(AppView::SaveForLater)
         );
         assert!(resolve_source_view(&source("album", "x")).is_none());
         assert!(matches!(

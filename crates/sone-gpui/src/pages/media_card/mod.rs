@@ -5,7 +5,7 @@ use gpui_kit::*;
 
 use crate::appearance::{render_loved_icon, DerivedTheme, TypeRole};
 use crate::artwork::{ImageKind, TidalImage};
-use crate::collection::HeartButton;
+use crate::collection::{HeartButton, HeartTarget};
 use crate::icon_button::{IconButton, IconTone};
 use crate::library::track_list::{render_ai_badge, render_explicit_badge};
 use crate::menu::{new_more_button, open_on_right_click, MediaTarget, MenuTarget};
@@ -29,6 +29,8 @@ pub struct MediaCard {
     accepts_drops: bool,
     on_click: Option<OnClick>,
     on_play: Option<OnClick>,
+    removal: Option<(SharedString, OnClick)>,
+    has_track_heart: bool,
 }
 
 impl MediaCard {
@@ -43,6 +45,8 @@ impl MediaCard {
             accepts_drops: false,
             on_click: None,
             on_play: None,
+            removal: None,
+            has_track_heart: false,
         }
     }
 
@@ -86,6 +90,20 @@ impl MediaCard {
         self.on_play = Some(Rc::new(handler));
         self
     }
+
+    pub fn track_heart(mut self) -> Self {
+        self.has_track_heart = true;
+        self
+    }
+
+    pub fn on_remove(
+        mut self,
+        label: impl Into<SharedString>,
+        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.removal = Some((label.into(), Rc::new(handler)));
+        self
+    }
 }
 
 fn render_more_button(target: MenuTarget) -> IconButton {
@@ -118,8 +136,15 @@ impl RenderOnce for MediaCard {
         let has_actions_area = content.has_play_button && !is_artist;
         let heart = match &menu {
             Some(MenuTarget::Media(target)) if has_actions_area => target.heart_target(),
+            Some(MenuTarget::Track(target)) if has_actions_area && self.has_track_heart => {
+                Some(HeartTarget::for_track(&target.track))
+            }
             _ => None,
         };
+        let removal = self.removal;
+        let remove_selector = selector
+            .as_ref()
+            .map(|selector| format!("{selector}-remove"));
         let image: AnyElement = if content.is_loved_tracks {
             render_loved_icon(40., Corners::all(px(6.))).into_any_element()
         } else {
@@ -320,7 +345,23 @@ impl RenderOnce for MediaCard {
                             .border_color(theme.card_edge)
                             .when(is_artist, |this| this.rounded_full())
                             .when(!is_artist, |this| this.rounded_md()),
-                    ),
+                    )
+                    .when_some(removal, |this, (label, handler)| {
+                        this.child(
+                            div().absolute().top(px(4.)).right(px(4.)).child(
+                                IconButton::new((card_id.clone(), "remove"), "icons/x.svg")
+                                    .tone(IconTone::Image)
+                                    .size(28.)
+                                    .tooltip(label)
+                                    .selector(remove_selector.unwrap_or_default())
+                                    .reveal_on_hover(group.clone())
+                                    .on_click(move |event, window, cx| {
+                                        cx.stop_propagation();
+                                        handler(event, window, cx);
+                                    }),
+                            ),
+                        )
+                    }),
             )
             .when_some(content.eyebrow.clone(), |this, eyebrow| {
                 this.child(

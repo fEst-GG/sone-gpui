@@ -24,6 +24,10 @@ impl Sidebar {
         let is_row = self.is_compact() && !self.is_rail();
         let should_show_unseen_dot =
             view == AppView::Feed && self.feed_unseen.read(cx).has_unseen();
+        let saved_count = match view {
+            AppView::SaveForLater => self.saved_for_later.read(cx).count(),
+            _ => 0,
+        };
         div()
             .id(id)
             .debug_selector(|| id.into())
@@ -82,8 +86,20 @@ impl Sidebar {
                         .text_size(px(14.))
                         .line_height(px(20.))
                         .font_weight(TypeRole::LabelLarge.weight())
+                        .whitespace_nowrap()
                         .child(label),
                 )
+                .when(saved_count > 0, |this| {
+                    this.child(
+                        div()
+                            .debug_selector(|| "saved-count".into())
+                            .ml_auto()
+                            .text_size(px(12.))
+                            .line_height(px(16.))
+                            .text_color(theme.text_muted)
+                            .child(saved_count.to_string()),
+                    )
+                })
             })
             .on_click(cx.listener(move |this, _, _, cx| this.navigate(view.clone(), cx)))
     }
@@ -161,6 +177,14 @@ impl Sidebar {
                 "icons/bell.svg",
                 "Feed",
                 AppView::Feed,
+                theme,
+                cx,
+            ))
+            .child(self.render_nav_button(
+                "nav-save-for-later",
+                "icons/bookmark.svg",
+                "Save for Later",
+                AppView::SaveForLater,
                 theme,
                 cx,
             ))

@@ -14,7 +14,7 @@ use crate::navigation::ViewSelected;
 use crate::playback::{PlaybackSource, Player};
 use crate::video::VideoPlayer;
 
-const GRID_GAP: f32 = 20.;
+pub const GRID_GAP: f32 = 20.;
 const COLUMN_BREAKPOINTS: [(f32, usize); 5] =
     [(1280., 6), (1024., 5), (768., 4), (512., 3), (384., 2)];
 pub const SKELETON_COUNT: usize = 18;

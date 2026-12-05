@@ -201,6 +201,24 @@ fn the_heart_on_a_card_adds_the_album_to_the_library(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_track_card_outside_save_for_later_has_no_heart(cx: &mut TestAppContext) {
+    connect_library(cx, |_| {});
+    cx.update(|cx| cx.set_global(ArtworkCache::default()));
+    let (_, events) = tokio::sync::mpsc::unbounded_channel();
+    let player = cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx));
+    let items = vec![json!({
+        "id": 5, "title": "Song", "duration": 180, "_itemType": "TRACK",
+        "artist": { "id": 1, "name": "Artist" },
+    })];
+    let cx = open_grid_page(cx, ItemGrid::new("grid", "Sample", items, None, player));
+
+    let card_center = read_bounds(cx, "grid-0").center();
+    hover(cx, card_center);
+
+    assert!(!is_shown(cx, "heart-5-false"));
+}
+
+#[gpui_kit::test]
 fn opening_the_feed_marks_it_seen_on_its_own_request(cx: &mut TestAppContext) {
     let player = open_player(cx);
     cx.executor().allow_parking();

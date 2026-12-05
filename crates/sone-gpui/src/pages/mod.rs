@@ -30,6 +30,7 @@ pub mod play;
 pub(crate) mod profile;
 pub mod profile_art;
 mod profile_playlists;
+mod save_for_later;
 mod scroll_anchor;
 mod search;
 mod sections;
@@ -156,6 +157,10 @@ pub fn build_page(
             ))
         }
         AppView::Feed => Some(mount(cx.new(|cx| feed::FeedView::new(player, cx)), cx)),
+        AppView::SaveForLater => Some(mount(
+            cx.new(|cx| save_for_later::SaveForLaterView::new(player, scroll, cx)),
+            cx,
+        )),
         AppView::Profile => Some(mount(
             cx.new(|cx| profile::ProfileView::new(player, cx)),
             cx,

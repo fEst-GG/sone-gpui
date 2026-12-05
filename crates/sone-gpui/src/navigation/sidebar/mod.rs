@@ -3,6 +3,8 @@ mod class_change;
 mod edge_tests;
 mod height_change;
 mod library;
+#[cfg(test)]
+mod save_for_later_tests;
 mod shell_change;
 mod size;
 #[cfg(test)]
@@ -21,6 +23,7 @@ use crate::offline::Downloads;
 use crate::pages::measure::MeasuredBounds;
 use crate::playback::Player;
 use crate::redraw::render_cached;
+use crate::save_for_later::SavedForLater;
 use crate::window_layout::{AdaptiveLayout, LayoutClass};
 use class_change::HeldMode;
 pub use library::{LibraryPanel, SizeRequest};
@@ -45,11 +48,13 @@ pub struct Sidebar {
     _switch_task: Option<Task<()>>,
     _persist_task: Option<Task<()>>,
     feed_unseen: Entity<FeedUnseen>,
+    saved_for_later: Entity<SavedForLater>,
     _restore_task: Option<Task<()>>,
     panel: Entity<LibraryPanel>,
     _library_observation: Subscription,
     _downloads_observation: Subscription,
     _feed_observation: Subscription,
+    _saved_observation: Subscription,
     _layout_observation: Subscription,
     _panel_subscriptions: [Subscription; 2],
 }
@@ -83,6 +88,7 @@ impl Sidebar {
     pub fn new(current_view: AppView, player: Entity<Player>, cx: &mut Context<Self>) -> Self {
         let library = Library::global(cx);
         let feed_unseen = FeedUnseen::global(cx);
+        let saved_for_later = SavedForLater::global(cx);
         let user_id = AppState::global(cx).tidal_client.user_id();
         let adaptive_layout = AdaptiveLayout::global(cx);
         let panel = cx.new(|cx| {
@@ -122,11 +128,13 @@ impl Sidebar {
             _switch_task: None,
             _persist_task: None,
             feed_unseen: feed_unseen.clone(),
+            saved_for_later: saved_for_later.clone(),
             _restore_task: None,
             panel,
             _library_observation: cx.observe(&library, |_, _, cx| cx.notify()),
             _downloads_observation: cx.observe(&Downloads::global(cx), |_, _, cx| cx.notify()),
             _feed_observation: cx.observe(&feed_unseen, |_, _, cx| cx.notify()),
+            _saved_observation: cx.observe(&saved_for_later, |_, _, cx| cx.notify()),
             _layout_observation: cx.observe(&adaptive_layout, |this, layout, cx| {
                 let (class, change, is_cramped, cramped_change) =
                     layout.read_with(cx, |layout, _| {

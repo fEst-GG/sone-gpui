@@ -53,6 +53,7 @@ pub enum AppView {
     Home,
     Explore,
     Feed,
+    SaveForLater,
     Favorites,
     Library,
     Playlist {
@@ -208,6 +209,7 @@ impl AppView {
             AppView::Home => "Home".into(),
             AppView::Explore => "Explore".into(),
             AppView::Feed => "Feed".into(),
+            AppView::SaveForLater => "Save for Later".into(),
             AppView::Favorites => "Loved Tracks".into(),
             AppView::Library => "Your Library".into(),
             AppView::Playlist { playlist, .. } => playlist.title.clone().into(),

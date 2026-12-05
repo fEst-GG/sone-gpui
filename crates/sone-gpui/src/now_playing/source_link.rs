@@ -64,6 +64,27 @@ fn resolve_page(source: &PlaybackSource, cx: &App) -> Option<AppView> {
             artist_name: name,
         }),
         "favorites" => Some(AppView::Favorites),
+        "save-for-later" => Some(AppView::SaveForLater),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::TestAppContext;
+
+    use super::resolve_source_view;
+    use crate::navigation::AppView;
+    use crate::playback::PlaybackSource;
+
+    #[gpui_kit::test]
+    fn the_save_for_later_source_opens_its_page_without_a_track_focus(cx: &mut TestAppContext) {
+        let source = PlaybackSource {
+            kind: "save-for-later".into(),
+            id: "save-for-later".into(),
+            name: "Save for Later".into(),
+        };
+        let view = cx.update(|cx| resolve_source_view(&source, Some(5), cx));
+        assert_eq!(view, Some(AppView::SaveForLater));
     }
 }
