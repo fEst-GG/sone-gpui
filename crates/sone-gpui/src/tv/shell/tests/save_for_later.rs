@@ -86,21 +86,17 @@ fn the_save_for_later_row_is_hidden_while_nothing_is_saved(cx: &mut TestAppConte
 }
 
 #[gpui_kit::test]
-fn a_row_shows_ten_cards_and_view_all_opens_the_whole_list(cx: &mut TestAppContext) {
-    let _server = serve_saved(cx, 1..13);
+fn the_row_shows_every_saved_item_across_pages(cx: &mut TestAppContext) {
+    let server = serve_saved(cx, 1..13);
+    server.state().saved_page_size = 5;
     let (shell, _, cx) = open_tv(cx, vec![]);
     open_collection(&shell, cx);
-    wait_for(cx, "tv-saved-row-10");
+    wait_until(cx, |cx| {
+        press(cx, "");
+        cx.debug_bounds("tv-saved-row-11").is_some()
+    });
 
-    assert!(cx.debug_bounds("tv-saved-row-11").is_none());
-    focus(&shell, "tv-saved-row-10", cx);
-    press(cx, "enter");
-    wait_for(cx, "tv-saved-11");
-
-    assert_eq!(
-        stacked_views(&shell, cx),
-        [AppView::Library, AppView::SaveForLater]
-    );
+    assert!(cx.debug_bounds("tv-saved-row-12").is_none());
 }
 
 #[gpui_kit::test]
@@ -123,16 +119,6 @@ fn removing_the_focused_row_card_moves_focus_to_the_one_before(cx: &mut TestAppC
     press(cx, "");
 
     assert_eq!(read_focus(&shell, cx).as_deref(), Some("tv-saved-row-0"));
-}
-
-#[gpui_kit::test]
-fn a_short_row_has_no_view_all(cx: &mut TestAppContext) {
-    let _server = serve_saved(cx, 1..4);
-    let (shell, _, cx) = open_tv(cx, vec![]);
-    open_collection(&shell, cx);
-    wait_for(cx, "tv-saved-row-2");
-
-    assert!(cx.debug_bounds("tv-saved-row-3").is_none());
 }
 
 #[gpui_kit::test]

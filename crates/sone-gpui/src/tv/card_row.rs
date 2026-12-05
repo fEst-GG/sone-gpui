@@ -32,7 +32,6 @@ pub struct CardRow {
     items: Vec<Value>,
     cards: Vec<CardContent>,
     source: Option<PlaybackSource>,
-    has_view_all: bool,
     scroll: ScrollHandle,
 }
 
@@ -64,7 +63,6 @@ impl CardRow {
             items,
             cards,
             source: None,
-            has_view_all: false,
             scroll: ScrollHandle::new(),
         })
     }
@@ -78,11 +76,6 @@ impl CardRow {
 
     pub fn with_source(mut self, source: PlaybackSource) -> Self {
         self.source = Some(source);
-        self
-    }
-
-    pub fn with_view_all(mut self) -> Self {
-        self.has_view_all = true;
         self
     }
 
@@ -134,7 +127,7 @@ impl CardRow {
         cx: &App,
     ) -> Vec<FocusTarget> {
         let theme = DerivedTheme::global(cx);
-        let mut targets: Vec<FocusTarget> = self
+        let targets: Vec<FocusTarget> = self
             .cards
             .iter()
             .enumerate()
@@ -154,13 +147,6 @@ impl CardRow {
                 .on_press(move |_, cx| on_press(index, cx))
             })
             .collect();
-        if self.has_view_all {
-            let index = self.cards.len();
-            targets.push(
-                FocusTarget::new(ring, format!("{id_prefix}-{index}"), render_view_all(theme))
-                    .on_press(move |_, cx| on_press(index, cx)),
-            );
-        }
         targets
             .into_iter()
             .map(|target| {
@@ -303,19 +289,4 @@ fn render_card(card: &CardContent, theme: &DerivedTheme) -> impl IntoElement {
                 .truncate()
                 .child(card.subtitle.clone()),
         )
-}
-
-fn render_view_all(theme: &DerivedTheme) -> impl IntoElement {
-    div()
-        .w(px(CARD_HEIGHT_PX))
-        .h(px(CARD_HEIGHT_PX))
-        .flex_shrink_0()
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(px(8.))
-        .bg(theme.bg_surface_hover)
-        .text_size(px(20.))
-        .font_weight(TypeRole::BodyLarge.emphasized_weight())
-        .child("View all")
 }

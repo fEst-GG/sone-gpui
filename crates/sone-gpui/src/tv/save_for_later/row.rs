@@ -3,7 +3,6 @@ use std::rc::Rc;
 use gpui_kit::*;
 
 use super::list::{build_cards, fetch_page, keep_focus_in_range, SavedList};
-use crate::navigation::AppView;
 use crate::pages::loading::PageError;
 use crate::playback::Player;
 use crate::save_for_later::SavedForLater;
@@ -12,7 +11,6 @@ use crate::tv::focus::FocusRing;
 use crate::tv::TvRequest;
 use tidal_client::save_for_later::SavedItemsPage;
 
-const MAX_CARDS: usize = 10;
 const ID_PREFIX: &str = "tv-saved-row";
 
 pub struct TvSavedRow {
@@ -65,23 +63,21 @@ impl TvSavedRow {
         self.is_loading = false;
         match result {
             Ok(page) => self.list.absorb(page, &self.saved, cx),
-            Err(error) => log::warn!("[tv] Save for Later failed to load: {}", error.message),
+            Err(error) => {
+                log::warn!("[tv] Save for Later failed to load: {}", error.message);
+                self.list.clear_cursor();
+            }
         }
         self.rebuild(cx);
+        if let Some(cursor) = self.list.next_cursor() {
+            self._task = Some(fetch_page(Some(cursor), cx, Self::apply));
+        }
     }
 
     fn rebuild(&mut self, cx: &mut Context<Self>) {
         let present = self.list.list_present(self.saved.read(cx));
-        let has_view_all = present.len() > MAX_CARDS || self.list.has_more();
-        let visible = &present[..present.len().min(MAX_CARDS)];
-        self.cards = build_cards(visible, true, cx).map(|cards| match has_view_all {
-            true => cards.with_view_all(),
-            false => cards,
-        });
-        let count = self
-            .cards
-            .as_ref()
-            .map_or(0, |cards| cards.items().len() + usize::from(has_view_all));
+        self.cards = build_cards(&present, true, cx);
+        let count = self.cards.as_ref().map_or(0, |cards| cards.items().len());
         keep_focus_in_range(&self.ring, ID_PREFIX, count);
         cx.notify();
     }
@@ -92,14 +88,11 @@ impl Render for TvSavedRow {
         let Some(cards) = &self.cards else {
             return div();
         };
-        let card_count = cards.items().len();
         let entity = cx.entity().downgrade();
         let on_press = Rc::new(move |index, cx: &mut App| {
             entity
                 .update(cx, |row, cx| {
-                    if index >= card_count {
-                        cx.emit(TvRequest::Open(AppView::SaveForLater));
-                    } else if let Some(cards) = &row.cards {
+                    if let Some(cards) = &row.cards {
                         cards.activate(index, &row.player, cx);
                     }
                 })
