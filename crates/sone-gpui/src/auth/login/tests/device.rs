@@ -1,6 +1,10 @@
 use super::super::Step;
 use super::*;
 
+// advance_until moves the fake clock a second per check while a poll is still in flight on a
+// real thread, so a code that must not expire needs a lifetime no number of checks can reach.
+const LONG_CODE_LIFETIME_SECS: u64 = 10_000_000;
+
 fn script_device_authorization(server: &FakeTidal, device_code: &str, expires_in: u64) {
     server.fail_next(
         "POST",
@@ -85,7 +89,7 @@ fn advance(cx: &mut VisualTestContext, seconds: u64) {
 #[gpui_kit::test]
 fn slow_down_adds_five_seconds_to_the_polling_interval(cx: &mut TestAppContext) {
     let (fixture, cx) = open_login(cx);
-    script_device_authorization(&fixture.server, "device", 300);
+    script_device_authorization(&fixture.server, "device", LONG_CODE_LIFETIME_SECS);
     script_token_error(&fixture.server, "slow_down");
     script_token_success(&fixture.server);
     request_code(&fixture, cx);
@@ -105,7 +109,7 @@ fn slow_down_adds_five_seconds_to_the_polling_interval(cx: &mut TestAppContext) 
 #[gpui_kit::test]
 fn every_poll_sends_the_client_key_of_the_settings_file(cx: &mut TestAppContext) {
     let (fixture, cx) = open_login(cx);
-    script_device_authorization(&fixture.server, "device", 300);
+    script_device_authorization(&fixture.server, "device", LONG_CODE_LIFETIME_SECS);
     script_token_error(&fixture.server, "authorization_pending");
     script_token_success(&fixture.server);
     request_code(&fixture, cx);
