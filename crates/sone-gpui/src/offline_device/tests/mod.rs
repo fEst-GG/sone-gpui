@@ -4,9 +4,10 @@ use gpui_kit::{
     div, px, size, AppContext, Context, Entity, IntoElement, Modifiers, ParentElement, Render,
     Styled, Subscription, TestAppContext, VisualTestContext, Window,
 };
+use sone_core::SoneError;
 use sone_store::OfflineCollection;
 
-use super::{DeviceList, DevicePrompt, DeviceSection, OfflineDevice};
+use super::{describe_refusal, DeviceList, DevicePrompt, DeviceSection, OfflineDevice};
 use crate::appearance::{apply_theme, DEFAULT_THEME};
 use crate::backend::AppState;
 use crate::collection::test_support::{connect_library, wait_until};
@@ -169,7 +170,11 @@ fn the_device_limit_opens_the_prompt_and_the_download_stays_on(cx: &mut TestAppC
     set_loved_tracks_download(cx, true);
 
     assert_eq!(read_prompt(&fixture, cx), Some(DevicePrompt::DeviceLimit));
-    assert!(is_shown(cx, "offline-limit"));
+    draw(cx);
+    assert_eq!(
+        cx.debug_bounds("offline-limit").map(|bounds| bounds.size),
+        Some(size(px(900.), px(900.)))
+    );
     assert_eq!(
         fixture
             .server
@@ -248,4 +253,26 @@ fn registration_turned_off_in_the_settings_waits_for_the_switch(cx: &mut TestApp
 #[gpui_kit::test]
 fn registration_blocked_by_the_environment_never_happens(cx: &mut TestAppContext) {
     assert_registration_waits((true, true), 0, cx);
+}
+
+#[test]
+fn a_refusal_names_the_sub_status_and_the_user_message() {
+    let refusals = [
+        r#"{"status":403,"subStatus":1007,"userMessage":"Too many devices"}"#,
+        "<html>Forbidden</html>",
+    ]
+    .map(|body| {
+        describe_refusal(&SoneError::Api {
+            status: 403,
+            body: body.into(),
+        })
+    });
+
+    assert_eq!(
+        refusals,
+        [
+            r#"API error (status 403, subStatus 1007, userMessage "Too many devices")"#,
+            "API error (status 403, subStatus null, userMessage null)",
+        ]
+    );
 }

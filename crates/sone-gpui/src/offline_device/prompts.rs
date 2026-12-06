@@ -73,6 +73,6 @@ impl Render for OfflineDevice {
                 ),
             ),
         });
-        div().children(prompt)
+        div().absolute().inset_0().children(prompt)
     }
 }

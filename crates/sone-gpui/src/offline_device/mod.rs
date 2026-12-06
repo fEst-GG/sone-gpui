@@ -154,7 +154,7 @@ impl OfflineDevice {
             Err(error) if is_refusal(&error) && self.is_enabled() => {
                 log::warn!(
                     "[offline] this computer was not authorized: {}",
-                    error.log_safe()
+                    describe_refusal(&error)
                 );
                 self.is_refused = true;
                 self.prompt.get_or_insert(DevicePrompt::DeviceLimit);
@@ -217,6 +217,17 @@ fn describe_device_name() -> String {
         "" => "SONE".into(),
         hostname => format!("SONE on {hostname}"),
     }
+}
+
+fn describe_refusal(error: &SoneError) -> String {
+    let SoneError::Api { status, body } = error else {
+        return error.log_safe();
+    };
+    let reply = serde_json::from_str::<serde_json::Value>(body).unwrap_or_default();
+    format!(
+        "API error (status {status}, subStatus {}, userMessage {})",
+        reply["subStatus"], reply["userMessage"]
+    )
 }
 
 fn is_refusal(error: &SoneError) -> bool {
