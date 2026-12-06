@@ -19,6 +19,7 @@ pub use section::DeviceSection;
 
 pub const NO_REGISTRATION_VARIABLE: &str = "SONE_NO_OFFLINE_REGISTRATION";
 const DEREGISTRATION_TIMEOUT: Duration = Duration::from_secs(5);
+const DEVICE_LIMIT: usize = 5;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DeviceList {
@@ -34,11 +35,17 @@ pub enum DevicePrompt {
     DownloadRemoval,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Refusal {
+    pub sub_status: Option<i64>,
+    pub is_limit: bool,
+}
+
 pub struct OfflineDevice {
     is_enabled: bool,
     is_blocked: bool,
     is_registering: bool,
-    is_refused: bool,
+    refusal: Option<Refusal>,
     device_list: Option<DeviceList>,
     list_generation: usize,
     session_generation: usize,
@@ -57,7 +64,7 @@ impl OfflineDevice {
             is_enabled,
             is_blocked,
             is_registering: false,
-            is_refused: false,
+            refusal: None,
             device_list: None,
             list_generation: 0,
             session_generation: 0,
@@ -92,7 +99,11 @@ impl OfflineDevice {
     }
 
     pub fn is_refused(&self) -> bool {
-        self.is_refused
+        self.refusal.is_some()
+    }
+
+    pub fn refusal(&self) -> Option<Refusal> {
+        self.refusal
     }
 
     pub fn device_list(&self) -> Option<&DeviceList> {
@@ -107,7 +118,7 @@ impl OfflineDevice {
         let is_authorized = self
             .this_device(cx)
             .is_some_and(|device| device.is_authorized_for_offline);
-        if !self.is_enabled() || self.is_registering || self.is_refused || is_authorized {
+        if !self.is_enabled() || self.is_registering || self.is_refused() || is_authorized {
             return;
         }
         self.is_registering = true;
@@ -156,8 +167,11 @@ impl OfflineDevice {
                     "[offline] this computer was not authorized: {}",
                     describe_refusal(&error)
                 );
-                self.is_refused = true;
-                self.prompt.get_or_insert(DevicePrompt::DeviceLimit);
+                self.refusal = Some(Refusal {
+                    sub_status: parse_sub_status(&error),
+                    is_limit: false,
+                });
+                self.check_device_limit(session_generation, cx);
             }
             Err(error) => log::warn!(
                 "[offline] authorization waits for the next download: {}",
@@ -176,7 +190,7 @@ impl OfflineDevice {
             device.update(cx, |device, cx| {
                 device.session_generation += 1;
                 device.is_registering = false;
-                device.is_refused = false;
+                device.refusal = None;
                 device.device_list = None;
                 device.prompt = None;
                 cx.notify();
@@ -228,6 +242,13 @@ fn describe_refusal(error: &SoneError) -> String {
         "API error (status {status}, subStatus {}, userMessage {})",
         reply["subStatus"], reply["userMessage"]
     )
+}
+
+fn parse_sub_status(error: &SoneError) -> Option<i64> {
+    let SoneError::Api { body, .. } = error else {
+        return None;
+    };
+    serde_json::from_str::<serde_json::Value>(body).ok()?["subStatus"].as_i64()
 }
 
 fn is_refusal(error: &SoneError) -> bool {

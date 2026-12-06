@@ -15,6 +15,7 @@ use crate::offline::Downloads;
 use crate::settings_sheet::{SettingsHost, TabId};
 
 mod devices;
+mod refusal;
 mod switch;
 mod triggers;
 

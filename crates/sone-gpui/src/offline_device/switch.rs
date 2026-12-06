@@ -16,7 +16,7 @@ impl OfflineDevice {
         match is_enabled {
             true => {
                 self.is_enabled = true;
-                self.is_refused = false;
+                self.refusal = None;
                 self.save_preference(cx);
                 if has_downloads(cx) {
                     self.ensure_registered(cx);

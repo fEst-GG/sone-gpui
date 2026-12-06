@@ -11,6 +11,7 @@ use crate::settings_sheet::controls::{
     render_section_header, ActionButton, ButtonKind, SettingGroup, SettingRow, Switch,
 };
 
+const SIGN_IN_REFUSAL: i64 = 6002;
 const LIMIT_NOTE: &str = "TIDAL allows five devices to download for offline use.";
 
 #[derive(IntoElement)]
@@ -37,7 +38,20 @@ fn describe_status(
         Some(date) => format!("Authorized for offline use{date}"),
         None if !device.is_enabled() => "Off. Downloads still play on this computer.".into(),
         None if device.is_registering() => "Authorizing…".into(),
-        None if device.is_refused() => "Not authorized: TIDAL's device limit is reached".into(),
+        None if device.refusal().is_some_and(|refusal| refusal.is_limit) => {
+            "Not authorized: TIDAL's device limit is reached".into()
+        }
+        None if device.is_refused() => {
+            match device.refusal().and_then(|refusal| refusal.sub_status) {
+                Some(SIGN_IN_REFUSAL) => {
+                    format!("Not authorized: this sign-in can't register devices with TIDAL ({SIGN_IN_REFUSAL})")
+                }
+                Some(sub_status) => {
+                    format!("Not authorized: TIDAL refused this computer ({sub_status})")
+                }
+                None => "Not authorized: TIDAL refused this computer".into(),
+            }
+        }
         None if has_downloads => "Not authorized yet. The next download tries again.".into(),
         None => "Authorizes with the first download".into(),
     }
@@ -226,14 +240,14 @@ mod tests {
     use tidal_client::tidal_api::TidalDevice;
 
     use super::describe_status;
-    use crate::offline_device::OfflineDevice;
+    use crate::offline_device::{OfflineDevice, Refusal};
 
-    fn make_device(is_enabled: bool, is_blocked: bool, is_refused: bool) -> OfflineDevice {
+    fn make_device(is_enabled: bool, is_blocked: bool, refusal: Option<Refusal>) -> OfflineDevice {
         OfflineDevice {
             is_enabled,
             is_blocked,
             is_registering: false,
-            is_refused,
+            refusal,
             device_list: None,
             list_generation: 0,
             session_generation: 0,
@@ -253,37 +267,83 @@ mod tests {
         };
         let cases = [
             (
-                make_device(true, true, false),
+                make_device(true, true, None),
                 Some(&authorized_device),
                 false,
                 "Turned off by SONE_NO_OFFLINE_REGISTRATION=1",
             ),
             (
-                make_device(true, false, false),
+                make_device(true, false, None),
                 Some(&authorized_device),
                 true,
                 "Authorized for offline use since 2026-11-28",
             ),
             (
-                make_device(false, false, false),
+                make_device(false, false, None),
                 None,
                 true,
                 "Off. Downloads still play on this computer.",
             ),
             (
-                make_device(true, false, true),
+                make_device(
+                    true,
+                    false,
+                    Some(Refusal {
+                        sub_status: Some(6002),
+                        is_limit: true,
+                    }),
+                ),
                 None,
                 true,
                 "Not authorized: TIDAL's device limit is reached",
             ),
             (
-                make_device(true, false, false),
+                make_device(
+                    true,
+                    false,
+                    Some(Refusal {
+                        sub_status: Some(6002),
+                        is_limit: false,
+                    }),
+                ),
+                None,
+                true,
+                "Not authorized: this sign-in can't register devices with TIDAL (6002)",
+            ),
+            (
+                make_device(
+                    true,
+                    false,
+                    Some(Refusal {
+                        sub_status: Some(1234),
+                        is_limit: false,
+                    }),
+                ),
+                None,
+                true,
+                "Not authorized: TIDAL refused this computer (1234)",
+            ),
+            (
+                make_device(
+                    true,
+                    false,
+                    Some(Refusal {
+                        sub_status: None,
+                        is_limit: false,
+                    }),
+                ),
+                None,
+                true,
+                "Not authorized: TIDAL refused this computer",
+            ),
+            (
+                make_device(true, false, None),
                 None,
                 true,
                 "Not authorized yet. The next download tries again.",
             ),
             (
-                make_device(true, false, false),
+                make_device(true, false, None),
                 None,
                 false,
                 "Authorizes with the first download",

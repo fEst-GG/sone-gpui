@@ -2,7 +2,7 @@ use gpui_kit::*;
 use sone_core::SoneError;
 use tidal_client::tidal_api::TidalDevice;
 
-use super::{flatten, DeviceList, DevicePrompt, OfflineDevice};
+use super::{flatten, DeviceList, DevicePrompt, OfflineDevice, DEVICE_LIMIT};
 use crate::backend::AppState;
 use crate::settings_sheet::{SettingsHost, TabId};
 use crate::toast::{ToastKind, Toaster};
@@ -20,18 +20,35 @@ impl OfflineDevice {
         self.device_list = Some(DeviceList::Pending);
         self.list_generation += 1;
         let list_generation = self.list_generation;
-        let client = AppState::global(cx).tidal_client.clone();
-        let devices_request = AppState::global(cx).spawn(async move {
-            let user_id = client.user_id().ok_or(SoneError::NotAuthenticated)?;
-            if client.session_device().is_none() {
-                client.get_session_info().await?;
-            }
-            client.fetch_authorized_devices(user_id).await
-        });
+        let devices_request = request_devices(cx);
         cx.spawn(async move |this, cx| {
-            let result = flatten(devices_request.await);
+            let result = devices_request.await;
             this.update(cx, |this, cx| {
                 this.finish_device_list(result, list_generation, cx)
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    pub(super) fn check_device_limit(&mut self, session_generation: usize, cx: &mut Context<Self>) {
+        let devices_request = request_devices(cx);
+        cx.spawn(async move |this, cx| {
+            let result = devices_request.await;
+            this.update(cx, |this, cx| {
+                if this.session_generation != session_generation {
+                    return;
+                }
+                let own_id = this.this_device(cx).map(|own_device| own_device.id);
+                let is_limit = result.is_ok_and(|devices| {
+                    devices.len() >= DEVICE_LIMIT
+                        && devices.iter().all(|device| Some(device.id) != own_id)
+                });
+                if let Some(refusal) = this.refusal.as_mut().filter(|_| is_limit) {
+                    refusal.is_limit = true;
+                    this.prompt.get_or_insert(DevicePrompt::DeviceLimit);
+                }
+                cx.notify();
             })
             .ok();
         })
@@ -102,8 +119,8 @@ impl OfflineDevice {
                 if this.device_list.is_some() {
                     this.load_device_list(cx);
                 }
-                if result.is_ok() && this.is_refused {
-                    this.is_refused = false;
+                if result.is_ok() && this.is_refused() {
+                    this.refusal = None;
                     this.ensure_registered(cx);
                 }
                 cx.notify();
@@ -119,4 +136,18 @@ impl OfflineDevice {
         self.load_device_list(cx);
         cx.notify();
     }
+}
+
+fn request_devices(
+    cx: &App,
+) -> impl std::future::Future<Output = Result<Vec<TidalDevice>, SoneError>> + 'static {
+    let client = AppState::global(cx).tidal_client.clone();
+    let request = AppState::global(cx).spawn(async move {
+        let user_id = client.user_id().ok_or(SoneError::NotAuthenticated)?;
+        if client.session_device().is_none() {
+            client.get_session_info().await?;
+        }
+        client.fetch_authorized_devices(user_id).await
+    });
+    async move { flatten(request.await) }
 }
