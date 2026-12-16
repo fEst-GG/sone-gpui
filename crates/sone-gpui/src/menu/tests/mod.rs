@@ -2,6 +2,7 @@ mod albums;
 mod editing;
 mod opening;
 mod pins;
+mod removal;
 mod save_for_later;
 
 use fake_tidal::FakeTidal;
@@ -76,7 +77,12 @@ fn open_playlist<'a>(
     });
     let cx = open_window(cx, Some(view));
     sync_account(cx);
-    let last_row: &'static str = format!("track-row-{}", items.len() - 1).leak();
+    let unavailable_track_ids = server.state().unavailable_track_ids.clone();
+    let shown_count = items
+        .iter()
+        .filter(|id| !unavailable_track_ids.contains(id))
+        .count();
+    let last_row: &'static str = format!("track-row-{}", shown_count - 1).leak();
     wait_until(cx, |cx| {
         redraw(cx);
         cx.debug_bounds(last_row).is_some()

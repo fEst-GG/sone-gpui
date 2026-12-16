@@ -23,7 +23,7 @@ impl PlaylistView {
                     return;
                 }
             };
-            let tracks: Vec<_> = page.items.into_iter().map(|item| item.track).collect();
+            let tracks = page.items;
             let track_count = tracks.len();
             let is_appended = player.update(cx, |player, cx| {
                 player.append_to_source("playlist", &uuid, queued_count, tracks, cx)

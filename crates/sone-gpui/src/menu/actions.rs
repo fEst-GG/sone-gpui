@@ -286,15 +286,20 @@ impl MenuHost {
         let Some(context) = target.playlist else {
             return;
         };
+        let entry = match target.track.entry_ref() {
+            Ok(entry) => entry,
+            Err(error) => {
+                show_failure(error.kind(), "Failed to remove track", cx);
+                return;
+            }
+        };
         let removal = PlaylistItemRemoved {
             uuid: context.uuid.clone(),
-            index: context.item.index,
+            item_id: entry.item_id.clone(),
         };
         let edit = Library::global(cx).read(cx).run_edit(
             move |collection| async move {
-                collection
-                    .remove_playlist_item(&context.uuid, &context.item)
-                    .await
+                collection.remove_playlist_item(&context.uuid, &entry).await
             },
             cx,
         );

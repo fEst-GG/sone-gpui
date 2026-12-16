@@ -3,7 +3,7 @@ use serde::Deserialize;
 use serde_json::json;
 use sone_core::ErrorKind;
 use sone_services::mcp::{ToolError, ToolResult};
-use sone_sync::{NewPlaylist, PlaylistItemRef};
+use sone_sync::NewPlaylist;
 use tidal_client::tidal_api::OnDupes;
 
 use sone_store::Playlist;
@@ -243,36 +243,31 @@ pub(super) fn remove_track_from_playlist(
                 .get_playlist_items_page(&uuid, index, 1)
                 .await
                 .map_err(describe_error)?;
-            let etag = page.etag;
-            page.items
-                .into_iter()
-                .find(|item| item.index == index)
-                .map(|item| {
-                    let track_id = item.track.id;
-                    let reference = PlaylistItemRef {
-                        index,
-                        track_id,
-                        etag,
-                    };
-                    (reference, item.track.title)
-                })
-                .ok_or_else(|| fail(format!("Playlist {uuid} has no track at index {index}")))
+            let track =
+                page.items.into_iter().next().ok_or_else(|| {
+                    fail(format!("Playlist {uuid} has no track at index {index}"))
+                })?;
+            let entry = track.entry_ref().map_err(describe_error)?;
+            Ok::<_, ToolError>((entry, track.title))
         }
     });
     cx.spawn(async move |cx| {
-        let (item, title) = lookup.await.map_err(fail_internally)??;
+        let (entry, title) = lookup.await.map_err(fail_internally)??;
         let label = truncate_label(&title);
+        let item_id = entry.item_id.clone();
         let edit = cx.update(|cx| {
             let uuid = uuid.clone();
             Library::global(cx).read(cx).run_edit(
-                move |collection| async move { collection.remove_playlist_item(&uuid, &item).await },
-                cx,
-            )
+                    move |collection| async move {
+                        collection.remove_playlist_item(&uuid, &entry).await
+                    },
+                    cx,
+                )
         });
         let result = edit.await;
         cx.update(|cx| {
             result.map_err(|kind| report_failure(kind, "Failed to remove track", cx))?;
-            let removal = PlaylistItemRemoved { uuid, index };
+            let removal = PlaylistItemRemoved { uuid, item_id };
             Library::global(cx).update(cx, |_, cx| cx.emit(removal));
             let message = format!("Removed \"{label}\" from playlist");
             Toaster::show(message, ToastKind::Success, cx);

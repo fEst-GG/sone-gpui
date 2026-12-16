@@ -138,11 +138,9 @@ impl Collection {
                 }
                 .into());
             }
-            tracks.extend(
-                page.items
-                    .into_iter()
-                    .map(|item| describe_track(item.index, &item.track)),
-            );
+            for track in &page.items {
+                tracks.push(describe_track(tracks.len() as u32, track));
+            }
             offset += page.item_count;
             if offset >= page.total_number_of_items {
                 return Ok(tracks);

@@ -1,6 +1,5 @@
 use serde_json::{json, Value};
 use sone_core::SoneError;
-use sone_sync::PlaylistItemRef;
 use tidal_client::save_for_later::{SaveForLaterRef, SaveForLaterType};
 use tidal_client::tidal_api::{FavoriteKind, TidalClient, TidalTrack};
 
@@ -17,7 +16,6 @@ const TRACK_LIMIT: u32 = 100;
 #[derive(Clone)]
 pub struct PlaylistContext {
     pub uuid: String,
-    pub item: PlaylistItemRef,
 }
 
 #[derive(Clone)]

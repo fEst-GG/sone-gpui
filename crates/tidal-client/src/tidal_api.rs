@@ -24,7 +24,7 @@ pub use favorites::{FavoriteEntry, FavoriteKind, FavoritesPage};
 pub(crate) use manifest::has_content_protection;
 pub use manifest::TrackManifest;
 pub use offline_devices::TidalDevice;
-pub use playlist_items::{PlaylistItem, PlaylistItemsPage};
+pub use playlist_items::{PlaylistEntryRef, PlaylistItemsPage};
 pub use transport::BaseUrls;
 pub use video_stream::VideoStreamInfo;
 
@@ -161,6 +161,8 @@ pub struct TidalTrack {
     /// From the `/playlists/{id}/items` wrapper `type` — "track" or "video".
     #[serde(default)]
     pub item_type: Option<String>,
+    #[serde(default)]
+    pub item_uuid: Option<String>,
     /// Video thumbnail UUID (videos carry `imageId` instead of `album.cover`).
     #[serde(default)]
     pub image_id: Option<String>,
@@ -1992,16 +1994,6 @@ impl TidalClient {
         self.add_tracks_to_playlist(playlist_id, &[track_id], OnDupes::Fail)
             .await
             .map(|_| ())
-    }
-
-    pub async fn remove_track_from_playlist(
-        &self,
-        playlist_id: &str,
-        index: u32,
-    ) -> Result<(), SoneError> {
-        let etag = self.get_playlist_etag(playlist_id).await?;
-        self.remove_playlist_items(playlist_id, &etag, &[index])
-            .await
     }
 
     pub async fn delete_playlist(&self, playlist_id: &str) -> Result<(), SoneError> {

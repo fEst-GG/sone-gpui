@@ -5,6 +5,14 @@ use crate::request::FakeRequest;
 
 const FOLDER_PAGE_LIMIT: usize = 50;
 
+fn describe_entry_id(items: &[u64], index: usize) -> String {
+    let occurrence = items[..index]
+        .iter()
+        .filter(|id| **id == items[index])
+        .count();
+    format!("entry-{}-{occurrence}", items[index])
+}
+
 impl FakeState {
     pub(crate) fn describe_playlist(&self, uuid: &str) -> Value {
         let playlist = self.playlists.get(uuid).cloned().unwrap_or_default();
@@ -42,16 +50,19 @@ impl FakeState {
         match (request.method.as_str(), rest) {
             ("GET", []) => Reply::tagged(self.describe_playlist(uuid), playlist.revision),
             ("GET", ["items"]) => {
-                let offset = request.number("offset", 0);
                 let items: Vec<Value> = playlist
                     .items
                     .iter()
                     .enumerate()
-                    .skip(offset)
+                    .skip(request.number("offset", 0))
                     .take(request.number("limit", 100))
+                    .filter(|(_, id)| !self.unavailable_track_ids.contains(id))
                     .map(|(index, id)| {
                         let mut item = self.describe("tracks", &id.to_string());
                         item["index"] = json!(index);
+                        if !self.hides_entry_ids {
+                            item["itemUuid"] = json!(describe_entry_id(&playlist.items, index));
+                        }
                         let is_video = self.video_ids.contains(id);
                         let kind = if is_video { "video" } else { "track" };
                         json!({ "item": item, "type": kind, "cut": null })
@@ -92,20 +103,6 @@ impl FakeState {
                     .collect();
                 self.edit_playlist(uuid, |p| p.items.extend(&added_ids));
                 Reply::json(json!({ "addedItemIds": added_ids }))
-            }
-            ("DELETE", ["items", indices]) => {
-                let mut indices: Vec<usize> =
-                    indices.split(',').filter_map(|i| i.parse().ok()).collect();
-                indices.sort_unstable_by(|a, b| b.cmp(a));
-                if indices.iter().any(|i| *i >= playlist.items.len()) {
-                    return Reply::not_found();
-                }
-                self.edit_playlist(uuid, |p| {
-                    for index in indices {
-                        p.items.remove(index);
-                    }
-                });
-                Reply::json(json!({}))
             }
             ("DELETE", []) => {
                 self.playlists.remove(uuid);
@@ -156,8 +153,35 @@ impl FakeState {
                 });
                 Reply::text(204, String::new())
             }
+            ("DELETE", [uuid, "relationships", "items"]) => self.remove_entries(uuid, &body),
             _ => Reply::not_found(),
         }
+    }
+
+    fn remove_entries(&mut self, uuid: &str, body: &Value) -> Reply {
+        let Some(playlist) = self.playlists.get(uuid) else {
+            return Reply::not_found();
+        };
+        let mut indices = Vec::new();
+        for entry in body["data"].as_array().into_iter().flatten() {
+            let track_id = entry["id"].as_str().unwrap_or_default();
+            let item_id = entry["meta"]["itemId"].as_str().unwrap_or_default();
+            let index = (0..playlist.items.len()).find(|index| {
+                playlist.items[*index].to_string() == track_id
+                    && describe_entry_id(&playlist.items, *index) == item_id
+            });
+            let Some(index) = index else {
+                return Reply::not_found();
+            };
+            indices.push(index);
+        }
+        indices.sort_unstable_by(|a, b| b.cmp(a));
+        self.edit_playlist(uuid, |playlist| {
+            for index in indices {
+                playlist.items.remove(index);
+            }
+        });
+        Reply::text(204, String::new())
     }
 
     pub(crate) fn apply_mixes(&mut self, rest: &[&str], request: &FakeRequest) -> Reply {

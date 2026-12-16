@@ -188,17 +188,3 @@ fn a_moved_playlist_is_listed_in_its_new_folder() {
         ]
     );
 }
-
-#[test]
-fn an_etag_lives_until_the_playlist_changes() {
-    let store = LibraryStore::open_in_memory().unwrap();
-    let make_root = |title| make_contents(ROOT_FOLDER_ID, &[make_playlist("a", title)]);
-    store.replace_folders(&[make_root("A")]).unwrap();
-    store.set_playlist_etag("a", Some("7")).unwrap();
-
-    store.replace_folders(&[make_root("A")]).unwrap();
-    assert_eq!(store.playlist_etag("a").unwrap().as_deref(), Some("7"));
-
-    store.replace_folders(&[make_root("Renamed")]).unwrap();
-    assert_eq!(store.playlist_etag("a").unwrap(), None);
-}

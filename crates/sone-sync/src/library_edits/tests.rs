@@ -1,11 +1,21 @@
 use fake_tidal::Fault;
 use sone_core::ErrorKind;
 use sone_store::{FolderItem, ItemChanges, ROOT_FOLDER_ID};
-use tidal_client::tidal_api::OnDupes;
+use tidal_client::tidal_api::{OnDupes, TidalTrack};
 
-use super::{NewPlaylist, PlaylistItemRef};
+use super::NewPlaylist;
 use crate::test_support::Fixture;
 use crate::{CollectionChanged, CollectionEvent, CollectionKind};
+
+async fn read_entries(fixture: &Fixture, uuid: &str) -> Vec<TidalTrack> {
+    fixture
+        .collection
+        .client
+        .get_playlist_items_page(uuid, 0, 100)
+        .await
+        .unwrap()
+        .items
+}
 
 #[tokio::test]
 async fn the_chosen_track_leaves_the_playlist() {
@@ -15,27 +25,16 @@ async fn the_chosen_track_leaves_the_playlist() {
         .state()
         .add_playlist("p", "Road", &[10, 20, 30, 20]);
     fixture.sync().await;
-    let page = fixture
-        .collection
-        .client
-        .get_playlist_items_page("p", 0, 100)
-        .await
+    let mut displayed_tracks = read_entries(&fixture, "p").await;
+    displayed_tracks.reverse();
+    let chosen_track = displayed_tracks
+        .iter()
+        .find(|track| track.id == 20)
         .unwrap();
-    let mut displayed_items = page.items.clone();
-    displayed_items.sort_by_key(|item| std::cmp::Reverse(item.index));
-    displayed_items.retain(|item| item.track.id == 20);
-    let chosen_item = &displayed_items[0];
 
     fixture
         .collection
-        .remove_playlist_item(
-            "p",
-            &PlaylistItemRef {
-                index: chosen_item.index,
-                track_id: chosen_item.track.id,
-                etag: page.etag,
-            },
-        )
+        .remove_playlist_item("p", &chosen_track.entry_ref().unwrap())
         .await
         .unwrap();
 
@@ -45,34 +44,28 @@ async fn the_chosen_track_leaves_the_playlist() {
 }
 
 #[tokio::test]
-async fn a_removal_from_a_stale_list_is_a_conflict() {
+async fn a_removal_follows_the_entry_when_the_list_changed_elsewhere() {
     let fixture = Fixture::start().await;
     fixture
         .server
         .state()
-        .add_playlist("p", "Road", &[10, 20, 30]);
-    let make_item = |etag| PlaylistItemRef {
-        index: 1,
-        track_id: 20,
-        etag,
-    };
-    let stale_etag = fixture.server.state().playlists["p"].revision.to_string();
+        .add_playlist("p", "Road", &[10, 11, 20, 30]);
+    fixture.server.state().unavailable_track_ids = vec![11];
+    let entries = read_entries(&fixture, "p").await;
     fixture
         .server
         .state()
         .edit_playlist("p", |playlist| playlist.items.insert(0, 99));
 
-    for etag in [Some(stale_etag), None] {
-        let error = fixture
-            .collection
-            .remove_playlist_item("p", &make_item(etag))
-            .await
-            .unwrap_err();
-        assert_eq!(error.kind(), ErrorKind::Conflict);
-    }
+    fixture
+        .collection
+        .remove_playlist_item("p", &entries[1].entry_ref().unwrap())
+        .await
+        .unwrap();
+
     assert_eq!(
         fixture.server.state().playlists["p"].items,
-        [99, 10, 20, 30]
+        [99, 10, 11, 30]
     );
 }
 

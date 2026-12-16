@@ -15,52 +15,6 @@ use crate::navigation::{PlaylistFolder, PlaylistSummary};
 use crate::toast::ToastKind;
 
 #[gpui_kit::test]
-fn the_clicked_track_leaves_the_playlist(cx: &mut TestAppContext) {
-    let server = connect_library(cx, |_| {});
-    let cx = open_playlist(cx, &server, &[10, 20, 30, 20, 40]);
-
-    for expected_items in [vec![10, 20, 30, 40], vec![10, 30, 40]] {
-        let row: &'static str = match expected_items.len() {
-            4 => "track-row-3",
-            _ => "track-row-1",
-        };
-        let position = find(cx, row).center();
-        right_click(cx, position);
-        click(cx, "menu-RemoveFromPlaylist");
-        wait_until(cx, |_| {
-            server.state().playlists["p"].items == expected_items
-        });
-        let next_row: &'static str = format!("track-row-{}", expected_items.len()).leak();
-        wait_until(cx, |cx| !is_shown(cx, next_row));
-    }
-
-    assert!(list_toasts(cx)
-        .iter()
-        .all(|(kind, _)| *kind == ToastKind::Success));
-}
-
-#[gpui_kit::test]
-fn a_removal_from_a_list_changed_elsewhere_is_refused(cx: &mut TestAppContext) {
-    let server = connect_library(cx, |_| {});
-    let cx = open_playlist(cx, &server, &[10, 20, 30]);
-    server
-        .state()
-        .edit_playlist("p", |playlist| playlist.items.insert(0, 99));
-
-    let position = find(cx, "track-row-1").center();
-    right_click(cx, position);
-    click(cx, "menu-RemoveFromPlaylist");
-
-    wait_for_toast(
-        cx,
-        ToastKind::Error,
-        "The playlist was changed elsewhere. Try again.",
-    );
-    assert_eq!(server.state().playlists["p"].items, [99, 10, 20, 30]);
-    wait_until(cx, |cx| is_shown(cx, "track-row-3"));
-}
-
-#[gpui_kit::test]
 fn a_second_click_on_the_button_closes_its_menu(cx: &mut TestAppContext) {
     let server = connect_library(cx, |_| {});
     let cx = open_playlist(cx, &server, &[10, 20]);

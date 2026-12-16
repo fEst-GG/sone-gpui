@@ -12,7 +12,6 @@ mod sticky_header;
 
 use gpui_kit::component::VirtualListScrollHandle;
 use gpui_kit::*;
-use sone_sync::PlaylistItemRef;
 use tidal_client::tidal_api::TidalTrack;
 
 use crate::collection::Library;
@@ -40,8 +39,7 @@ pub struct PlaylistView {
     matches: Vec<usize>,
     sort: Option<TrackSort>,
     sort_menu: SortMenu,
-    server_indices: Vec<u32>,
-    etag: Option<String>,
+    positions: Vec<u32>,
     is_loading: bool,
     is_from_store: bool,
     sync_count: usize,
@@ -105,8 +103,7 @@ impl PlaylistView {
             matches: Vec::new(),
             sort: None,
             sort_menu: SortMenu::default(),
-            server_indices: Vec::new(),
-            etag: None,
+            positions: Vec::new(),
             is_loading: true,
             is_from_store: false,
             sync_count: library.read(cx).sync_count(),
@@ -144,23 +141,12 @@ impl PlaylistView {
         self.scroll_handle.base_handle()
     }
 
-    fn build_menu_target(&self, index: usize, track: &TidalTrack) -> TrackTarget {
-        let item = self
-            .server_indices
-            .get(index)
-            .map(|server_index| PlaylistItemRef {
-                index: *server_index,
-                track_id: track.id,
-                etag: self.etag.clone(),
-            });
+    fn build_menu_target(&self, track: &TidalTrack) -> TrackTarget {
         TrackTarget {
             track: track.clone(),
-            playlist: item
-                .filter(|_| self.is_user_playlist)
-                .map(|item| PlaylistContext {
-                    uuid: self.playlist.uuid.clone(),
-                    item,
-                }),
+            playlist: self.is_user_playlist.then(|| PlaylistContext {
+                uuid: self.playlist.uuid.clone(),
+            }),
         }
     }
 

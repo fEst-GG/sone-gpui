@@ -92,24 +92,4 @@ impl LibraryStore {
         let rows = statement.query_map([], |row| read_playlist(row, 0))?;
         Ok(rows.collect::<Result<_, _>>()?)
     }
-
-    pub fn playlist_etag(&self, uuid: &str) -> Result<Option<String>, StoreError> {
-        Ok(self
-            .lock()
-            .query_row(
-                "SELECT etag FROM playlists WHERE uuid = ?1",
-                params![uuid],
-                |row| row.get(0),
-            )
-            .optional()?
-            .flatten())
-    }
-
-    pub fn set_playlist_etag(&self, uuid: &str, etag: Option<&str>) -> Result<(), StoreError> {
-        self.lock().execute(
-            "UPDATE playlists SET etag = ?2 WHERE uuid = ?1",
-            params![uuid, etag],
-        )?;
-        Ok(())
-    }
 }

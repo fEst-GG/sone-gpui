@@ -270,7 +270,7 @@ fn tracks_changed_elsewhere_are_shown_after_a_sync(cx: &mut TestAppContext) {
     wait_until(cx, |cx| list_track_ids(&view, cx) == [30, 10]);
     view.read_with(cx, |view, _| {
         assert_eq!(view.playlist.title, "Highway");
-        assert_eq!(view.server_indices, [0, 1]);
+        assert_eq!(view.positions, [0, 1]);
     });
 }
 
@@ -318,24 +318,25 @@ fn a_rejected_change_of_access_is_undone(cx: &mut TestAppContext) {
 fn a_removed_track_leaves_the_list_before_the_reload(cx: &mut TestAppContext) {
     let (view, cx) = open_playlist(cx);
     view.update(cx, |view, _| {
-        view.server_indices = (0..TRACK_COUNT as u32).collect();
-        view.etag = Some("7".into());
+        view.positions = (0..TRACK_COUNT as u32).collect();
+        for track in &mut view.tracks {
+            track.item_uuid = Some(format!("entry-{}", track.id));
+        }
     });
 
     cx.update(|_, cx| {
         Library::global(cx).update(cx, |_, cx| {
             cx.emit(PlaylistItemRemoved {
                 uuid: "playlist".into(),
-                index: 1,
+                item_id: "entry-1".into(),
             })
         });
     });
 
     view.read_with(cx, |view, _| {
         assert_eq!(view.tracks[1].id, 2);
-        assert_eq!(view.server_indices[..3], [0, 1, 2]);
-        assert_eq!(view.server_indices.len(), TRACK_COUNT - 1);
-        assert_eq!(view.etag, None);
+        assert_eq!(view.positions[..3], [0, 2, 3]);
+        assert_eq!(view.positions.len(), TRACK_COUNT - 1);
     });
 }
 

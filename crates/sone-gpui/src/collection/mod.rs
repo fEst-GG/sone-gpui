@@ -35,7 +35,7 @@ pub struct SessionRejected;
 
 pub struct PlaylistItemRemoved {
     pub uuid: String,
-    pub index: u32,
+    pub item_id: String,
 }
 
 #[derive(Default)]

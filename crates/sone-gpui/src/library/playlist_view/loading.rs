@@ -36,20 +36,14 @@ pub(super) fn request_page(
 #[derive(Default)]
 struct ItemList {
     tracks: Vec<TidalTrack>,
-    server_indices: Vec<u32>,
-    etag: Option<String>,
+    positions: Vec<u32>,
 }
 
 impl ItemList {
-    fn append(&mut self, page: PlaylistItemsPage, is_first_page: bool) {
-        self.etag = match page.etag {
-            etag if is_first_page => etag,
-            etag if etag == self.etag => etag,
-            _ => None,
-        };
-        for item in page.items {
-            self.server_indices.push(item.index);
-            self.tracks.push(item.track);
+    fn append(&mut self, page: PlaylistItemsPage) {
+        for track in page.items {
+            self.positions.push(self.tracks.len() as u32);
+            self.tracks.push(track);
         }
     }
 }
@@ -78,7 +72,7 @@ impl PlaylistView {
                 };
                 let item_count = page.item_count;
                 let is_done = item_count == 0 || offset + item_count >= page.total_number_of_items;
-                list.append(page, offset == 0);
+                list.append(page);
                 offset += item_count;
                 let is_shown = is_done || !is_reload;
                 let is_alive = this
@@ -104,8 +98,7 @@ impl PlaylistView {
         cx: &mut Context<Self>,
     ) {
         self.tracks = list.tracks.clone();
-        self.server_indices = list.server_indices.clone();
-        self.etag = list.etag.clone();
+        self.positions = list.positions.clone();
         self.arrange();
         if is_first_load {
             self.queued_offset = self.queued_offset.max(end_offset);
@@ -120,15 +113,6 @@ impl PlaylistView {
         self.start_track_focus(is_done, cx);
         if is_done {
             self.is_loading = false;
-            let store = Library::global(cx).read(cx).collection().clone();
-            let (uuid, etag) = (self.playlist.uuid.clone(), self.etag.clone());
-            cx.background_executor()
-                .spawn(async move {
-                    if let Err(e) = store.store().set_playlist_etag(&uuid, etag.as_deref()) {
-                        log::warn!("[playlist] {e}");
-                    }
-                })
-                .detach();
         }
         cx.notify();
     }
@@ -188,8 +172,7 @@ impl PlaylistView {
             let track: TidalTrack = serde_json::from_value(listed.item.clone()).ok()?;
             Some((track, listed.position))
         });
-        (self.tracks, self.server_indices) = stored_tracks.unzip();
-        self.etag = None;
+        (self.tracks, self.positions) = stored_tracks.unzip();
         self.error = None;
         self.is_from_store = true;
     }
@@ -212,21 +195,15 @@ impl PlaylistView {
 
     pub(super) fn handle_removal(&mut self, removal: &PlaylistItemRemoved, cx: &mut Context<Self>) {
         let position = self
-            .server_indices
+            .tracks
             .iter()
-            .position(|index| *index == removal.index)
+            .position(|track| track.item_uuid.as_deref() == Some(removal.item_id.as_str()))
             .filter(|_| removal.uuid == self.playlist.uuid);
         let Some(position) = position else {
             return;
         };
         self.tracks.remove(position);
-        self.server_indices.remove(position);
-        for index in &mut self.server_indices {
-            if *index > removal.index {
-                *index -= 1;
-            }
-        }
-        self.etag = None;
+        self.positions.remove(position);
         if self.is_loading {
             self.load_tracks(cx);
         }

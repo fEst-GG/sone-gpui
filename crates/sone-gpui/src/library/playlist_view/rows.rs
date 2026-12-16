@@ -126,7 +126,7 @@ impl PlaylistView {
             ..TrackColumns::PLAYLIST
         };
         let content = RowContent {
-            target: self.build_menu_target(index, track),
+            target: self.build_menu_target(track),
             ..RowContent::new(index, track)
         };
         let row = render_track_row(

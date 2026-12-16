@@ -1,5 +1,5 @@
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{json, Value};
 use sone_core::SoneError;
 
 use super::check_id;
@@ -7,18 +7,40 @@ use super::conditional::read_etag;
 use super::transport::check_status;
 use super::{parse_playlist_items, TidalClient, TidalTrack};
 
-#[derive(Debug, Clone)]
-pub struct PlaylistItem {
-    pub index: u32,
-    pub track: TidalTrack,
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlaylistEntryRef {
+    pub track_id: u64,
+    pub item_id: String,
+    pub is_video: bool,
+}
+
+impl TidalTrack {
+    pub fn entry_ref(&self) -> Result<PlaylistEntryRef, SoneError> {
+        let item_id = self.item_uuid.as_deref().ok_or(SoneError::InvalidId)?;
+        Ok(PlaylistEntryRef {
+            track_id: self.id,
+            item_id: check_id(item_id)?.to_string(),
+            is_video: self.item_type.as_deref() == Some("video"),
+        })
+    }
 }
 
 #[derive(Debug, Clone)]
 pub struct PlaylistItemsPage {
-    pub items: Vec<PlaylistItem>,
+    pub items: Vec<TidalTrack>,
     pub item_count: u32,
     pub total_number_of_items: u32,
     pub etag: Option<String>,
+}
+
+fn build_removal_body(entry: &PlaylistEntryRef) -> Value {
+    json!({
+        "data": [{
+            "id": entry.track_id.to_string(),
+            "type": if entry.is_video { "videos" } else { "tracks" },
+            "meta": { "itemId": entry.item_id },
+        }]
+    })
 }
 
 impl TidalClient {
@@ -54,17 +76,8 @@ impl TidalClient {
         }
         let body: ItemsBody = serde_json::from_str(&body)?;
         let item_count = body.items.len() as u32;
-        let mut items = Vec::with_capacity(body.items.len());
-        for (index, entry) in (offset..).zip(body.items) {
-            let tracks = parse_playlist_items(vec![entry])?;
-            items.extend(
-                tracks
-                    .into_iter()
-                    .map(|track| PlaylistItem { index, track }),
-            );
-        }
         Ok(PlaylistItemsPage {
-            items,
+            items: parse_playlist_items(body.items)?,
             item_count,
             total_number_of_items: body.total_number_of_items,
             etag,
@@ -85,27 +98,25 @@ impl TidalClient {
         Ok(etag.unwrap_or_else(|| "*".into()))
     }
 
-    pub async fn remove_playlist_items(
+    pub async fn remove_playlist_entry(
         &self,
         playlist_id: &str,
-        etag: &str,
-        indices: &[u32],
+        entry: &PlaylistEntryRef,
     ) -> Result<(), SoneError> {
         let playlist_id = check_id(playlist_id)?;
-        let indices = indices
-            .iter()
-            .map(u32::to_string)
-            .collect::<Vec<_>>()
-            .join(",");
+        let url = format!(
+            "{}/playlists/{playlist_id}/relationships/items",
+            self.base_urls.openapi
+        );
+        let country_code = self.country_code();
+        let body = build_removal_body(entry).to_string();
         let response = self
             .execute(|client| {
                 client
-                    .delete(format!(
-                        "{}/playlists/{playlist_id}/items/{indices}",
-                        self.base_urls.api_v1
-                    ))
-                    .header("If-None-Match", etag)
-                    .query(&[("countryCode", self.country_code())])
+                    .delete(&url)
+                    .header("Content-Type", "application/vnd.api+json")
+                    .query(&[("countryCode", country_code.as_str())])
+                    .body(body.clone())
             })
             .await?;
         check_status(response).await.map(|_| ())
@@ -115,51 +126,89 @@ impl TidalClient {
 #[cfg(test)]
 mod tests {
     use fake_tidal::FakeTidal;
-    use sone_core::ErrorKind;
+    use sone_core::SoneError;
 
     use super::super::test_support::connect;
-    use super::super::OnDupes;
+    use super::super::{OnDupes, TidalTrack};
 
-    #[tokio::test]
-    async fn items_are_removed_under_the_etag_they_were_read_with() {
-        let server = FakeTidal::start().await;
-        server.state().add_playlist("p1", "Road", &[10, 20, 30]);
-        let client = connect(&server, "token-0");
-
-        let page = client.get_playlist_items_page("p1", 1, 2).await.unwrap();
-        assert_eq!(
-            page.items
-                .iter()
-                .map(|item| (item.index, item.track.id))
-                .collect::<Vec<_>>(),
-            vec![(1, 20), (2, 30)]
-        );
+    async fn read_entries(client: &super::super::TidalClient) -> Vec<TidalTrack> {
         client
-            .remove_playlist_items("p1", &page.etag.unwrap(), &[1])
+            .get_playlist_items_page("p1", 0, 100)
             .await
-            .unwrap();
-
-        assert_eq!(server.state().playlists["p1"].items, vec![10, 30]);
+            .unwrap()
+            .items
     }
 
     #[tokio::test]
-    async fn a_playlist_changed_elsewhere_surfaces_as_a_conflict() {
+    async fn the_chosen_entry_is_removed_behind_an_unavailable_track() {
         let server = FakeTidal::start().await;
-        server.state().add_playlist("p1", "Road", &[10, 20, 30]);
+        server.state().add_playlist("p1", "Road", &[10, 11, 20, 30]);
+        server.state().unavailable_track_ids = vec![11];
         let client = connect(&server, "token-0");
-        let page = client.get_playlist_items_page("p1", 0, 100).await.unwrap();
-        server
-            .state()
-            .edit_playlist("p1", |playlist| playlist.items.insert(0, 99));
 
-        let error = client
-            .remove_playlist_items("p1", &page.etag.unwrap(), &[1])
+        let entries = read_entries(&client).await;
+        let chosen = entries.iter().find(|track| track.id == 20).unwrap();
+        client
+            .remove_playlist_entry("p1", &chosen.entry_ref().unwrap())
             .await
-            .unwrap_err();
+            .unwrap();
 
-        assert_eq!(error.kind(), ErrorKind::Conflict);
-        assert_eq!(server.state().playlists["p1"].items, vec![99, 10, 20, 30]);
-        assert_eq!(server.requests_to("DELETE", "/playlists/p1").len(), 1);
+        assert_eq!(server.state().playlists["p1"].items, vec![10, 11, 30]);
+    }
+
+    #[tokio::test]
+    async fn only_the_chosen_copy_of_a_repeated_track_is_removed() {
+        let server = FakeTidal::start().await;
+        server.state().add_playlist("p1", "Road", &[20, 10, 20]);
+        let client = connect(&server, "token-0");
+
+        let entries = read_entries(&client).await;
+        client
+            .remove_playlist_entry("p1", &entries[2].entry_ref().unwrap())
+            .await
+            .unwrap();
+
+        assert_eq!(server.state().playlists["p1"].items, vec![20, 10]);
+    }
+
+    #[tokio::test]
+    async fn an_entry_without_an_id_is_refused_before_any_request() {
+        let server = FakeTidal::start().await;
+        server.state().add_playlist("p1", "Road", &[10, 20]);
+        let client = connect(&server, "token-0");
+
+        let mut entries = read_entries(&client).await;
+        entries[1].item_uuid = None;
+        let refusal = entries[1].entry_ref().unwrap_err();
+
+        assert!(matches!(refusal, SoneError::InvalidId));
+        assert!(server.requests_to("DELETE", "/playlists").is_empty());
+        assert_eq!(server.state().playlists["p1"].items, vec![10, 20]);
+    }
+
+    #[tokio::test]
+    async fn a_removal_names_the_entry_in_a_json_api_body() {
+        let server = FakeTidal::start().await;
+        server.state().add_playlist("p1", "Road", &[10, 20]);
+        server.state().video_ids = vec![20];
+        let client = connect(&server, "token-0");
+
+        let entries = read_entries(&client).await;
+        client
+            .remove_playlist_entry("p1", &entries[1].entry_ref().unwrap())
+            .await
+            .unwrap();
+
+        let requests = server.requests_to("DELETE", "/playlists/p1/relationships/items");
+        let body: serde_json::Value = serde_json::from_str(&requests[0].body).unwrap();
+        assert_eq!(
+            body,
+            serde_json::json!({ "data": [{
+                "id": "20",
+                "type": "videos",
+                "meta": { "itemId": "entry-20-0" },
+            }] })
+        );
     }
 
     #[tokio::test]

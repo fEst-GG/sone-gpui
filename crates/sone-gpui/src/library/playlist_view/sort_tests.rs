@@ -16,8 +16,8 @@ fn click_sort(cx: &mut VisualTestContext, selector: &'static str) {
     redraw(cx);
 }
 
-fn list_server_indices(view: &Entity<PlaylistView>, cx: &mut VisualTestContext) -> Vec<u32> {
-    view.read_with(cx, |view, _| view.server_indices.clone())
+fn list_positions(view: &Entity<PlaylistView>, cx: &mut VisualTestContext) -> Vec<u32> {
+    view.read_with(cx, |view, _| view.positions.clone())
 }
 
 #[gpui_kit::test]
@@ -29,7 +29,7 @@ fn a_column_click_sorts_the_playlist_and_a_second_one_flips_it(cx: &mut TestAppC
 
     click_sort(cx, "sort-Name");
     assert_eq!(list_track_ids(&view, cx), [10, 100, 9]);
-    assert_eq!(list_server_indices(&view, cx), [0, 2, 1]);
+    assert_eq!(list_positions(&view, cx), [0, 2, 1]);
 
     click_sort(cx, "sort-Name");
     assert_eq!(list_track_ids(&view, cx), [9, 100, 10]);
@@ -59,7 +59,7 @@ fn the_order_header_restores_the_playlist_order_and_keeps_it(cx: &mut TestAppCon
 
     click_sort(window_cx, "sort-Order");
     assert_eq!(list_track_ids(&view, window_cx), [10, 9, 100]);
-    assert_eq!(list_server_indices(&view, window_cx), [0, 1, 2]);
+    assert_eq!(list_positions(&view, window_cx), [0, 1, 2]);
     assert_eq!(view.read_with(window_cx, |view, _| view.sort), None);
 
     let (view, cx) = open_server_playlist(cx, &server, true);
@@ -211,7 +211,7 @@ fn sorting_keeps_the_filter_on_the_matching_rows(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn a_track_removed_from_a_sorted_playlist_renumbers_the_server_indices(cx: &mut TestAppContext) {
+fn a_track_removed_from_a_sorted_playlist_leaves_the_rest_in_order(cx: &mut TestAppContext) {
     let server = connect_library(cx, |_| {});
     server.state().add_playlist("p", "Road", &[10, 9, 100]);
     let (view, cx) = open_server_playlist(cx, &server, true);
@@ -221,13 +221,13 @@ fn a_track_removed_from_a_sorted_playlist_renumbers_the_server_indices(cx: &mut 
         Library::global(cx).update(cx, |_, cx| {
             cx.emit(PlaylistItemRemoved {
                 uuid: "p".into(),
-                index: 1,
+                item_id: "entry-9-0".into(),
             })
         });
     });
 
     assert_eq!(list_track_ids(&view, cx), [10, 100]);
-    assert_eq!(list_server_indices(&view, cx), [0, 1]);
+    assert_eq!(list_positions(&view, cx), [0, 2]);
 }
 
 #[gpui_kit::test]

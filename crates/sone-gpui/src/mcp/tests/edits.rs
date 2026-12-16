@@ -223,6 +223,40 @@ fn tracks_are_added_without_duplicates_and_removed_by_index(cx: &mut TestAppCont
 }
 
 #[gpui_kit::test]
+fn the_index_of_a_removed_track_counts_the_unavailable_ones(cx: &mut TestAppContext) {
+    let (fixture, server, cx) = connect(cx);
+    server.state().unavailable_track_ids = vec![2];
+    sync_playlist(&server, &[1, 2, 3, 4], cx);
+
+    let arguments = json!({ "playlist_uuid": ROAD_UUID, "index": 2 });
+    let removal_reply = call(&fixture, "remove_track_from_playlist", arguments, cx);
+    assert_eq!(read_result(&removal_reply), json!({ "status": "removed" }));
+    assert_eq!(server.state().playlists[ROAD_UUID].items, [1, 2, 4]);
+
+    let arguments = json!({ "playlist_uuid": ROAD_UUID, "index": 1 });
+    let missing_reply = call(&fixture, "remove_track_from_playlist", arguments, cx);
+    assert_eq!(
+        read_failure(&missing_reply),
+        format!("Playlist {ROAD_UUID} has no track at index 1")
+    );
+    assert_eq!(server.state().playlists[ROAD_UUID].items, [1, 2, 4]);
+}
+
+#[gpui_kit::test]
+fn a_track_without_an_entry_id_is_not_removed(cx: &mut TestAppContext) {
+    let (fixture, server, cx) = connect(cx);
+    server.state().hides_entry_ids = true;
+    sync_playlist(&server, &[1, 2], cx);
+
+    let arguments = json!({ "playlist_uuid": ROAD_UUID, "index": 1 });
+    let reply = call(&fixture, "remove_track_from_playlist", arguments, cx);
+
+    assert!(!read_failure(&reply).is_empty());
+    assert!(server.requests_to("DELETE", "/playlists").is_empty());
+    assert_eq!(server.state().playlists[ROAD_UUID].items, [1, 2]);
+}
+
+#[gpui_kit::test]
 fn playlists_of_other_users_are_left_alone(cx: &mut TestAppContext) {
     let (fixture, server, cx) = connect(cx);
     server.state().add_playlist(OTHER_UUID, "Theirs", &[1, 2]);

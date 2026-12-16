@@ -19,7 +19,7 @@ fn a_playlist_cut_short_while_loading_says_so(cx: &mut TestAppContext) {
 
     view.update(cx, |view, cx| {
         view.tracks.truncate(100);
-        view.server_indices.truncate(100);
+        view.positions.truncate(100);
         view.is_loading = true;
         view.load_tracks(cx);
     });
@@ -38,7 +38,7 @@ fn a_reload_of_an_unfinished_list_keeps_feeding_the_queue(cx: &mut TestAppContex
     let player = view.read_with(cx, |view, _| view.player.clone());
     view.update(cx, |view, cx| {
         view.tracks.truncate(100);
-        view.server_indices.truncate(100);
+        view.positions.truncate(100);
         view.is_loading = true;
         view.play_from(0, cx);
         view.load_tracks(cx);
@@ -63,7 +63,7 @@ fn a_retry_after_a_failed_load_feeds_the_queue_and_reports_failures(cx: &mut Tes
     fail_next();
     view.update(cx, |view, cx| {
         view.tracks.clear();
-        view.server_indices.clear();
+        view.positions.clear();
         view.error = None;
         view.load_tracks(cx);
     });
@@ -91,7 +91,7 @@ fn a_track_removed_while_loading_does_not_come_back(cx: &mut TestAppContext) {
     let second_page = server.hold_next("GET", "/playlists/p/items");
     view.update(cx, |view, cx| {
         view.tracks.clear();
-        view.server_indices.clear();
+        view.positions.clear();
         view.is_loading = true;
         view.load_tracks(cx);
     });
@@ -105,7 +105,7 @@ fn a_track_removed_while_loading_does_not_come_back(cx: &mut TestAppContext) {
         Library::global(cx).update(cx, |_, cx| {
             cx.emit(PlaylistItemRemoved {
                 uuid: "p".into(),
-                index: 4,
+                item_id: "entry-5-0".into(),
             })
         });
     });
@@ -156,7 +156,5 @@ fn a_stored_list_is_read_again_once_the_connection_is_back(cx: &mut TestAppConte
 
     set_connected(true, cx);
 
-    wait_until(cx, |cx| {
-        view.read_with(cx, |view, _| !view.is_from_store && view.etag.is_some())
-    });
+    wait_until(cx, |cx| view.read_with(cx, |view, _| !view.is_from_store));
 }

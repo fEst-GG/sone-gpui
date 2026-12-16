@@ -12,15 +12,15 @@ impl PlaylistView {
     }
 
     pub(super) fn arrange(&mut self) {
-        let mut items: Vec<_> = std::mem::take(&mut self.server_indices)
+        let mut items: Vec<_> = std::mem::take(&mut self.positions)
             .into_iter()
             .zip(std::mem::take(&mut self.tracks))
             .collect();
-        items.sort_by_key(|(index, _)| *index);
+        items.sort_by_key(|(position, _)| *position);
         if let Some(sort) = self.sort {
             sort.apply_by(&mut items, |(_, track)| track);
         }
-        (self.server_indices, self.tracks) = items.into_iter().unzip();
+        (self.positions, self.tracks) = items.into_iter().unzip();
         self.refresh_matches();
     }
 

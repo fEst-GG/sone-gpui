@@ -1,8 +1,7 @@
 use std::future::Future;
 
-use sone_core::SoneError;
 use sone_store::{FolderEntry, FolderItem, ItemChanges, Playlist, StoreError, ROOT_FOLDER_ID};
-use tidal_client::tidal_api::{OnDupes, TidalPlaylist};
+use tidal_client::tidal_api::{OnDupes, PlaylistEntryRef, TidalPlaylist};
 
 use crate::event::CollectionKind;
 use crate::pass::SyncScope;
@@ -14,13 +13,6 @@ pub struct NewPlaylist {
     pub title: String,
     pub description: String,
     pub is_public: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PlaylistItemRef {
-    pub index: u32,
-    pub track_id: u64,
-    pub etag: Option<String>,
 }
 
 fn format_access(is_public: bool) -> &'static str {
@@ -161,18 +153,9 @@ impl Collection {
     pub async fn remove_playlist_item(
         &self,
         uuid: &str,
-        item: &PlaylistItemRef,
+        entry: &PlaylistEntryRef,
     ) -> Result<(), CollectionError> {
-        let request = async {
-            let etag = match &item.etag {
-                Some(etag) => etag.clone(),
-                None => self.verify_item(uuid, item).await?,
-            };
-            Ok(self
-                .client
-                .remove_playlist_items(uuid, &etag, &[item.index])
-                .await?)
-        };
+        let request = async { Ok(self.client.remove_playlist_entry(uuid, entry).await?) };
         self.edit_library(request, |_| {
             self.change_playlist(uuid, |playlist| {
                 let count = playlist.number_of_tracks.unwrap_or(0).saturating_sub(1);
@@ -180,29 +163,6 @@ impl Collection {
             })
         })
         .await
-    }
-
-    async fn verify_item(
-        &self,
-        uuid: &str,
-        item: &PlaylistItemRef,
-    ) -> Result<String, CollectionError> {
-        let page = self
-            .client
-            .get_playlist_items_page(uuid, item.index, 1)
-            .await?;
-        let is_same_item = page
-            .items
-            .first()
-            .is_some_and(|current| current.track.id == item.track_id);
-        match page.etag {
-            Some(etag) if is_same_item => Ok(etag),
-            _ => Err(SoneError::Api {
-                status: 412,
-                body: "the playlist has other items".into(),
-            }
-            .into()),
-        }
     }
 
     fn change_playlist(
@@ -217,7 +177,6 @@ impl Collection {
             });
         };
         change(&mut playlist);
-        self.store.set_playlist_etag(uuid, None)?;
         self.store.save_playlist(&playlist)
     }
 }
