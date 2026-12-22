@@ -11,6 +11,7 @@ mod folders;
 mod ids;
 mod manifest;
 mod offline_devices;
+mod pagination;
 mod playlist_items;
 mod save_for_later;
 mod streaming_privileges;
@@ -24,6 +25,7 @@ pub use favorites::{FavoriteEntry, FavoriteKind, FavoritesPage};
 pub(crate) use manifest::has_content_protection;
 pub use manifest::TrackManifest;
 pub use offline_devices::TidalDevice;
+pub use pagination::find_next_offset;
 pub use playlist_items::{PlaylistEntryRef, PlaylistItemsPage};
 pub use transport::BaseUrls;
 pub use video_stream::VideoStreamInfo;
@@ -2138,14 +2140,13 @@ impl TidalClient {
             let data: ItemsResponse = serde_json::from_str(&body)
                 .map_err(|e| SoneError::Parse(describe_json_error(&e)))?;
 
-            let fetched = data.items.len() as u32;
             let mut tracks = parse_playlist_items(data.items)?;
             all_tracks.append(&mut tracks);
 
-            if fetched == 0 || all_tracks.len() as u32 >= data.total_number_of_items {
-                break;
+            match find_next_offset(offset, page_size, data.total_number_of_items) {
+                Some(next_offset) => offset = next_offset,
+                None => break,
             }
-            offset += fetched;
         }
 
         Ok(all_tracks)

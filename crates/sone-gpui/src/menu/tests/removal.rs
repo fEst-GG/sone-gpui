@@ -56,6 +56,7 @@ fn the_chosen_entry_leaves_behind_an_unavailable_track(cx: &mut TestAppContext) 
     remove_row(cx, "track-row-1");
 
     wait_until(cx, |_| server.state().playlists["p"].items == [10, 11, 30]);
+    wait_until(cx, |cx| !is_shown(cx, "track-row-2"));
 }
 
 #[gpui_kit::test]
@@ -79,6 +80,7 @@ fn a_sorted_list_loses_the_chosen_entry(cx: &mut TestAppContext) {
     remove_row(cx, "track-row-1");
 
     wait_until(cx, |_| server.state().playlists["p"].items == [10, 11, 9]);
+    wait_until(cx, |cx| !is_shown(cx, "track-row-2"));
 }
 
 #[gpui_kit::test]
@@ -94,6 +96,7 @@ fn a_filtered_list_loses_the_chosen_entry(cx: &mut TestAppContext) {
     remove_row(cx, "track-row-2");
 
     wait_until(cx, |_| server.state().playlists["p"].items == [20, 10, 11]);
+    wait_until(cx, |cx| !is_shown(cx, "track-row-2"));
 }
 
 #[gpui_kit::test]

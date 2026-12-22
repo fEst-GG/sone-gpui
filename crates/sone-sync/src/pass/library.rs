@@ -98,7 +98,7 @@ impl Collection {
             }
             entries.extend(page.entries);
             offset += page.item_count;
-            cursor = page.cursor;
+            cursor = page.cursor.filter(|cursor| *cursor != next_cursor);
         }
         Ok(Some(FolderRead {
             folder_id: folder_id.to_string(),
@@ -107,3 +107,6 @@ impl Collection {
         }))
     }
 }
+
+#[cfg(test)]
+mod tests;

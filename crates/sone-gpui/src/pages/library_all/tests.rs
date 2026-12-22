@@ -11,6 +11,7 @@ use crate::pages::loading::LoadState;
 use crate::pages::test_support::{assert_error_centered, is_shown, open_page, open_player};
 use crate::pages::PageScroll;
 
+mod pagination;
 mod sticky;
 
 #[gpui_kit::test]

@@ -24,7 +24,7 @@ fn list_positions(view: &Entity<PlaylistView>, cx: &mut VisualTestContext) -> Ve
 fn a_column_click_sorts_the_playlist_and_a_second_one_flips_it(cx: &mut TestAppContext) {
     let server = connect_library(cx, |_| {});
     server.state().add_playlist("p", "Road", &[10, 9, 100]);
-    let (view, cx) = open_server_playlist(cx, &server, true);
+    let (view, cx) = open_server_playlist(cx, true);
     assert_eq!(list_track_ids(&view, cx), [10, 9, 100]);
 
     click_sort(cx, "sort-Name");
@@ -53,7 +53,7 @@ fn queued_ids(player: &Entity<Player>, cx: &mut VisualTestContext) -> Vec<u64> {
 fn the_order_header_restores_the_playlist_order_and_keeps_it(cx: &mut TestAppContext) {
     let server = connect_library(cx, |_| {});
     server.state().add_playlist("p", "Road", &[10, 9, 100]);
-    let (view, window_cx) = open_server_playlist(cx, &server, true);
+    let (view, window_cx) = open_server_playlist(cx, true);
     click_sort(window_cx, "sort-Name");
     assert_eq!(list_track_ids(&view, window_cx), [10, 100, 9]);
 
@@ -62,7 +62,7 @@ fn the_order_header_restores_the_playlist_order_and_keeps_it(cx: &mut TestAppCon
     assert_eq!(list_positions(&view, window_cx), [0, 1, 2]);
     assert_eq!(view.read_with(window_cx, |view, _| view.sort), None);
 
-    let (view, cx) = open_server_playlist(cx, &server, true);
+    let (view, cx) = open_server_playlist(cx, true);
     cx.run_until_parked();
     assert_eq!(list_track_ids(&view, cx), [10, 9, 100]);
     assert_eq!(view.read_with(cx, |view, _| view.sort), None);
@@ -72,7 +72,7 @@ fn the_order_header_restores_the_playlist_order_and_keeps_it(cx: &mut TestAppCon
 fn sorting_the_playing_playlist_reorders_the_rest_of_the_queue(cx: &mut TestAppContext) {
     let server = connect_library(cx, |_| {});
     server.state().add_playlist("p", "Road", &[10, 9, 100, 5]);
-    let (view, cx) = open_server_playlist(cx, &server, true);
+    let (view, cx) = open_server_playlist(cx, true);
     let player = view.read_with(cx, |view, _| view.player.clone());
     view.update(cx, |view, cx| view.play_first(cx));
     assert_eq!(upcoming_ids(&player, cx), [9, 100, 5]);
@@ -93,7 +93,7 @@ fn sorting_the_playing_playlist_reorders_the_rest_of_the_queue(cx: &mut TestAppC
 fn sorting_leaves_the_manually_queued_tracks_where_they_are(cx: &mut TestAppContext) {
     let server = connect_library(cx, |_| {});
     server.state().add_playlist("p", "Road", &[10, 9, 100, 5]);
-    let (view, cx) = open_server_playlist(cx, &server, true);
+    let (view, cx) = open_server_playlist(cx, true);
     let player = view.read_with(cx, |view, _| view.player.clone());
     view.update(cx, |view, cx| view.play_first(cx));
     let queued_tracks: Vec<_> = make_tracks().into_iter().skip(1).take(2).collect();
@@ -122,7 +122,7 @@ fn resize(cx: &mut VisualTestContext, width: f32, height: f32) {
 fn the_sort_menu_replaces_the_column_headers_on_mobile(cx: &mut TestAppContext) {
     let server = connect_library(cx, |_| {});
     server.state().add_playlist("p", "Road", &[10, 9, 100]);
-    let (view, cx) = open_server_playlist(cx, &server, true);
+    let (view, cx) = open_server_playlist(cx, true);
     assert!(cx.debug_bounds("track-sort-button").is_none());
     assert!(cx.debug_bounds("sort-Name").is_some());
 
@@ -157,7 +157,7 @@ fn the_sort_menu_replaces_the_column_headers_on_mobile(cx: &mut TestAppContext) 
 fn the_sort_menu_offers_the_date_only_for_playlists_that_have_it(cx: &mut TestAppContext) {
     let server = connect_library(cx, |_| {});
     server.state().add_playlist("p", "Road", &[10]);
-    let (_, cx) = open_server_playlist(cx, &server, false);
+    let (_, cx) = open_server_playlist(cx, false);
     resize(cx, 500., 900.);
 
     click_sort(cx, "track-sort-button");
@@ -170,10 +170,10 @@ fn the_sort_menu_offers_the_date_only_for_playlists_that_have_it(cx: &mut TestAp
 fn the_playlist_sorting_is_kept_per_playlist(cx: &mut TestAppContext) {
     let server = connect_library(cx, |_| {});
     server.state().add_playlist("p", "Road", &[10, 9, 100]);
-    let (_, window_cx) = open_server_playlist(cx, &server, true);
+    let (_, window_cx) = open_server_playlist(cx, true);
     click_sort(window_cx, "sort-Name");
 
-    let (view, cx) = open_server_playlist(cx, &server, true);
+    let (view, cx) = open_server_playlist(cx, true);
 
     wait_until(cx, |cx| list_track_ids(&view, cx) == [10, 100, 9]);
 }
@@ -182,7 +182,7 @@ fn the_playlist_sorting_is_kept_per_playlist(cx: &mut TestAppContext) {
 fn a_sorted_playlist_plays_in_the_sorted_order(cx: &mut TestAppContext) {
     let server = connect_library(cx, |_| {});
     server.state().add_playlist("p", "Road", &[10, 9, 100]);
-    let (view, cx) = open_server_playlist(cx, &server, true);
+    let (view, cx) = open_server_playlist(cx, true);
     click_sort(cx, "sort-Name");
     click_sort(cx, "sort-Name");
 
@@ -197,7 +197,7 @@ fn a_sorted_playlist_plays_in_the_sorted_order(cx: &mut TestAppContext) {
 fn sorting_keeps_the_filter_on_the_matching_rows(cx: &mut TestAppContext) {
     let server = connect_library(cx, |_| {});
     server.state().add_playlist("p", "Road", &[10, 9, 100]);
-    let (view, cx) = open_server_playlist(cx, &server, true);
+    let (view, cx) = open_server_playlist(cx, true);
     view.update(cx, |view, _| {
         view.query = "tracks 1".into();
         view.refresh_matches();
@@ -214,7 +214,7 @@ fn sorting_keeps_the_filter_on_the_matching_rows(cx: &mut TestAppContext) {
 fn a_track_removed_from_a_sorted_playlist_leaves_the_rest_in_order(cx: &mut TestAppContext) {
     let server = connect_library(cx, |_| {});
     server.state().add_playlist("p", "Road", &[10, 9, 100]);
-    let (view, cx) = open_server_playlist(cx, &server, true);
+    let (view, cx) = open_server_playlist(cx, true);
     click_sort(cx, "sort-Name");
 
     cx.update(|_, cx| {
@@ -234,7 +234,7 @@ fn a_track_removed_from_a_sorted_playlist_leaves_the_rest_in_order(cx: &mut Test
 fn the_date_added_column_sorts_only_where_it_is_shown(cx: &mut TestAppContext) {
     let server = connect_library(cx, |_| {});
     server.state().add_playlist("p", "Road", &[10]);
-    let (_, cx) = open_server_playlist(cx, &server, false);
+    let (_, cx) = open_server_playlist(cx, false);
 
     assert!(cx.debug_bounds("sort-Name").is_some());
     assert!(cx.debug_bounds("sort-Date").is_none());

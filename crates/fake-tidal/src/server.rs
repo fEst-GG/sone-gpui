@@ -104,6 +104,12 @@ impl FakeTidal {
             .collect()
     }
 
+    pub fn requested_offsets(&self, path_part: &str) -> Vec<String> {
+        let requests = self.requests_to("GET", path_part);
+        let offsets = requests.iter().map(|request| request.query("offset"));
+        offsets.map(str::to_string).collect()
+    }
+
     pub fn clear_requests(&self) {
         lock(&self.context.requests).clear();
     }

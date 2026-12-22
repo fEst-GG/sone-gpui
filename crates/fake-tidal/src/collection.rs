@@ -284,6 +284,7 @@ impl FakeState {
             .iter()
             .skip(request.number("offset", 0))
             .take(limit)
+            .filter(|id| !self.unavailable_track_ids.contains(id))
             .map(|id| self.describe("tracks", &id.to_string()))
             .collect();
         Reply::tagged_by_content(json!({
@@ -305,6 +306,7 @@ impl FakeState {
             .iter()
             .skip(request.number("offset", 0))
             .take(limit)
+            .filter(|(id, _)| !self.is_unavailable(kind, id))
             .map(|(id, created)| {
                 json!({ "created": format_time(*created), "item": self.describe(kind, id) })
             })
@@ -315,6 +317,11 @@ impl FakeState {
             "offset": request.number("offset", 0),
             "limit": limit,
         }))
+    }
+
+    fn is_unavailable(&self, kind: &str, id: &str) -> bool {
+        let track_id = id.parse::<u64>().unwrap_or_default();
+        kind == "tracks" && self.unavailable_track_ids.contains(&track_id)
     }
 
     pub(crate) fn describe(&self, kind: &str, id: &str) -> Value {

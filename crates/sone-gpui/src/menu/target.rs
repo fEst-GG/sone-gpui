@@ -1,7 +1,7 @@
 use serde_json::{json, Value};
 use sone_core::SoneError;
 use tidal_client::save_for_later::{SaveForLaterRef, SaveForLaterType};
-use tidal_client::tidal_api::{FavoriteKind, TidalClient, TidalTrack};
+use tidal_client::tidal_api::{find_next_offset, FavoriteKind, TidalClient, TidalTrack};
 
 use crate::collection::HeartTarget;
 use crate::library::format_display_title;
@@ -12,6 +12,7 @@ use crate::share::ShareTarget;
 const MAX_LABEL_LENGTH: usize = 30;
 const MAX_PLAYLIST_LABEL_LENGTH: usize = 25;
 const TRACK_LIMIT: u32 = 100;
+const MAX_ALBUM_PAGES: u32 = 200;
 
 #[derive(Clone)]
 pub struct PlaylistContext {
@@ -240,17 +241,18 @@ async fn load_album_tracks(
     album_id: u64,
 ) -> Result<Vec<TidalTrack>, SoneError> {
     let mut tracks = Vec::new();
-    loop {
+    let mut offset = 0;
+    for _ in 0..MAX_ALBUM_PAGES {
         let page = client
-            .get_album_tracks(album_id, tracks.len() as u32, TRACK_LIMIT)
+            .get_album_tracks(album_id, offset, TRACK_LIMIT)
             .await?;
-        let is_last = page.items.is_empty()
-            || tracks.len() + page.items.len() >= page.total_number_of_items as usize;
         tracks.extend(page.items);
-        if is_last {
-            return Ok(tracks);
+        match find_next_offset(offset, TRACK_LIMIT, page.total_number_of_items) {
+            Some(next_offset) => offset = next_offset,
+            None => break,
         }
     }
+    Ok(tracks)
 }
 
 #[cfg(test)]

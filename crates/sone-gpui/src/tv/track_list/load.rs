@@ -1,4 +1,5 @@
 use gpui_kit::*;
+use tidal_client::tidal_api::find_next_offset;
 
 use super::TvTrackList;
 use crate::backend::AppState;
@@ -7,11 +8,6 @@ use crate::pages::loading::{LoadState, PageError};
 use crate::pages::play::{
     fetch_first_tracks, fetch_track_page, MediaTarget, TrackPage, TRACK_PAGE_SIZE,
 };
-
-fn find_next_offset(offset: u32, page: &TrackPage) -> Option<u32> {
-    let next_offset = offset + TRACK_PAGE_SIZE;
-    (next_offset < page.total).then_some(next_offset)
-}
 
 impl TvTrackList {
     pub(super) fn load(&mut self, cx: &mut Context<Self>) {
@@ -80,7 +76,7 @@ impl TvTrackList {
         self.next_offset = result
             .as_ref()
             .ok()
-            .and_then(|page| find_next_offset(0, page));
+            .and_then(|page| find_next_offset(0, TRACK_PAGE_SIZE, page.total));
         self.state = LoadState::from_result(result.map(|page| page.tracks));
         self.bottom_detector.reset();
         cx.notify();
@@ -109,7 +105,7 @@ impl TvTrackList {
                 return;
             }
         };
-        self.next_offset = find_next_offset(offset, &page);
+        self.next_offset = find_next_offset(offset, TRACK_PAGE_SIZE, page.total);
         self.bottom_detector.reset();
         if let LoadState::Ready(tracks) = &mut self.state {
             tracks.extend(page.tracks);

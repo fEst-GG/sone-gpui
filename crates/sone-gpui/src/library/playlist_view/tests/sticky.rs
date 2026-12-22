@@ -32,7 +32,7 @@ fn the_sticky_play_button_resumes_a_paused_playlist(cx: &mut TestAppContext) {
     let _held_stream = server.hold_next("GET", PLAYBACK_MANIFEST_QUERY);
     let items: Vec<u64> = (1..=40).collect();
     server.state().add_playlist("p", "Road", &items);
-    let (view, cx) = open_server_playlist(cx, &server, true);
+    let (view, cx) = open_server_playlist(cx, true);
     let player = view.read_with(cx, |view, _| view.player.clone());
     let read_playback = |cx: &mut VisualTestContext| {
         player.read_with(cx, |player, _| {
@@ -63,7 +63,7 @@ fn the_sticky_controls_fit_each_layout_class(cx: &mut TestAppContext) {
     let server = connect_library(cx, |_| {});
     let items: Vec<u64> = (1..=40).collect();
     server.state().add_playlist("p", "Road", &items);
-    let (_, cx) = open_server_playlist(cx, &server, true);
+    let (_, cx) = open_server_playlist(cx, true);
     let cases = [
         (
             (1400., 900.),

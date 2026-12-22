@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use gpui_kit::*;
 use serde_json::Value;
+use tidal_client::tidal_api::find_next_offset;
 
 use super::api;
 use super::item_grid::ItemGrid;
@@ -58,7 +59,7 @@ pub struct LibraryAllView {
     state: LoadState<()>,
     items: Vec<Value>,
     is_complete: bool,
-    next_cursor: String,
+    requested_cursor: String,
     retry_count: u32,
     query: String,
     filter_input: Entity<FilterInput>,
@@ -115,7 +116,7 @@ impl LibraryAllView {
             state: LoadState::Loading,
             items: Vec::new(),
             is_complete: false,
-            next_cursor: String::new(),
+            requested_cursor: String::new(),
             retry_count: 0,
             query: String::new(),
             filter_input,
@@ -152,6 +153,7 @@ impl LibraryAllView {
     }
 
     fn fetch(&mut self, offset: u32, cursor: String, cx: &mut Context<Self>) {
+        self.requested_cursor = cursor.clone();
         let filter = self.filter;
         let sort = self.sort;
         let folder_id = self
@@ -216,25 +218,22 @@ impl LibraryAllView {
                         cursor: None,
                     }
                 };
-                let total = body.count("totalNumberOfItems").unwrap_or(0) as usize;
+                let total = body.count("totalNumberOfItems").unwrap_or(0) as u32;
                 self.retry_count = 0;
                 self.items.extend(page);
                 self.state = LoadState::Ready(());
                 self.refresh_grid(cx);
-                let has_more = match (self.filter, &next_cursor) {
-                    (LibraryFilter::Playlists, Some(_)) => entry_count > 0,
-                    (LibraryFilter::Playlists, None) => false,
-                    _ => entry_count > 0 && self.items.len() < total,
+                let next_page = match (self.filter, next_cursor) {
+                    (LibraryFilter::Playlists, Some(cursor)) => (entry_count > 0
+                        && cursor != self.requested_cursor)
+                        .then_some((offset + entry_count as u32, cursor)),
+                    (LibraryFilter::Playlists, None) => None,
+                    _ => find_next_offset(offset, PAGE_SIZE, total)
+                        .map(|next_offset| (next_offset, String::new())),
                 };
-                if has_more {
-                    let offset = match self.filter {
-                        LibraryFilter::Playlists => offset + entry_count as u32,
-                        _ => self.items.len() as u32,
-                    };
-                    self.next_cursor = next_cursor.unwrap_or_default();
-                    self.fetch(offset, self.next_cursor.clone(), cx);
-                } else {
-                    self.is_complete = true;
+                match next_page {
+                    Some((next_offset, cursor)) => self.fetch(next_offset, cursor, cx),
+                    None => self.is_complete = true,
                 }
             }
         }
@@ -244,7 +243,7 @@ impl LibraryAllView {
     fn retry_later(&mut self, offset: u32, cx: &mut Context<Self>) {
         let delay = (RETRY_DELAY * 2u32.pow(self.retry_count.min(4))).min(MAX_RETRY_DELAY);
         self.retry_count += 1;
-        let cursor = self.next_cursor.clone();
+        let cursor = self.requested_cursor.clone();
         self._task = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(delay).await;
             this.update(cx, |this, cx| this.fetch(offset, cursor, cx))

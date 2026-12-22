@@ -14,7 +14,7 @@ fn play_first_row<'a>(
     server: &FakeTidal,
 ) -> (Entity<Player>, &'a mut VisualTestContext) {
     server.state().add_playlist("p", "Road", &[1, 2, 3]);
-    let (view, cx) = open_server_playlist(cx, server, true);
+    let (view, cx) = open_server_playlist(cx, true);
     let player = view.read_with(cx, |view, _| view.player.clone());
     click_row(cx, "track-row-0", 1);
     (player, cx)

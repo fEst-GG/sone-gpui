@@ -1,6 +1,7 @@
 use gpui_kit::*;
+use tidal_client::tidal_api::find_next_offset;
 
-use super::loading::request_page;
+use super::loading::{request_page, PAGE_SIZE};
 use super::PlaylistView;
 
 impl PlaylistView {
@@ -13,7 +14,8 @@ impl PlaylistView {
         if !self.is_loading {
             return;
         }
-        let mut offset = self.queued_offset.max(queued_count as u32);
+        let queued_windows_end = (queued_count as u32).div_ceil(PAGE_SIZE) * PAGE_SIZE;
+        let mut offset = self.queued_offset.max(queued_windows_end);
         cx.spawn(async move |cx| loop {
             let request = cx.update(|cx| request_page(uuid.clone(), offset, cx));
             let page = match request.await {
@@ -28,11 +30,11 @@ impl PlaylistView {
             let is_appended = player.update(cx, |player, cx| {
                 player.append_to_source("playlist", &uuid, queued_count, tracks, cx)
             });
-            offset += page.item_count;
             queued_count += track_count;
-            let is_done = page.item_count == 0 || offset >= page.total_number_of_items;
-            if is_done || !is_appended {
-                return;
+            let next_offset = find_next_offset(offset, PAGE_SIZE, page.total_number_of_items);
+            match next_offset.filter(|_| is_appended) {
+                Some(next_offset) => offset = next_offset,
+                None => return,
             }
         })
         .detach();
@@ -108,6 +110,37 @@ mod tests {
             server.requests_to("GET", "/playlists/p/items").len() == 2
         });
         let requests = server.requests_to("GET", "/playlists/p/items");
-        assert_eq!(requests[1].query("offset"), "150");
+        assert_eq!(requests[1].query("offset"), "200");
+    }
+
+    #[gpui_kit::test]
+    fn the_queue_is_fed_by_window_past_unavailable_tracks(cx: &mut TestAppContext) {
+        let server = connect_library(cx, |_| {});
+        let items: Vec<u64> = (1..=250).collect();
+        server.state().unavailable_track_ids = [3].into_iter().chain(101..=200).collect();
+        server.state().add_playlist("p", "Road", &items);
+        let first_page = server.hold_next("GET", "/playlists/p/items");
+        let _second_page = server.hold_next("GET", "/playlists/p/items");
+        let shown_view = make_view(cx, true);
+        let harness = cx.new(|_| Harness {
+            playlist_view: shown_view,
+        });
+        let (_, cx) = cx.add_window_view(|window, cx| Root::new(harness, window, cx));
+        let view = make_view(cx, true);
+        let player = view.read_with(cx, |view, _| view.player.clone());
+        view.update(cx, |view, cx| view.load_tracks(cx));
+        first_page.release();
+        wait_until(cx, |cx| {
+            view.read_with(cx, |view, _| view.tracks.len() == 99)
+        });
+        view.update(cx, |view, cx| view.play_from(0, cx));
+
+        drop(view);
+
+        wait_until(cx, |cx| {
+            player.read_with(cx, |player, _| player.queue_len()) == 149
+        });
+        let offsets = server.requested_offsets("/playlists/p/items");
+        assert_eq!(offsets, ["0", "100", "100", "200"]);
     }
 }

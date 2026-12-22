@@ -8,7 +8,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
-use fake_tidal::{FakeTidal, Fault};
+use fake_tidal::Fault;
 use gpui_kit::base::Root;
 use gpui_kit::{
     div, point, px, size, AppContext, Context, Entity, IntoElement, Modifiers, ParentElement,
@@ -204,11 +204,10 @@ fn the_filter_keeps_the_original_numbers_and_targets_of_the_matching_rows(cx: &m
     });
 }
 
-pub(super) fn open_server_playlist<'a>(
-    cx: &'a mut TestAppContext,
-    server: &FakeTidal,
+pub(super) fn open_server_playlist(
+    cx: &mut TestAppContext,
     is_user_playlist: bool,
-) -> (Entity<PlaylistView>, &'a mut VisualTestContext) {
+) -> (Entity<PlaylistView>, &mut VisualTestContext) {
     let (_, events) = tokio::sync::mpsc::unbounded_channel();
     let player = cx.new(|cx| Player::new(events, 1., "LOSSLESS".into(), false, cx));
     let playlist = PlaylistSummary {
@@ -226,9 +225,8 @@ pub(super) fn open_server_playlist<'a>(
     });
     let (_, cx) = cx.add_window_view(|window, cx| Root::new(harness, window, cx));
     cx.simulate_resize(size(px(1200.), px(800.)));
-    let item_count = server.state().playlists["p"].items.len();
     wait_until(cx, |cx| {
-        playlist_view.read_with(cx, |view, _| view.tracks.len() == item_count)
+        playlist_view.read_with(cx, |view, _| !view.is_loading)
     });
     redraw(cx);
     (playlist_view, cx)
@@ -258,7 +256,7 @@ fn sync_account(cx: &mut VisualTestContext) {
 fn tracks_changed_elsewhere_are_shown_after_a_sync(cx: &mut TestAppContext) {
     let server = connect_library(cx, |_| {});
     server.state().add_playlist("p", "Road", &[10, 20]);
-    let (view, cx) = open_server_playlist(cx, &server, true);
+    let (view, cx) = open_server_playlist(cx, true);
     sync_account(cx);
     server.state().edit_playlist("p", |playlist| {
         playlist.items = vec![30, 10];
@@ -278,7 +276,7 @@ fn tracks_changed_elsewhere_are_shown_after_a_sync(cx: &mut TestAppContext) {
 fn the_header_heart_adds_a_playlist_of_someone_else(cx: &mut TestAppContext) {
     let server = connect_library(cx, |_| {});
     server.state().add_playlist("p", "Road", &[10]);
-    let (_, cx) = open_server_playlist(cx, &server, false);
+    let (_, cx) = open_server_playlist(cx, false);
 
     let heart = cx.debug_bounds("playlist-Add").unwrap();
     cx.simulate_click(heart.center(), Modifiers::default());
@@ -294,7 +292,7 @@ fn a_rejected_change_of_access_is_undone(cx: &mut TestAppContext) {
     server.state().add_playlist("p", "Road", &[10]);
     server.fail_next("PATCH", "/playlists/p", Fault::Status(403, "{}".into()));
     let held_reply = server.hold_next("PATCH", "/playlists/p");
-    let (_, cx) = open_server_playlist(cx, &server, true);
+    let (_, cx) = open_server_playlist(cx, true);
 
     let access = cx.debug_bounds("playlist-Private").unwrap();
     cx.simulate_click(access.center(), Modifiers::default());

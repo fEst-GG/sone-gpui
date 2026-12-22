@@ -1,7 +1,7 @@
 use gpui_kit::*;
 use sone_store::{OfflineCollection, TrackList};
 use sone_sync::{CollectionChanged, CollectionKind};
-use tidal_client::tidal_api::{PlaylistItemsPage, TidalTrack};
+use tidal_client::tidal_api::{find_next_offset, PlaylistItemsPage, TidalTrack};
 
 use super::list::LEADING_ITEM_COUNT;
 use super::PlaylistView;
@@ -10,7 +10,7 @@ use crate::collection::{Library, PlaylistItemRemoved};
 use crate::navigation::PlaylistSummary;
 use crate::pages::loading::PageError;
 
-const PAGE_SIZE: u32 = 100;
+pub(super) const PAGE_SIZE: u32 = 100;
 const CENTERING_TRAILING_ROWS: usize = 20;
 
 pub(super) fn request_page(
@@ -70,10 +70,10 @@ impl PlaylistView {
                         return;
                     }
                 };
-                let item_count = page.item_count;
-                let is_done = item_count == 0 || offset + item_count >= page.total_number_of_items;
+                let is_done =
+                    find_next_offset(offset, PAGE_SIZE, page.total_number_of_items).is_none();
                 list.append(page);
-                offset += item_count;
+                offset += PAGE_SIZE;
                 let is_shown = is_done || !is_reload;
                 let is_alive = this
                     .update(cx, |this, cx| {

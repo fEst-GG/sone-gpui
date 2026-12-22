@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use sone_core::{now_secs, ErrorKind};
 use sone_store::{Favorite, ItemChanges, SyncState};
-use tidal_client::tidal_api::{Conditional, FavoriteKind};
+use tidal_client::tidal_api::{find_next_offset, Conditional, FavoriteKind};
 
 use super::SyncMode;
 use crate::collection::FAVORITES_COLLECTION;
@@ -145,6 +145,7 @@ impl Collection {
         let mut missing_ids = wanted_ids.cloned();
         let mut cursor = None;
         let mut offset = 0;
+        let window = kind.max_page_size();
         for _ in 0..MAX_PAGES {
             let page = self
                 .client
@@ -160,14 +161,14 @@ impl Collection {
                 }
                 favorites.push(favorite);
             }
-            offset += page.item_count;
             let has_more = match (&page.cursor, page.total_number_of_items) {
-                (Some(_), _) => true,
-                (None, Some(total)) => offset < total,
-                (None, None) => page.item_count == kind.max_page_size(),
+                (Some(next_cursor), _) => cursor.as_ref() != Some(next_cursor),
+                (None, Some(total)) => find_next_offset(offset, window, total).is_some(),
+                (None, None) => page.item_count == window,
             };
+            offset += window;
             let is_satisfied = missing_ids.as_ref().is_some_and(HashSet::is_empty);
-            if !has_more || is_satisfied || page.item_count == 0 {
+            if !has_more || is_satisfied {
                 return Ok(FavoritesListing {
                     favorites,
                     is_complete: !has_more,
@@ -220,3 +221,6 @@ impl Collection {
         })
     }
 }
+
+#[cfg(test)]
+mod tests;

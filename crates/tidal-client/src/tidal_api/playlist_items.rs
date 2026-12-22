@@ -28,7 +28,6 @@ impl TidalTrack {
 #[derive(Debug, Clone)]
 pub struct PlaylistItemsPage {
     pub items: Vec<TidalTrack>,
-    pub item_count: u32,
     pub total_number_of_items: u32,
     pub etag: Option<String>,
 }
@@ -75,10 +74,8 @@ impl TidalClient {
             total_number_of_items: u32,
         }
         let body: ItemsBody = serde_json::from_str(&body)?;
-        let item_count = body.items.len() as u32;
         Ok(PlaylistItemsPage {
             items: parse_playlist_items(body.items)?,
-            item_count,
             total_number_of_items: body.total_number_of_items,
             etag,
         })
@@ -209,6 +206,27 @@ mod tests {
                 "meta": { "itemId": "entry-20-0" },
             }] })
         );
+    }
+
+    #[tokio::test]
+    async fn a_whole_playlist_is_read_by_window_past_an_empty_one() {
+        let server = FakeTidal::start().await;
+        let items: Vec<u64> = (1..=250).collect();
+        server.state().add_playlist("p1", "Road", &items);
+        server.state().unavailable_track_ids = [3].into_iter().chain(101..=200).collect();
+        let client = connect(&server, "token-0");
+
+        let tracks = client.get_playlist_tracks("p1").await.unwrap();
+
+        let expected_ids: Vec<u64> = (1..=250)
+            .filter(|id| *id != 3 && !(101..=200).contains(id))
+            .collect();
+        assert_eq!(
+            tracks.iter().map(|track| track.id).collect::<Vec<_>>(),
+            expected_ids
+        );
+        let offsets = server.requested_offsets("/playlists/p1/items");
+        assert_eq!(offsets, ["0", "100", "200"]);
     }
 
     #[tokio::test]

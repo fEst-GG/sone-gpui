@@ -240,28 +240,40 @@ async fn every_subscriber_receives_every_event() {
 }
 
 #[tokio::test]
-async fn an_empty_page_in_the_middle_of_a_list_is_asked_for_again() {
+async fn an_album_with_unavailable_tracks_is_read_by_window() {
     let mut fixture = Fixture::start().await;
-    let items: Vec<u64> = (1..=150).collect();
-    fixture.server.state().add_playlist("p", "Road", &items);
+    let items: Vec<u64> = (1..=250).collect();
     fixture.server.state().albums.insert(
         7,
         FakeAlbum {
             title: "Album".into(),
-            track_ids: items.clone(),
+            track_ids: items,
         },
     );
+    fixture.server.state().unavailable_track_ids = [3].into_iter().chain(101..=200).collect();
     let album = OfflineCollection::Album(7);
-    let empty_page = r#"{"items":[],"totalNumberOfItems":150}"#;
-    for path in ["/albums/7/tracks", "/playlists/p/items"] {
-        let fault = Fault::Status(200, empty_page.into());
-        fixture.server.fail_next("GET", path, fault);
-    }
-    fixture.collection.enable_offline(&make_playlist()).unwrap();
     fixture.collection.enable_offline(&album).unwrap();
 
     fixture.sync().await;
 
-    assert_eq!(list_ids(&fixture, &album), items);
-    assert_eq!(list_ids(&fixture, &make_playlist()), items);
+    let expected_ids: Vec<u64> = (1..=100).chain(201..=250).filter(|id| *id != 3).collect();
+    assert_eq!(list_ids(&fixture, &album), expected_ids);
+    let offsets = fixture.server.requested_offsets("/albums/7/tracks");
+    assert_eq!(offsets, ["0", "100", "200"]);
+}
+
+#[tokio::test]
+async fn a_playlist_with_unavailable_tracks_is_read_by_window() {
+    let mut fixture = Fixture::start().await;
+    let items: Vec<u64> = (1..=250).collect();
+    fixture.server.state().add_playlist("p", "Road", &items);
+    fixture.server.state().unavailable_track_ids = [3].into_iter().chain(101..=200).collect();
+    fixture.collection.enable_offline(&make_playlist()).unwrap();
+
+    fixture.sync().await;
+
+    let expected_ids: Vec<u64> = (1..=100).chain(201..=250).filter(|id| *id != 3).collect();
+    assert_eq!(list_ids(&fixture, &make_playlist()), expected_ids);
+    let offsets = fixture.server.requested_offsets("/playlists/p/items");
+    assert_eq!(offsets, ["0", "100", "200"]);
 }

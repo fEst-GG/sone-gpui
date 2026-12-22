@@ -15,7 +15,7 @@ fn a_playlist_cut_short_while_loading_says_so(cx: &mut TestAppContext) {
     let server = connect_library(cx, |_| {});
     let items: Vec<u64> = (1..=150).collect();
     server.state().add_playlist("p", "Road", &items);
-    let (view, cx) = open_server_playlist(cx, &server, true);
+    let (view, cx) = open_server_playlist(cx, true);
 
     view.update(cx, |view, cx| {
         view.tracks.truncate(100);
@@ -34,7 +34,7 @@ fn a_reload_of_an_unfinished_list_keeps_feeding_the_queue(cx: &mut TestAppContex
     let server = connect_library(cx, |_| {});
     let items: Vec<u64> = (1..=150).collect();
     server.state().add_playlist("p", "Road", &items);
-    let (view, cx) = open_server_playlist(cx, &server, true);
+    let (view, cx) = open_server_playlist(cx, true);
     let player = view.read_with(cx, |view, _| view.player.clone());
     view.update(cx, |view, cx| {
         view.tracks.truncate(100);
@@ -54,7 +54,7 @@ fn a_retry_after_a_failed_load_feeds_the_queue_and_reports_failures(cx: &mut Tes
     let server = connect_library(cx, |_| {});
     let items: Vec<u64> = (1..=150).collect();
     server.state().add_playlist("p", "Road", &items);
-    let (view, cx) = open_server_playlist(cx, &server, true);
+    let (view, cx) = open_server_playlist(cx, true);
     let player = view.read_with(cx, |view, _| view.player.clone());
     let fail_next = || {
         let fault = Fault::Status(500, "{}".into());
@@ -86,7 +86,7 @@ fn a_track_removed_while_loading_does_not_come_back(cx: &mut TestAppContext) {
     let server = connect_library(cx, |_| {});
     let items: Vec<u64> = (1..=150).collect();
     server.state().add_playlist("p", "Road", &items);
-    let (view, cx) = open_server_playlist(cx, &server, true);
+    let (view, cx) = open_server_playlist(cx, true);
     let first_page = server.hold_next("GET", "/playlists/p/items");
     let second_page = server.hold_next("GET", "/playlists/p/items");
     view.update(cx, |view, cx| {
@@ -138,7 +138,7 @@ fn set_connected(is_connected: bool, cx: &mut VisualTestContext) {
 fn a_stored_list_is_read_again_once_the_connection_is_back(cx: &mut TestAppContext) {
     let server = connect_library(cx, |_| {});
     server.state().add_playlist("p", "Road", &[1, 2]);
-    let (view, cx) = open_server_playlist(cx, &server, true);
+    let (view, cx) = open_server_playlist(cx, true);
     cx.update(|_, cx| {
         let collection = AppState::global(cx).collection.clone();
         let playlist = OfflineCollection::Playlist("p".into());
@@ -157,4 +157,38 @@ fn a_stored_list_is_read_again_once_the_connection_is_back(cx: &mut TestAppConte
     set_connected(true, cx);
 
     wait_until(cx, |cx| view.read_with(cx, |view, _| !view.is_from_store));
+}
+
+#[gpui_kit::test]
+fn a_short_first_page_shows_every_available_track_once_and_in_order(cx: &mut TestAppContext) {
+    let server = connect_library(cx, |_| {});
+    let items: Vec<u64> = (1..=150).collect();
+    server.state().unavailable_track_ids = vec![3, 50];
+    server.state().add_playlist("p", "Road", &items);
+
+    let (view, cx) = open_server_playlist(cx, true);
+
+    let expected_ids: Vec<u64> = items
+        .into_iter()
+        .filter(|id| ![3, 50].contains(id))
+        .collect();
+    assert_eq!(list_track_ids(&view, cx), expected_ids);
+    assert_eq!(server.requested_offsets("/playlists/p/items"), ["0", "100"]);
+}
+
+#[gpui_kit::test]
+fn an_empty_window_in_the_middle_does_not_end_the_playlist(cx: &mut TestAppContext) {
+    let server = connect_library(cx, |_| {});
+    let items: Vec<u64> = (1..=250).collect();
+    server.state().unavailable_track_ids = (101..=200).collect();
+    server.state().add_playlist("p", "Road", &items);
+
+    let (view, cx) = open_server_playlist(cx, true);
+
+    let expected_ids: Vec<u64> = (1..=100).chain(201..=250).collect();
+    assert_eq!(list_track_ids(&view, cx), expected_ids);
+    assert_eq!(
+        server.requested_offsets("/playlists/p/items"),
+        ["0", "100", "200"]
+    );
 }

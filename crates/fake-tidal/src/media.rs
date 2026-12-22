@@ -176,6 +176,7 @@ impl FakeState {
                     .iter()
                     .skip(request.number("offset", 0))
                     .take(request.number("limit", 100))
+                    .filter(|id| !self.unavailable_track_ids.contains(id))
                     .map(|id| self.describe("tracks", &id.to_string()))
                     .collect();
                 Reply::json(json!({
