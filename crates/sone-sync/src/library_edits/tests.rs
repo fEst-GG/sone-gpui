@@ -34,7 +34,7 @@ async fn the_chosen_track_leaves_the_playlist() {
 
     fixture
         .collection
-        .remove_playlist_item("p", &chosen_track.entry_ref().unwrap())
+        .remove_playlist_item("p", &chosen_track.to_entry_ref().unwrap())
         .await
         .unwrap();
 
@@ -59,7 +59,7 @@ async fn a_removal_follows_the_entry_when_the_list_changed_elsewhere() {
 
     fixture
         .collection
-        .remove_playlist_item("p", &entries[1].entry_ref().unwrap())
+        .remove_playlist_item("p", &entries[1].to_entry_ref().unwrap())
         .await
         .unwrap();
 

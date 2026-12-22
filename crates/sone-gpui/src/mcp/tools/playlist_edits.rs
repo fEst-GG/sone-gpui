@@ -247,7 +247,7 @@ pub(super) fn remove_track_from_playlist(
                 page.items.into_iter().next().ok_or_else(|| {
                     fail(format!("Playlist {uuid} has no track at index {index}"))
                 })?;
-            let entry = track.entry_ref().map_err(describe_error)?;
+            let entry = track.to_entry_ref().map_err(describe_error)?;
             Ok::<_, ToolError>((entry, track.title))
         }
     });

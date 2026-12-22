@@ -286,7 +286,7 @@ impl MenuHost {
         let Some(context) = target.playlist else {
             return;
         };
-        let entry = match target.track.entry_ref() {
+        let entry = match target.track.to_entry_ref() {
             Ok(entry) => entry,
             Err(error) => {
                 show_failure(error.kind(), "Failed to remove track", cx);

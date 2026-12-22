@@ -15,7 +15,7 @@ pub struct PlaylistEntryRef {
 }
 
 impl TidalTrack {
-    pub fn entry_ref(&self) -> Result<PlaylistEntryRef, SoneError> {
+    pub fn to_entry_ref(&self) -> Result<PlaylistEntryRef, SoneError> {
         let item_id = self.item_uuid.as_deref().ok_or(SoneError::InvalidId)?;
         Ok(PlaylistEntryRef {
             track_id: self.id,
@@ -146,7 +146,7 @@ mod tests {
         let entries = read_entries(&client).await;
         let chosen = entries.iter().find(|track| track.id == 20).unwrap();
         client
-            .remove_playlist_entry("p1", &chosen.entry_ref().unwrap())
+            .remove_playlist_entry("p1", &chosen.to_entry_ref().unwrap())
             .await
             .unwrap();
 
@@ -161,7 +161,7 @@ mod tests {
 
         let entries = read_entries(&client).await;
         client
-            .remove_playlist_entry("p1", &entries[2].entry_ref().unwrap())
+            .remove_playlist_entry("p1", &entries[2].to_entry_ref().unwrap())
             .await
             .unwrap();
 
@@ -176,7 +176,7 @@ mod tests {
 
         let mut entries = read_entries(&client).await;
         entries[1].item_uuid = None;
-        let refusal = entries[1].entry_ref().unwrap_err();
+        let refusal = entries[1].to_entry_ref().unwrap_err();
 
         assert!(matches!(refusal, SoneError::InvalidId));
         assert!(server.requests_to("DELETE", "/playlists").is_empty());
@@ -192,7 +192,7 @@ mod tests {
 
         let entries = read_entries(&client).await;
         client
-            .remove_playlist_entry("p1", &entries[1].entry_ref().unwrap())
+            .remove_playlist_entry("p1", &entries[1].to_entry_ref().unwrap())
             .await
             .unwrap();
 
