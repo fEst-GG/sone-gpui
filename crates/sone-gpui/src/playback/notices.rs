@@ -4,6 +4,8 @@ use serde::Deserialize;
 use crate::toast::{ToastKind, Toaster};
 
 const MAX_MESSAGE_CHARS: usize = 80;
+const EARLY_END_CAUSE: &str = "ended_early";
+const NETWORK_CAUSE: &str = "network";
 
 #[derive(Deserialize)]
 struct Resampled {
@@ -21,6 +23,12 @@ struct BitDepthChanged {
 struct AudioError {
     kind: String,
     message: Option<String>,
+    cause: Option<String>,
+}
+
+pub(super) fn is_early_end(payload: &str) -> bool {
+    serde_json::from_str::<AudioError>(payload)
+        .is_ok_and(|error| error.cause.as_deref() == Some(EARLY_END_CAUSE))
 }
 
 fn format_rate(rate: u32) -> String {
@@ -30,12 +38,21 @@ fn format_rate(rate: u32) -> String {
     }
 }
 
-pub(super) fn describe_audio_error(payload: &str) -> String {
+pub(super) fn describe_audio_error(payload: &str, is_proxy_enabled: bool) -> String {
     let Ok(error) = serde_json::from_str::<AudioError>(payload) else {
         return "Playback error".into();
     };
     if error.kind == super::failure::DEVICE_BUSY {
         return "Audio device is busy — close other apps using it".into();
+    }
+    if matches!(
+        error.cause.as_deref(),
+        Some(EARLY_END_CAUSE | NETWORK_CAUSE)
+    ) {
+        return match is_proxy_enabled {
+            true => "Playback stopped — check your proxy settings".into(),
+            false => "Playback stopped — the stream was interrupted".into(),
+        };
     }
     match error.message.filter(|message| !message.is_empty()) {
         Some(message) if message.chars().count() > MAX_MESSAGE_CHARS => {
@@ -81,11 +98,30 @@ mod tests {
     #[test]
     fn audio_errors_read_like_the_web_toast() {
         assert_eq!(
-            describe_audio_error(r#"{"kind":"device_busy"}"#),
+            describe_audio_error(r#"{"kind":"device_busy"}"#, true),
             "Audio device is busy — close other apps using it"
         );
-        assert_eq!(describe_audio_error("{}"), "Playback error");
+        assert_eq!(describe_audio_error("{}", true), "Playback error");
         let long = format!(r#"{{"kind":"x","message":"{}"}}"#, "a".repeat(100));
-        assert_eq!(describe_audio_error(&long).chars().count(), 81);
+        assert_eq!(describe_audio_error(&long, false).chars().count(), 81);
+    }
+
+    #[test]
+    fn an_interrupted_stream_is_named_without_the_pipeline_text() {
+        for cause in ["network", "ended_early"] {
+            let payload = format!(
+                r#"{{"kind":"playback_error","message":"Not Found (404)","cause":"{cause}"}}"#
+            );
+            assert_eq!(
+                [false, true]
+                    .map(|is_proxy_enabled| describe_audio_error(&payload, is_proxy_enabled)),
+                [
+                    "Playback stopped — the stream was interrupted",
+                    "Playback stopped — check your proxy settings",
+                ]
+            );
+        }
+        let decode_error = r#"{"kind":"playback_error","message":"Bad data","cause":"other"}"#;
+        assert_eq!(describe_audio_error(decode_error, true), "Bad data");
     }
 }

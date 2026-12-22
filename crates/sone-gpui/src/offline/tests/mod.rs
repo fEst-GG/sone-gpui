@@ -1,5 +1,6 @@
 mod failures;
 mod gapless;
+mod interruption;
 mod media_keys;
 mod pages;
 mod playback;

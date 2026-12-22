@@ -11,6 +11,9 @@ use crate::collection::Library;
 use crate::offline::Downloads;
 use crate::toast::{ToastKind, Toaster};
 
+const MIN_RESUME_SECS: f32 = 1.;
+const MIN_REMAINING_SECS: f32 = 2.;
+
 impl Player {
     pub(super) fn start_current(&mut self, allows_local: bool, cx: &mut Context<Self>) {
         let should_keep_play = std::mem::take(&mut self.should_keep_play);
@@ -26,6 +29,7 @@ impl Player {
         self.play_generation += 1;
         self.position_generation += 1;
         self.position_secs = self.resume_position_secs.unwrap_or(0.);
+        self.restored_position_secs = None;
         self.stream_info = None;
         self.pending_stream_info = None;
         self.start_error = None;
@@ -92,8 +96,12 @@ impl Player {
     }
 
     pub fn stop(&mut self, cx: &mut Context<Self>) {
-        let was_stopped = self.is_stopped;
         self.report_stopped(cx);
+        self.halt(cx);
+    }
+
+    fn halt(&mut self, cx: &mut Context<Self>) {
+        let was_stopped = self.is_stopped;
         self.is_start_chosen = true;
         self.play_generation += 1;
         AppState::global(cx)
@@ -118,8 +126,24 @@ impl Player {
         cx.notify();
     }
 
+    pub(super) fn interrupt(&mut self, cx: &mut Context<Self>) {
+        let duration_secs = self.current_track().map_or(0, |track| track.duration) as f32;
+        let is_resumable = self.position_secs > MIN_RESUME_SECS
+            && self.position_secs < duration_secs - MIN_REMAINING_SECS;
+        if !is_resumable {
+            self.stop(cx);
+            return;
+        }
+        self.is_starting = false;
+        self.is_playing = false;
+        self.report_toggled(cx);
+        self.halt(cx);
+        self.restored_position_secs = Some(self.position_secs);
+    }
+
     pub fn suspend(&mut self, cx: &mut Context<Self>) {
         if self.is_stopped {
+            self.report_stopped(cx);
             return;
         }
         self.restored_position_secs = Some(self.position_secs);
@@ -131,7 +155,6 @@ impl Player {
             Toaster::show("Track unavailable — skipping", ToastKind::Info, cx);
         }
         self.resume_position_secs = None;
-        self.restored_position_secs = None;
         self.is_start_chosen = pending.is_chosen_by_user;
         self.start_current(true, cx);
         self.notify_queue_changed(cx);

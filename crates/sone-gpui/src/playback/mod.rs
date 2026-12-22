@@ -282,6 +282,7 @@ impl Player {
         if self.is_stopped {
             cx.emit(PlaybackRequested);
             self.resume_position_secs = self.restored_position_secs.take();
+            self.should_keep_play = true;
             self.start_current(true, cx);
             return;
         }

@@ -5,8 +5,10 @@ use sone_core::SoneError;
 
 use super::failure::DEVICE_BUSY;
 use super::model::AdvanceOptions;
-use super::notices::{describe_audio_error, show_audio_notice};
+use super::notices::{describe_audio_error, is_early_end, show_audio_notice};
+use super::preview::is_preview;
 use super::{AudioEvent, PipelineFailed, PipelineFinished, Player, Seeked};
+use crate::settings::AppSettings;
 use crate::signal_path::SignalPathPanel;
 use crate::toast::{ToastKind, Toaster};
 
@@ -35,11 +37,11 @@ impl Player {
     }
 
     fn finish_start(&mut self, cx: &mut Context<Self>) {
-        if let Some(message) = self.start_error.take() {
-            log::error!("[playback] audio error while starting: {message}");
+        if let Some(payload) = self.start_error.take() {
+            log::error!("[playback] audio error while starting: {payload}");
             let position_secs = self.resume_position_secs.unwrap_or(0.);
             if !self.replay_from_network(position_secs, cx) {
-                self.stop(cx);
+                self.fail_playback(&payload, cx);
             }
             return;
         }
@@ -104,6 +106,19 @@ impl Player {
         self.is_playing = is_playing;
     }
 
+    fn fail_playback(&mut self, payload: &str, cx: &mut Context<Self>) {
+        let is_proxy_enabled = AppSettings::try_global(cx)
+            .is_some_and(|settings| settings.read(cx).get().proxy.enabled);
+        let message = describe_audio_error(payload, is_proxy_enabled);
+        Toaster::show(message, ToastKind::Error, cx);
+        self.interrupt(cx);
+    }
+
+    fn finish_track(&mut self, cx: &mut Context<Self>) {
+        self.report_finished(cx);
+        self.advance(AdvanceOptions::default(), cx);
+    }
+
     pub(super) fn handle_audio_event(&mut self, event: AudioEvent, cx: &mut Context<Self>) {
         let (name, payload) = match event {
             AudioEvent::PlayStarted { generation, result } => {
@@ -150,9 +165,9 @@ impl Player {
             return;
         }
         match name.as_str() {
-            "track-finished" => {
-                self.report_finished(cx);
-                self.advance(AdvanceOptions::default(), cx);
+            "track-finished" => self.finish_track(cx),
+            "audio-error" if is_early_end(&payload) && is_preview(self.stream_info.as_ref()) => {
+                self.finish_track(cx)
             }
             "audio-error" => {
                 log::error!("[playback] audio error: {payload}");
@@ -160,8 +175,7 @@ impl Player {
                 let is_restarted = is_file_error
                     && (self.replay_from_network(self.position_secs, cx) || self.renew_stream(cx));
                 if !is_restarted {
-                    Toaster::show(describe_audio_error(&payload), ToastKind::Error, cx);
-                    self.stop(cx);
+                    self.fail_playback(&payload, cx);
                 }
             }
             "track-advanced" => self.handle_gapless_advance(&payload, cx),

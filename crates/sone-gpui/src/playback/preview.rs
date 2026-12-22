@@ -11,11 +11,15 @@ const NOTICE_MESSAGE: &str =
     "Your TIDAL subscription isn't active, so only 30-second previews will play.";
 const NOTICE_DURATION: Duration = Duration::from_secs(15);
 
+pub(super) fn is_preview(info: Option<&StreamInfo>) -> bool {
+    info.is_some_and(|info| info.asset_presentation.as_deref() == Some("PREVIEW"))
+}
+
 pub fn is_subscription_preview(info: Option<&StreamInfo>) -> bool {
-    info.is_some_and(|info| {
-        info.asset_presentation.as_deref() == Some("PREVIEW")
-            && info.preview_reason.as_deref() == Some("FULL_REQUIRES_SUBSCRIPTION")
-    })
+    is_preview(info)
+        && info.is_some_and(|info| {
+            info.preview_reason.as_deref() == Some("FULL_REQUIRES_SUBSCRIPTION")
+        })
 }
 
 pub(super) struct PreviewNotice {
@@ -31,7 +35,7 @@ impl PreviewNotice {
         let Some(info) = info else {
             return false;
         };
-        if info.asset_presentation.as_deref() != Some("PREVIEW") {
+        if !is_preview(Some(info)) {
             self.is_armed = true;
             return false;
         }

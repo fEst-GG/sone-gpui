@@ -71,8 +71,8 @@ impl Player {
 
     fn roll_back_start(&mut self, cx: &mut Context<Self>) -> Rollback {
         let rollback = self.model.roll_back_play();
-        self.position_secs = 0.;
-        self.stop(cx);
+        self.position_secs = self.resume_position_secs.unwrap_or(0.);
+        self.interrupt(cx);
         self.notify_queue_changed(cx);
         rollback
     }
@@ -101,7 +101,10 @@ impl Player {
                 }
                 this.resume_task = None;
                 match rollback {
-                    Rollback::InPlace => this.start_current(true, cx),
+                    Rollback::InPlace => {
+                        this.should_keep_play = true;
+                        this.start_current(true, cx);
+                    }
                     Rollback::RestoredManual | Rollback::Reverted => this.advance(
                         AdvanceOptions {
                             is_explicit: true,
