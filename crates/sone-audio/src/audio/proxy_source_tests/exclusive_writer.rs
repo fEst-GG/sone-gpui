@@ -31,7 +31,7 @@ fn a_writer_stays_silent_about_a_track_end_claimed_before_it() {
     }))
     .unwrap();
     tx.send(WriterCommand::EndOfTrack {
-        emit_finished: true,
+        ending: TrackEnding::Finished,
         generation: 1,
         close_flag: PipelineCloseFlag::default(),
     })
@@ -40,6 +40,51 @@ fn a_writer_stays_silent_about_a_track_end_claimed_before_it() {
     handle.join().unwrap();
 
     assert_eq!(finished_count(), 0);
+}
+
+#[test]
+fn audio_queued_behind_a_seek_is_played_to_its_end() {
+    let sink = Arc::new(RecordingSink::default());
+    let event_sink: Arc<dyn EventSink> = sink.clone();
+    let state = WriterState::default();
+    state.paused.store(true, Ordering::Release);
+    let (tx, handle, format, ..) = spawn_test_writer(
+        "null",
+        None,
+        None,
+        &state,
+        event_sink,
+        CurrentCloseFlag::default(),
+        TrackEndClaim::default(),
+    );
+    for generation in 0..3 {
+        if generation > 0 {
+            tx.send(WriterCommand::SeekFlush).unwrap();
+        }
+        tx.send(WriterCommand::Data(AudioChunk {
+            data: vec![0; 8],
+            format: format.clone(),
+            generation,
+        }))
+        .unwrap();
+        tx.send(WriterCommand::EndOfTrack {
+            ending: TrackEnding::Finished,
+            generation,
+            close_flag: PipelineCloseFlag::default(),
+        })
+        .unwrap();
+    }
+    tx.send(WriterCommand::Shutdown).unwrap();
+
+    state.paused.store(false, Ordering::Release);
+
+    handle.join().unwrap();
+    let events = sink.0.lock().unwrap();
+    let finished_count = events
+        .iter()
+        .filter(|name| *name == "track-finished")
+        .count();
+    assert_eq!(finished_count, 3);
 }
 
 #[test]

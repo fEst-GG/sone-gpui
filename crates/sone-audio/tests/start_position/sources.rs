@@ -6,11 +6,26 @@ use std::sync::Arc;
 
 use sone_audio::local_media::{MediaOpener, MediaReader};
 
+const NOT_FOUND: &str = "404 Not Found";
+const BAD_GATEWAY: &str = "502 Bad Gateway";
+
 pub fn serve(files: HashMap<String, Vec<u8>>) -> u16 {
     serve_until(files, Arc::default())
 }
 
 pub fn serve_until(files: HashMap<String, Vec<u8>>, is_expired: Arc<AtomicBool>) -> u16 {
+    serve_files(files, is_expired, NOT_FOUND)
+}
+
+pub fn serve_behind_failing_proxy(files: HashMap<String, Vec<u8>>) -> u16 {
+    serve_files(files, Arc::default(), BAD_GATEWAY)
+}
+
+fn serve_files(
+    files: HashMap<String, Vec<u8>>,
+    is_expired: Arc<AtomicBool>,
+    missing_status: &'static str,
+) -> u16 {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback");
     let port = listener.local_addr().expect("local addr").port();
     let files = Arc::new(files);
@@ -42,7 +57,11 @@ pub fn serve_until(files: HashMap<String, Vec<u8>>, is_expired: Arc<AtomicBool>)
                 }
                 let Some(body) = path.and_then(|path| files.get(&path)) else {
                     let _ = stream.write_all(
-                        b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                        format!(
+                            "HTTP/1.1 {missing_status}\r\nContent-Length: 0\r\n\
+                             Connection: close\r\n\r\n"
+                        )
+                        .as_bytes(),
                     );
                     return;
                 };

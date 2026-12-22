@@ -14,6 +14,12 @@ impl TrackEndClaim {
     }
 }
 
+pub(crate) enum TrackEnding {
+    Finished,
+    EndedEarly(String),
+    Failed,
+}
+
 #[cfg(test)]
 mod tests {
     use super::TrackEndClaim;

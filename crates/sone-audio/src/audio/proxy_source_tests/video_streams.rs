@@ -22,6 +22,7 @@ fn a_bit_perfect_video_locks_the_format_once_its_audio_caps_arrive() {
         writer_tx,
         writer_gen: Arc::default(),
         sink_closing: Arc::default(),
+        stream_tracker: Arc::default(),
         negotiated_fmt: &PcmFormat {
             sample_rate: 44_100,
             channels: 2,

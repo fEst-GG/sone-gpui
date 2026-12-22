@@ -1,5 +1,6 @@
 #[cfg(target_os = "linux")]
 mod exclusive_release;
+mod interruption;
 mod media;
 mod render_tracer;
 mod seek;

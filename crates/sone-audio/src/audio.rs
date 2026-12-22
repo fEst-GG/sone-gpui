@@ -8,7 +8,7 @@ use crate::local_media::{is_local_uri, LocalMedia, MediaOpener};
 use crate::rate_change::RateChangeGate;
 use crate::replay::{sync_video_replay, PendingReplay, ReplayBuffer, VideoReplay};
 use crate::signal_path::SignalPathTracker;
-use crate::track_end::TrackEndClaim;
+use crate::track_end::{TrackEndClaim, TrackEnding};
 use crate::video::{
     is_video_pad, link_video_pad, make_video_decodebin, pad_stream_type, VideoSink,
 };
@@ -22,7 +22,12 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread::JoinHandle;
 
+mod playback_error;
+mod stream_end;
 mod track_restart;
+
+use playback_error::{find_cause, report_error, PLAYBACK_ERROR};
+use stream_end::StreamTracker;
 
 /// Read the real GStreamer registry.
 ///
@@ -388,7 +393,7 @@ enum AttachJob {
 enum WriterCommand {
     Data(AudioChunk),
     EndOfTrack {
-        emit_finished: bool,
+        ending: TrackEnding,
         generation: u64,
         close_flag: PipelineCloseFlag,
     },
@@ -402,6 +407,8 @@ enum WriterCommand {
         generation: u64,
     },
     Flush,
+    // Queued commands stay: the seek's own audio may already be among them.
+    SeekFlush,
     Shutdown,
 }
 
@@ -543,6 +550,7 @@ enum PlaybackBackend {
         norm_volume_el: Option<gst::Element>,
         /// This pipeline's appsink gives up waiting on the writer once set.
         sink_closing: Arc<AtomicBool>,
+        stream_tracker: Arc<StreamTracker>,
     },
 }
 
@@ -721,6 +729,8 @@ fn attach_next_bin(
     // No route here: this bin joins a pipeline whose `watch_pipeline_sources`
     // hook already configures every HTTP source that appears under it.
     let branch_queue = make_branch_queue()?;
+    let branch_duration = stream_end::can_end_early(uri, None)
+        .then(|| stream_end::hold_back_early_end(&branch_queue));
 
     if let Err(e) = pipeline.add_many([&udb, &branch_queue]) {
         return Err(format!("Failed to add next bin elements: {e}"));
@@ -798,6 +808,9 @@ fn attach_next_bin(
     // so a stalled network source can't hang the executor thread.
     let (ret, cur, pend) = udb.state(gst::ClockTime::from_seconds(15));
     log::debug!("[audio] gapless: next bin preroll state ret={ret:?} cur={cur:?} pend={pend:?}");
+    if let Some(branch_duration) = &branch_duration {
+        branch_duration.refresh();
+    }
 
     // Preroll done + pad linked: now safe to promote to PLAYING.
     if let Err(e) = branch_queue.sync_state_with_parent() {
@@ -1612,25 +1625,17 @@ fn spawn_alsa_writer(
                 Ok((pcm, negotiated))
             }
 
-            struct DrainedCommands { has_shutdown: bool, has_flush: bool }
-
+            /// Returns whether a `Shutdown` was among the dropped commands.
             #[must_use]
-            fn drain_writer_rx(rx: &crossbeam_channel::Receiver<WriterCommand>, is_seek_pending: &AtomicBool) -> DrainedCommands {
-                let mut drained_commands = DrainedCommands { has_shutdown: false, has_flush: false };
+            fn drain_writer_rx(rx: &crossbeam_channel::Receiver<WriterCommand>, is_seek_pending: &AtomicBool) -> bool {
                 while let Ok(cmd) = rx.try_recv() {
                     match cmd {
-                        WriterCommand::Shutdown => {
-                            drained_commands.has_shutdown = true;
-                            break;
-                        }
-                        WriterCommand::Flush => drained_commands.has_flush = true,
+                        WriterCommand::Shutdown => return true,
+                        WriterCommand::SeekFlush => is_seek_pending.store(false, Ordering::Release),
                         _ => {}
                     }
                 }
-                if drained_commands.has_flush {
-                    is_seek_pending.store(false, Ordering::Release);
-                }
-                drained_commands
+                false
             }
 
             fn take_back(pcm: &alsa::PCM, history: &mut ReplayBuffer) -> Vec<u8> {
@@ -1969,7 +1974,7 @@ fn spawn_alsa_writer(
                         pending_promotion_from = Some(from);
                     }
 
-                    Ok(WriterCommand::EndOfTrack { emit_finished, generation, close_flag }) => {
+                    Ok(WriterCommand::EndOfTrack { ending, generation, close_flag }) => {
                         if generation < writer_gen.load(Ordering::Acquire) {
                             continue; // stale EOS from old pipeline
                         }
@@ -1989,10 +1994,8 @@ fn spawn_alsa_writer(
                                 continue;
                             }
                         }
-                        let drained_commands = drain_writer_rx(&rx, &is_seek_pending);
-                        let got_shutdown = drained_commands.has_shutdown;
                         if let Some(replay) = video_replay.as_mut() {
-                            let is_seeking = drained_commands.has_flush || is_seek_pending.load(Ordering::Acquire);
+                            let is_seeking = is_seek_pending.load(Ordering::Acquire);
                             let unplayed_bytes = replay
                                 .pending
                                 .take()
@@ -2021,12 +2024,20 @@ fn spawn_alsa_writer(
                             }
                         }
 
-                        if emit_finished && !close_flag.is_closed() && track_end.try_claim(generation) {
-                            log::debug!("[alsa-writer] emitting track-finished");
-                            event_sink.emit("track-finished", ()).ok();
+                        if generation < writer_gen.load(Ordering::Acquire) {
+                            continue;
                         }
-
-                        if got_shutdown { break; }
+                        match ending {
+                            TrackEnding::Failed => {}
+                            _ if close_flag.is_closed() || !track_end.try_claim(generation) => {}
+                            TrackEnding::EndedEarly(description) => {
+                                stream_end::report_early_end(&event_sink, &description);
+                            }
+                            TrackEnding::Finished => {
+                                log::debug!("[alsa-writer] emitting track-finished");
+                                event_sink.emit("track-finished", ()).ok();
+                            }
+                        }
 
                         // Idle silence loop — keep DAC clock alive between tracks
                         log::debug!("[alsa-writer] entering idle silence loop");
@@ -2121,12 +2132,12 @@ fn spawn_alsa_writer(
                                     break; // back to main loop
                                 }
                                 Ok(WriterCommand::Shutdown) => break 'main,
-                                Ok(WriterCommand::Flush) => {
+                                Ok(command @ (WriterCommand::Flush | WriterCommand::SeekFlush)) => {
                                     is_seek_pending.store(false, Ordering::Release);
                                     if let Some(replay) = video_replay.as_mut() {
                                         replay.pending = None;
                                     }
-                                    let got_shutdown = drain_writer_rx(&rx, &is_seek_pending).has_shutdown;
+                                    let got_shutdown = matches!(command, WriterCommand::Flush) && drain_writer_rx(&rx, &is_seek_pending);
                                     pcm.drop().ok();
                                     if got_shutdown { break 'main; }
                                     pcm.prepare().ok();
@@ -2186,12 +2197,12 @@ fn spawn_alsa_writer(
                         }
                     }
 
-                    Ok(WriterCommand::Flush) => {
+                    Ok(command @ (WriterCommand::Flush | WriterCommand::SeekFlush)) => {
                         is_seek_pending.store(false, Ordering::Release);
                         if let Some(replay) = video_replay.as_mut() {
                             replay.pending = None;
                         }
-                        let got_shutdown = drain_writer_rx(&rx, &is_seek_pending).has_shutdown;
+                        let got_shutdown = matches!(command, WriterCommand::Flush) && drain_writer_rx(&rx, &is_seek_pending);
                         pcm.drop().ok();
                         if got_shutdown { break 'main; }
                         pcm.prepare().ok();
@@ -2259,8 +2270,11 @@ fn spawn_alsa_writer(
 /// position this backend reports, and the writer has to be unpaused to take
 /// the Flush and to keep draining the appsink while the seek waits on the
 /// streaming thread. A paused track stays paused.
+#[allow(clippy::too_many_arguments)]
 fn direct_alsa_seek(
     pipeline: &gst::Pipeline,
+    stream_tracker: &StreamTracker,
+    generation: u64,
     position_secs: f32,
     paused: &AtomicBool,
     is_seek_pending: Option<&AtomicBool>,
@@ -2276,7 +2290,7 @@ fn direct_alsa_seek(
     paused.store(false, Ordering::Release);
     if let Some(tx) = writer_tx {
         let is_sent = tx
-            .send_timeout(WriterCommand::Flush, WRITER_SHUTDOWN_TIMEOUT)
+            .send_timeout(WriterCommand::SeekFlush, WRITER_SHUTDOWN_TIMEOUT)
             .is_ok();
         if let Some(is_seek_pending) = is_seek_pending.filter(|_| !is_sent) {
             is_seek_pending.store(false, Ordering::Release);
@@ -2288,6 +2302,9 @@ fn direct_alsa_seek(
     let result = pipeline
         .seek_simple(gst::SeekFlags::FLUSH | gst::SeekFlags::ACCURATE, pos)
         .map_err(|e| format!("Seek failed: {e}"));
+    if result.is_err() {
+        stream_tracker.set_generation(generation);
+    }
     if was_paused {
         paused.store(true, Ordering::Release);
     }
@@ -2842,6 +2859,7 @@ impl AudioPlayer {
                                         .as_deref()
                                         .unwrap_or(&[44100, 48000]);
                                     let sink_closing = Arc::new(AtomicBool::new(false));
+                                    let stream_tracker = Arc::new(StreamTracker::default());
                                     let (pipe, u_vol, n_vol) =
                                         build_appsink_pipeline(AppsinkPipelineConfig {
                                             uri: &uri,
@@ -2853,6 +2871,7 @@ impl AudioPlayer {
                                             writer_tx: wtx.clone(),
                                             writer_gen: Arc::clone(&writer_gen),
                                             sink_closing: Arc::clone(&sink_closing),
+                                            stream_tracker: Arc::clone(&stream_tracker),
                                             negotiated_fmt: fmt_for_pipeline,
                                             supported_gst_formats: supported_fmts_for_pipeline,
                                             supported_rates: supported_rates_for_pipeline,
@@ -2870,6 +2889,10 @@ impl AudioPlayer {
                                     let event_sink = event_sink.clone();
                                     let writer_tx_bus = wtx;
                                     let bus_gen = Arc::clone(&writer_gen);
+                                    let bus_tracker = Arc::clone(&stream_tracker);
+                                    let bus_pipeline = pipe.downgrade();
+                                    let can_end_early =
+                                        stream_end::can_end_early(&uri, video_sink.as_ref());
                                     let tearing_down_bus = tearing_down.flag();
                                     let track_end_bus = track_end.clone();
                                     if let Some(bus) = pipe.bus() {
@@ -2878,11 +2901,26 @@ impl AudioPlayer {
                                                 match msg.view() {
                                                     gst::MessageView::Eos(..) => {
                                                         eos_flag.store(true, Ordering::SeqCst);
+                                                        let end = bus_tracker.take_end();
+                                                        let duration = bus_pipeline
+                                                            .upgrade()
+                                                            .filter(|_| can_end_early)
+                                                            .and_then(|pipeline| {
+                                                                pipeline.query_duration()
+                                                            });
+                                                        let ending =
+                                                            stream_end::describe_early_end(
+                                                                end.position,
+                                                                duration,
+                                                            )
+                                                            .map_or(
+                                                                TrackEnding::Finished,
+                                                                TrackEnding::EndedEarly,
+                                                            );
                                                         writer_tx_bus
                                                             .send(WriterCommand::EndOfTrack {
-                                                                emit_finished: true,
-                                                                generation: bus_gen
-                                                                    .load(Ordering::Acquire),
+                                                                ending,
+                                                                generation: end.generation,
                                                                 close_flag: tearing_down_bus
                                                                     .clone(),
                                                             })
@@ -2905,19 +2943,16 @@ impl AudioPlayer {
                                                                 bus_gen.load(Ordering::Acquire),
                                                             )
                                                         {
-                                                            event_sink
-                                                                .emit(
-                                                                    "audio-error",
-                                                                    serde_json::json!({
-                                                                        "kind": "playback_error",
-                                                                        "message": err_msg
-                                                                    }),
-                                                                )
-                                                                .ok();
+                                                            report_error(
+                                                                &event_sink,
+                                                                PLAYBACK_ERROR,
+                                                                &err_msg,
+                                                                find_cause(err.src(), &debug_str),
+                                                            );
                                                         }
                                                         writer_tx_bus
                                                             .send(WriterCommand::EndOfTrack {
-                                                                emit_finished: false,
+                                                                ending: TrackEnding::Failed,
                                                                 generation: bus_gen
                                                                     .load(Ordering::Acquire),
                                                                 close_flag: tearing_down_bus
@@ -2943,6 +2978,7 @@ impl AudioPlayer {
                                         user_volume_el: u_vol,
                                         norm_volume_el: n_vol,
                                         sink_closing,
+                                        stream_tracker,
                                     });
                                 }
                             } else {
@@ -2973,6 +3009,9 @@ impl AudioPlayer {
                                 // concat's gate so the next branch can pre-buffer ahead while
                                 // the current track plays. With one branch it's a passthrough.
                                 let branch_queue = make_branch_queue()?;
+                                let branch_duration =
+                                    stream_end::can_end_early(&uri, video_sink.as_ref())
+                                        .then(|| stream_end::hold_back_early_end(&branch_queue));
                                 // `concat` at the head of the chain. With a single sink pad it
                                 // is a passthrough (identical signal path to the old direct
                                 // chain); the gapless second branch attaches in 2b-A2.
@@ -3309,11 +3348,35 @@ impl AudioPlayer {
                                                         let kind = if is_busy {
                                                             "device_busy"
                                                         } else {
-                                                            "playback_error"
+                                                            PLAYBACK_ERROR
                                                         };
-                                                        event_sink.emit("audio-error",
-                                                            serde_json::json!({ "kind": kind, "message": err_msg })
-                                                        ).ok();
+                                                        report_error(
+                                                            &event_sink,
+                                                            kind,
+                                                            &err_msg,
+                                                            find_cause(err.src(), &debug_str),
+                                                        );
+                                                    }
+                                                    break;
+                                                }
+                                                gst::MessageView::AsyncDone(..) => {
+                                                    if let Some(branch_duration) = &branch_duration
+                                                    {
+                                                        branch_duration.refresh();
+                                                    }
+                                                }
+                                                gst::MessageView::Application(message) => {
+                                                    let Some(description) =
+                                                        stream_end::read_early_end(message)
+                                                    else {
+                                                        continue;
+                                                    };
+                                                    eos_flag.store(true, Ordering::SeqCst);
+                                                    if !tearing_down_flag.is_closed() {
+                                                        stream_end::report_early_end(
+                                                            &event_sink,
+                                                            &description,
+                                                        );
                                                     }
                                                     break;
                                                 }
@@ -3574,11 +3637,17 @@ impl AudioPlayer {
                             Some(PlaybackBackend::Normal { pipeline, .. }) => {
                                 seek_accurately(pipeline, position_secs)
                             }
-                            Some(PlaybackBackend::DirectAlsa { pipeline, .. }) => {
+                            Some(PlaybackBackend::DirectAlsa {
+                                pipeline,
+                                stream_tracker,
+                                ..
+                            }) => {
                                 track_generation += 1;
                                 writer_gen.store(track_generation, Ordering::Release);
                                 direct_alsa_seek(
                                     pipeline,
+                                    stream_tracker,
+                                    track_generation,
                                     position_secs,
                                     &paused,
                                     is_video_active
@@ -3616,17 +3685,27 @@ impl AudioPlayer {
                             Some(PlaybackBackend::Normal { pipeline, .. }) => {
                                 seek_accurately(pipeline, position_secs)
                             }
-                            Some(PlaybackBackend::DirectAlsa { pipeline, .. }) => direct_alsa_seek(
+                            Some(PlaybackBackend::DirectAlsa {
                                 pipeline,
-                                position_secs,
-                                &paused,
-                                is_video_active
-                                    .load(Ordering::Acquire)
-                                    .then_some(&*is_seek_pending),
-                                writer_tx.as_ref(),
-                                &frames_written,
-                                &current_sample_rate,
-                            ),
+                                stream_tracker,
+                                ..
+                            }) => {
+                                track_generation += 1;
+                                writer_gen.store(track_generation, Ordering::Release);
+                                direct_alsa_seek(
+                                    pipeline,
+                                    stream_tracker,
+                                    track_generation,
+                                    position_secs,
+                                    &paused,
+                                    is_video_active
+                                        .load(Ordering::Acquire)
+                                        .then_some(&*is_seek_pending),
+                                    writer_tx.as_ref(),
+                                    &frames_written,
+                                    &current_sample_rate,
+                                )
+                            }
                             None => Ok(()),
                         };
                         if let Err(e) = result {
@@ -4438,6 +4517,7 @@ struct AppsinkPipelineConfig<'a> {
     writer_gen: Arc<AtomicU64>,
     // Set by teardown before Null, so the appsink stops waiting on the writer.
     sink_closing: Arc<AtomicBool>,
+    stream_tracker: Arc<StreamTracker>,
     // The ALSA writer's negotiated device format. Its channel count drives the
     // stereo→Nch upmix (mix-matrix) and the capsfilter / appsink channel pin
     // when the DAC exposes only a fixed channel count (> 2).
@@ -4463,6 +4543,7 @@ fn build_appsink_pipeline(
         writer_tx,
         writer_gen,
         sink_closing,
+        stream_tracker,
         negotiated_fmt,
         supported_gst_formats,
         supported_rates,
@@ -4853,8 +4934,11 @@ fn build_appsink_pipeline(
         });
     }
 
+    if let Some(sink_pad) = appsink.static_pad("sink") {
+        stream_tracker.follow(&sink_pad, writer_gen);
+    }
+
     // Appsink callback: extract PCM and forward to ALSA writer
-    let chunk_gen = Arc::clone(&writer_gen);
     appsink.set_callbacks(
         gst_app::AppSinkCallbacks::builder()
             .new_sample(move |sink| {
@@ -4865,7 +4949,7 @@ fn build_appsink_pipeline(
 
                 let map = buffer.map_readable().map_err(|_| gst::FlowError::Error)?;
                 let data = map.as_slice().to_vec();
-                let generation = chunk_gen.load(Ordering::Acquire);
+                let generation = stream_tracker.generation();
 
                 send_chunk(
                     &writer_tx,
@@ -5773,7 +5857,7 @@ mod proxy_source_tests {
             }))
             .unwrap();
             tx.send(WriterCommand::EndOfTrack {
-                emit_finished: true,
+                ending: TrackEnding::Finished,
                 generation,
                 close_flag,
             })

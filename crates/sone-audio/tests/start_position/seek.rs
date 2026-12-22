@@ -32,6 +32,15 @@ impl EventLog {
             .count()
     }
 
+    pub(super) fn payloads(&self, name: &str) -> Vec<String> {
+        let events = self.0.lock().unwrap();
+        events
+            .iter()
+            .filter(|(event, _)| event == name)
+            .map(|(_, payload)| payload.clone())
+            .collect()
+    }
+
     pub(super) fn wait_for(&self, name: &str, count: usize) -> bool {
         let deadline = Instant::now() + POLL_TIMEOUT;
         while self.count(name) < count && Instant::now() < deadline {

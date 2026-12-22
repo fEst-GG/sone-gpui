@@ -4,6 +4,7 @@ use std::sync::{mpsc, Arc};
 use gst::prelude::*;
 use gstreamer as gst;
 
+use super::playback_error::{report_error, ErrorCause, PLAYBACK_ERROR};
 use super::{AudioCommand, PendingStart, PlaybackBackend};
 use crate::video::VideoSink;
 use crate::EventSink;
@@ -78,15 +79,7 @@ pub(super) fn queue_restart(
     std::thread::spawn(move || {
         if let Ok(Err(e)) = reply_rx.recv() {
             log::warn!("[audio] {reason}: restart at {position_secs:.1}s failed: {e}");
-            event_sink
-                .emit(
-                    "audio-error",
-                    serde_json::json!({
-                        "kind": "playback_error",
-                        "message": e,
-                    }),
-                )
-                .ok();
+            report_error(&event_sink, PLAYBACK_ERROR, &e, ErrorCause::Other);
         }
     });
     on_command(AudioCommand::PlayUrl {

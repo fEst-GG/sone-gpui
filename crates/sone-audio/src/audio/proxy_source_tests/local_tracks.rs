@@ -121,21 +121,24 @@ fn two_local_tracks_follow_each_other_without_a_gap() {
 }
 
 #[cfg(target_os = "linux")]
-#[test]
-fn a_local_track_reaches_the_bit_perfect_writer_unchanged() {
-    let local_media = make_local_media(encode("flacenc"), None);
-    let (writer_tx, writer_rx) = crossbeam_channel::unbounded();
+fn make_bit_perfect_pipeline(
+    local_media: &LocalMedia,
+    writer_tx: crossbeam_channel::Sender<WriterCommand>,
+    writer_gen: Arc<AtomicU64>,
+    stream_tracker: Arc<StreamTracker>,
+) -> gst::Pipeline {
     let uri = make_local_uri("track");
     let (pipeline, _, _) = build_appsink_pipeline(AppsinkPipelineConfig {
         uri: &uri,
-        local_media: &local_media,
+        local_media,
         is_dash: false,
         route: Route::NoProxy,
         exclusive: true,
         bit_perfect: true,
         writer_tx,
-        writer_gen: Arc::default(),
+        writer_gen,
         sink_closing: Arc::default(),
+        stream_tracker,
         negotiated_fmt: &PcmFormat {
             sample_rate: 48_000,
             channels: 2,
@@ -149,17 +152,67 @@ fn a_local_track_reaches_the_bit_perfect_writer_unchanged() {
         video_sink: None,
     })
     .unwrap();
+    pipeline
+}
+
+#[cfg(target_os = "linux")]
+fn take_chunks(writer_rx: &crossbeam_channel::Receiver<WriterCommand>) -> Vec<AudioChunk> {
+    writer_rx
+        .try_iter()
+        .filter_map(|command| match command {
+            WriterCommand::Data(chunk) => Some(chunk),
+            _ => None,
+        })
+        .collect()
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_local_track_reaches_the_bit_perfect_writer_unchanged() {
+    let local_media = make_local_media(encode("flacenc"), None);
+    let (writer_tx, writer_rx) = crossbeam_channel::unbounded();
+    let pipeline =
+        make_bit_perfect_pipeline(&local_media, writer_tx, Arc::default(), Arc::default());
 
     pipeline.set_state(gst::State::Playing).unwrap();
     wait_for_end(pipeline.upcast_ref()).unwrap();
     pipeline.set_state(gst::State::Null).unwrap();
 
-    let mut pcm = Vec::new();
-    for command in writer_rx.try_iter() {
-        if let WriterCommand::Data(chunk) = command {
-            pcm.extend(chunk.data);
-        }
-    }
+    let pcm: Vec<u8> = take_chunks(&writer_rx)
+        .into_iter()
+        .flat_map(|chunk| chunk.data)
+        .collect();
     assert_eq!(pcm.len(), PCM_BYTES);
     assert!(pcm == encode("identity"));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_seek_renumbers_the_audio_only_once_its_flush_lands() {
+    let local_media = make_local_media(encode("flacenc"), None);
+    let (writer_tx, writer_rx) = crossbeam_channel::unbounded();
+    let writer_gen = Arc::new(AtomicU64::new(0));
+    let stream_tracker = Arc::new(StreamTracker::default());
+    let pipeline = make_bit_perfect_pipeline(
+        &local_media,
+        writer_tx,
+        Arc::clone(&writer_gen),
+        Arc::clone(&stream_tracker),
+    );
+    let assert_generation = |generation| {
+        let chunks = take_chunks(&writer_rx);
+        assert!(!chunks.is_empty());
+        assert!(chunks.iter().all(|chunk| chunk.generation == generation));
+        assert_eq!(stream_tracker.take_end().generation, generation);
+    };
+
+    writer_gen.store(1, Ordering::Release);
+    pipeline.set_state(gst::State::Playing).unwrap();
+    wait_for_end(pipeline.upcast_ref()).unwrap();
+    assert_generation(0);
+
+    seek_accurately(&pipeline, 0.).unwrap();
+    wait_for_end(pipeline.upcast_ref()).unwrap();
+    pipeline.set_state(gst::State::Null).unwrap();
+    assert_generation(1);
 }

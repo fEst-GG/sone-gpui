@@ -253,7 +253,7 @@ fn a_rate_change_after_a_track_end_holds_the_audio_until_the_clock_locks() {
     );
     tx.send(make_data_command(48_000)).unwrap();
     tx.send(WriterCommand::EndOfTrack {
-        emit_finished: true,
+        ending: TrackEnding::Finished,
         generation: 0,
         close_flag: PipelineCloseFlag::default(),
     })
