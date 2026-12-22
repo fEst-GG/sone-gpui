@@ -1,6 +1,6 @@
 [package]
 name = "sone-audio"
-version = "0.26.0"
+version = "0.26.1"
 license = "GPL-3.0-only"
 edition = "2021"
 publish = false

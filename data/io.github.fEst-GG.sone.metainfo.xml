@@ -148,6 +148,17 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="0.26.1" date="2026-12-22">
+      <description>
+        <p>Fixes</p>
+        <ul>
+          <li>Removing a track from a playlist removes the chosen entry, even when the playlist holds unavailable tracks or repeats</li>
+          <li>Playlists, albums, the library and favorites load in full when TIDAL leaves unavailable tracks out of a page</li>
+          <li>A stream cut short stops with a message instead of skipping to the next track, and Play resumes where it stopped</li>
+          <li>The offline device prompt shows over the whole window, and the device limit prompt appears only at five devices</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.26.0" date="2026-12-05">
       <description>
         <p>Save for later</p>
