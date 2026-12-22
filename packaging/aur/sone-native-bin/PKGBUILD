@@ -16,8 +16,8 @@ conflicts=('sone-native-git')
 options=('!strip')
 source_x86_64=("$_binary-$pkgver-x86_64-arch.tar.gz::$url/releases/download/v$pkgver/$_binary-$pkgver-x86_64-arch.tar.gz")
 source_aarch64=("$_binary-$pkgver-aarch64-arch.tar.gz::$url/releases/download/v$pkgver/$_binary-$pkgver-aarch64-arch.tar.gz")
-sha256sums_x86_64=('SKIP')
-sha256sums_aarch64=('SKIP')
+sha256sums_x86_64=('d6155e59470daa273e899abb4c6028c2309f95dea124189257589251bbfa50fe')
+sha256sums_aarch64=('1a12450e5ba654282449e627e3a80d59b63d9a42e9a8d05e79611d0a9e33ad7d')
 
 package() {
   cp -a usr "$pkgdir/"
